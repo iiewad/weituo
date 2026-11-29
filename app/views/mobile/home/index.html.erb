@@ -1,0 +1,58 @@
+<% content_for :title, "工作台 · 维拓校务" %>
+<header class="m-topbar">
+  <div class="m-topbar__title">维拓校务</div>
+  <%= link_to "电脑版", root_path, class: "m-topbar__extra" %>
+</header>
+
+<div class="weui-cells"
+     data-controller="context"
+     data-context-url-value="<%= mobile_context_path %>"
+     data-context-campus-id-value="<%= Current.campuse.id %>"
+     data-context-semester-id-value="<%= Current.semester&.id %>"
+     data-context-campuses-value="<%= @campuses.map { |campuse| { id: campuse.id, name: campuse.name } }.to_json %>"
+     data-context-semesters-by-campus-value="<%= @semesters_by_campus.to_json %>">
+  <div class="weui-cell weui-cell_access" role="button" tabindex="0"
+       data-action="click->context#chooseCampus keydown.enter->context#chooseCampus">
+    <div class="weui-cell__bd">当前校区</div>
+    <div class="weui-cell__ft"><%= Current.campuse.name %></div>
+  </div>
+  <div class="weui-cell weui-cell_access" role="button" tabindex="0"
+       data-action="click->context#chooseSemester keydown.enter->context#chooseSemester">
+    <div class="weui-cell__bd">当前学期</div>
+    <div class="weui-cell__ft"><%= Current.semester&.name || "未设置" %></div>
+  </div>
+</div>
+
+<% unless Current.semester %>
+  <div class="m-form-tip">当前校区还没有学期，请先在电脑端创建</div>
+<% end %>
+
+<div class="m-block">
+  <div class="m-stats">
+    <div class="m-stat">
+      <div class="m-stat__value"><%= @class_count %></div>
+      <div class="m-stat__label">班级</div>
+    </div>
+    <div class="m-stat">
+      <div class="m-stat__value"><%= @active_student_count %></div>
+      <div class="m-stat__label">在班学员</div>
+    </div>
+  </div>
+</div>
+
+<div class="m-block">
+  <% if Current.semester %>
+    <%= link_to mobile_semester_klasses_path, class: "m-card" do %>
+      <div class="m-card__title">班级考勤<span class="m-arrow">›</span></div>
+      <div class="m-card__hint">选班级、选课次，逐个学员点状态</div>
+    <% end %>
+  <% end %>
+  <%= link_to mobile_students_path, class: "m-card" do %>
+    <div class="m-card__title">学员信息<span class="m-arrow">›</span></div>
+    <div class="m-card__hint">按姓名搜索、查看详情与修改资料</div>
+  <% end %>
+</div>
+
+<div class="m-form-actions">
+  <%= button_to "退出登录", mobile_logout_path, method: :delete, class: "weui-btn weui-btn_default" %>
+</div>

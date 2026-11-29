@@ -1,4 +1,6 @@
 class Admin::StudentsController < AdminController
+  include StudentScope
+
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
   DEFAULT_PER_PAGE = 30
 
@@ -201,24 +203,6 @@ class Admin::StudentsController < AdminController
       q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
       q = nil if q.blank?
       { filter: params[:filter].presence, per_page: params[:per_page].presence, q: q }.compact
-    end
-
-    def student_params
-      params.require(:student).permit(
-        :day_school_id, :day_school_class_name, :name, :name_seq, :phone, :layer, :gender, :birthday, :in_semester_id, :grade_id, :address, :remark, :referrer_id,
-        guardians_attributes: [ :id, :name, :phone, :relationship, :occupation, :_destroy ]
-      )
-    end
-
-    def student_scope_valid?
-      grade_id = params.dig(:student, :grade_id)
-      day_school_id = params.dig(:student, :day_school_id)
-      in_semester_id = params.dig(:student, :in_semester_id)
-      grade_ok = grade_id.blank? || Current.user.grades_by_campuse(Current.campuse.id).exists?(id: grade_id)
-      day_school_ok = day_school_id.blank? || Current.campuse.day_schools.exists?(id: day_school_id)
-      in_semester_ok = in_semester_id.blank? || Current.campuse.semesters.exists?(id: in_semester_id)
-
-      grade_ok && day_school_ok && in_semester_ok
     end
 
     # 当前学期内的报名记录，用于「在班 / 有退课 / 未入班」筛选与计数

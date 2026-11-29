@@ -18,12 +18,12 @@ class Admin::AttendancesController < AdminController
 
     unless MARKABLE_STATUSES.include?(status)
       message = status == "transfer" ? "转出请在转出抽屉中选择目标班级" : "未知的考勤状态"
-      redirect_to admin_semester_klass_path(@sk), alert: message
+      redirect_to attendance_page_path, alert: message
       return
     end
 
     unless @course.started?
-      redirect_to admin_semester_klass_path(@sk), alert: "该课次尚未开课，无法修改考勤"
+      redirect_to attendance_page_path, alert: "该课次尚未开课，无法修改考勤"
       return
     end
 
@@ -34,17 +34,17 @@ class Admin::AttendancesController < AdminController
         @attendance.update!(marked_by: Current.user)
       end
     rescue AASM::InvalidTransition
-      redirect_to admin_semester_klass_path(@sk),
+      redirect_to attendance_page_path,
         alert: "当前考勤状态无法改为「#{STATUS_LABELS.fetch(status, status)}」"
       return
     rescue ActiveRecord::RecordNotFound
-      redirect_to admin_semester_klass_path(@sk),
+      redirect_to attendance_page_path,
         alert: "学员报名记录已变更，请刷新后重试"
       return
     end
 
     respond_to do |format|
-      format.html { redirect_to admin_semester_klass_path(@sk), notice: "考勤已更新" }
+      format.html { redirect_to attendance_page_path, notice: "考勤已更新" }
 
       format.turbo_stream do
         if STREAMABLE_STATUSES.include?(status)
@@ -54,11 +54,11 @@ class Admin::AttendancesController < AdminController
 
         if ks
           render turbo_stream: [
-            turbo_stream.replace(ks, partial: "admin/semester_klasses/attendance_row", locals: { ks: ks }),
-            turbo_stream.update("flash", partial: "admin/shared/alert")
+            turbo_stream.replace(ks, partial: attendance_row_partial, locals: { ks: ks }),
+            turbo_stream.update("flash", partial: attendance_flash_partial)
           ]
         else
-          redirect_to admin_semester_klass_path(@sk), notice: "考勤已更新"
+          redirect_to attendance_page_path, notice: "考勤已更新"
         end
       end
     end
@@ -72,36 +72,36 @@ class Admin::AttendancesController < AdminController
     @student = @attendance.klass_student.student
 
     unless @course.started?
-      redirect_to admin_semester_klass_path(@sk), alert: "该课次尚未开课，无法转出"
+      redirect_to attendance_page_path, alert: "该课次尚未开课，无法转出"
       return
     end
 
     target = transfer_target_klasses.find_by(id: params[:target_semester_klass_id])
 
     if target.blank?
-      redirect_to admin_semester_klass_path(@sk), alert: "请选择要转入的班级"
+      redirect_to attendance_page_path, alert: "请选择要转入的班级"
       return
     end
     # 报名为 transfer 的目标班允许转入：学员已在原班转出，反向转出即可回班
     existing_enrollment = KlassStudent.active.find_by(semester_klass_id: target.id, student_id: @student.id)
     if existing_enrollment&.in?
-      redirect_to admin_semester_klass_path(@sk), alert: "#{@student.identity_label} 已在 #{target.name} 中"
+      redirect_to attendance_page_path, alert: "#{@student.identity_label} 已在 #{target.name} 中"
       return
     end
     if existing_enrollment&.out?
-      redirect_to admin_semester_klass_path(@sk),
+      redirect_to attendance_page_path,
         alert: "#{@student.identity_label} 曾在 #{target.name} 退课，请到该班点「重新加入」"
       return
     end
     unless @attendance.may_mark_transfer?
-      redirect_to admin_semester_klass_path(@sk), alert: "当前考勤状态无法转出"
+      redirect_to attendance_page_path, alert: "当前考勤状态无法转出"
       return
     end
 
     # 入班课次按源班转出课次对齐，之前课次不补缺课，统一标记「转入」（源班考勤保留在源班）
     entry_seq = join_course_seq_for(target)
     if entry_seq.nil?
-      redirect_to admin_semester_klass_path(@sk), alert: "#{target.name} 课程已全部开始，无法转入"
+      redirect_to attendance_page_path, alert: "#{target.name} 课程已全部开始，无法转入"
       return
     end
 
@@ -114,11 +114,24 @@ class Admin::AttendancesController < AdminController
       @student.mark_transferred_in_attendances(target, before_seq: entry_seq)
     end
 
-    redirect_to admin_semester_klass_path(@sk),
+    redirect_to attendance_page_path,
       notice: "已将 #{@student.identity_label} 转出到 #{target.name}"
   end
 
   private
+    # 操作后的回跳页、行 partial 与提示 partial；手机端 /m 子类覆盖成手机页面
+    def attendance_page_path
+      admin_semester_klass_path(@sk)
+    end
+
+    def attendance_row_partial
+      "admin/semester_klasses/attendance_row"
+    end
+
+    def attendance_flash_partial
+      "admin/shared/alert"
+    end
+
     # 只能转入同校区、同学期、同年级的其它班级
     def transfer_target_klasses
       SemesterKlass.where(

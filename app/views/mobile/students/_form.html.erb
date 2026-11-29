@@ -1,0 +1,78 @@
+<%= form_with model: @student, url: mobile_student_path(@student), method: :patch do |f| %>
+  <% if @student.errors.any? %>
+    <div class="weui-cells">
+      <div class="weui-cell">
+        <div class="weui-cell__bd m-form-errors">
+          <% @student.errors.full_messages.each do |message| %>
+            <div><%= message %></div>
+          <% end %>
+        </div>
+      </div>
+    </div>
+  <% end %>
+
+  <div class="weui-cells weui-cells_form">
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">姓名</label></div>
+      <div class="weui-cell__bd"><%= f.text_field :name, class: "weui-input", maxlength: 50, required: true %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">重名序号</label></div>
+      <div class="weui-cell__bd"><%= f.number_field :name_seq, class: "weui-input", min: 1 %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">电话</label></div>
+      <div class="weui-cell__bd"><%= f.telephone_field :phone, class: "weui-input" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">年级</label></div>
+      <div class="weui-cell__bd">
+        <%= f.select :grade_id, @grades.map { |grade| [ grade.name, grade.id ] }, {}, class: "weui-select", required: true %>
+      </div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">日校</label></div>
+      <div class="weui-cell__bd">
+        <%= f.select :day_school_id, @day_schools.map { |day_school| [ day_school.name, day_school.id ] }, { include_blank: "未设置" }, class: "weui-select" %>
+      </div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">日校班级</label></div>
+      <div class="weui-cell__bd"><%= f.text_field :day_school_class_name, class: "weui-input" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">学员分层</label></div>
+      <div class="weui-cell__bd"><%= f.text_field :layer, class: "weui-input" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">性别</label></div>
+      <div class="weui-cell__bd">
+        <%= f.select :gender, [ [ "男", "male" ], [ "女", "female" ] ], { include_blank: "未设置" }, class: "weui-select" %>
+      </div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">生日</label></div>
+      <div class="weui-cell__bd"><%= f.date_field :birthday, class: "weui-input" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">入学学期</label></div>
+      <div class="weui-cell__bd">
+        <%= f.select :in_semester_id, @semesters.map { |semester| [ semester.name, semester.id ] }, { include_blank: "未设置" }, class: "weui-select" %>
+      </div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">家庭住址</label></div>
+      <div class="weui-cell__bd"><%= f.text_field :address, class: "weui-input" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">备注</label></div>
+      <div class="weui-cell__bd"><%= f.text_area :remark, class: "weui-textarea", rows: 3 %></div>
+    </div>
+  </div>
+
+  <div class="m-form-tip">监护人信息请在电脑端修改。</div>
+
+  <div class="m-form-actions">
+    <%= f.submit "保存", class: "weui-btn weui-btn_primary" %>
+  </div>
+<% end %>

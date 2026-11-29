@@ -101,6 +101,26 @@ Rails.application.routes.draw do
       end
     end
   end
+  # 手机端（WeUI）：日常考勤与学员信息，复用同一登录会话与 Current 上下文
+  namespace :mobile, path: "m" do
+    root "home#index"
+    get "login", to: "sessions#new", as: :login
+    post "login", to: "sessions#create", as: :login_submit
+    delete "logout", to: "sessions#destroy", as: :logout
+    patch "context", to: "contexts#update", as: :context
+
+    resources :semester_klasses, only: [ :index ] do
+      member { get :attendance }
+      resources :courses, only: [] do
+        resources :attendances, only: [] do
+          member { put :mark }
+        end
+      end
+    end
+
+    resources :students, only: [ :index, :show, :edit, :update ]
+  end
+
   resource :session
   resources :passwords, param: :token
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html

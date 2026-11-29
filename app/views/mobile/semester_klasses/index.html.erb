@@ -1,0 +1,32 @@
+<% content_for :title, "班级考勤 · 维拓校务" %>
+<header class="m-topbar">
+  <div class="m-topbar__title">班级考勤</div>
+  <span class="m-topbar__extra"><%= Current.semester.name %></span>
+</header>
+
+<% if @sks.empty? %>
+  <div class="m-empty">
+    当前学期还没有班级
+    <div class="m-empty__hint">请在电脑端开班或从历史学期复制班级</div>
+  </div>
+<% else %>
+  <% @grade_groups.each do |grade, sks| %>
+    <div class="m-section-title">
+      <%= grade.name %> · <%= sks.size %> 个班 · 在班 <%= sks.sum { |sk| @active_counts.fetch(sk.id, 0) } %> 人
+    </div>
+    <div class="m-block">
+      <% sks.each do |sk| %>
+        <%= link_to attendance_mobile_semester_klass_path(sk), class: "m-card" do %>
+          <div class="m-card__title">
+            <span><%= sk.name %></span>
+            <span class="m-status"><%= sk.subject.name %></span>
+          </div>
+          <div class="m-card__hint">
+            <%= sk.teacher.name %> 老师 · 在班 <%= @active_counts.fetch(sk.id, 0) %> 人 ·
+            已开 <%= sk.courses.count(&:started?) %>/<%= sk.times.to_i %> 课
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

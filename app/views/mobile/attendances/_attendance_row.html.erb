@@ -1,0 +1,28 @@
+<% attendance = @attendance_by_cell[[@course.id, ks.id]] %>
+<% allowed = mobile_allowed_statuses(attendance) %>
+<div id="<%= dom_id(ks) %>" class="m-attendance-row">
+  <div class="m-attendance-row__name">
+    <%= ks.student.name %>
+    <div class="m-attendance-row__meta">
+      <%= ks.student.grade.name %>
+      <% if ks.student.day_school %><span> · <%= ks.student.day_school.name %></span><% end %>
+      <% if (suffix = ks.student.identity_suffix) %><span> · <%= suffix %></span><% end %>
+    </div>
+  </div>
+
+  <span class="m-status m-status--<%= mobile_status_style(attendance) %>"><%= mobile_status_label(attendance) %></span>
+
+  <% if attendance.nil? %>
+    <button type="button" class="m-attendance-row__action" disabled>未录入</button>
+  <% elsif allowed.empty? %>
+    <button type="button" class="m-attendance-row__action" disabled>
+      <%= attendance.transfer? ? "已转出" : (attendance.transfer_in? ? "转入" : "只读") %>
+    </button>
+  <% else %>
+    <button type="button" class="m-attendance-row__action"
+      data-action="click->sheet#open"
+      data-mark-url="<%= mark_mobile_semester_klass_course_attendance_path(@sk, @course, attendance) %>"
+      data-student-name="<%= ks.student.name %>"
+      data-allowed="<%= allowed.join(" ") %>">改状态</button>
+  <% end %>
+</div>

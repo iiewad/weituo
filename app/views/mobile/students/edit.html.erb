@@ -1,0 +1,7 @@
+<% content_for :title, "编辑 #{@student.name} · 维拓校务" %>
+<header class="m-topbar">
+  <%= link_to "‹", mobile_student_path(@student), class: "m-topbar__back", aria: { label: "返回学员详情" } %>
+  <div class="m-topbar__title">编辑学员</div>
+</header>
+
+<%= render "mobile/students/form" %>

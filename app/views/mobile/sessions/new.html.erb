@@ -1,0 +1,52 @@
+<% content_for :title, "登录 - 维拓校务管理平台" %>
+<div class="m-login">
+  <div class="m-login__hero">
+    <span class="m-login__ring m-login__ring--top"></span>
+    <span class="m-login__ring m-login__ring--bottom"></span>
+
+    <div class="m-login__brand-row">
+      <div class="m-login__brand-badge" aria-hidden="true">维</div>
+      <span>维拓校务管理平台</span>
+    </div>
+
+    <p class="m-login__eyebrow">新梦想教育</p>
+    <h2 class="m-login__headline">让教务管理<br>更清晰、更高效</h2>
+    <p class="m-login__desc">班级排课、学员考勤、学期报表集中管理，随时掌握教学运营全貌。</p>
+  </div>
+
+  <div class="m-login__panel">
+    <h1 class="m-login__title">欢迎回来</h1>
+    <p class="m-login__subtitle">登录维拓校务管理平台</p>
+
+    <% if (alert = flash[:alert]).present? %>
+      <div class="m-login__error" role="alert"><%= alert %></div>
+    <% end %>
+    <% if (notice = flash[:notice]).present? %>
+      <div class="m-login__notice" role="status"><%= notice %></div>
+    <% end %>
+
+    <%= form_with url: mobile_login_path, method: :post, class: "m-login__form" do |f| %>
+      <div class="m-field">
+        <%= f.label :name, "用户名", class: "m-field__label" %>
+        <%= f.text_field :name, class: "m-input", required: true, autofocus: true,
+              autocomplete: "username", autocapitalize: "none", autocorrect: "off",
+              placeholder: "请输入用户名", value: params[:name] %>
+      </div>
+
+      <div class="m-field">
+        <%= f.label :password, "密码", class: "m-field__label" %>
+        <%= f.password_field :password, class: "m-input", required: true,
+              autocomplete: "current-password", placeholder: "请输入密码", maxlength: 72 %>
+      </div>
+
+      <div class="m-login__submit">
+        <button type="submit" class="m-login__button">登录</button>
+      </div>
+    <% end %>
+
+    <p class="m-login__footer">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4" /></svg>
+      仅限内部人员使用 · 如遇问题请联系管理员
+    </p>
+  </div>
+</div>

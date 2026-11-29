@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <title><%= content_for(:title) || "维拓校务 · 手机版" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+
+    <%= stylesheet_link_tag "weui.min", "mobile", "data-turbo-track": "reload" %>
+    <%# weui.js 是 UMD 包，用普通 script 引入后通过全局 weui 调用 actionSheet / toast / confirm %>
+    <%= javascript_include_tag "weui.min", "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags "mobile" %>
+  </head>
+
+  <body data-weui-theme="light">
+    <main class="m-page<%= " m-page--auth" unless authenticated? %>">
+      <%= yield %>
+    </main>
+
+    <% if authenticated? %>
+      <%= render "mobile/shared/tabbar" %>
+    <% end %>
+
+    <div id="flash" class="m-flash">
+      <%# 登录页把提示放在表单上方，避免浮层盖住品牌区 %>
+      <%= render "mobile/shared/flash" unless controller_path == "mobile/sessions" %>
+    </div>
+
+    <%= yield :scripts %>
+  </body>
+</html>

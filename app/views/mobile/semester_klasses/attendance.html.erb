@@ -1,0 +1,39 @@
+<% content_for :title, "#{@sk.name} 考勤 · 维拓校务" %>
+<header class="m-topbar">
+  <%= link_to "‹", mobile_semester_klasses_path, class: "m-topbar__back", aria: { label: "返回班级列表" } %>
+  <div class="m-topbar__title"><%= @sk.name %></div>
+  <span class="m-topbar__extra"><%= @sk.teacher.name %></span>
+</header>
+
+<% if @started_courses.empty? %>
+  <div class="m-empty">
+    本班尚未开课
+    <div class="m-empty__hint">请先在电脑端开课，再来打考勤</div>
+  </div>
+<% else %>
+  <div class="m-tabs">
+    <% @courses.each do |course| %>
+      <% if course.started? %>
+        <%= link_to "第#{course.seq}课 #{mobile_date(course.start_date)}",
+              attendance_mobile_semester_klass_path(@sk, course_id: course.id),
+              class: "m-tab #{'m-tab--active' if course == @course}" %>
+      <% else %>
+        <span class="m-tab m-tab--disabled">第<%= course.seq %>课 未开课</span>
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="m-section-title">
+    第 <%= @course.seq %> 课 · <%= mobile_date(@course.start_date) %> ·
+    在班 <%= @klass_students.count { |ks| ks.status == "in" } %> 人
+    <% if @klass_ended %><span class="m-status m-status--neutral">全部课次已结束</span><% end %>
+  </div>
+
+  <div data-controller="sheet">
+    <div class="m-block">
+      <% @klass_students.each do |ks| %>
+        <%= render "mobile/attendances/attendance_row", ks: ks %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

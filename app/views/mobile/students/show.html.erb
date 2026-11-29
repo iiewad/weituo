@@ -1,0 +1,115 @@
+<% content_for :title, "#{@student.name} · 维拓校务" %>
+<header class="m-topbar">
+  <%= link_to "‹", mobile_students_path, class: "m-topbar__back", aria: { label: "返回学员列表" } %>
+  <div class="m-topbar__title"><%= @student.name %></div>
+  <%= link_to "编辑", edit_mobile_student_path(@student), class: "m-topbar__extra" %>
+</header>
+
+<div class="m-section-title">基本信息</div>
+<div class="weui-cells">
+  <div class="weui-cell">
+    <div class="weui-cell__bd">姓名</div>
+    <div class="weui-cell__ft"><%= @student.identity_label %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">年级</div>
+    <div class="weui-cell__ft"><%= @student.grade.name %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">性别</div>
+    <div class="weui-cell__ft"><%= mobile_gender_label(@student) %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">生日</div>
+    <div class="weui-cell__ft"><%= @student.birthday&.strftime("%Y-%m-%d") || "—" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">电话</div>
+    <div class="weui-cell__ft">
+      <% if @student.phone.present? %>
+        <%= link_to @student.phone, "tel:#{@student.phone}", class: "m-value-link" %>
+      <% else %>
+        —
+      <% end %>
+    </div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">日校</div>
+    <div class="weui-cell__ft"><%= @student.day_school&.name || "—" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">日校班级</div>
+    <div class="weui-cell__ft"><%= @student.day_school_class_name.presence || "—" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">学员分层</div>
+    <div class="weui-cell__ft"><%= @student.layer.presence || "—" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">入学学期</div>
+    <div class="weui-cell__ft"><%= @student.in_semester&.name || "—" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">推荐人</div>
+    <div class="weui-cell__ft"><%= @student.referrer&.name || "—" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">家庭住址</div>
+    <div class="weui-cell__ft"><%= @student.address.presence || "—" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__bd">备注</div>
+    <div class="weui-cell__ft"><%= @student.remark.presence || "—" %></div>
+  </div>
+</div>
+
+<div class="m-section-title">监护人</div>
+<% if @guardians.empty? %>
+  <div class="weui-cells">
+    <div class="weui-cell"><div class="weui-cell__bd">还没有登记监护人</div></div>
+  </div>
+<% else %>
+  <div class="weui-cells">
+    <% @guardians.each do |guardian| %>
+      <div class="weui-cell">
+        <div class="weui-cell__bd">
+          <%= guardian.name %>
+          <div class="m-student-row__meta">
+            <%= [ guardian.relationship, guardian.occupation ].compact_blank.join(" · ").presence || "监护人" %>
+          </div>
+        </div>
+        <div class="weui-cell__ft">
+          <% if guardian.phone.present? %>
+            <%= link_to guardian.phone, "tel:#{guardian.phone}", class: "m-value-link" %>
+          <% else %>
+            —
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+
+<div class="m-section-title">班级记录</div>
+<% if @klass_students.empty? %>
+  <div class="weui-cells">
+    <div class="weui-cell"><div class="weui-cell__bd">还没有入班记录</div></div>
+  </div>
+<% else %>
+  <div class="weui-cells">
+    <% @klass_students.each do |klass_student| %>
+      <% klass = klass_student.semester_klass %>
+      <div class="weui-cell">
+        <div class="weui-cell__bd">
+          <%= klass.name %>
+          <div class="m-student-row__meta">
+            <%= klass.semester.name %> · <%= klass.subject.name %> · <%= klass.teacher.name %> 老师
+          </div>
+        </div>
+        <div class="weui-cell__ft">
+          <%= { "in" => "在班", "out" => "退课", "transfer" => "转出" }.fetch(klass_student.status, klass_student.status) %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>

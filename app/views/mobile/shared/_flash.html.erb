@@ -1,0 +1,6 @@
+<% if (alert = flash[:alert]).present? %>
+  <div class="m-flash__item m-flash__item--error" role="alert"><%= alert %></div>
+<% end %>
+<% if (notice = flash[:notice]).present? %>
+  <div class="m-flash__item" role="status"><%= notice %></div>
+<% end %>

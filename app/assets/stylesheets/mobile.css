@@ -1,0 +1,654 @@
+/* 手机端 /m 专用样式：WeUI 之上的少量页面骨架与状态色，不参与 tailwind 构建。 */
+:root {
+  --m-tabbar-height: 56px;
+  --m-brand: #07c160;
+  --m-link: #576b95;
+}
+
+body {
+  background: #f5f6f8;
+  color: #191919;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.m-page {
+  padding-bottom: calc(var(--m-tabbar-height) + env(safe-area-inset-bottom) + 16px);
+}
+
+/* 顶部栏 */
+.m-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+  padding-top: env(safe-area-inset-top);
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  box-sizing: content-box;
+}
+
+.m-topbar__back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -8px;
+  color: #191919;
+  font-size: 20px;
+  text-decoration: none;
+}
+
+.m-topbar__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-topbar__extra {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--m-link);
+}
+
+/* 通用块 */
+.m-block {
+  margin: 12px 0;
+  background: #fff;
+}
+
+.m-section-title {
+  padding: 12px 16px 8px;
+  font-size: 13px;
+  color: #888;
+}
+
+.m-card {
+  display: block;
+  padding: 14px 16px;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+}
+
+.m-card + .m-card {
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.m-card__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.m-card__hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #888;
+}
+
+.m-empty {
+  padding: 48px 24px;
+  text-align: center;
+  font-size: 14px;
+  color: #888;
+}
+
+.m-empty__hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #b2b2b2;
+}
+
+/* 课次切换条 */
+.m-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 12px;
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  -webkit-overflow-scrolling: touch;
+}
+
+.m-tab {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: var(--m-link);
+  font-size: 13px;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.m-tab--active {
+  background: var(--m-link);
+  color: #fff;
+}
+
+.m-tab--disabled {
+  background: #f7f7f7;
+  color: #b2b2b2;
+}
+
+/* 考勤行 */
+.m-attendance-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #fff;
+}
+
+.m-attendance-row + .m-attendance-row {
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.m-attendance-row__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-attendance-row__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #888;
+}
+
+.m-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: #f2f3f5;
+  color: #555;
+}
+
+.m-status--success { background: #e8f8ef; color: #07c160; }
+.m-status--error { background: #fdecec; color: #fa5151; }
+.m-status--warning { background: #fff6e5; color: #fa9d3b; }
+.m-status--neutral { background: #f2f3f5; color: #888; }
+
+.m-attendance-row__action {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border: 1px solid var(--m-link);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--m-link);
+  font-size: 13px;
+}
+
+.m-attendance-row__action:disabled {
+  border-color: #d9d9d9;
+  color: #b2b2b2;
+}
+
+/* 底部导航 */
+.m-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #fff;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.m-tabbar__item {
+  flex: 1;
+  padding: 8px 0 6px;
+  text-align: center;
+  font-size: 12px;
+  color: #7a7e83;
+  text-decoration: none;
+}
+
+.m-tabbar__item--active {
+  color: var(--m-brand);
+}
+
+.m-tabbar__icon {
+  display: block;
+  height: 22px;
+  margin: 0 auto 2px;
+  font-size: 18px;
+  line-height: 22px;
+}
+
+/* 顶部提示 */
+.m-flash {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 16px;
+  right: 16px;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.m-flash__item {
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(23, 23, 23, 0.88);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+}
+
+.m-flash__item--error {
+  background: rgba(250, 81, 81, 0.94);
+}
+
+/* 学员列表 */
+.m-student-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+}
+
+.m-student-row + .m-student-row {
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.m-student-row__name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.m-student-row__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #888;
+}
+
+.m-student-row__phone {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--m-link);
+}
+
+/* 筛选 chips */
+.m-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 12px;
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  -webkit-overflow-scrolling: touch;
+}
+
+.m-chip {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: #555;
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.m-chip--active {
+  background: var(--m-link);
+  color: #fff;
+}
+
+/* 分页 */
+.m-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: #888;
+}
+
+.m-pager a {
+  color: var(--m-link);
+  text-decoration: none;
+}
+
+.m-pager__disabled {
+  color: #c8c9cc;
+}
+
+/* 表单辅助 */
+.m-form-tip {
+  padding: 8px 16px 0;
+  font-size: 12px;
+  color: #888;
+}
+
+.m-form-actions {
+  padding: 20px 16px;
+}
+
+.m-detail-value--link {
+  color: var(--m-link);
+  text-decoration: none;
+}
+
+/* 工作台统计 */
+.m-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.m-stat {
+  padding: 16px;
+  background: #fff;
+  text-align: center;
+}
+
+.m-stat__value {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.m-stat__label {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #888;
+}
+
+.m-arrow {
+  color: #c8c9cc;
+  font-weight: 400;
+}
+
+/* 搜索 */
+.m-search {
+  padding: 10px 12px;
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.m-search input[type="search"] {
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #f2f3f5;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+/* 详情 / 表单 */
+.m-value-link {
+  color: var(--m-link);
+  text-decoration: none;
+}
+
+/* weui.js 的 actionsheet：当前状态不允许改成的项置灰 */
+.m-actionsheet__cell--disabled {
+  color: #c8c9cc;
+}
+
+/* 表单错误 */
+.m-form-errors {
+  padding: 4px 0;
+  color: #fa5151;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* 登录页：与电脑端登录页同一套品牌渐变与文案结构（窄屏版） */
+.m-page--auth {
+  padding-bottom: 0;
+}
+
+.m-login {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  background: #f7f8fa;
+}
+
+.m-login__hero {
+  position: relative;
+  overflow: hidden;
+  padding: calc(env(safe-area-inset-top) + 26px) 24px 64px;
+  color: #fff;
+  background-image:
+    radial-gradient(circle at 18% 20%, oklch(72% 0.12 186 / 0.35), transparent 45%),
+    radial-gradient(circle at 82% 78%, oklch(62% 0.16 258 / 0.45), transparent 50%),
+    linear-gradient(150deg, oklch(30% 0.06 258), oklch(45% 0.12 235) 55%, oklch(62% 0.11 190));
+}
+
+.m-login__ring {
+  position: absolute;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.m-login__ring--top {
+  top: -56px;
+  right: -72px;
+  width: 200px;
+  height: 200px;
+}
+
+.m-login__ring--bottom {
+  bottom: -90px;
+  left: -60px;
+  width: 210px;
+  height: 210px;
+}
+
+.m-login__brand-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.m-login__brand-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(6px);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.m-login__eyebrow {
+  position: relative;
+  margin-top: 32px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.m-login__headline {
+  position: relative;
+  margin-top: 8px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.m-login__desc {
+  position: relative;
+  margin-top: 10px;
+  max-width: 19em;
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.m-login__panel {
+  position: relative;
+  flex: 1;
+  margin-top: -32px;
+  padding: 28px 24px calc(env(safe-area-inset-bottom) + 24px);
+  border-radius: 24px 24px 0 0;
+  background: #fff;
+}
+
+.m-login__title {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.m-login__subtitle {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.m-login__form {
+  margin-top: 24px;
+}
+
+.m-field + .m-field {
+  margin-top: 16px;
+}
+
+.m-field__label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.m-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #f3f4f6;
+  color: #111827;
+  font-size: 15px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.m-input::placeholder {
+  color: #9ca3af;
+}
+
+.m-input:focus {
+  border-color: oklch(52% 0.17 258 / 0.6);
+  background: #fff;
+  box-shadow: 0 0 0 3px oklch(52% 0.17 258 / 0.12);
+}
+
+.m-login__submit {
+  margin-top: 24px;
+}
+
+.m-login__button {
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background-image: linear-gradient(135deg, oklch(52% 0.17 258), oklch(60% 0.13 215) 55%, oklch(72% 0.12 186));
+  box-shadow: 0 8px 20px oklch(52% 0.17 258 / 0.25);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.m-login__button:active {
+  opacity: 0.9;
+}
+
+.m-login__error,
+.m-login__notice {
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.m-login__error {
+  background: #fdecec;
+  color: #fa5151;
+}
+
+.m-login__notice {
+  background: #e8f8ef;
+  color: #07773f;
+}
+
+.m-login__footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 28px;
+  color: rgba(17, 24, 39, 0.4);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.m-login__footer svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+/* WeUI 按钮统一用 flex 居中文字：input/button 两种标签在 iOS 上的基线不一致 */
+.weui-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 0;
+  text-align: center;
+  line-height: 1.4;
+  -webkit-appearance: none;
+  appearance: none;
+}
