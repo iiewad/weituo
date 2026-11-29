@@ -34,7 +34,18 @@ class AdminControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal campuses(:campuse_1).id, session[:current_campuse_id]
     assert_equal schools(:school_1).id, session[:current_school_id]
-    assert_equal semesters(:semester_current).id, session[:current_semester_id]
+    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_current).name)} ·/
+  end
+
+  test "current semester follows the flag set in semester management" do
+    sign_in_as users(:one)
+
+    semesters(:semester_next).update!(current: true)
+    get root_path
+
+    assert_response :success
+    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_next).name)} ·/
+    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_current).name)} ·/, count: 0
   end
 
   test "user without any campus authorization is signed out with a hint" do

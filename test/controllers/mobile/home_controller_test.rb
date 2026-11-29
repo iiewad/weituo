@@ -24,14 +24,14 @@ class Mobile::HomeControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "选班级、选课次", response.body
   end
 
-  test "context update switches the semester in the session" do
+  test "context update switches the campus and ignores the semester param" do
     patch mobile_context_path, params: {
       campuse_id: campuses(:campuse_1).id, semester_id: semesters(:semester_previous).id
     }
 
     assert_redirected_to mobile_root_path
-    assert_equal semesters(:semester_previous).id, session[:current_semester_id]
     assert_equal campuses(:campuse_1).id, session[:current_campuse_id]
+    assert_nil session[:current_semester_id]
   end
 
   test "context update rejects campuses the account cannot access" do

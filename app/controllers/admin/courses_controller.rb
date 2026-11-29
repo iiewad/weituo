@@ -1,6 +1,6 @@
 class Admin::CoursesController < AdminController
   def start
-    @sk = campuse_semester_klasses.find(params[:semester_klass_id])
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     @course = @sk.courses.find(params[:id])
 
     if @course.start!
@@ -19,7 +19,7 @@ class Admin::CoursesController < AdminController
   # 批量开课：把截至所选课次的未开课课次按顺序依次开课；
   # 首节日期可自定义，之后各节按间隔天数累加（默认今天 / 7 天）
   def start_through
-    @sk = campuse_semester_klasses.find(params[:semester_klass_id])
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     through_seq = params[:through_seq].to_i
     courses = @sk.courses.where(seq: ..through_seq).where(start_date: nil).order(:seq).to_a
 
@@ -46,7 +46,7 @@ class Admin::CoursesController < AdminController
   # 修改已开课课次的开课日期：默认只改当前课次，
   # 勾选「后续已开课课次按间隔顺延」时把后面已开课的课次按新日期逐个累加
   def reschedule
-    @sk = campuse_semester_klasses.find(params[:semester_klass_id])
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     @course = @sk.courses.find(params[:id])
 
     unless @course.started?

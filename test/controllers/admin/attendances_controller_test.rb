@@ -308,25 +308,12 @@ test "mark transfer_out streams a row replacement and leaves the enrollment unto
       .attendances.find_by(klass_student_id: klass_students(:ks_2).id)
   end
 
-  test "cannot mark attendance from a semester that is not current" do
+  test "can backfill attendance for a previous semester's class" do
     sk = semester_klasses(:sk_math_1)
     course = sk.courses.find_by!(seq: 1)
     course.start!
     attendance = course.attendances.find_by!(klass_student_id: klass_students(:ks_1).id)
 
-    put mark_admin_semester_klass_course_attendance_path(sk, course, attendance, status: "absent")
-
-    assert_response :not_found
-    assert_equal "normal", attendance.reload.status
-  end
-
-  test "switching semester allows backfilling attendance for that semester" do
-    sk = semester_klasses(:sk_math_1)
-    course = sk.courses.find_by!(seq: 1)
-    course.start!
-    attendance = course.attendances.find_by!(klass_student_id: klass_students(:ks_1).id)
-
-    get switch_thread_semester_admin_semester_path(semesters(:semester_previous))
     put mark_admin_semester_klass_course_attendance_path(sk, course, attendance, status: "absent")
 
     assert_redirected_to admin_semester_klass_path(sk)

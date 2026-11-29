@@ -15,8 +15,7 @@ class ReservationBatchTest < ApplicationSystemTestCase
     first = Reservation.create!(student: students(:student_7_1), **attrs)
     second = Reservation.create!(student: students(:student_7_2), **attrs)
 
-    visit switch_thread_semester_admin_semester_path(semesters(:semester_next))
-    visit admin_reservations_path
+    visit admin_reservations_path(semester_id: semesters(:semester_next).id)
 
     find("input[data-reservation-select-target='rowCheckbox'][value='#{first.id}']").check
     find("input[data-reservation-select-target='rowCheckbox'][value='#{second.id}']").check

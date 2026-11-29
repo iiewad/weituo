@@ -1,8 +1,11 @@
 class Admin::ReservationsController < AdminController
   before_action -> { require_capability!(:view_reservations, message: "无权限访问该页面") }
 
-  # 预留表：只列出目标学期为当前所选学期的预留，可按学员姓名 / 年级 / 科目 / 班型 / 教师 / 状态筛选
+  # 预留表：列出目标学期为页头所选学期（默认当前学期）的预留，可按学员姓名 / 年级 / 科目 / 班型 / 教师 / 状态筛选
   def index
+    @semester = selected_semester
+    @semester_options = semester_filter_options(@semester)
+    @semester_label = @semester_options.find { |_, id| id == @semester&.id }&.first
     @grades = Current.campuse.grades.order(:level)
     @subjects = Current.campuse.subjects.order(:id)
     @teachers = Current.campuse.teachers.includes(:subject).order(:name)
@@ -10,8 +13,8 @@ class Admin::ReservationsController < AdminController
 
     @q = Reservation.ransack(params[:q])
     scope = visible_reservations.merge(@q.result).ordered_by_target
-    # 只列出目标学期为当前所选学期的预留；看其它学期请先切换学期
-    scope = scope.where(semester_id: Current.semester.id) if Current.semester
+    # 只列出目标学期为页头所选学期的预留；看其它学期直接在页头切换
+    scope = scope.where(semester_id: @semester.id) if @semester
     scope = scope.pending if @status == "pending"
     scope = scope.generated if @status == "generated"
 
@@ -122,7 +125,19 @@ class Admin::ReservationsController < AdminController
     end
 
     def index_params
-      { q: params[:q]&.to_unsafe_h, status: params[:status] }.compact
+      { q: params[:q]&.to_unsafe_h, status: params[:status], semester_id: params[:semester_id] }.compact
+    end
+
+    # 预留按「源学期 → 目标学期」成对发生，筛选项用「A续B」展示（如 26暑续26寒）；
+    # 最早一个学期没有前序学期，不可能是目标学期，因此不出现在选项里。
+    def semester_filter_options(semester)
+      semesters = Current.campuse.semesters.order(:seq).to_a
+      options = semesters.each_cons(2).map do |previous, target|
+        [ "#{previous.name}续#{target.name}", target.id ]
+      end
+      # 当前学期没有前序学期时仍要能显示当前页，补一个普通名称选项
+      options.unshift([ semester.name, semester.id ]) if semester && options.none? { |_, id| id == semester.id }
+      options
     end
 
     # 超级管理员不受年级限制；管理员限授权年级；年级主任再限授权班型。

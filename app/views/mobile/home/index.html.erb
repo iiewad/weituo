@@ -8,16 +8,13 @@
      data-controller="context"
      data-context-url-value="<%= mobile_context_path %>"
      data-context-campus-id-value="<%= Current.campuse.id %>"
-     data-context-semester-id-value="<%= Current.semester&.id %>"
-     data-context-campuses-value="<%= @campuses.map { |campuse| { id: campuse.id, name: campuse.name } }.to_json %>"
-     data-context-semesters-by-campus-value="<%= @semesters_by_campus.to_json %>">
+     data-context-campuses-value="<%= @campuses.map { |campuse| { id: campuse.id, name: campuse.name } }.to_json %>">
   <div class="weui-cell weui-cell_access" role="button" tabindex="0"
        data-action="click->context#chooseCampus keydown.enter->context#chooseCampus">
     <div class="weui-cell__bd">当前校区</div>
     <div class="weui-cell__ft"><%= Current.campuse.name %></div>
   </div>
-  <div class="weui-cell weui-cell_access" role="button" tabindex="0"
-       data-action="click->context#chooseSemester keydown.enter->context#chooseSemester">
+  <div class="weui-cell">
     <div class="weui-cell__bd">当前学期</div>
     <div class="weui-cell__ft"><%= Current.semester&.name || "未设置" %></div>
   </div>

@@ -6,10 +6,6 @@ class Mobile::HomeController < MobileController
     else
       0
     end
-    @campuses = Current.user.campuses.includes(:semesters).order(:id)
-    # 切换校区后接着选该校区学期（校区与学期是一对多，级联选择）
-    @semesters_by_campus = @campuses.to_h do |campuse|
-      [ campuse.id, campuse.semesters.sort_by(&:seq).map { |semester| { id: semester.id, name: semester.name } } ]
-    end
+    @campuses = Current.user.campuses.order(:id)
   end
 end

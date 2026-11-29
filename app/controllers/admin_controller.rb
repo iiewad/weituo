@@ -52,11 +52,42 @@ class AdminController < ApplicationController
       access.klass_genre_allowed?(genre)
     end
 
-    # 当前校区、当前学期、授权年级内的班级；与页面展示范围保持一致，避免跨学期改数据
+    # 当前校区、当前学期、授权年级内的班级；列表类页面默认取当前学期
     def campuse_semester_klasses
       scope = visible_klasses(Current.campuse.semester_klasses)
       scope = scope.where(semester_id: Current.semester.id) if Current.semester
       scope
+    end
+
+    # 按 id 打开的班级详情 / 考勤 / 报名等页面：不限学期（可从班级列表筛选进入历史学期），
+    # 但仍限当前校区、授权年级与年级主任的班级归属
+    def campuse_klasses
+      visible_klasses(Current.campuse.semester_klasses)
+    end
+
+    # 可写班级：历史学期允许补录与修正，未来学期在开始前只读，
+    # 需要调整未来学期请先在「学期管理」把它设为当前学期
+    def campuse_writable_klasses
+      return campuse_klasses unless Current.semester
+
+      campuse_klasses.where(
+        semester_id: Current.campuse.semesters.where("seq <= ?", Current.semester.seq).select(:id)
+      )
+    end
+
+    # 页面的学期筛选（班级列表用 q[semester_id_eq]，预留表 / 导出用 semester_id）：
+    # 只解析当前校区内的学期，非法或跨校区 id 回落到当前学期
+    def selected_semester
+      raw_id = params[:semester_id].presence || ransack_semester_id
+      Current.campuse.semesters.find_by(id: raw_id) || Current.semester
+    end
+
+    def ransack_semester_id
+      q = params[:q]
+      q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
+      return nil unless q.is_a?(Hash)
+
+      q["semester_id_eq"].presence || q[:semester_id_eq].presence
     end
 
     # 切换学期 / 校区后回到班级详情等带 id 的页面会跨上下文 RecordNotFound，这类页面改回班级列表
@@ -98,13 +129,9 @@ class AdminController < ApplicationController
       Current.school = campuse.school
       session[:current_school_id] = campuse.school_id
 
+      # 当前学期只认学期管理里的「当前学期」标记（semesters.current），不再支持会话内切换
       semesters = campuse.semesters
-      semester = semesters.find_by(id: session[:current_semester_id])
-      unless semester
-        semester = Semester.current(campuse.id) || semesters.order(:seq).last
-        session[:current_semester_id] = semester&.id
-      end
-      Current.semester = semester
+      Current.semester = Semester.current(campuse.id) || semesters.order(:seq).last
     end
 
     # 新建校区在创建学期之前没有 Current.semester，依赖学期的页面统一引导去「学期管理」，

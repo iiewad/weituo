@@ -97,11 +97,7 @@ Rails.application.routes.draw do
     end
     resources :audit_logs, only: [ :index ]
     resource :account, only: [ :edit, :update ], controller: "accounts"
-    resources :semesters, only: [ :index, :create, :update, :destroy ] do
-      member do
-        get :switch_thread_semester
-      end
-    end
+    resources :semesters, only: [ :index, :create, :update, :destroy ]
     resources :schools, only: [ :index, :update ] do
       resources :campuses do
         member do

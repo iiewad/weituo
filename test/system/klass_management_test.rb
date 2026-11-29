@@ -51,8 +51,7 @@ class KlassManagementTest < ApplicationSystemTestCase
     # 学员年级与班级年级一致才可进班：生成班级前先把学员升级到预留的目标年级
     students(:student_7_1).update!(grade: grades(:grade_8))
 
-    visit switch_thread_semester_admin_semester_path(semesters(:semester_next))
-    visit admin_reservations_path
+    visit admin_reservations_path(semester_id: semesters(:semester_next).id)
     assert_text "待分班"
 
     reservation = Reservation.find_by!(student: students(:student_7_1), semester: semesters(:semester_next))

@@ -3,23 +3,19 @@ require "test_helper"
 class RequestContextTest < ActionDispatch::IntegrationTest
   setup { sign_in_as users(:one) }
 
-  test "切换学期后班级列表按当前学期过滤" do
+  test "班级列表默认当前学期，可通过学期筛选查看其它学期" do
     get admin_semester_klasses_path
     assert_response :success
     assert_match semester_klasses(:sk_math_2).name, response.body
     assert_no_match semester_klasses(:sk_math_1).name, response.body
 
-    switch_to_semester(semesters(:semester_previous))
-
-    get admin_semester_klasses_path
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_previous).id })
     assert_response :success
     assert_match semester_klasses(:sk_math_1).name, response.body
     assert_no_match semester_klasses(:sk_math_2).name, response.body
   end
 
-  test "切换学期后可打开该学期的班级详情" do
-    switch_to_semester(semesters(:semester_previous))
-
+  test "其它学期的班级可以直接按 id 打开详情" do
     get admin_semester_klass_path(semester_klasses(:sk_math_1))
 
     assert_response :success
@@ -42,12 +38,6 @@ class RequestContextTest < ActionDispatch::IntegrationTest
     assert_match other_sk.name, response.body
     assert_no_match semester_klasses(:sk_math_2).name, response.body
   end
-
-  private
-    def switch_to_semester(semester)
-      get switch_thread_semester_admin_semester_path(semester), headers: { "HTTP_REFERER" => root_path }
-      assert_redirected_to root_path
-    end
 end
 
 class ManagerScopeTest < ActionDispatch::IntegrationTest

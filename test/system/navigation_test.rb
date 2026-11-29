@@ -37,17 +37,14 @@ class NavigationTest < ApplicationSystemTestCase
     assert_selector "label.drawer-button", text: "详情"
   end
 
-  test "顶栏切换学期后班级列表随之更新" do
+  test "班级列表可通过学期筛选查看其它学期" do
     visit admin_semester_klasses_path
     assert_text semester_klasses(:sk_math_2).name
     assert_no_text semester_klasses(:sk_math_1).name
 
-    find(".dropdown-end [role=button]").click
-    click_link semesters(:semester_previous).name
-    # 链接由 Turbo 异步导航，等切换请求落地再进入列表页，避免竞态。
-    assert_text "学期切换成功"
+    # 学期筛选切换后自动提交，列表与统计卡一起更新
+    select semesters(:semester_previous).name, from: "q_semester_id_eq"
 
-    visit admin_semester_klasses_path
     assert_text semester_klasses(:sk_math_1).name
     assert_no_text semester_klasses(:sk_math_2).name
   end

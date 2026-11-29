@@ -1,5 +1,5 @@
 <% content_for :page_title, "预留表" %>
-<% content_for :page_subtitle, [ Current.semester&.name, Current.campuse&.name ].compact.join(" · ") %>
+<% content_for :page_subtitle, [ @semester_label || @semester&.name, Current.campuse&.name ].compact.join(" · ") %>
 
 <%= turbo_frame_tag "reservations_content" do %>
   <%= render "admin/shared/alert" if turbo_frame_request? %>

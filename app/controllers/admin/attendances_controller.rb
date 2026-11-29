@@ -11,7 +11,7 @@ class Admin::AttendancesController < AdminController
     .merge("rejoin" => "重新加入", "transfer_out" => "标记为转出").freeze
 
   def mark
-    @sk = campuse_semester_klasses.find(params[:semester_klass_id])
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     @course = @sk.courses.find(params[:course_id])
     @attendance = @course.attendances.find(params[:id])
     status = params[:status].to_s
@@ -66,7 +66,7 @@ class Admin::AttendancesController < AdminController
 
   # 转出引导：把学员转出当前班的同时加入目标班，保留原班考勤历史。
   def transfer
-    @sk = campuse_semester_klasses.find(params[:semester_klass_id])
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     @course = @sk.courses.find(params[:course_id])
     @attendance = @course.attendances.find(params[:id])
     @student = @attendance.klass_student.student

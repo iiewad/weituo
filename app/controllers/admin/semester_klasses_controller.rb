@@ -10,13 +10,19 @@ class Admin::SemesterKlassesController < AdminController
     only: :update_reserve_setting
 
   def export_attendances
+    semester = selected_semester
+    if semester.blank?
+      redirect_to admin_semester_klasses_path, alert: "当前校区还没有学期"
+      return
+    end
+
     send_data AttendanceWorkbook.new(
       campuse: Current.campuse,
-      semester: Current.semester,
+      semester: semester,
       grade_ids: allowed_grade_ids,
       grade_director_id: grade_director? ? Current.user.id : nil
     ).to_xlsx,
-      filename: "班级考勤表-#{Current.semester.name}-#{Current.campuse.name}.xlsx",
+      filename: "班级考勤表-#{semester.name}-#{Current.campuse.name}.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       disposition: "attachment"
   end
@@ -38,10 +44,12 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def index
-    @q = SemesterKlass.ransack(params[:q])
+    @semesters = Current.campuse.semesters.order(:seq)
+    @semester = selected_semester
+    @q = SemesterKlass.ransack(klass_search_params)
     @sks = visible_klasses(@q.result).where(
       campuse_id: Current.campuse.id,
-      semester_id: Current.semester.id,
+      semester_id: @semester&.id,
     ).includes(:grade, :subject, :teacher, :grade_director, :courses).distinct.to_a
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
@@ -105,7 +113,7 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    @sk = campuse_semester_klasses.find(params[:id])
+    @sk = campuse_writable_klasses.find(params[:id])
     new_genre = params.dig(:semester_klass, :genre)
     if grade_director? && new_genre.present? && new_genre != @sk.genre && !allowed_genre_codes.include?(new_genre)
       redirect_to admin_semester_klasses_path, alert: "无权开设该班型的班级"
@@ -132,7 +140,7 @@ class Admin::SemesterKlassesController < AdminController
 
   # 删除班级：已开课的班级保留考勤历史，不允许删除
   def destroy
-    @sk = campuse_semester_klasses.find(params[:id])
+    @sk = campuse_writable_klasses.find(params[:id])
 
     if @sk.courses.where.not(start_date: nil).exists?
       redirect_to admin_semester_klass_path(@sk), alert: "班级已有开课记录，不能删除"
@@ -193,7 +201,7 @@ class Admin::SemesterKlassesController < AdminController
       if target_semester == Current.semester
         redirect_to admin_semester_klass_path(@sk), notice: "复制成功，已生成 #{@sk.name}"
       else
-        source = campuse_semester_klasses.find_by(id: params[:return_klass_id]) if params[:return_klass_id].present?
+        source = campuse_klasses.find_by(id: params[:return_klass_id]) if params[:return_klass_id].present?
         destination = source ? admin_semester_klass_path(source) : copy_admin_semester_klasses_path(target_semester_id: target_semester.id)
         redirect_to destination, notice: "复制成功，已在 #{target_semester.name} 生成 #{@sk.name}"
       end
@@ -204,8 +212,7 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def export_attendance
-    @sk = visible_klasses(Current.semester.semester_klasses.where(campuse_id: Current.campuse.id))
-      .find(params[:id])
+    @sk = campuse_klasses.find(params[:id])
     send_data AttendanceSheet.new(@sk).to_xlsx,
       filename: "#{@sk.name}-#{@sk.semester.name}-考勤表.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -214,7 +221,7 @@ class Admin::SemesterKlassesController < AdminController
 
   # 预留下学期：把在班学员登记到预留表（目标年级 / 班型 / 教师可不同），分班在预留表中完成
   def reserve
-    @sk = campuse_semester_klasses.find(params[:id])
+    @sk = campuse_writable_klasses.find(params[:id])
     next_semester = @sk.semester.related_next_semester
 
     if next_semester.blank?
@@ -277,18 +284,24 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def show
-    @sk = visible_klasses(Current.semester.semester_klasses.where(campuse_id: Current.campuse.id))
+    @sk = campuse_klasses
       .includes(:semester, :grade, :subject, :teacher, :grade_director)
       .find(params[:id])
     set_klass_context
   end
 
   private
+  # 学期由 selected_semester 单独解析，避免失效 / 跨校区的 semester_id_eq 继续参与 ransack 导致空列表
+  def klass_search_params
+    q = params[:q]
+    q.respond_to?(:except) ? q.except(:semester_id_eq) : q
+  end
+
   # 班级详情页上下文；考勤行流式替换只需 set_klass_row_context
   def set_klass_context
     @sks = visible_klasses(SemesterKlass.where(
       campuse_id: Current.campuse.id,
-      semester_id: Current.semester.id,
+      semester_id: @sk.semester_id,
     )).includes(:grade, :subject, :teacher)
     set_klass_row_context
     @archived_klass_students = @sk.archived_klass_students.includes(:student).order(archived_at: :desc).to_a

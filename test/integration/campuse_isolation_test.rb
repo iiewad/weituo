@@ -26,10 +26,7 @@ class CampuseIsolationTest < ActionDispatch::IntegrationTest
     assert_no_match "隔离数学", response.body
   end
 
-  test "不能切换或修改另一校区的学期" do
-    get switch_thread_semester_admin_semester_path(@other_current), headers: { "HTTP_REFERER" => root_path }
-    assert_response :not_found
-
+  test "不能修改另一校区的学期" do
     put admin_semester_path(@other_current), params: { semester: { name: "篡改" } }
     assert_response :not_found
     assert_equal "隔离当前学期", @other_current.reload.name

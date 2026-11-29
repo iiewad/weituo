@@ -101,57 +101,13 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_match "超级管理员", flash[:alert]
   end
 
-  test "managers can still switch the thread semester" do
-    sign_in_as users(:two)
+  test "setting the current semester changes the default semester of class list" do
+    put admin_semester_path(semesters(:semester_next)), params: { semester: { current: "1" } }
 
-    get switch_thread_semester_admin_semester_path(semesters(:semester_next)), headers: { "HTTP_REFERER" => root_path }
+    get admin_semester_klasses_path
 
-    assert_redirected_to root_path
-    assert_equal semesters(:semester_next).id, session[:current_semester_id]
-  end
-
-  test "switch thread semester" do
-    get switch_thread_semester_admin_semester_path(semesters(:semester_next)), headers: { "HTTP_REFERER" => root_path }
-    assert_redirected_to root_path
-    assert_equal semesters(:semester_next).id, session[:current_semester_id]
-  end
-
-  test "switching from a class detail page lands on the class list" do
-    sk = semester_klasses(:sk_math_2)
-
-    get switch_thread_semester_admin_semester_path(semesters(:semester_next)),
-      headers: { "HTTP_REFERER" => admin_semester_klass_path(sk) }
-
-    assert_redirected_to admin_semester_klasses_path
-    assert_equal semesters(:semester_next).id, session[:current_semester_id]
-  end
-
-  test "switching from a class edit page lands on the class list" do
-    sk = semester_klasses(:sk_math_2)
-
-    get switch_thread_semester_admin_semester_path(semesters(:semester_next)),
-      headers: { "HTTP_REFERER" => edit_admin_semester_klass_path(sk) }
-
-    assert_redirected_to admin_semester_klasses_path
-    assert_equal semesters(:semester_next).id, session[:current_semester_id]
-  end
-
-  test "switching from a collection report returns to that report" do
-    get switch_thread_semester_admin_semester_path(semesters(:semester_next)),
-      headers: { "HTTP_REFERER" => admin_statistics_reports_path }
-
-    assert_redirected_to admin_statistics_reports_path
-    assert_equal semesters(:semester_next).id, session[:current_semester_id]
-  end
-
-  test "cannot switch to a semester from another campuse" do
-    other_campuse = Campuse.create!(name: "其他校区", school: schools(:school_1))
-    other_semester = other_campuse.semesters.create!(
-      name: "其他学期", seq: 1
-    )
-
-    get switch_thread_semester_admin_semester_path(other_semester)
-
-    assert_response :not_found
+    assert_response :success
+    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_next).name)} ·/
+    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_current).name)} ·/, count: 0
   end
 end

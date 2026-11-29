@@ -107,11 +107,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.to_html, "9_学生1"
   end
 
-  test "detail drawer shows every semester's classes regardless of the selected semester" do
+  test "detail drawer shows every semester's classes" do
     student = students(:student_7_1)
 
-    # 切到最早的学期，仍要看到更晚学期的班级记录
-    get switch_thread_semester_admin_semester_path(semesters(:semester_previous))
+    # 学员班级历史不随当前学期过滤，更早 / 更晚学期都要看到
     get admin_students_path
 
     assert_response :success
@@ -120,7 +119,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.text, semester_klasses(:sk_math_2).name
   end
 
-  test "detail drawer shows the viewed semester's class even when it is newer than the flagged current semester" do
+  test "detail drawer shows a class newer than the flagged current semester" do
     student = students(:student_7_1)
     next_klass = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_next),
@@ -129,8 +128,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     )
     KlassStudent.create!(semester_klass: next_klass, student: student, status: "in")
 
-    # 切换到比学校 current 标记（semester_current, seq=2）更新的学期（semester_next, seq=3）
-    get switch_thread_semester_admin_semester_path(semesters(:semester_next))
+    # 班级比 current 标记（semester_current, seq=2）更新（semester_next, seq=3）也要展示
     get admin_students_path
 
     assert_response :success

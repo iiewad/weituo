@@ -12,7 +12,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: "班级管理"
     assert_select "h2", text: "七年级"
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']", count: 1
-    assert_select "a[href='#{export_attendances_admin_semester_klasses_path}']", text: /导出考勤/
+    assert_select "a[href='#{export_attendances_admin_semester_klasses_path(semester_id: semesters(:semester_current).id)}']", text: /导出考勤/
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_1))}']", count: 0
   end
 
@@ -26,6 +26,26 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     # 顶部操作区与空状态各一个「开班」入口，打开同一个开班抽屉
     assert_select "label[for='drawer-klass-new']", count: 2, text: "开班"
     assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 2
+  end
+
+  test "invalid or cross-campus semester filter falls back to the current semester" do
+    other = Campuse.create!(name: "其他学期校区", school: schools(:school_1))
+    other_semester = other.semesters.create!(name: "其他学期", seq: 1)
+
+    get admin_semester_klasses_path(q: { semester_id_eq: other_semester.id })
+
+    assert_response :success
+    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']", count: 1
+    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_current).name)} ·/
+  end
+
+  test "empty other semester explains that the semester has no classes" do
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_next).id })
+
+    assert_response :success
+    assert_select "p", text: "该学期还没有班级"
+    assert_select "p", text: "没有符合条件的班级", count: 0
+    assert_select "label[for='drawer-klass-new']", count: 0
   end
 
   test "index filters classes by student name" do
@@ -284,14 +304,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "reserve requires a next semester" do
+    semesters(:semester_next).update!(current: true)
     sk = SemesterKlass.create!(
       semester: semesters(:semester_next), campuse: campuses(:campuse_1),
       grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
       genre: "TG", seq: 7, times: 1
     )
     KlassStudent.create!(semester_klass: sk, student: students(:student_7_1), status: "in")
-    # 班级属于下学期，先切到该学期再操作
-    get switch_thread_semester_admin_semester_path(semesters(:semester_next))
 
     post reserve_admin_semester_klass_path(sk), params: { student_ids: [ students(:student_7_1).id ] }
 
@@ -651,6 +670,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "不能删除", flash[:alert]
   end
 
+  test "future semester classes stay read-only until flagged current" do
+    sk = SemesterKlass.create!(
+      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 61, times: 1
+    )
+
+    delete admin_semester_klass_path(sk)
+
+    assert_response :not_found
+    assert SemesterKlass.exists?(sk.id)
+  end
+
   test "transfer drawer orders target classes by phase, genre and seq" do
     sk = semester_klasses(:sk_math_2)
     SemesterKlass.create!(
@@ -798,10 +830,26 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, "学员"
   end
 
-  test "cannot export a class outside the current semester" do
-    get export_attendance_admin_semester_klass_path(semester_klasses(:sk_math_1))
+  test "exports only the selected semester's classes" do
+    get export_attendances_admin_semester_klasses_path(semester_id: semesters(:semester_previous).id)
 
-    assert_response :not_found
+    assert_response :success
+    workbook = Zip::File.open_buffer(StringIO.new(response.body))
+    sheets = workbook.read("xl/workbook.xml").force_encoding("UTF-8")
+    assert_includes sheets, semester_klasses(:sk_math_1).name
+    assert_not_includes sheets, semester_klasses(:sk_math_2).name
+  end
+
+  test "exports a class from another semester" do
+    sk = semester_klasses(:sk_math_1)
+
+    get export_attendance_admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_equal "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.media_type
+    workbook = Zip::File.open_buffer(StringIO.new(response.body))
+    strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
+    assert_includes strings, sk.name
   end
 
   test "copy lists historical classes with their source details" do

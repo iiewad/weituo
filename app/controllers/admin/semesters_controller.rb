@@ -1,5 +1,5 @@
 class Admin::SemestersController < AdminController
-  before_action :require_admin, except: :switch_thread_semester
+  before_action :require_admin
 
   def index
     @semesters = Current.campuse.semesters.order(:seq)
@@ -32,13 +32,6 @@ class Admin::SemestersController < AdminController
 
     semester.destroy
     redirect_to admin_semesters_path, notice: "学期「#{semester.name}」已删除"
-  end
-
-  def switch_thread_semester
-    @semester = Current.campuse.semesters.find(params[:id])
-    session[:current_semester_id] = @semester.id
-    Current.semester = @semester
-    redirect_after_context_switch("学期切换成功")
   end
 
   private
