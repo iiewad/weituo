@@ -80,6 +80,9 @@ Rails.application.routes.draw do
     resources :grade_reports, only: [ :index ] do
       collection { get :export }
     end
+    resources :renewal_reports, only: [ :index ] do
+      collection { get :export }
+    end
     resources :grade_subjects, only: [ :index ] do
       collection do
         put :sync

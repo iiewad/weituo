@@ -163,6 +163,8 @@ stateDiagram-v2
 
 页面顶部还有 3 个汇总卡：统计班级数、在班学员人次、平均预留率。预留阈值按校区配置（页头「预留设置」，默认 4 次），下学期未开课时预留率为 0。
 
+续报统计（`GET /admin/renewal_reports`）选择原学期后，按 seq 自动取下一个学期为目标学期，合并「班级预留报表」的科次预留与「年级报表」的新增 / 拓科 / 回流。页面可预览各年级汇总与新增生源分类；「导出统计总表」生成六个 Sheet 的 xlsx（明细、汇总、新增分类汇总、纯新生 / 拓科 / 回流名单）。
+
 ### 7. 复制班级
 
 入口：`复制班级`（`/admin/semester_klasses/copy`）。目标学期可选当前学期及其之后的学期（`seq >= current.seq`）；候选班级为 `seq < target.seq`，因此：
@@ -185,6 +187,7 @@ stateDiagram-v2
 | `/` | 首页概览（学员 / 班级 / 课次 / 快捷入口） |
 | `/admin/semester_klasses` | 班级管理 |
 | `/admin/semester_klasses/statement` | 班级预留报表 |
+| `/admin/renewal_reports` | 续报统计（原学期 → 下一学期的预留与新增生源，可导出总表） |
 | `/admin/semester_klasses/copy` | 复制班级（可选目标学期） |
 | `/admin/reservations` | 预留表（所有预留学员名单，按学期 / 年级 / 科目 / 班型 / 教师 / 状态筛选，一键生成分班） |
 | `/admin/teachers` | 教师管理 |

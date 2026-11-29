@@ -1,0 +1,148 @@
+<% content_for :page_title, "续报统计" %>
+<% content_for :page_subtitle, "原学期 → 下学期的预留率与新增生源汇总" %>
+<% content_for :breadcrumb do %><span>续报统计</span><% end %>
+
+<% content_for :page_actions do %>
+  <%= link_to export_admin_renewal_reports_path(semester_id: @report.semester.id), class: "btn btn-xs btn-outline btn-primary", data: { turbo: false } do %>
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+    导出统计总表
+  <% end %>
+<% end %>
+
+<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
+  <span class="badge badge-soft badge-primary badge-sm">口径</span>
+  <span><b class="text-base-content/80">预留</b>：基数、实际预留、预留率均按科次；<b class="text-base-content/80">新增</b>：按人数去重，含纯新生、拓科、回流</span>
+</div>
+
+<%= form_with url: admin_renewal_reports_path, method: :get, class: "mb-4 flex flex-wrap items-end gap-3" do %>
+  <div>
+    <%= label_tag :semester_id, "原学期", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= select_tag :semester_id,
+          options_from_collection_for_select(@semesters, :id, :name, @report.semester.id),
+          class: "select select-sm w-44",
+          onchange: "this.form.requestSubmit()" %>
+  </div>
+  <div class="pb-2 text-xs text-base-content/60">
+    目标学期：
+    <% if @report.target_semester %>
+      <span class="badge badge-ghost badge-sm"><%= @report.target_semester.name %></span>
+    <% else %>
+      <span class="text-warning">尚未创建下学期</span>
+    <% end %>
+  </div>
+<% end %>
+
+<% unless @report.target_semester %>
+  <div class="mb-4 rounded-box border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-base-content/70">
+    当前原学期没有下一个学期，预留与新增数据均为 0。请先在「学期管理」创建下学期并完成分班。
+  </div>
+<% end %>
+
+<div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">预留基数（科次）</p>
+    <p class="mt-1 text-2xl font-semibold"><%= @summary[:base_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
+    <p class="mt-2 text-[11px] text-base-content/40">原学期在班 <%= @summary[:class_count] %> 个班级</p>
+  </div>
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">实际预留（科次）</p>
+    <p class="mt-1 text-2xl font-semibold"><%= @summary[:reserve_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
+    <p class="mt-2 text-[11px] text-base-content/40">预留学员去重 <%= @summary[:reserved_person_count] %> 人</p>
+  </div>
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">全校预留率</p>
+    <p class="mt-1 text-2xl font-semibold"><%= (@summary[:reserve_rate] * 100).round(1) %><span class="ml-0.5 text-sm font-normal text-base-content/50">%</span></p>
+    <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 rounded-full bg-primary" style="width: <%= (@summary[:reserve_rate] * 100).clamp(0, 100) %>%"></span></p>
+  </div>
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">新增人数</p>
+    <p class="mt-1 text-2xl font-semibold"><%= @summary[:new_total_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+    <p class="mt-2 text-[11px] text-base-content/40">
+      <% @report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
+    </p>
+  </div>
+</div>
+
+<div class="grid gap-4 xl:grid-cols-2">
+  <div class="wt-surface overflow-x-auto">
+    <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
+      <h2 class="text-sm font-semibold">各年级汇总</h2>
+      <span class="text-xs text-base-content/40">目标学期在读 <%= @summary[:target_active_count] %> 人</span>
+    </div>
+    <table class="table table-sm">
+      <thead class="bg-base-200/60 text-xs text-base-content/60">
+        <tr>
+          <th>年级</th>
+          <th>基数(科次)</th>
+          <th>预留(科次)</th>
+          <th>预留率</th>
+          <th>新增(人数)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @report.grade_rows.each do |row| %>
+          <tr class="hover:bg-base-200/40">
+            <td><span class="badge badge-ghost badge-sm"><%= row.grade.name %></span></td>
+            <td><%= row.base_count %></td>
+            <td><%= row.reserve_count %></td>
+            <td><%= (row.reserve_rate * 100).round(1) %>%</td>
+            <td>
+              <%= row.new_total_count %>
+              <span class="ml-1 text-[11px] text-base-content/40"><%= row.new_count %> / <%= row.expand_count %> / <%= row.return_count %></span>
+            </td>
+          </tr>
+        <% end %>
+        <% if @report.grade_rows.empty? %>
+          <tr><td colspan="5" class="py-8 text-center text-xs text-base-content/40">暂无数据</td></tr>
+        <% end %>
+      </tbody>
+      <% if @report.grade_rows.any? %>
+        <tfoot>
+          <tr class="bg-base-200/30 text-xs font-semibold">
+            <td>合计</td>
+            <td><%= @summary[:base_count] %></td>
+            <td><%= @summary[:reserve_count] %></td>
+            <td><%= (@summary[:reserve_rate] * 100).round(1) %>%</td>
+            <td><%= @summary[:new_total_count] %></td>
+          </tr>
+        </tfoot>
+      <% end %>
+    </table>
+  </div>
+
+  <div class="wt-surface overflow-x-auto">
+    <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
+      <h2 class="text-sm font-semibold">新增生源分类</h2>
+      <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人</span>
+    </div>
+    <table class="table table-sm">
+      <thead class="bg-base-200/60 text-xs text-base-content/60">
+        <tr>
+          <th>分类</th>
+          <th>人数</th>
+          <th>占新增比例</th>
+          <th>占当季比例</th>
+          <% @report.grades.each do |grade| %>
+            <th class="text-center"><%= grade.name.sub(/年级\z/, "") %></th>
+          <% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% @report.category_rows.each do |row| %>
+          <tr class="hover:bg-base-200/40">
+            <td>
+              <span class="badge badge-ghost badge-sm"><%= row.label %></span>
+              <p class="mt-1 text-[11px] text-base-content/40"><%= row.description %></p>
+            </td>
+            <td class="font-semibold"><%= row.count %></td>
+            <td><%= @summary[:new_total_count].zero? ? "0.0" : (row.count.to_f / @summary[:new_total_count] * 100).round(1) %>%</td>
+            <td><%= @summary[:target_active_count].zero? ? "0.0" : (row.count.to_f / @summary[:target_active_count] * 100).round(1) %>%</td>
+            <% @report.grades.each do |grade| %>
+              <td class="text-center"><%= row.grade_counts[grade.id].to_i %></td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>

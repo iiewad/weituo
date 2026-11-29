@@ -1,10 +1,10 @@
 class StatementReport
-  Entry = Struct.new(:name, :detail, keyword_init: true)
+  Entry = Struct.new(:student_id, :name, :detail, keyword_init: true)
   RosterEntry = Struct.new(:name, :tags, keyword_init: true)
 
   Row = Struct.new(
     :semester_klass, :active_count, :reserve_count, :unreserved_count,
-    :active_students, :reserve_students, :unreserved_students,
+    :active_students, :reserve_students, :unreserved_students, :reserve_ids,
     keyword_init: true
   ) do
     def reserve_rate
@@ -129,7 +129,8 @@ class StatementReport
         unreserved_count: unreserved_ids.size,
         active_students: roster_entries(active_ids, reserve_ids),
         reserve_students: reserve_entries(reserve_ids, next_semester_id, semester_klass.subject_id),
-        unreserved_students: unreserved_entries(unreserved_ids, next_semester_id, semester_klass.subject_id)
+        unreserved_students: unreserved_entries(unreserved_ids, next_semester_id, semester_klass.subject_id),
+        reserve_ids:
       )
     end
 
@@ -166,7 +167,7 @@ class StatementReport
           "下学期（#{next_semester&.name}）未报同科目"
         end
 
-        Entry.new(name: student.identity_label, detail:)
+        Entry.new(student_id: id, name: student.identity_label, detail:)
       }.sort_by(&:name)
     end
 
@@ -189,7 +190,7 @@ class StatementReport
           "下学期暂无同科目班级"
         end
 
-        Entry.new(name: student.identity_label, detail:)
+        Entry.new(student_id: id, name: student.identity_label, detail:)
       }.sort_by(&:name)
     end
 end

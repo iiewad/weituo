@@ -1,5 +1,5 @@
 class GradeReport
-  Entry = Struct.new(:name, :detail, keyword_init: true)
+  Entry = Struct.new(:student_id, :name, :detail, :subjects, :added_subjects, keyword_init: true)
   RosterEntry = Struct.new(:name, :tags, keyword_init: true)
 
   Row = Struct.new(
@@ -142,7 +142,7 @@ class GradeReport
         expand_count: expand_ids.size,
         return_count: return_ids.size,
         active_students: roster_entries(cohort_ids, new_ids, expand_ids, return_ids),
-        new_students: new_entries(new_ids),
+        new_students: new_entries(new_ids, semester.id),
         expand_students: expand_entries(expand_ids, semester.id, previous_id),
         return_students: return_entries(return_ids, semester.id, previous_id)
       )
@@ -185,7 +185,7 @@ class GradeReport
       "延续"
     end
 
-    def new_entries(ids)
+    def new_entries(ids, semester_id)
       ids.filter_map { |id|
         student = @student_info[id]
         next unless student
@@ -196,7 +196,11 @@ class GradeReport
           "历史学期无入班记录"
         ].compact.join(" · ")
 
-        Entry.new(name: student.identity_label, detail:)
+        Entry.new(
+          student_id: id, name: student.identity_label, detail:,
+          subjects: subject_labels(@student_semester_subjects[[ semester_id, id ]]),
+          added_subjects: []
+        )
       }.sort_by(&:name)
     end
 
@@ -218,7 +222,10 @@ class GradeReport
           "新增科目：#{added.join("、")}"
         ].compact.join(" · ")
 
-        Entry.new(name: student.identity_label, detail:)
+        Entry.new(
+          student_id: id, name: student.identity_label, detail:,
+          subjects: subject_labels(current_subjects), added_subjects: added
+        )
       }.sort_by(&:name)
     end
 
@@ -235,14 +242,20 @@ class GradeReport
           .select { |semester| @semester_students[semester.id].include?(id) }
           .max_by(&:seq)
 
+        latest_subjects = latest ? @student_semester_subjects[[ latest.id, id ]] : Set.new
+        current_subjects = @student_semester_subjects[[ semester_id, id ]]
         detail = if latest
-          subjects = subject_labels(@student_semester_subjects[[ latest.id, id ]]).join("、")
+          subjects = subject_labels(latest_subjects).join("、")
           "上学期（#{previous_name}）未入班 · 最近入班：#{latest.name}（#{subjects}）"
         else
           "上学期（#{previous_name}）未入班"
         end
 
-        Entry.new(name: student.identity_label, detail:)
+        Entry.new(
+          student_id: id, name: student.identity_label, detail:,
+          subjects: subject_labels(current_subjects),
+          added_subjects: subject_labels(current_subjects)
+        )
       }.sort_by(&:name)
     end
 
