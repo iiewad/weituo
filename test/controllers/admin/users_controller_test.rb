@@ -47,6 +47,59 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /其他学校用户/, count: 0
   end
 
+  test "archive hides the account, clears its sessions and blocks login" do
+    user = users(:two)
+    user.sessions.create!
+
+    patch archive_admin_user_path(user)
+
+    assert_redirected_to admin_users_path
+    assert user.reload.archived?
+    assert_equal 0, user.sessions.count
+
+    get admin_users_path
+    assert_response :success
+    assert_select "td", text: /user2/, count: 0
+
+    get admin_users_path(status: "archived")
+    assert_response :success
+    assert_select "td", text: /user2/
+
+    post session_path, params: { name: user.name, password: "password" }
+    assert_redirected_to new_session_path
+    assert_match "登录失败", flash[:alert]
+  end
+
+  test "restore brings an archived account back to the active list" do
+    user = users(:two)
+    user.archive!
+
+    patch restore_admin_user_path(user)
+
+    assert_redirected_to admin_users_path
+    assert_not user.reload.archived?
+
+    get admin_users_path
+    assert_select "td", text: /user2/
+  end
+
+  test "cannot archive the signed-in account" do
+    patch archive_admin_user_path(users(:one))
+
+    assert_redirected_to admin_users_path
+    assert_match "不能存档当前登录的账号", flash[:alert]
+    assert_not users(:one).reload.archived?
+  end
+
+  test "an archived user's existing session is rejected" do
+    sign_in_as users(:two)
+    users(:two).archive!
+
+    get admin_students_path
+
+    assert_redirected_to new_session_path
+  end
+
   test "grants a campus to an unassigned user" do
     stray = User.create!(name: "待授权用户", password: "password")
 

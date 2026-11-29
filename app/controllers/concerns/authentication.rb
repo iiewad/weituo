@@ -26,7 +26,11 @@ module Authentication
     end
 
     def find_session_by_cookie
-      Session.find_by(id: cookies.signed[:session_id]) if cookies.signed[:session_id]
+      return unless cookies.signed[:session_id]
+
+      session = Session.includes(:user).find_by(id: cookies.signed[:session_id])
+      # 已存档账号的旧登录态立即失效（archive! 也会清掉 sessions，这里再兜底）
+      session if session&.user && !session.user.archived?
     end
 
     def request_authentication

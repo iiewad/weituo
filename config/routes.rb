@@ -85,7 +85,12 @@ Rails.application.routes.draw do
     end
     resources :grades, only: [ :create, :update, :destroy ]
     resources :subjects, only: [ :create, :update, :destroy ]
-    resources :users, only: [ :index, :create, :update ]
+    resources :users, only: [ :index, :create, :update ] do
+      member do
+        patch :archive
+        patch :restore
+      end
+    end
     resource :account, only: [ :edit, :update ], controller: "accounts"
     resources :semesters, only: [ :index, :create, :update, :destroy ] do
       member do

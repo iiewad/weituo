@@ -1,6 +1,9 @@
 class User < ApplicationRecord
   has_secure_password
   has_many :sessions, dependent: :destroy
+
+  scope :active, -> { where(archived_at: nil) }
+  scope :archived, -> { where.not(archived_at: nil) }
   has_many :user_campuses, dependent: :destroy
   has_many :campuses, through: :user_campuses
   accepts_nested_attributes_for :user_campuses, allow_destroy: true,
@@ -29,5 +32,21 @@ class User < ApplicationRecord
   # 就按超级管理员对待：其他管理员不能重置其密码，只能由本人自助修改。
   def super_admin?
     user_campuses.any? { |user_campuse| user_campuse.role == "admin" }
+  end
+
+  def archived?
+    archived_at.present?
+  end
+
+  # 存档：账号离职后封存，清除登录态并保留校区授权与历史数据；恢复后可继续使用。
+  def archive!
+    transaction do
+      update!(archived_at: Time.current)
+      sessions.destroy_all
+    end
+  end
+
+  def restore!
+    update!(archived_at: nil)
   end
 end

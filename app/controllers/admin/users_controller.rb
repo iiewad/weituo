@@ -1,8 +1,18 @@
 class Admin::UsersController < AdminController
+  USER_STATUSES = %w[active archived all].freeze
+
   before_action :require_admin
 
   def index
-    @users = users_in_current_school.includes(user_campuses: :campuse).order(:name)
+    @status = params[:status].presence_in(USER_STATUSES) || "active"
+    scope = users_in_current_school
+    scope = case @status
+    when "archived" then scope.archived
+    when "all" then scope
+    else scope.active
+    end
+
+    @users = scope.includes(user_campuses: :campuse).order(:name)
     @campuses = Current.school.campuses.order(:name, :id)
     @grades = Grade.where(campuse_id: @campuses.select(:id)).order(:level).to_a
     @grades_by_id = @grades.index_by(&:id)
@@ -43,7 +53,29 @@ class Admin::UsersController < AdminController
     end
   end
 
+  # 存档：管理员离职后封存账号，清除登录态并从默认列表隐藏，历史授权与数据保留
+  def archive
+    @user = users_in_current_school.active.find(params[:id])
+    if @user == Current.user
+      redirect_to admin_users_path(status: status_param), alert: "不能存档当前登录的账号"
+      return
+    end
+
+    @user.archive!
+    redirect_to admin_users_path(status: status_param), notice: "#{@user.name} 已存档"
+  end
+
+  def restore
+    @user = users_in_current_school.archived.find(params[:id])
+    @user.restore!
+    redirect_to admin_users_path(status: status_param), notice: "#{@user.name} 已恢复"
+  end
+
   private
+    def status_param
+      params[:status].presence_in(USER_STATUSES)
+    end
+
     # 年级按校区隔离：前端 chip 过滤可被绕过，服务端再按行所属校区剔除越界的年级 id
     def sanitize_grade_ids!
       rows = params.dig(:user, :user_campuses_attributes)
