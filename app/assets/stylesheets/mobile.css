@@ -1,7 +1,7 @@
 /* 手机端 /m 专用样式：WeUI 之上的少量页面骨架与状态色，不参与 tailwind 构建。 */
 :root {
   --m-tabbar-height: 56px;
-  --m-brand: #07c160;
+  --m-brand: #287de1;  /* WeUI for Work 主色 */
   --m-link: #576b95;
 }
 
@@ -705,4 +705,19 @@ body {
   border-bottom: 1px solid rgba(0, 0, 0, 0.05);
   font-size: 12px;
   color: #8a8f99;
+}
+
+/* WeUI for Work 1.1.x 缺 weui.js 用到的隐藏元素类（actionsheet 的关闭按钮） */
+.weui-hidden_abs {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* 考勤状态项较多时（7 项 + 取消）限制高度，避免超出小屏 */
+.weui-actionsheet {
+  max-height: 88vh;
+  overflow-y: auto;
 }

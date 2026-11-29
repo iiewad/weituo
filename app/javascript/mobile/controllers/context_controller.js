@@ -53,7 +53,7 @@ export default class extends Controller {
   // weui.js 的 actionSheet 是单例，关闭动画结束（onClose）才会释放，提前跳页会让下次弹不出来
   pick(items, currentId, title, onPick, onClose) {
     if (!items.length) {
-      weui.topTips("当前没有可选项")
+      weui.toast("当前没有可选项", 1500)
       return
     }
 
