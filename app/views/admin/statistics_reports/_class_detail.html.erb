@@ -23,7 +23,7 @@
         <div class="rounded-box bg-base-200/60 p-2.5">
           <p class="text-base-content/50"><%= label %></p>
           <p class="mt-0.5 text-lg font-semibold <%= color %>"><%= count %><span class="ml-0.5 text-[11px] font-normal text-base-content/40">人</span></p>
-          <p class="text-[10px] text-base-content/40"><%= (rate * 100).round(1) %>%</p>
+          <p class="text-[10px] text-base-content/40"><%= number_with_precision(rate * 100, precision: 2) %>%</p>
         </div>
       <% end %>
     </div>
@@ -53,11 +53,11 @@
       <% [
         [ "预留", row.reserve_count, row.reserve_rate, row.reserve_students, "bg-primary" ]
       ].each do |label, count, rate, students, color| %>
-        <% pct = (rate * 100).round(1) %>
+        <% pct = (rate * 100).round(2) %>
         <div>
           <div class="flex items-center justify-between text-xs">
             <span class="font-medium"><%= label %> <span class="font-normal text-base-content/50"><%= count %> / <%= row.active_count %></span></span>
-            <span class="font-semibold"><%= pct %>%</span>
+            <span class="font-semibold"><%= number_with_precision(pct, precision: 2) %>%</span>
           </div>
           <div class="mt-1 h-1 w-full rounded-full bg-base-200">
             <span class="block h-1 rounded-full <%= color %>" style="width: <%= pct.clamp(0, 100) %>%"></span>

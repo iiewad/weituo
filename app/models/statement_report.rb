@@ -17,7 +17,7 @@ class StatementReport
 
     private
       def rate(count)
-        active_count.zero? ? 0.0 : (count.to_f / active_count).round(2)
+        active_count.zero? ? 0.0 : (count.to_f / active_count).round(4)
       end
   end
 
@@ -50,7 +50,7 @@ class StatementReport
     def average(rows, method)
       return 0.0 if rows.empty?
 
-      (rows.sum { |row| row.public_send(method) } / rows.size * 100).round(1)
+      (rows.sum { |row| row.public_send(method) } / rows.size * 100).round(2)
     end
 
     def build_semester_index

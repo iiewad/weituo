@@ -65,7 +65,10 @@ class GradeReportSheet
           **XlsxStyle::BORDER
         ),
         name: styles.add_style(alignment: { horizontal: :left }, **XlsxStyle::BORDER),
-        cell: styles.add_style(alignment: { horizontal: :center }, **XlsxStyle::BORDER)
+        cell: styles.add_style(alignment: { horizontal: :center }, **XlsxStyle::BORDER),
+        percent: styles.add_style(
+          alignment: { horizontal: :center }, format_code: "0.00", **XlsxStyle::BORDER
+        )
       }
     end
 
@@ -101,15 +104,15 @@ class GradeReportSheet
               row.grade.name,
               row.active_count,
               row.new_count,
-              (row.new_rate * 100).round(1),
+              (row.new_rate * 100).round(2),
               row.expand_count,
-              (row.expand_rate * 100).round(1),
+              (row.expand_rate * 100).round(2),
               row.return_count,
-              (row.return_rate * 100).round(1)
+              (row.return_rate * 100).round(2)
             ],
             style: [
-              styles[:cell], styles[:cell], styles[:cell], styles[:cell], styles[:cell],
-              styles[:cell], styles[:cell], styles[:cell], styles[:cell]
+              styles[:cell], styles[:cell], styles[:cell], styles[:cell], styles[:percent],
+              styles[:cell], styles[:percent], styles[:cell], styles[:percent]
             ]
           )
         end

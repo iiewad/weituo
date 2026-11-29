@@ -78,7 +78,7 @@ class StatisticsSheet
         cell: styles.add_style(alignment: { horizontal: :center, vertical: :center }, **XlsxStyle::BORDER),
         text: styles.add_style(alignment: { horizontal: :left, vertical: :center }, **XlsxStyle::BORDER),
         percent: styles.add_style(
-          alignment: { horizontal: :center, vertical: :center }, format_code: "0.0%", **XlsxStyle::BORDER
+          alignment: { horizontal: :center, vertical: :center }, format_code: "0.00%", **XlsxStyle::BORDER
         ),
         total: styles.add_style(
           b: true, bg_color: "F8FAFC", alignment: { horizontal: :center }, **XlsxStyle::BORDER
@@ -88,7 +88,7 @@ class StatisticsSheet
         ),
         total_percent: styles.add_style(
           b: true, bg_color: "F8FAFC", alignment: { horizontal: :center },
-          format_code: "0.0%", **XlsxStyle::BORDER
+          format_code: "0.00%", **XlsxStyle::BORDER
         )
       }
     end

@@ -19,7 +19,7 @@ class StatementReportModelTest < ActiveSupport::TestCase
       assert_equal row.unreserved_students.size, row.unreserved_count
 
       if row.active_count.positive?
-        assert_equal (row.reserve_count.to_f / row.active_count).round(2), row.reserve_rate
+        assert_equal (row.reserve_count.to_f / row.active_count).round(4), row.reserve_rate
       end
     end
   end

@@ -58,7 +58,10 @@ class StatementSheet
           **XlsxStyle::BORDER
         ),
         name: styles.add_style(alignment: { horizontal: :left }, **XlsxStyle::BORDER),
-        cell: styles.add_style(alignment: { horizontal: :center }, **XlsxStyle::BORDER)
+        cell: styles.add_style(alignment: { horizontal: :center }, **XlsxStyle::BORDER),
+        percent: styles.add_style(
+          alignment: { horizontal: :center }, format_code: "0.00", **XlsxStyle::BORDER
+        )
       }
     end
 
@@ -69,7 +72,7 @@ class StatementSheet
         "校区", @campuse.name,
         "班级", "#{@summary[:class_count]} 个",
         "在班", "#{@summary[:active_count]} 人次",
-        "平均预留", "#{@summary[:reserve_rate]}%"
+        "平均预留", format("%.2f%%", @summary[:reserve_rate])
       ]
       XlsxStyle.full_row(sheet, info, [ styles[:label], styles[:value] ] * 4, HEADERS.size)
 
@@ -96,11 +99,11 @@ class StatementSheet
             sk.name,
             row.active_count,
             row.reserve_count,
-            (row.reserve_rate * 100).round(1)
+            (row.reserve_rate * 100).round(2)
           ],
           style: [
             styles[:cell], styles[:cell], styles[:cell], styles[:cell], styles[:cell],
-            styles[:name], styles[:cell], styles[:cell], styles[:cell]
+            styles[:name], styles[:cell], styles[:cell], styles[:percent]
           ]
         )
       end

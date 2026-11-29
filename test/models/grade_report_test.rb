@@ -71,7 +71,7 @@ class GradeReportModelTest < ActiveSupport::TestCase
       assert_equal row.expand_students.size, row.expand_count
       assert_equal row.return_students.size, row.return_count
       if row.active_count.positive?
-        assert_equal (row.new_count.to_f / row.active_count).round(2), row.new_rate
+        assert_equal (row.new_count.to_f / row.active_count).round(4), row.new_rate
       end
     end
   end

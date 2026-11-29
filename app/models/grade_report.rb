@@ -21,7 +21,7 @@ class GradeReport
 
     private
       def rate(count)
-        active_count.to_i.zero? ? 0.0 : (count.to_f / active_count).round(2)
+        active_count.to_i.zero? ? 0.0 : (count.to_f / active_count).round(4)
       end
   end
 

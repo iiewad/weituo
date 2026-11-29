@@ -58,7 +58,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path
 
     assert_response :success
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*100\.0%/
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*100\.00%/
   end
 
   test "update_reserve_setting updates the campus threshold" do

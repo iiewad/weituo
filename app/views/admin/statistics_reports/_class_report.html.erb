@@ -21,7 +21,7 @@
     </div>
     <div class="wt-surface p-4">
       <p class="text-xs text-base-content/50">平均预留率</p>
-      <p class="mt-1 text-2xl font-semibold"><%= @statement_summary[:reserve_rate] %><span class="ml-0.5 text-sm font-normal text-base-content/50">%</span></p>
+      <p class="mt-1 text-2xl font-semibold"><%= number_with_precision(@statement_summary[:reserve_rate], precision: 2) %><span class="ml-0.5 text-sm font-normal text-base-content/50">%</span></p>
       <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 rounded-full bg-primary" style="width: <%= @statement_summary[:reserve_rate].clamp(0, 100) %>%"></span></p>
     </div>
   </div>
@@ -58,14 +58,14 @@
             <td class="text-base-content/70"><%= SemesterKlass::GENRE_MAP_REVERSE[sk.genre] %></td>
             <td><span class="badge badge-outline badge-primary badge-sm font-semibold"><%= sk.name %></span></td>
             <td class="font-semibold"><%= row.active_count %><span class="ml-0.5 text-xs font-normal text-base-content/50">人</span></td>
-            <% pct = (row.reserve_rate * 100).round(1) %>
+            <% pct = (row.reserve_rate * 100).round(2) %>
             <td title="预留 <%= row.reserve_count %> / 在班 <%= row.active_count %>">
               <div class="flex items-center gap-2">
                 <span class="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-base-200">
                   <span class="block h-full rounded-full bg-primary" style="width: <%= pct.clamp(0, 100) %>%"></span>
                 </span>
                 <span class="flex flex-col leading-tight">
-                  <span class="text-xs font-medium"><%= pct %>%</span>
+                  <span class="text-xs font-medium"><%= number_with_precision(pct, precision: 2) %>%</span>
                   <span class="text-[10px] text-base-content/40"><%= row.reserve_count %>/<%= row.active_count %></span>
                 </span>
               </div>
