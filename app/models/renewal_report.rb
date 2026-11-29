@@ -1,5 +1,5 @@
-# 暑续秋 / 学期续传统计：把「班级预留报表」的科次预留与「年级报表」的新增生源
-# 按同一张统计总表汇总，供页面预览与 RenewalSheet 导出使用。
+# 续报统计：基数 / 实际预留按「统计学期 → 下一学期」计算；
+# 纯新 / 拓科 / 回流按统计学期本身（GradeReport）分类，供页面预览与 RenewalSheet 导出使用。
 class RenewalReport
   GENRE_GROUP = {
     "XQ" => "兴趣/创新班",
@@ -41,8 +41,8 @@ class RenewalReport
 
   CATEGORIES = [
     [ "new", "纯新", :new_count, "此前任何一季都没有入班记录" ],
-    [ "expand", "拓科", :expand_count, "原学期在读，目标学期新增了未学过的学科" ],
-    [ "return", "回流", :return_count, "此前上过课，原学期缺席，目标学期回归" ]
+    [ "expand", "拓科", :expand_count, "上学期在读，统计学期新增了未学过的学科" ],
+    [ "return", "回流", :return_count, "此前上过课，上学期缺席，统计学期回归" ]
   ].freeze
 
   CATEGORY_TITLES = { "new" => "纯新生", "expand" => "拓科", "return" => "回流" }.freeze
@@ -61,9 +61,8 @@ class RenewalReport
         reserve_min_attendances: campuse.reserve_min_attendances
       )
     end
-    @grade_report = if @target_semester
-      GradeReport.new(campuse:, grade_ids: @grade_ids, semester_id: @target_semester.id)
-    end
+    # 分类（纯新 / 拓科 / 回流 / 在读）按统计学期本季口径；预留仍按统计学期 → 下一学期
+    @grade_report = GradeReport.new(campuse:, grade_ids: @grade_ids, semester_id: semester.id) if semester
   end
 
   def class_count
@@ -86,7 +85,8 @@ class RenewalReport
     statement_rows.flat_map { |row| Array(row.reserve_ids) }.uniq.size
   end
 
-  def target_active_count
+  # 「占当季比例」分母：统计学期（选中学期）的在班人数
+  def semester_active_count
     grade_report_rows.sum(&:active_count)
   end
 
@@ -97,7 +97,7 @@ class RenewalReport
   def summary
     {
       class_count:, base_count:, reserve_count:, reserve_rate:, reserved_person_count:,
-      target_active_count:, new_total_count:
+      semester_active_count:, new_total_count:
     }
   end
 
@@ -130,23 +130,24 @@ class RenewalReport
   def grade_rows
     @grade_rows ||= begin
       source_by_grade = statement_rows.group_by { |row| row.semester_klass.grade_id }
-      target_by_grade = grade_report_rows.index_by { |row| row.grade.id }
-      grades = Grade.where(id: (source_by_grade.keys | target_by_grade.keys)).index_by(&:id)
+      # 新增 / 拓科 / 回流 / 在读 = 统计学期；基数 / 预留 = 统计学期科目班 → 下一学期
+      category_by_grade = grade_report_rows.index_by { |row| row.grade.id }
+      grades = Grade.where(id: (source_by_grade.keys | category_by_grade.keys)).index_by(&:id)
 
-      (source_by_grade.keys | target_by_grade.keys).filter_map { |grade_id|
+      (source_by_grade.keys | category_by_grade.keys).filter_map { |grade_id|
         grade = grades[grade_id]
         next unless grade
 
         source_rows = source_by_grade[grade_id] || []
-        target_row = target_by_grade[grade_id]
+        category_row = category_by_grade[grade_id]
         GradeRow.new(
           grade:,
           base_count: source_rows.sum(&:active_count),
           reserve_count: source_rows.sum(&:reserve_count),
-          new_count: target_row&.new_count.to_i,
-          expand_count: target_row&.expand_count.to_i,
-          return_count: target_row&.return_count.to_i,
-          active_count: target_row&.active_count.to_i
+          new_count: category_row&.new_count.to_i,
+          expand_count: category_row&.expand_count.to_i,
+          return_count: category_row&.return_count.to_i,
+          active_count: category_row&.active_count.to_i
         )
       }.sort_by { |row| row.grade.level }
     end
@@ -182,7 +183,7 @@ class RenewalReport
     CATEGORY_TITLES.fetch(key)
   end
 
-  # 明细页名单：保持目标学期的年级顺序，组内按姓名排序
+  # 明细页名单：保持统计学期的年级顺序，组内按姓名排序
   def detail_entries(key)
     grade_report_rows.flat_map { |row|
       row.public_send("#{key}_students").map { |entry| DetailRow.new(grade: row.grade, entry:) }

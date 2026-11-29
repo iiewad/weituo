@@ -22,9 +22,10 @@ class NavigationTest < ApplicationSystemTestCase
     assert_selector "table"
   end
 
-  test "年级报表展示口径与分学期表格" do
-    visit admin_grade_reports_path
+  test "续报统计同时展示预留与年级报表" do
+    visit admin_renewal_reports_path
 
+    assert_text "续报统计"
     assert_text "年级报表"
     assert_text "口径"
     assert_text semesters(:semester_current).name

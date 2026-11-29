@@ -77,9 +77,6 @@ Rails.application.routes.draw do
     resources :referrals, only: [ :index ] do
       collection { get :export }
     end
-    resources :grade_reports, only: [ :index ] do
-      collection { get :export }
-    end
     resources :renewal_reports, only: [ :index ] do
       collection { get :export }
     end

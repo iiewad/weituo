@@ -19,8 +19,14 @@ class GradeReportSheet
   def to_xlsx
     package = Axlsx::Package.new
     package.use_shared_strings = true
-    workbook = package.workbook
+    add_to_workbook(package.workbook)
+    package.to_stream.read
+  end
+
+  # 供其他报表把年级报表的两个 Sheet 追加到同一个 workbook
+  def add_to_workbook(workbook)
     styles = build_styles(workbook)
+    @data_row_count = 0
 
     workbook.add_worksheet(name: "年级报表") do |sheet|
       build_header(sheet, styles)
@@ -33,8 +39,6 @@ class GradeReportSheet
       build_detail_rows(sheet, styles)
       decorate_detail(sheet)
     end
-
-    package.to_stream.read
   end
 
   private

@@ -1,48 +1,55 @@
 <% content_for :page_title, "续报统计" %>
-<% content_for :page_subtitle, "原学期 → 下学期的预留率与新增生源汇总" %>
+<% content_for :page_subtitle, "续报统计与年级报表共用学期筛选（支持全部学期）· 实际预留看下一学期" %>
 <% content_for :breadcrumb do %><span>续报统计</span><% end %>
 
 <% content_for :page_actions do %>
-  <%= link_to export_admin_renewal_reports_path(semester_id: @report.semester.id), class: "btn btn-xs btn-outline btn-primary", data: { turbo: false } do %>
+  <% export_path = @report.semester ? export_admin_renewal_reports_path(semester_id: @report.semester.id) : export_admin_renewal_reports_path(semester_id: "all") %>
+  <% export_label = @report.semester ? "导出统计总表" : "导出年级报表" %>
+  <%= link_to export_path, class: "btn btn-xs btn-outline btn-primary", data: { turbo: false } do %>
     <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
-    导出统计总表
+    <%= export_label %>
   <% end %>
 <% end %>
 
-<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
-  <span class="badge badge-soft badge-primary badge-sm">口径</span>
-  <span><b class="text-base-content/80">预留</b>：基数、实际预留、预留率均按科次；<b class="text-base-content/80">新增</b>：按人数去重，含纯新生、拓科、回流</span>
-</div>
+<% if @report.semester %>
+  <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
+    <span class="badge badge-soft badge-primary badge-sm">口径</span>
+    <span><b class="text-base-content/80">预留</b>：基数、实际预留、预留率均按科次，看「统计学期 → 下一学期」；<b class="text-base-content/80">新增</b>：按人数去重，统计学期在班学员中的纯新生、拓科、回流</span>
+  </div>
+<% end %>
 
 <%= form_with url: admin_renewal_reports_path, method: :get, class: "mb-4 flex flex-wrap items-end gap-3" do %>
   <div>
-    <%= label_tag :semester_id, "原学期", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= label_tag :semester_id, "学期", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= select_tag :semester_id,
-          options_from_collection_for_select(@semesters, :id, :name, @report.semester.id),
+          options_for_select([ [ "全部学期", "all" ] ] + @semesters.map { |semester| [ semester.name, semester.id ] }, @report.semester&.id || "all"),
           class: "select select-sm w-44",
           onchange: "this.form.requestSubmit()" %>
   </div>
-  <div class="pb-2 text-xs text-base-content/60">
-    目标学期：
-    <% if @report.target_semester %>
-      <span class="badge badge-ghost badge-sm"><%= @report.target_semester.name %></span>
-    <% else %>
-      <span class="text-warning">尚未创建下学期</span>
-    <% end %>
-  </div>
+  <% if @report.semester %>
+    <div class="pb-2 text-xs text-base-content/60">
+      预留对照（下一学期）：
+      <% if @report.target_semester %>
+        <span class="badge badge-ghost badge-sm"><%= @report.target_semester.name %></span>
+      <% else %>
+        <span class="text-warning">尚未创建下学期</span>
+      <% end %>
+    </div>
+  <% end %>
 <% end %>
 
-<% unless @report.target_semester %>
+<% if @report.semester && @report.target_semester.nil? %>
   <div class="mb-4 rounded-box border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-base-content/70">
-    当前原学期没有下一个学期，预留与新增数据均为 0。请先在「学期管理」创建下学期并完成分班。
+    统计学期没有下一个学期：实际预留为 0，新增生源分类仍按统计学期统计。请先在「学期管理」创建下学期并完成分班。
   </div>
 <% end %>
 
+<% if @report.semester %>
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   <div class="wt-surface p-4">
     <p class="text-xs text-base-content/50">预留基数（科次）</p>
     <p class="mt-1 text-2xl font-semibold"><%= @summary[:base_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
-    <p class="mt-2 text-[11px] text-base-content/40">原学期在班 <%= @summary[:class_count] %> 个班级</p>
+    <p class="mt-2 text-[11px] text-base-content/40">统计学期在班 <%= @summary[:class_count] %> 个班级</p>
   </div>
   <div class="wt-surface p-4">
     <p class="text-xs text-base-content/50">实际预留（科次）</p>
@@ -55,7 +62,7 @@
     <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 rounded-full bg-primary" style="width: <%= (@summary[:reserve_rate] * 100).clamp(0, 100) %>%"></span></p>
   </div>
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">新增人数</p>
+    <p class="text-xs text-base-content/50">当季新增人数</p>
     <p class="mt-1 text-2xl font-semibold"><%= @summary[:new_total_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
     <p class="mt-2 text-[11px] text-base-content/40">
       <% @report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
@@ -67,7 +74,7 @@
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
       <h2 class="text-sm font-semibold">各年级汇总</h2>
-      <span class="text-xs text-base-content/40">目标学期在读 <%= @summary[:target_active_count] %> 人</span>
+      <span class="text-xs text-base-content/40">统计学期在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">
       <thead class="bg-base-200/60 text-xs text-base-content/60">
@@ -112,8 +119,8 @@
 
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
-      <h2 class="text-sm font-semibold">新增生源分类</h2>
-      <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人</span>
+      <h2 class="text-sm font-semibold">新增生源分类（统计学期）</h2>
+      <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人 · 当季在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">
       <thead class="bg-base-200/60 text-xs text-base-content/60">
@@ -136,7 +143,7 @@
             </td>
             <td class="font-semibold"><%= row.count %></td>
             <td><%= @summary[:new_total_count].zero? ? "0.0" : (row.count.to_f / @summary[:new_total_count] * 100).round(1) %>%</td>
-            <td><%= @summary[:target_active_count].zero? ? "0.0" : (row.count.to_f / @summary[:target_active_count] * 100).round(1) %>%</td>
+            <td><%= @summary[:semester_active_count].zero? ? "0.0" : (row.count.to_f / @summary[:semester_active_count] * 100).round(1) %>%</td>
             <% @report.grades.each do |grade| %>
               <td class="text-center"><%= row.grade_counts[grade.id].to_i %></td>
             <% end %>
@@ -145,4 +152,17 @@
       </tbody>
     </table>
   </div>
+</div>
+<% else %>
+  <div class="mb-4 rounded-box border border-base-300 bg-base-200/40 px-4 py-3 text-sm text-base-content/60">
+    当前为「全部学期」：续报统计需要选择具体学期，请在上方切换；下方年级报表展示全部学期。
+  </div>
+<% end %>
+
+<div class="mt-10 border-t border-base-300 pt-6">
+  <div class="mb-4">
+    <h2 class="text-base font-semibold">年级报表</h2>
+    <p class="mt-1 text-xs text-base-content/50">随上方学期筛选 · 分年级的新增 / 拓科 / 回流汇总</p>
+  </div>
+  <%= render "admin/renewal_reports/grade_report" %>
 </div>
