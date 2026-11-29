@@ -1,4 +1,5 @@
-<%= form_with model: @student, url: mobile_student_path(@student), method: :patch do |f| %>
+<%= form_with model: @student, url: mobile_student_path(@student), method: :patch,
+      data: { controller: "guardian-rows" } do |f| %>
   <% if @student.errors.any? %>
     <div class="weui-cells">
       <div class="weui-cell">
@@ -70,9 +71,21 @@
     </div>
   </div>
 
-  <div class="m-form-tip">监护人信息请在电脑端修改。</div>
+  <div class="m-section-title">监护人</div>
+  <div data-guardian-rows-target="container">
+    <%= f.fields_for :guardians do |guardian_form| %>
+      <%= render "mobile/students/guardian_fields", f: guardian_form %>
+    <% end %>
+  </div>
+
+  <template data-guardian-rows-target="template">
+    <%= f.fields_for :guardians, Guardian.new, child_index: "NEW_RECORD" do |guardian_form| %>
+      <%= render "mobile/students/guardian_fields", f: guardian_form %>
+    <% end %>
+  </template>
 
   <div class="m-form-actions">
+    <button type="button" class="weui-btn weui-btn_default" data-action="guardian-rows#add">添加监护人</button>
     <%= f.submit "保存", class: "weui-btn weui-btn_primary" %>
   </div>
 <% end %>

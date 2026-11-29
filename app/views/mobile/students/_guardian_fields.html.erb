@@ -1,0 +1,18 @@
+<div class="weui-cells weui-cells_form m-guardian">
+  <div class="weui-cell">
+    <div class="weui-cell__hd"><label class="weui-label">姓名</label></div>
+    <div class="weui-cell__bd"><%= f.text_field :name, class: "weui-input", placeholder: "监护人姓名", autocomplete: "off" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__hd"><label class="weui-label">电话</label></div>
+    <div class="weui-cell__bd"><%= f.telephone_field :phone, class: "weui-input", placeholder: "联系电话", autocomplete: "off" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__hd"><label class="weui-label">关系</label></div>
+    <div class="weui-cell__bd"><%= f.text_field :relationship, class: "weui-input", placeholder: "如 父亲 / 母亲", autocomplete: "off" %></div>
+  </div>
+  <div class="weui-cell">
+    <div class="weui-cell__hd"><label class="weui-label">职业</label></div>
+    <div class="weui-cell__bd"><%= f.text_field :occupation, class: "weui-input", placeholder: "选填", autocomplete: "off" %></div>
+  </div>
+</div>

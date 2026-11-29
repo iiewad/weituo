@@ -62,6 +62,46 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal grades(:grade_8), student.reload.grade
   end
 
+  test "update creates a guardian through nested attributes" do
+    student = students(:student_7_2)
+
+    assert_difference -> { student.guardians.count }, 1 do
+      put mobile_student_path(student), params: { student: { guardians_attributes: {
+        "0" => { name: "妈妈", phone: "13900000000", relationship: "母亲" }
+      } } }
+    end
+
+    assert_redirected_to mobile_student_path(student)
+    guardian = student.guardians.order(:id).last
+    assert_equal "妈妈", guardian.name
+    assert_equal "母亲", guardian.relationship
+  end
+
+  test "update edits an existing guardian" do
+    student = students(:student_7_1)
+    guardian = guardians(:g_1)
+
+    put mobile_student_path(student), params: { student: { guardians_attributes: {
+      "0" => { id: guardian.id, name: "父亲", phone: "13700000000" }
+    } } }
+
+    assert_redirected_to mobile_student_path(student)
+    assert_equal "父亲", guardian.reload.name
+    assert_equal "13700000000", guardian.phone
+  end
+
+  test "blank guardian rows are ignored" do
+    student = students(:student_7_2)
+
+    assert_no_difference -> { Guardian.count } do
+      put mobile_student_path(student), params: { student: { guardians_attributes: {
+        "0" => { name: "", phone: "", relationship: "", occupation: "" }
+      } } }
+    end
+
+    assert_redirected_to mobile_student_path(student)
+  end
+
   test "invalid updates re-render the form" do
     student = students(:student_7_2)
 
