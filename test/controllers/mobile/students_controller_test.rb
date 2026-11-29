@@ -49,6 +49,8 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".m-topbar__title", text: "新增学员"
     assert_select "form[action='#{mobile_students_path}']"
     assert_select "select[name='student[grade_id]'] option[selected]"
+    # 默认给出一个监护人空行，且手机号码必填
+    assert_select "form[action='#{mobile_students_path}'] input[name='student[guardians_attributes][0][phone]'][required]"
   end
 
   test "create adds a student with a guardian in the current campus" do
@@ -115,7 +117,10 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
   test "update saves editable profile fields" do
     student = students(:student_7_2)
 
-    put mobile_student_path(student), params: { student: { phone: "13900000000", remark: "手机端修改" } }
+    put mobile_student_path(student), params: { student: {
+      phone: "13900000000", remark: "手机端修改",
+      guardians_attributes: { "0" => { phone: "13900000001", relationship: "母亲" } }
+    } }
 
     assert_redirected_to mobile_student_path(student)
     assert_equal "13900000000", student.reload.phone
@@ -161,7 +166,7 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "13700000000", guardian.phone
   end
 
-  test "blank guardian rows are ignored" do
+  test "blank guardian rows do not satisfy the guardian requirement" do
     student = students(:student_7_2)
 
     assert_no_difference -> { Guardian.count } do
@@ -170,7 +175,8 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
       } } }
     end
 
-    assert_redirected_to mobile_student_path(student)
+    assert_response :unprocessable_entity
+    assert_select ".m-form-errors", text: /请至少填写一位监护人/
   end
 
   test "invalid updates re-render the form" do

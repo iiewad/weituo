@@ -35,6 +35,7 @@ class Mobile::StudentsController < MobileController
 
     @student = Student.new(student_params)
     @student.campuse_id = Current.campuse.id
+    @student.require_guardian = true
 
     if @student.save
       redirect_to mobile_student_path(@student), notice: "学员创建成功"
@@ -66,6 +67,7 @@ class Mobile::StudentsController < MobileController
     end
 
     @student = mobile_student_scope.find(params[:id])
+    @student.require_guardian = true
     if @student.update(student_params)
       redirect_to mobile_student_path(@student), notice: "学员信息已更新"
     else

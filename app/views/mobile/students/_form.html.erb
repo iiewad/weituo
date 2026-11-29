@@ -76,9 +76,10 @@
     </div>
   </div>
 
-  <div class="m-section-title">监护人</div>
+  <div class="m-section-title">监护人（至少一位，电话必填）</div>
   <div data-guardian-rows-target="container">
-    <%= f.fields_for :guardians do |guardian_form| %>
+    <% guardian_rows = @student.guardians.load.any? ? @student.guardians : [ Guardian.new ] %>
+    <%= f.fields_for :guardians, guardian_rows do |guardian_form| %>
       <%= render "mobile/students/guardian_fields", f: guardian_form %>
     <% end %>
   </div>

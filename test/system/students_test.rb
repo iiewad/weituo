@@ -48,6 +48,7 @@ class StudentsTest < ApplicationSystemTestCase
 
     within(drawer) do
       fill_in "学员名", with: "推荐新生"
+      fill_in "联系电话", with: "13900000000"
       select "七年级", from: "年级"
       find("[data-student-picker-target='input']").set("9_学生2")
       find("[data-student-picker-target='results'] button", text: "9_学生2").click

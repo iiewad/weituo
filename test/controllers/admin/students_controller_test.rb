@@ -100,12 +100,39 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "create" do
     assert_difference -> { Student.count }, 1 do
-      post admin_students_path, params: { student: { name: "新学员", campuse_id: campuses(:campuse_1).id, grade_id: grades(:grade_7).id, in_semester_id: semesters(:semester_current).id, day_school_class_name: "初一(3)班", remark: "需要关注" } }
+      post admin_students_path, params: { student: {
+        name: "新学员", campuse_id: campuses(:campuse_1).id, grade_id: grades(:grade_7).id,
+        in_semester_id: semesters(:semester_current).id, day_school_class_name: "初一(3)班", remark: "需要关注",
+        guardians_attributes: { "0" => { name: "新家长", phone: "13900000000", relationship: "母亲" } }
+      } }
     end
     assert_redirected_to admin_students_path
-    assert_equal "需要关注", Student.find_by!(name: "新学员").remark
-    assert_equal "初一(3)班", Student.find_by!(name: "新学员").day_school_class_name
-    assert_equal semesters(:semester_current), Student.find_by!(name: "新学员").in_semester
+    student = Student.find_by!(name: "新学员")
+    assert_equal "需要关注", student.remark
+    assert_equal "初一(3)班", student.day_school_class_name
+    assert_equal semesters(:semester_current), student.in_semester
+    assert_equal [ "13900000000" ], student.guardians.map(&:phone)
+  end
+
+  test "create requires at least one guardian" do
+    assert_no_difference -> { Student.count } do
+      post admin_students_path, params: { student: { name: "无监护人", grade_id: grades(:grade_7).id } }
+    end
+
+    assert_redirected_to admin_students_path
+    assert_match "请至少填写一位监护人", flash[:alert]
+  end
+
+  test "create requires a guardian phone" do
+    assert_no_difference -> { Student.count } do
+      post admin_students_path, params: { student: {
+        name: "缺电话", grade_id: grades(:grade_7).id,
+        guardians_attributes: { "0" => { name: "无电话家长", phone: "" } }
+      } }
+    end
+
+    assert_redirected_to admin_students_path
+    assert_match "监护人手机号码不能为空", flash[:alert]
   end
 
   test "manager cannot create a student in an unauthorized grade" do
@@ -153,7 +180,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     referrer = students(:student_9_2)
 
     assert_difference -> { StudentReferral.count }, 1 do
-      post admin_students_path, params: { student: { name: "推荐新生", grade_id: grades(:grade_7).id, referrer_id: referrer.id } }
+      post admin_students_path, params: { student: {
+        name: "推荐新生", grade_id: grades(:grade_7).id, referrer_id: referrer.id,
+        guardians_attributes: { "0" => { phone: "13900000000" } }
+      } }
     end
 
     assert_equal referrer, Student.find_by!(name: "推荐新生").referrer
@@ -192,7 +222,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     other = Campuse.create!(name: "第二校区", school: schools(:school_1))
 
     assert_difference -> { Student.count }, 1 do
-      post admin_students_path, params: { student: { name: "新学员", grade_id: grades(:grade_7).id, campuse_id: other.id } }
+      post admin_students_path, params: { student: {
+        name: "新学员", grade_id: grades(:grade_7).id, campuse_id: other.id,
+        guardians_attributes: { "0" => { phone: "13900000000" } }
+      } }
     end
 
     assert_equal campuses(:campuse_1).id, Student.find_by!(name: "新学员").campuse_id
@@ -424,6 +457,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "update changes the name sequence when it is free" do
     student = Student.create!(name: "手改序号", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    student.guardians.create!(phone: "13900000000")
 
     put admin_student_path(student), params: { student: { name: student.name, name_seq: 7, grade_id: grades(:grade_7).id } }
 
@@ -434,6 +468,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "update rejects a name sequence taken by a same-name student" do
     student = Student.create!(name: "占序号", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    student.guardians.create!(phone: "13900000000")
     Student.create!(name: "占序号", campuse: campuses(:campuse_1), grade: grades(:grade_7))
 
     put admin_student_path(student), params: { student: { name: student.name, name_seq: 2, grade_id: grades(:grade_7).id } }

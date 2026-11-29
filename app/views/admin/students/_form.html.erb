@@ -104,7 +104,10 @@
 
   <div class="wt-surface mt-3 p-4">
     <div class="mb-2 flex items-center justify-between">
-      <h3 class="text-sm font-semibold">监护人</h3>
+      <div>
+        <h3 class="text-sm font-semibold">监护人</h3>
+        <p class="mt-0.5 text-[11px] text-base-content/50">至少填写一位监护人，手机号码必填</p>
+      </div>
       <button type="button" data-action="guardians#add" class="btn btn-xs btn-outline btn-primary">
         <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
         添加
@@ -117,8 +120,9 @@
           <tr><th class="w-10"></th><th>姓名</th><th>电话</th><th>关系</th><th>职业</th><th class="text-right">操作</th></tr>
         </thead>
         <tbody data-guardians-target="container">
-          <%= f.fields_for :guardians, item.guardians do |guardian_form| %>
-            <tr id="guardian-<%= guardian_form.object.id %>" class="nested-fields" data-new-record="false">
+          <% guardian_rows = item.guardians.load.any? ? item.guardians : [ Guardian.new ] %>
+          <%= f.fields_for :guardians, guardian_rows do |guardian_form| %>
+            <tr id="guardian-<%= guardian_form.object.id %>" class="nested-fields" data-new-record="<%= guardian_form.object.new_record? %>">
               <td><%= guardian_form.hidden_field :id %><%= guardian_form.hidden_field :_destroy, value: "false" %></td>
               <td><%= guardian_form.text_field :name, class: "input input-sm w-full", placeholder: "姓名（选填）" %></td>
               <td><%= guardian_form.text_field :phone, class: "input input-sm w-full", placeholder: "联系电话", required: true %></td>

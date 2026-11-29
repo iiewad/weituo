@@ -26,6 +26,11 @@ class Student < ApplicationRecord
   has_many :reservations, dependent: :destroy
   accepts_nested_attributes_for :guardians, reject_if: :all_blank, allow_destroy: true
 
+  # 学员表单（新增 / 编辑）要求至少填写一位监护人，且每位监护人手机号码必填；
+  # 开班快速建档、批量导入等只建档案的入口不设置该标记，仍可先建档后补监护人。
+  attr_accessor :require_guardian
+  validate :guardian_requirements, if: :require_guardian
+
   attr_writer :referrer_id
   after_save :sync_referrer, unless: -> { @referrer_id.nil? }
   before_save :strip_name_seq_digits, if: :will_save_change_to_name?
@@ -294,6 +299,15 @@ class Student < ApplicationRecord
   end
 
   private
+    def guardian_requirements
+      remaining = guardians.reject(&:marked_for_destruction?)
+      if remaining.empty?
+        errors.add(:base, "请至少填写一位监护人")
+      elsif remaining.any? { |guardian| guardian.phone.blank? }
+        errors.add(:base, "监护人手机号码不能为空")
+      end
+    end
+
     # 序号是否来自本次提交的姓名尾部数字（「张三2」→ 2）
     def name_seq_from_trailing_digits?
       will_save_change_to_name? && self.class.split_trailing_digits(name)[1] == name_seq

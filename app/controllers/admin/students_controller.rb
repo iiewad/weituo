@@ -35,6 +35,7 @@ class Admin::StudentsController < AdminController
 
     @student = Student.new(student_params)
     @student.campuse_id = Current.campuse.id
+    @student.require_guardian = true
 
     if @student.save
       redirect_to admin_students_path, notice: "学员创建成功"
@@ -173,6 +174,7 @@ class Admin::StudentsController < AdminController
     end
 
     @student = Student.where(campuse_id: Current.campuse.id).find(params[:id])
+    @student.require_guardian = true
 
     if @student.update(student_params)
       redirect_to admin_students_path, notice: "学员信息更新成功"
