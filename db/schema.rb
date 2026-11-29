@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
   create_table "attendances", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "course_id", null: false
     t.bigint "klass_student_id"
@@ -146,7 +146,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_130000) do
     t.datetime "created_at", null: false
     t.string "ip_address"
     t.datetime "updated_at", null: false
-    t.string "user_agent"
+    t.text "user_agent"
     t.bigint "user_id", null: false
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
@@ -262,8 +262,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_130000) do
   add_foreign_key "students", "day_schools"
   add_foreign_key "students", "grades"
   add_foreign_key "students", "semesters", column: "in_semester_id", on_delete: :nullify
-  add_foreign_key "teachers", "campuses"
   add_foreign_key "subjects", "campuses"
+  add_foreign_key "teachers", "campuses"
   add_foreign_key "teachers", "subjects"
   add_foreign_key "user_campuses", "campuses"
   add_foreign_key "user_campuses", "schools"
