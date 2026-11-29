@@ -50,6 +50,12 @@ module MobileHelper
     { "male" => "男", "female" => "女" }.fetch(student.gender, student.gender).presence || "—"
   end
 
+  # 班级列表的筛选链接：保留其它维度，传 nil 表示清掉该维度
+  def mobile_klass_filter_path(overrides = {})
+    filter = (@filter || {}).merge(overrides).compact
+    filter.any? ? mobile_semester_klasses_path(filter: filter) : mobile_semester_klasses_path
+  end
+
   # 学员列表的搜索参数：链接切换年级时保留姓名关键字
   def mobile_student_query(name: nil, grade_id: nil)
     { name_cont: name.presence, grade_id_eq: grade_id.presence }.compact

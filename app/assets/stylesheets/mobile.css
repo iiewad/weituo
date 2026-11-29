@@ -681,3 +681,28 @@ body {
   background-image: none;
   font-size: 13px;
 }
+
+/* 班级列表筛选 */
+.m-filters {
+  background: #fff;
+}
+
+.m-chips__label {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding-right: 2px;
+  color: #8a8f99;
+  font-size: 12px;
+}
+
+.m-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  font-size: 12px;
+  color: #8a8f99;
+}

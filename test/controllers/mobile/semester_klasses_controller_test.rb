@@ -11,6 +11,42 @@ class Mobile::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{attendance_mobile_semester_klass_path(semester_klasses(:sk_math_1))}']", count: 0
   end
 
+  test "index filters classes by subject and teacher" do
+    english = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_8), subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
+      genre: "TG", seq: 1, times: 1
+    )
+    math = semester_klasses(:sk_math_2)
+
+    get mobile_semester_klasses_path(filter: { subject_id: subjects(:eng).id })
+    assert_select "a[href='#{attendance_mobile_semester_klass_path(english)}']"
+
+    get mobile_semester_klasses_path(filter: { teacher_id: teachers(:math_teacher_1).id })
+    assert_select "a[href='#{attendance_mobile_semester_klass_path(math)}']"
+    assert_select "a[href='#{attendance_mobile_semester_klass_path(english)}']", count: 0
+  end
+
+  test "index filters classes by grade and keeps other chips" do
+    SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_8), subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
+      genre: "TG", seq: 1, times: 1
+    )
+
+    get mobile_semester_klasses_path(filter: { grade_id: grades(:grade_7).id })
+
+    assert_response :success
+    assert_select "a[href='#{mobile_semester_klasses_path(filter: { grade_id: grades(:grade_7).id, subject_id: subjects(:math).id })}']"
+  end
+
+  test "unknown filter values are ignored" do
+    get mobile_semester_klasses_path(filter: { grade_id: 999_999 })
+
+    assert_response :success
+    assert_select "a[href='#{attendance_mobile_semester_klass_path(semester_klasses(:sk_math_2))}']"
+  end
+
   test "index hides grades the account cannot manage" do
     sign_in_as users(:two)
 

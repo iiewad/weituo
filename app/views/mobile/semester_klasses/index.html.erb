@@ -1,14 +1,64 @@
 <% content_for :title, "班级考勤 · 维拓校务" %>
 <header class="m-topbar">
   <div class="m-topbar__title">班级考勤</div>
-  <span class="m-topbar__extra"><%= Current.semester.name %></span>
+  <span class="m-topbar__extra"><%= @sks.size %> 个班</span>
 </header>
 
-<% if @sks.empty? %>
-  <div class="m-empty">
-    当前学期还没有班级
-    <div class="m-empty__hint">请在电脑端开班或从历史学期复制班级</div>
+<div class="m-filters">
+  <div class="m-chips">
+    <span class="m-chips__label">年级</span>
+    <%= link_to "全部", mobile_klass_filter_path(grade_id: nil),
+          class: "m-chip #{'m-chip--active' if @filter[:grade_id].nil?}" %>
+    <% @grades.each do |grade| %>
+      <%= link_to grade.name, mobile_klass_filter_path(grade_id: grade.id),
+            class: "m-chip #{'m-chip--active' if @filter[:grade_id] == grade.id}" %>
+    <% end %>
   </div>
+
+  <% if @subjects.size > 1 %>
+    <div class="m-chips">
+      <span class="m-chips__label">科目</span>
+      <%= link_to "全部", mobile_klass_filter_path(subject_id: nil),
+            class: "m-chip #{'m-chip--active' if @filter[:subject_id].nil?}" %>
+      <% @subjects.each do |subject| %>
+        <%= link_to subject.name, mobile_klass_filter_path(subject_id: subject.id),
+              class: "m-chip #{'m-chip--active' if @filter[:subject_id] == subject.id}" %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if @teachers.size > 1 %>
+    <div class="m-chips">
+      <span class="m-chips__label">教师</span>
+      <%= link_to "全部", mobile_klass_filter_path(teacher_id: nil),
+            class: "m-chip #{'m-chip--active' if @filter[:teacher_id].nil?}" %>
+      <% @teachers.each do |teacher| %>
+        <%= link_to teacher.name, mobile_klass_filter_path(teacher_id: teacher.id),
+              class: "m-chip #{'m-chip--active' if @filter[:teacher_id] == teacher.id}" %>
+      <% end %>
+    </div>
+  <% end %>
+</div>
+
+<% if @filter.any? %>
+  <div class="m-filter-summary">
+    已筛选出 <%= @sks.size %> 个班
+    <%= link_to "重置", mobile_semester_klasses_path, class: "m-value-link" %>
+  </div>
+<% end %>
+
+<% if @sks.empty? %>
+  <% if @filter.any? %>
+    <div class="m-empty">
+      没有符合条件的班级
+      <div class="m-empty__hint">试试调整年级 / 科目 / 教师，或<%= link_to "重置筛选", mobile_semester_klasses_path, class: "m-value-link" %></div>
+    </div>
+  <% else %>
+    <div class="m-empty">
+      当前学期还没有班级
+      <div class="m-empty__hint">请在电脑端开班或从历史学期复制班级</div>
+    </div>
+  <% end %>
 <% else %>
   <% @grade_groups.each do |grade, sks| %>
     <div class="m-section-title">
