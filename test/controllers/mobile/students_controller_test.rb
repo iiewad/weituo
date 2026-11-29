@@ -42,6 +42,51 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{mobile_student_path(students(:student_7_1))}']"
   end
 
+  test "new renders a blank form with an authorized grade preselected" do
+    get new_mobile_student_path
+
+    assert_response :success
+    assert_select ".m-topbar__title", text: "新增学员"
+    assert_select "form[action='#{mobile_students_path}']"
+    assert_select "select[name='student[grade_id]'] option[selected]"
+  end
+
+  test "create adds a student with a guardian in the current campus" do
+    assert_difference -> { Student.active.count }, 1 do
+      post mobile_students_path, params: { student: {
+        name: "新学员", grade_id: grades(:grade_7).id, phone: "13900000001",
+        day_school_id: day_schools(:one).id,
+        guardians_attributes: { "0" => { name: "妈妈", phone: "13900000002", relationship: "母亲" } }
+      } }
+    end
+
+    student = Student.order(:id).last
+    assert_redirected_to mobile_student_path(student)
+    assert_equal campuses(:campuse_1), student.campuse
+    assert_equal "13900000001", student.phone
+    assert_equal [ "妈妈" ], student.guardians.map(&:name)
+  end
+
+  test "create refuses grades outside the account scope" do
+    sign_in_as users(:two)
+
+    assert_no_difference -> { Student.count } do
+      post mobile_students_path, params: { student: { name: "越权学员", grade_id: grades(:grade_7).id } }
+    end
+
+    assert_redirected_to new_mobile_student_path
+    assert_match "授权范围", flash[:alert]
+  end
+
+  test "create with a blank name re-renders the form" do
+    assert_no_difference -> { Student.count } do
+      post mobile_students_path, params: { student: { name: "", grade_id: grades(:grade_7).id } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select ".m-form-errors"
+  end
+
   test "index paginates and keeps the search keyword" do
     get mobile_students_path
 

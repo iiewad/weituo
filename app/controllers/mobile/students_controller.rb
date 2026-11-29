@@ -18,6 +18,32 @@ class Mobile::StudentsController < MobileController
       .page(params[:page]).per(PER_PAGE)
   end
 
+  def new
+    @student = Student.new(
+      campuse: Current.campuse,
+      grade_id: Current.user.grades_by_campuse(Current.campuse.id).order(:level).first&.id,
+      in_semester: Current.semester
+    )
+    set_form_options
+  end
+
+  def create
+    unless student_scope_valid?
+      redirect_to new_mobile_student_path, alert: "年级、日校或入学学期不在当前授权范围内"
+      return
+    end
+
+    @student = Student.new(student_params)
+    @student.campuse_id = Current.campuse.id
+
+    if @student.save
+      redirect_to mobile_student_path(@student), notice: "学员创建成功"
+    else
+      set_form_options
+      render :new, status: :unprocessable_entity
+    end
+  end
+
   def show
     @student = mobile_student_scope.find(params[:id])
     @guardians = @student.guardians.order(:id)

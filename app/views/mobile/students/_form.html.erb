@@ -1,4 +1,7 @@
-<%= form_with model: @student, url: mobile_student_path(@student), method: :patch,
+<% existing = @student.persisted? %>
+<%= form_with model: @student,
+      url: existing ? mobile_student_path(@student) : mobile_students_path,
+      method: existing ? :patch : :post,
       data: { controller: "guardian-rows" } do |f| %>
   <% if @student.errors.any? %>
     <div class="weui-cells">
@@ -17,10 +20,12 @@
       <div class="weui-cell__hd"><label class="weui-label">姓名</label></div>
       <div class="weui-cell__bd"><%= f.text_field :name, class: "weui-input", maxlength: 50, required: true %></div>
     </div>
-    <div class="weui-cell">
-      <div class="weui-cell__hd"><label class="weui-label">重名序号</label></div>
-      <div class="weui-cell__bd"><%= f.number_field :name_seq, class: "weui-input", min: 1 %></div>
-    </div>
+    <% if existing %>
+      <div class="weui-cell">
+        <div class="weui-cell__hd"><label class="weui-label">重名序号</label></div>
+        <div class="weui-cell__bd"><%= f.number_field :name_seq, class: "weui-input", min: 1 %></div>
+      </div>
+    <% end %>
     <div class="weui-cell">
       <div class="weui-cell__hd"><label class="weui-label">电话</label></div>
       <div class="weui-cell__bd"><%= f.telephone_field :phone, class: "weui-input" %></div>
@@ -86,6 +91,6 @@
 
   <div class="m-form-actions">
     <button type="button" class="weui-btn weui-btn_default" data-action="guardian-rows#add">添加监护人</button>
-    <%= f.submit "保存", class: "weui-btn weui-btn_primary" %>
+    <%= f.submit(existing ? "保存" : "创建", class: "weui-btn weui-btn_primary") %>
   </div>
 <% end %>

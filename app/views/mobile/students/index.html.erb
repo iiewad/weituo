@@ -4,6 +4,7 @@
 <header class="m-topbar">
   <div class="m-topbar__title">学员</div>
   <span class="m-topbar__extra"><%= @students.total_count %> 人</span>
+  <%= link_to "新增", new_mobile_student_path, class: "m-topbar__action" %>
 </header>
 
 <%= form_with url: mobile_students_path, method: :get, class: "m-search",

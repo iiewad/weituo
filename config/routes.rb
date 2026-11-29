@@ -119,7 +119,7 @@ Rails.application.routes.draw do
       end
     end
 
-    resources :students, only: [ :index, :show, :edit, :update ]
+    resources :students, only: [ :index, :new, :create, :show, :edit, :update ]
   end
 
   resource :session

@@ -721,3 +721,15 @@ body {
   max-height: 88vh;
   overflow-y: auto;
 }
+
+/* 顶栏主操作按钮 */
+.m-topbar__action {
+  flex: 0 0 auto;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--m-brand);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  text-decoration: none;
+}
