@@ -4,7 +4,7 @@ class StatementReport
 
   Row = Struct.new(
     :semester_klass, :active_count, :reserve_count, :unreserved_count,
-    :active_students, :reserve_students, :unreserved_students, :reserve_ids,
+    :active_students, :reserve_students, :unreserved_students, :active_ids, :reserve_ids,
     keyword_init: true
   ) do
     def reserve_rate
@@ -130,6 +130,7 @@ class StatementReport
         active_students: roster_entries(active_ids, reserve_ids),
         reserve_students: reserve_entries(reserve_ids, next_semester_id, semester_klass.subject_id),
         unreserved_students: unreserved_entries(unreserved_ids, next_semester_id, semester_klass.subject_id),
+        active_ids: active_ids,
         reserve_ids:
       )
     end

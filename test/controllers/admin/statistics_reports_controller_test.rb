@@ -17,7 +17,8 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
       text: /导出统计总表/
     assert_select "p", text: "预留基数（科次）", count: 1
     assert_select "h2", text: "各年级汇总", count: 1
-    assert_select "h2", text: /新增生源分类（统计学期）/, count: 1
+    # 新增分类看下一学期（分类学期），不是统计学期
+    assert_select "h2", text: /新增生源分类（#{semesters(:semester_next).name}）/, count: 1
     assert_select "h2", text: "班级预留报表", count: 0
     assert_select "h2", text: "新增/拓科/回流报表", count: 0
     assert_select "select[name='q[grade_id_eq]']", count: 0
@@ -216,8 +217,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, "预留基数(科次)"
     assert_includes strings, "全校合计"
     assert_includes strings, "新增合计"
-    assert_includes strings, "纯新生 · #{semesters(:semester_current).name}"
-    assert_not_includes strings, "纯新生 · #{semesters(:semester_next).name}"
+    assert_includes strings, "纯新生 · #{semesters(:semester_next).name}"
     assert_includes strings, "筛选条件：学期：#{semesters(:semester_current).name}"
   end
 

@@ -1,6 +1,7 @@
 class StatisticsSheet
   DETAIL_HEADERS = %w[年级 项目 班级数 预留基数(科次) 实际预留(科次) 预留率].freeze
-  SUMMARY_NOTE = "基数、实际预留、预留率均按“科次”（人-科，一人报多科各计一次）；新增按“人数”（姓名+年级去重，统计学期在班口径）。".freeze
+  SUMMARY_NOTE = "基数、实际预留、预留率均按“科次”（人-科，一人报多科各计一次，同一科目跨班级只计一次）；" \
+    "新增按“人数”（姓名+年级去重，按分类学期在班口径；有下学期时即下学期，如“暑续秋”看秋季新增）。".freeze
 
   def initialize(report:, grade_report: nil, grade_filter_summary: nil,
                  statement_report: nil, statement_filter_summary: nil)
@@ -217,13 +218,8 @@ class StatisticsSheet
     def build_category_summary(sheet, styles)
       grade_names = @report.grades.map { |grade| grade.name.sub(/年级\z/, "") }
       columns = 4 + grade_names.size + 1
-      add_title(sheet, "#{semester_label} 新增生源分类汇总（纯新生 · 拓科 · 回流）", styles, columns)
-      add_note(
-        sheet,
-        "纯新生=统计学期首次入班，此前任何一季都没读过；拓科=上学期在读、统计学期新增学科；回流=上过课但上学期缺席、统计学期回归。" \
-        "占比=该类人数÷统计学期新增总人数；占当季比例=该类人数÷统计学期在读人数。",
-        styles, columns
-      )
+      add_title(sheet, "#{classification_range_label} 新增生源分类汇总（纯新生 · 拓科 · 回流）", styles, columns)
+      add_note(sheet, category_note, styles, columns)
       sheet.add_row(Array.new(columns))
       sheet.add_row(
         [ "分类", "人数(按人去重)", "占新增比例", "占当季比例", *grade_names, "说明" ],
@@ -267,7 +263,7 @@ class StatisticsSheet
 
     def build_list(sheet, styles, key)
       columns = 5
-      title = [ @report.category_title(key), @report.semester&.name ].compact.join(" · ")
+      title = [ @report.category_title(key), classification_semester_label ].compact.join(" · ")
       add_title(sheet, title, styles, columns)
       sheet.add_row(%w[序号 姓名 年级 当季所报学科 新增学科], style: header_style(styles, columns))
 
@@ -324,6 +320,30 @@ class StatisticsSheet
       @report.semester&.name || "未选择学期"
     end
 
+    # 新增/拓科/回流所属学期：有下学期时即下学期
+    def classification_semester_label
+      @report.classification_semester&.name || semester_label
+    end
+
+    def classification_range_label
+      target = @report.target_semester&.name
+      target ? "#{semester_label} → #{target}" : classification_semester_label
+    end
+
+    def category_note
+      classification = @report.classification_semester
+      return "纯新生=此前任何一季都没读过；拓科=上学期在读、本学期新增学科；回流=上过课但上学期缺席、本学期回归。" unless classification
+
+      previous = classification.related_previous_semester
+      expanded = if previous
+        "拓科=#{previous.name}在读、#{classification.name}新增学科；回流=上过课但#{previous.name}缺席、#{classification.name}回归"
+      else
+        "拓科=上学期在读、#{classification.name}新增学科；回流=上过课但上学期缺席、#{classification.name}回归"
+      end
+      "纯新生=#{classification.name}首次入班，此前任何一季都没读过；#{expanded}。" \
+        "占比=该类人数÷#{classification.name}新增总人数；占当季比例=该类人数÷#{classification.name}在读人数。"
+    end
+
     def range_label
       target = @report.target_semester&.name || "未设置下学期"
       "#{@report.semester.name} → #{target}"
@@ -331,7 +351,7 @@ class StatisticsSheet
 
     def summary_note
       target = @report.target_semester&.name
-      suffix = "基数=统计学期班级在班人数"
+      suffix = "基数=统计学期在班学员（人-科，同一科目跨班只计一次）"
       suffix += "；实际预留=#{target}同科目班实际出勤达标" if target
       "#{SUMMARY_NOTE}#{suffix}。"
     end

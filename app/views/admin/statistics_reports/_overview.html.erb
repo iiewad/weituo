@@ -1,7 +1,7 @@
 <% if @semester %>
   <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
     <span class="badge badge-soft badge-primary badge-sm">口径</span>
-    <span><b class="text-base-content/80">预留</b>：基数、实际预留、预留率均按科次，看「统计学期 → 下一学期」；<b class="text-base-content/80">新增</b>：按人数去重，统计学期在班学员中的纯新生、拓科、回流</span>
+    <span><b class="text-base-content/80">预留</b>：基数、实际预留、预留率均按科次（同一科目跨班只计一次），看「统计学期 → 下一学期」；<b class="text-base-content/80">新增</b>：按人数去重，<%= @summary_report.classification_semester&.name || "统计学期" %>在班学员中的纯新生、拓科、回流</span>
   </div>
 <% end %>
 
@@ -22,7 +22,7 @@
     <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 rounded-full bg-primary" style="width: <%= (@summary[:reserve_rate] * 100).clamp(0, 100) %>%"></span></p>
   </div>
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">当季新增人数</p>
+    <p class="text-xs text-base-content/50">新增人数（<%= @summary_report.classification_semester&.name || "当前学期" %>）</p>
     <p class="mt-1 text-2xl font-semibold"><%= @summary[:new_total_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
     <p class="mt-2 text-[11px] text-base-content/40">
       <% @summary_report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
@@ -34,7 +34,7 @@
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
       <h2 class="text-sm font-semibold">各年级汇总</h2>
-      <span class="text-xs text-base-content/40"><%= @semester ? "统计学期" : "当前学期" %>在读 <%= @summary[:semester_active_count] %> 人</span>
+      <span class="text-xs text-base-content/40"><%= @summary_report.classification_semester&.name || (@semester ? "统计学期" : "当前学期") %>在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">
       <thead class="bg-base-200/60 text-xs text-base-content/60">
@@ -79,8 +79,8 @@
 
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
-      <h2 class="text-sm font-semibold">新增生源分类（<%= @semester ? "统计学期" : "当前学期" %>）</h2>
-      <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人 · 当季在读 <%= @summary[:semester_active_count] %> 人</span>
+      <h2 class="text-sm font-semibold">新增生源分类（<%= @summary_report.classification_semester&.name || (@semester ? "统计学期" : "当前学期") %>）</h2>
+      <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人 · 在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">
       <thead class="bg-base-200/60 text-xs text-base-content/60">
