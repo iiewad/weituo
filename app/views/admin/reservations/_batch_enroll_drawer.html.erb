@@ -57,8 +57,18 @@
                 </label>
                 <label class="block">
                   <span class="mb-0.5 block text-[11px] text-base-content/50">班型</span>
+                  <%
+                    # 保留分组当前班型，避免下拉静默换成第一个授权班型；越权值交给服务端拒绝
+                    genre_options = if grade_director?
+                      SemesterKlass::GENRE_MAP.select do |_, code|
+                        allowed_genre_codes.include?(code) || code == group[:genre]
+                      end
+                    else
+                      SemesterKlass::GENRE_MAP
+                    end
+                  %>
                   <%= select_tag "groups[#{group[:key]}][genre]",
-                        options_for_select(SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] }, group[:genre]),
+                        options_for_select(genre_options.map { |name, code| [ name, code ] }, group[:genre]),
                         class: "select select-sm w-full", aria: { label: "班型" } %>
                 </label>
                 <label class="block">

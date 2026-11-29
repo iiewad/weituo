@@ -1,4 +1,6 @@
 class Admin::TeachersController < AdminController
+  before_action :require_non_grade_director
+
   def index
     @q = Teacher.ransack(params[:q])
     @subjects = Current.campuse.subjects.order(:id)

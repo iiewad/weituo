@@ -2,7 +2,9 @@
 <% content_for :page_subtitle, "共 #{@students.total_count} 名学员 · #{Current.campuse&.name}" %>
 <% content_for :page_actions do %>
   <%= render "admin/shared/drawer", item: Student.new, drawer_id: "drawer-student-new", button_name: "添加学员", drawer_width: "240", drawer_content: "admin/students/form" %>
-  <%= render "admin/shared/drawer", item: Student.new, drawer_id: "drawer-student-import", button_name: "批量导入", drawer_width: "200", drawer_content: "admin/students/import_form" %>
+  <% unless grade_director? %>
+    <%= render "admin/shared/drawer", item: Student.new, drawer_id: "drawer-student-import", button_name: "批量导入", drawer_width: "200", drawer_content: "admin/students/import_form" %>
+  <% end %>
 <% end %>
 
 <%
@@ -38,6 +40,7 @@
 <% end %>
 
 <div data-controller="bulk-select" data-action="change->bulk-select#update">
+  <% unless grade_director? %>
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <p class="text-xs text-base-content/50">勾选学员后可批量升年级；只更新学员年级，不会调整已入班的班级记录。</p>
     <div class="flex items-center gap-2">
@@ -52,11 +55,13 @@
             disabled: true %>
     </div>
   </div>
+  <% end %>
 
   <div class="wt-surface overflow-x-auto">
   <table class="table table-sm">
     <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
       <tr>
+        <% unless grade_director? %>
         <th class="w-8">
           <%= check_box_tag "bulk_all", "1", false,
                 id: "bulk-select-all",
@@ -64,10 +69,12 @@
                 aria: { label: "全选当前页学员" },
                 data: { bulk_select_target: "all", action: "change->bulk-select#toggleAll" } %>
         </th>
+        <% end %>
         <th class="w-12">#</th>
         <th>学员</th>
         <th>性别</th>
         <th>年级</th>
+        <th>管理人</th>
         <th>日校</th>
         <th>日校班级</th>
         <th>层级</th>
@@ -81,6 +88,7 @@
     <tbody>
       <% @students.each.with_index(1) do |student, index| %>
         <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
+          <% unless grade_director? %>
           <td>
             <% unless student.deleted? %>
               <%= check_box_tag "student_ids[]", student.id, false,
@@ -91,6 +99,7 @@
                     data: { bulk_select_target: "item" } %>
             <% end %>
           </td>
+          <% end %>
           <td class="text-base-content/40"><%= index %></td>
           <td>
             <div class="flex items-center gap-2.5">
@@ -113,6 +122,7 @@
             <% end %>
           </td>
           <td><span class="badge badge-outline badge-primary badge-sm"><%= student.grade&.name || "—" %></span></td>
+          <td class="whitespace-nowrap text-xs text-base-content/70"><%= @grade_directors_by_student[student.id]&.name || "—" %></td>
           <td class="text-base-content/70"><%= student.day_school&.name || "—" %></td>
           <td class="text-base-content/70"><%= student.day_school_class_name.presence || "—" %></td>
           <td><span class="badge badge-ghost badge-sm"><%= student.layer.presence || "—" %></span></td>

@@ -1,6 +1,9 @@
 class Admin::StudentsController < AdminController
   include StudentScope
 
+  # 批量导入与升年级涉及跨年级/整批建档，仍由管理员操作
+  before_action :require_non_grade_director, only: %i[import promote]
+
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
   DEFAULT_PER_PAGE = 30
 
@@ -23,6 +26,9 @@ class Admin::StudentsController < AdminController
 
     @filter_counts = filter_counts(scoped)
     student_ids = @students.map(&:id)
+    @grade_directors_by_student = GradeDirectorAssignment.for_students(
+      student_ids, campuse: Current.campuse, semester: Current.semester
+    )
     @history_by_student = klass_student_history(student_ids)
     @attendance_stats = attendance_stats_for(@history_by_student.values.flatten)
   end
@@ -173,7 +179,7 @@ class Admin::StudentsController < AdminController
       return
     end
 
-    @student = Student.where(campuse_id: Current.campuse.id).find(params[:id])
+    @student = editable_student_scope.find(params[:id])
     @student.require_guardian = true
 
     if @student.update(student_params)
@@ -185,20 +191,25 @@ class Admin::StudentsController < AdminController
 
   # 软删除：隐藏学员但保留班级与考勤历史，可在「已删除」中恢复
   def destroy
-    @student = Current.campuse.students.find(params[:id])
+    @student = editable_student_scope.find(params[:id])
     @student.soft_delete!
     redirect_to admin_students_path(student_list_params),
       notice: "#{@student.name} 已删除，可在「已删除」中恢复"
   end
 
   def restore
-    @student = Current.campuse.students.find(params[:id])
+    @student = editable_student_scope.find(params[:id])
     @student.restore!
     redirect_to admin_students_path(student_list_params.merge(filter: "deleted")),
       notice: "#{@student.name} 已恢复"
   end
 
   private
+    # 只能操作授权年级内的学员；年级主任与管理员共用该范围
+    def editable_student_scope
+      Student.where(campuse_id: Current.campuse.id, grade_id: allowed_grade_ids)
+    end
+
     # 删除 / 恢复后回到原来的筛选与搜索状态
     def student_list_params
       q = params[:q]

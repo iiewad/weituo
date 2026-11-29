@@ -1,10 +1,9 @@
 class Admin::StatisticsReportsController < AdminController
   TABS = %w[overview class grade].freeze
-  DEFAULT_TAB = "overview"
   # 班级预留只接受这四类筛选；学期的唯一来源是页面顶部共享筛选
   FILTER_KEYS = %w[grade_id_eq subject_id_eq teacher_id_eq genre_eq].freeze
 
-  helper_method :report_tab_path, :statistics_filter_params
+  helper_method :report_tab_path, :statistics_filter_params, :available_report_tabs
 
   def index
     @tab = active_tab
@@ -21,6 +20,12 @@ class Admin::StatisticsReportsController < AdminController
   end
 
   def export
+    if grade_director?
+      redirect_to admin_statistics_reports_path(tab: "class", semester_id: semester&.id || "all"),
+        alert: "年级主任暂不支持导出统计总表"
+      return
+    end
+
     # 导出始终生成完整 10 Sheet，与当前 tab 无关
     send_data StatisticsSheet.new(
       report: summary_report,
@@ -35,8 +40,16 @@ class Admin::StatisticsReportsController < AdminController
   end
 
   private
+    # 年级主任只看班级预留：概览与新增/拓科/回流依赖全年级口径
+    def available_report_tabs
+      return [ [ "class", "班级预留" ] ] if grade_director?
+
+      [ [ "overview", "概览" ], [ "class", "班级预留" ], [ "grade", "新增/拓科/回流" ] ]
+    end
+
     def active_tab
-      TABS.include?(params[:tab].to_s) ? params[:tab].to_s : DEFAULT_TAB
+      tabs = available_report_tabs.map(&:first)
+      tabs.include?(params[:tab].to_s) ? params[:tab].to_s : tabs.first
     end
 
     def load_overview_tab
@@ -80,16 +93,18 @@ class Admin::StatisticsReportsController < AdminController
     def statement_report
       @statement_report ||= StatementReport.new(
         statement_scope, campuse: Current.campuse,
-        reserve_min_attendances: Current.campuse.reserve_min_attendances
+        reserve_min_attendances: Current.campuse.reserve_min_attendances,
+        created_by_id: grade_director? ? Current.user.id : nil
       )
     end
 
     def statement_scope
       @q ||= SemesterKlass.ransack(statistics_filter_params)
-      @q.result.joins(:semester, :grade, :subject)
+      scope = @q.result.joins(:semester, :grade, :subject)
         .includes(:semester, :grade, :subject, :teacher)
         .where(campuse_id: Current.campuse.id, semester_id: statement_semester.id, grade_id: allowed_grade_ids)
-        .order("semesters.seq desc, grades.level asc, subjects.name asc, semester_klasses.genre asc, semester_klasses.seq asc")
+      scope = scope.where(created_by_id: Current.user.id) if grade_director?
+      scope.order("semesters.seq desc, grades.level asc, subjects.name asc, semester_klasses.genre asc, semester_klasses.seq asc")
     end
 
     # 班级预留报表跟随共享学期：全部学期时显示当前学期

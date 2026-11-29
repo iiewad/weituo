@@ -11,6 +11,7 @@ class UserCampuseTest < ActiveSupport::TestCase
   test "roles are declared" do
     assert_equal "超级管理员", UserCampuse::ROLES[:admin]
     assert_equal "管理员", UserCampuse::ROLES[:manager]
+    assert_equal "年级主任", UserCampuse::ROLES[:grade_director]
   end
 
   test "school is derived from the selected campus" do
@@ -45,4 +46,62 @@ class UserCampuseTest < ActiveSupport::TestCase
     assert_not uc.valid?
     assert_includes uc.errors[:role], "is not included in the list"
   end
+
+  test "grade director requires grades and genres" do
+    uc = UserCampuse.new(user: users(:one), campuse: campuses(:campuse_1), role: "grade_director")
+
+    assert_not uc.valid?
+    assert_includes uc.errors[:grade_ids], "年级主任至少选择一个年级"
+    assert_includes uc.errors[:genre_ids], "年级主任至少选择一个班型"
+  end
+
+  test "genre ids from form are normalized" do
+    uc = UserCampuse.new(genre_ids: [ "", "TG", "TG", "CC" ])
+
+    assert_equal [ "TG", "CC" ], uc.genre_ids
+  end
+
+  test "grade director slot is unique within a campus and grade" do
+    create_director(name: "主任甲", grades: [ grades(:grade_7).id ], genres: [ "TG" ])
+    duplicate_user = User.create!(name: "主任乙", password: "password")
+    duplicate = UserCampuse.new(
+      user: duplicate_user, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    assert_not duplicate.valid?
+    assert_includes duplicate.errors[:genre_ids], "年级与班型已被其他年级主任占用"
+  end
+
+  test "grade director can take a different genre in the same grade" do
+    create_director(name: "主任甲", grades: [ grades(:grade_7).id ], genres: [ "TG" ])
+    another = UserCampuse.new(
+      user: User.create!(name: "主任乙", password: "password"),
+      campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "JY" ]
+    )
+
+    assert another.valid?
+  end
+
+  test "non grade director roles drop genre authorization" do
+    uc = UserCampuse.new(
+      user: User.create!(name: "普通管理员", password: "password"),
+      campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    assert uc.valid?
+    assert_equal [], uc.genre_ids
+  end
+
+  private
+    def create_director(name:, grades:, genres:)
+      user = User.create!(name:, password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: grades, genre_ids: genres
+      )
+      user
+    end
 end

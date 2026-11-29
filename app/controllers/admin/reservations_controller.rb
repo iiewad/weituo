@@ -23,6 +23,8 @@ class Admin::ReservationsController < AdminController
     # 批量进班：当前页待分班预留的分组（含可调整的班级信息）与可加入的已有班级
     page_pending = @reservations.reject(&:generated?)
     group_grades = page_pending.map(&:grade)
+    # 保留分组自身的年级，避免年级主任打开批量进班时下拉静默落到第一个授权年级；
+    # 越权年级由 batch_generate_klasses 的服务端校验拒绝
     @grade_options = (Current.user.grades_by_campuse(Current.campuse.id).order(:level).to_a | group_grades).sort_by(&:level)
     @batch_groups = page_pending.group_by(&:group_key).map do |_key, group|
       sample = group.first
@@ -41,10 +43,10 @@ class Admin::ReservationsController < AdminController
         times: configured_times(sample.semester, sample.grade, sample.subject)
       }
     end
-    @batch_klasses = SemesterKlass
+    @batch_klasses = visible_klasses(SemesterKlass
       .where(campuse_id: Current.campuse.id,
              semester_id: page_pending.map(&:semester_id).uniq,
-             subject_id: page_pending.map(&:subject_id).uniq)
+             subject_id: page_pending.map(&:subject_id).uniq))
       .includes(:semester, :subject, :grade, :teacher)
       .to_a
       .sort_by(&:display_order_key)
@@ -83,7 +85,8 @@ class Admin::ReservationsController < AdminController
     genre = params[:genre]
     teacher = reservation.student.campuse.teachers.active.find_by(id: params[:teacher_id], subject_id: reservation.subject_id) if params[:teacher_id].present?
 
-    if grade.blank? || !reservation.editable_grades.exists?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre)
+    if grade.blank? || !reservation.editable_grades.exists?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre) ||
+       !klass_genre_allowed?(genre) || (grade_director? && !allowed_grade_ids.include?(grade.id))
       redirect_back_or_to admin_reservations_path, alert: "请选择目标年级和班型"
       return
     end
@@ -111,12 +114,17 @@ class Admin::ReservationsController < AdminController
   end
 
   private
-    # 授权范围：预留的目标年级，或来源班级的年级（预留到高一年级时，仍能看到自己班的学员）
+    # 授权范围：预留的目标年级，或来源班级的年级（预留到高一年级时，仍能看到自己班的学员）；
+    # 年级主任只看来源班属于自己的预留
     def visible_reservations
       scope = Reservation.joins(:student).where(students: { campuse_id: Current.campuse.id, deleted_at: nil })
 
-      scope.where(grade_id: allowed_grade_ids)
-        .or(scope.where(source_semester_klass_id: SemesterKlass.where(grade_id: allowed_grade_ids).select(:id)))
+      if grade_director?
+        scope.where(source_semester_klass_id: visible_klasses(Current.campuse.semester_klasses).select(:id))
+      else
+        scope.where(grade_id: allowed_grade_ids)
+          .or(scope.where(source_semester_klass_id: SemesterKlass.where(grade_id: allowed_grade_ids).select(:id)))
+      end
     end
 
     def index_params
@@ -132,6 +140,13 @@ class Admin::ReservationsController < AdminController
 
       if plans.any? { |_sample, settings, _group| settings[:teacher].blank? }
         redirect_to back, alert: "部分分组未选择本科目的在任教师，无法生成班级"
+        return
+      end
+
+      if grade_director? && plans.any? { |_sample, settings, _group|
+           !allowed_grade_ids.include?(settings[:grade].id) || !allowed_genre_codes.include?(settings[:genre])
+         }
+        redirect_to back, alert: "年级主任只能在授权年级与班型内生成班级"
         return
       end
 
@@ -196,7 +211,7 @@ class Admin::ReservationsController < AdminController
 
     # 把选中的预留学员加入一个已有班级（须同一目标学期、科目与年级）
     def batch_join_existing(reservations, back)
-      klass = Current.campuse.semester_klasses
+      klass = visible_klasses(Current.campuse.semester_klasses)
         .includes(:semester, :subject)
         .find_by(id: params[:klass_id])
 
@@ -228,7 +243,7 @@ class Admin::ReservationsController < AdminController
       times ||= configured_times(semester, grade, subject)
       SemesterKlass.create!(
         semester: semester, campuse: Current.campuse, grade: grade, subject: subject,
-        teacher: teacher, genre: genre, phase: phase,
+        teacher: teacher, genre: genre, phase: phase, created_by: Current.user,
         seq: SemesterKlass.next_seq(
           campuse_id: Current.campuse.id, semester_id: semester.id,
           grade_id: grade.id, subject_id: subject.id, genre: genre, phase: phase

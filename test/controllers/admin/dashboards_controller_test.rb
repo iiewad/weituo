@@ -58,4 +58,28 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']"
   end
+
+  test "grade director dashboard only counts own classes and hides the guide" do
+    director = create_grade_director
+    semester_klasses(:sk_math_2).update!(created_by: director)
+    sign_in_as director
+
+    get root_path
+
+    assert_response :success
+    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']"
+    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']", count: 0
+    assert_select "dialog#guide-wizard", count: 0
+    assert_select "a[href='#{admin_teachers_path}']", count: 0
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "年级主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
 end

@@ -132,13 +132,13 @@ class Admin::AttendancesController < AdminController
       "admin/shared/alert"
     end
 
-    # 只能转入同校区、同学期、同年级的其它班级
+    # 只能转入同校区、同学期、同年级的其它班级；年级主任只能在自己的班之间转班
     def transfer_target_klasses
-      SemesterKlass.where(
+      visible_klasses(SemesterKlass.where(
         campuse_id: @sk.campuse_id,
         semester_id: @sk.semester_id,
         grade_id: @sk.grade_id
-      ).where.not(id: @sk.id)
+      )).where.not(id: @sk.id)
     end
 
     # 入班课次按源班转出课次对齐：取「源班转出课次 + 1」与「目标班首个未开课课次」的较大者，

@@ -5,16 +5,27 @@ class UserCampuse < ApplicationRecord
 
   ROLES = {
     admin: "超级管理员",
-    manager: "管理员"
+    manager: "管理员",
+    grade_director: "年级主任"
   }.freeze
+
+  scope :grade_directors, -> { where(role: "grade_director") }
 
   validates :campuse_id, uniqueness: { scope: :user_id }
   validates :role, inclusion: { in: ROLES.keys.map(&:to_s) }, allow_blank: true
+  validate :grade_director_scope_present, if: :grade_director?
+  validate :grade_director_genres_valid, if: :grade_director?
+  validate :grade_director_slot_available, if: :grade_director?
 
   before_validation :fill_school_from_campuse
+  before_validation :clear_genre_ids_for_other_roles
 
   def role_label
     ROLES[role&.to_sym] || role.presence || "未设置"
+  end
+
+  def grade_director?
+    role == "grade_director"
   end
 
   # 表单提交的多选年级会带上空字符串，统一存成整数数组
@@ -22,8 +33,57 @@ class UserCampuse < ApplicationRecord
     super(Array(value).reject(&:blank?).map(&:to_i).uniq)
   end
 
+  # 班型授权只对年级主任生效，存班型代码（TG / JY / XZ / XQ / CC）
+  def genre_ids=(value)
+    super(Array(value).reject(&:blank?).map(&:to_s).uniq)
+  end
+
+  # 把年级主任授权展开为「校区 + 年级 + 班型」三元组，供授权变更比较与班级归属清理复用。
+  def self.grade_director_pairs(user_id, school: nil, active_users_only: false)
+    scope = grade_directors.where(user_id:)
+    scope = scope.where(school_id: school.id) if school
+    scope = scope.joins(:user).where(users: { archived_at: nil }) if active_users_only
+
+    scope.flat_map do |user_campuse|
+      Array(user_campuse.grade_ids).map(&:to_i)
+        .product(Array(user_campuse.genre_ids).map(&:to_s))
+        .map { |grade_id, genre| [ user_campuse.campuse_id, grade_id, genre ] }
+    end.uniq
+  end
+
   private
     def fill_school_from_campuse
       self.school_id = campuse.school_id if campuse
+    end
+
+    def clear_genre_ids_for_other_roles
+      self.genre_ids = [] unless grade_director?
+    end
+
+    def grade_director_scope_present
+      errors.add(:grade_ids, "年级主任至少选择一个年级") if Array(grade_ids).empty?
+      errors.add(:genre_ids, "年级主任至少选择一个班型") if Array(genre_ids).empty?
+    end
+
+    def grade_director_genres_valid
+      invalid = Array(genre_ids) - SemesterKlass::GENRE_MAP.values
+      errors.add(:genre_ids, "包含无效班型") if invalid.any?
+    end
+
+    def grade_director_slot_available
+      return if campuse_id.blank?
+
+      mine = Array(grade_ids).map(&:to_i).product(Array(genre_ids))
+      return if mine.empty?
+
+      UserCampuse.grade_directors.where(campuse_id:).where.not(id:).each do |other|
+        next if other.marked_for_destruction?
+
+        theirs = Array(other.grade_ids).map(&:to_i).product(Array(other.genre_ids))
+        next if (mine & theirs).empty?
+
+        errors.add(:genre_ids, "年级与班型已被其他年级主任占用")
+        break
+      end
     end
 end

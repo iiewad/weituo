@@ -1,11 +1,15 @@
 class Admin::SemesterKlassesController < AdminController
   include KlassDetailContext
 
+  # 复制会读取其他主任的班级，预留设置是校区级配置，先只对管理员开放
+  before_action :require_non_grade_director, only: %i[copy copy_create update_reserve_setting]
+
   def export_attendances
     send_data AttendanceWorkbook.new(
       campuse: Current.campuse,
       semester: Current.semester,
-      grade_ids: allowed_grade_ids
+      grade_ids: allowed_grade_ids,
+      created_by_id: grade_director? ? Current.user.id : nil
     ).to_xlsx,
       filename: "班级考勤表-#{Current.semester.name}-#{Current.campuse.name}.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -30,15 +34,15 @@ class Admin::SemesterKlassesController < AdminController
 
   def index
     @q = SemesterKlass.ransack(params[:q])
-    @sks = @q.result.where(
+    @sks = visible_klasses(@q.result).where(
       campuse_id: Current.campuse.id,
       semester_id: Current.semester.id,
-      grade_id: allowed_grade_ids,
     ).includes(:grade, :subject, :teacher, :courses).distinct.to_a
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
-    @reserve_rates = StatementReport.new(@sks, campuse: Current.campuse).rows
-      .to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
+    @reserve_rates = StatementReport.new(
+      @sks, campuse: Current.campuse, created_by_id: grade_director? ? Current.user.id : nil
+    ).rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
     @total_courses = @sks.sum { |sk| sk.times.to_i }
     @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }
     @grade_groups = @sks.group_by(&:grade).sort_by { |grade, _| grade.level }
@@ -53,9 +57,15 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
+    unless klass_genre_allowed?(params.dig(:semester_klass, :genre))
+      redirect_to admin_semester_klasses_path, alert: "无权开设该班型的班级"
+      return
+    end
+
     @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id))
     @sk.campuse_id = Current.campuse.id
     @sk.semester_id = Current.semester.id
+    @sk.created_by = Current.user
     @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
     @sk.subject = @sk.teacher.subject
     @sk.times = configured_times_for(@sk.grade_id, @sk.subject_id) if @sk.times.blank?
@@ -84,6 +94,12 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     @sk = campuse_semester_klasses.find(params[:id])
+    new_genre = params.dig(:semester_klass, :genre)
+    if grade_director? && new_genre.present? && new_genre != @sk.genre && !allowed_genre_codes.include?(new_genre)
+      redirect_to admin_semester_klasses_path, alert: "无权开设该班型的班级"
+      return
+    end
+
     teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
     attrs = semester_klass_params.except(:teacher_id).merge(teacher_id: teacher.id, subject_id: teacher.subject_id)
     attrs[:times] = @sk.times if attrs[:times].blank?
@@ -143,6 +159,7 @@ class Admin::SemesterKlassesController < AdminController
     @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id))
     @sk.semester_id = target_semester.id
     @sk.campuse_id = Current.campuse.id
+    @sk.created_by = Current.user
     @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
     @sk.subject = @sk.teacher.subject
 
@@ -166,8 +183,7 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def export_attendance
-    @sk = Current.semester.semester_klasses
-      .where(campuse_id: Current.campuse.id, grade_id: allowed_grade_ids)
+    @sk = visible_klasses(Current.semester.semester_klasses.where(campuse_id: Current.campuse.id))
       .find(params[:id])
     send_data AttendanceSheet.new(@sk).to_xlsx,
       filename: "#{@sk.name}-#{@sk.semester.name}-考勤表.xlsx",
@@ -197,7 +213,8 @@ class Admin::SemesterKlassesController < AdminController
     # 教师可不指定，留到预留表生成分班时再选
     teacher = @sk.campuse.teachers.active.find_by(id: params[:new_teacher_id], subject_id: @sk.subject_id) if params[:new_teacher_id].present?
     genre = params[:new_genre].presence
-    if grade.blank? || !reserve_grade_ids.include?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre)
+    if grade.blank? || !reserve_grade_ids.include?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre) ||
+       !klass_genre_allowed?(genre)
       redirect_to admin_semester_klass_path(@sk), alert: "请选择目标年级和班型"
       return
     end
@@ -239,8 +256,7 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def show
-    @sk = Current.semester.semester_klasses
-      .where(campuse_id: Current.campuse.id, grade_id: allowed_grade_ids)
+    @sk = visible_klasses(Current.semester.semester_klasses.where(campuse_id: Current.campuse.id))
       .includes(:semester, :grade, :subject, :teacher)
       .find(params[:id])
     set_klass_context
@@ -249,11 +265,10 @@ class Admin::SemesterKlassesController < AdminController
   private
   # 班级详情页上下文；考勤行流式替换只需 set_klass_row_context
   def set_klass_context
-    @sks = SemesterKlass.where(
+    @sks = visible_klasses(SemesterKlass.where(
       campuse_id: Current.campuse.id,
       semester_id: Current.semester.id,
-      grade_id: allowed_grade_ids,
-    ).includes(:grade, :subject, :teacher)
+    )).includes(:grade, :subject, :teacher)
     set_klass_row_context
     @archived_klass_students = @sk.archived_klass_students.includes(:student).order(archived_at: :desc).to_a
     # 开课需按顺序：工具栏只提供下一个未开课课次

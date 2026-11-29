@@ -398,4 +398,103 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_match "请先选择待分班的预留学员", flash[:alert]
     assert Reservation.pending.exists?(id: reservation.id)
   end
+
+  test "grade director only sees reservations sourced from own classes" do
+    director = create_grade_director
+    @sk.update!(created_by: director)
+    reserve(@student, genre: "JY")
+    other_klass = semester_klasses(:sk_math_3)
+    Reservation.create!(
+      student: @other, semester: semesters(:semester_next), subject: subjects(:math), grade: grades(:grade_8),
+      teacher: teachers(:math_teacher_1), genre: "JY",
+      source_semester: other_klass.semester, source_semester_klass: other_klass
+    )
+    sign_in_as director
+    switch_to_semester(semesters(:semester_next))
+
+    get admin_reservations_path
+
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "td", text: /#{@other.identity_label}/, count: 0
+  end
+
+  test "grade director cannot generate a class with an unauthorized genre" do
+    director = create_grade_director(genres: [ "TG" ])
+    @sk.update!(created_by: director)
+    reservation = reserve(@student, genre: "JY")
+    sign_in_as director
+    switch_to_semester(semesters(:semester_next))
+
+    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+      post batch_enroll_admin_reservations_path,
+        params: { mode: "generate", reservation_ids: [ reservation.id ] }
+    end
+
+    assert_match "年级主任只能在授权年级与班型内生成班级", flash[:alert]
+    assert_nil reservation.reload.semester_klass
+  end
+
+  test "grade director cannot join another director's class" do
+    director = create_grade_director
+    @sk.update!(created_by: director)
+    reservation = reserve(@student, genre: "TG")
+    other_klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next), grade: grades(:grade_8),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", phase: 1, seq: 95, times: 1
+    )
+    sign_in_as director
+    switch_to_semester(semesters(:semester_next))
+
+    post batch_enroll_admin_reservations_path,
+      params: { mode: "join", reservation_ids: [ reservation.id ], klass_id: other_klass.id }
+
+    assert_match "同一目标学期、科目与年级", flash[:alert]
+    assert_nil reservation.reload.semester_klass
+  end
+
+  test "batch drawer keeps the reservation target grade and genre selected" do
+    director = create_grade_director(genres: [ "TG" ])
+    @sk.update!(created_by: director)
+    reserve(@student, genre: "JY", grade: grades(:grade_8))
+    sign_in_as director
+    switch_to_semester(semesters(:semester_next))
+
+    get admin_reservations_path
+
+    assert_response :success
+    # 这两个值都超出年级主任授权，仍要原样选中，不能静默落到第一个授权项
+    assert_select "select[name$='[grade_id]'] option[selected][value='#{grades(:grade_8).id}']", minimum: 1
+    assert_select "select[name$='[genre]'] option[selected][value='JY']", minimum: 1
+  end
+
+  test "grade director cannot generate a class for an unauthorized target grade" do
+    director = create_grade_director(genres: [ "TG" ])
+    @sk.update!(created_by: director)
+    reservation = reserve(@student, genre: "TG", grade: grades(:grade_8))
+    sign_in_as director
+    switch_to_semester(semesters(:semester_next))
+
+    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+      post batch_enroll_admin_reservations_path, params: {
+        mode: "generate",
+        reservation_ids: [ reservation.id ],
+        groups: { reservation.group_key_string => { grade_id: grades(:grade_8).id, genre: "TG" } }
+      }
+    end
+
+    assert_match "年级主任只能在授权年级与班型内生成班级", flash[:alert]
+    assert_nil reservation.reload.semester_klass
+  end
+
+  private
+    def create_grade_director(genres: [ "TG" ])
+      user = User.create!(name: "年级主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: genres
+      )
+      user
+    end
 end

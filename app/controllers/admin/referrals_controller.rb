@@ -1,4 +1,6 @@
 class Admin::ReferralsController < AdminController
+  before_action :require_non_grade_director
+
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
   DEFAULT_PER_PAGE = 20
   PERIODS = {

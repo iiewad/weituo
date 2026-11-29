@@ -86,10 +86,21 @@
 
       <div>
         <span class="mb-1 block text-xs font-medium text-base-content/60">班型</span>
+        <%
+          genre_options = if grade_director?
+            SemesterKlass::GENRE_MAP.select { |_, code| allowed_genre_codes.include?(code) }
+          else
+            SemesterKlass::GENRE_MAP
+          end
+          # 编辑旧班时即使班型已不在授权内，也保留当前选项，避免表单无法提交
+          if item.genre.present? && genre_options.none? { |_, code| code == item.genre }
+            genre_options = genre_options.merge(SemesterKlass::GENRE_MAP_REVERSE[item.genre] => item.genre)
+          end
+        %>
         <div class="flex flex-wrap gap-1.5">
-          <% SemesterKlass::GENRE_MAP.each do |name, code| %>
-            <%= form.radio_button :genre, code, checked: (item.genre.presence || "TG") == code,
-                  aria: { label: name }, required: code == SemesterKlass::GENRE_MAP["提高班"],
+          <% genre_options.each do |name, code| %>
+            <%= form.radio_button :genre, code, checked: (item.genre.presence || genre_options.values.first) == code,
+                  aria: { label: name }, required: code == genre_options.values.first,
                   class: "btn btn-xs" %>
           <% end %>
         </div>

@@ -589,7 +589,61 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert JSON.parse(response.body)["errors"].any?
   end
 
+  test "grade director sees all students in their grades, not other grades" do
+    director = create_grade_director
+    sign_in_as director
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}"
+    assert_select "tr#student-row-#{students(:student_8_1).id}", count: 0
+  end
+
+  test "student index shows the grade director as manager" do
+    director = create_grade_director
+    semester_klasses(:sk_math_2).update!(created_by: director)
+    sign_in_as director
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{director.name}/
+  end
+
+  test "grade director cannot edit a student outside their grades" do
+    director = create_grade_director
+    sign_in_as director
+
+    patch admin_student_path(students(:student_8_1)), params: { student: { name: "越权改名" } }
+
+    assert_response :not_found
+    assert_not_equal "越权改名", students(:student_8_1).reload.name
+  end
+
+  test "grade director cannot import or promote students" do
+    director = create_grade_director
+    sign_in_as director
+
+    post promote_admin_students_path, params: { student_ids: [ students(:student_7_1).id ] }
+    assert_redirected_to root_path
+    assert_match "年级主任无权限访问该页面", flash[:alert]
+
+    post import_admin_students_path, params: { students_text: "张三" }
+    assert_redirected_to root_path
+    assert_match "年级主任无权限访问该页面", flash[:alert]
+  end
+
   private
+    def create_grade_director(genres: [ "TG" ])
+      user = User.create!(name: "年级主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: genres
+      )
+      user
+    end
+
     # 测试环境默认 null_store，明细存不进缓存；涉及 flash 明细的用例临时换成内存缓存
     def with_memory_cache
       original_cache = Rails.cache

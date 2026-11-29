@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup { sign_in_as users(:one) }
 
   test "index lists accounts with their campus authorizations" do
@@ -303,4 +305,227 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_users_path
     assert_match "失败", flash[:alert]
   end
+
+  test "create stores genre authorization for a grade director" do
+    post admin_users_path, params: { user: {
+      name: "年级主任用户", password: "password",
+      user_campuses_attributes: { "0" => {
+        campuse_id: campuses(:campuse_1).id, role: "grade_director",
+        grade_ids: [ grades(:grade_7).id.to_s ], genre_ids: [ "TG", "JY" ]
+      } }
+    } }
+
+    assert_redirected_to admin_users_path
+    user_campuse = User.find_by!(name: "年级主任用户").user_campuses.sole
+    assert_equal [ "TG", "JY" ], user_campuse.genre_ids
+    assert_equal "年级主任", user_campuse.role_label
+  end
+
+  test "create rejects a grade director whose grade and genre are already taken" do
+    existing = User.create!(name: "已有主任", password: "password")
+    UserCampuse.create!(
+      user: existing, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    assert_no_difference -> { User.count } do
+      post admin_users_path, params: { user: {
+        name: "新主任", password: "password",
+        user_campuses_attributes: { "0" => {
+          campuse_id: campuses(:campuse_1).id, role: "grade_director",
+          grade_ids: [ grades(:grade_7).id.to_s ], genre_ids: [ "TG" ]
+        } }
+      } }
+    end
+
+    assert_redirected_to admin_users_path
+    assert_match "失败", flash[:alert]
+  end
+
+  test "archiving a grade director releases the director slot" do
+    director = create_grade_director
+    semester_klasses(:sk_math_2).update!(created_by: director)
+    assert_equal 1, director.user_campuses.grade_directors.count
+
+    patch archive_admin_user_path(director)
+
+    assert_redirected_to admin_users_path
+    assert_match "正在后台移除班级归属", flash[:notice]
+    assert director.reload.archived?
+    assert_empty director.user_campuses.grade_directors
+    assert_enqueued_with(
+      job: GradeDirectorClassCleanupJob,
+      args: [ director.id, [ {
+        "campuse_id" => campuses(:campuse_1).id,
+        "grade_id" => grades(:grade_7).id,
+        "genre" => "TG"
+      } ] ]
+    )
+    perform_enqueued_jobs only: GradeDirectorClassCleanupJob
+    assert_nil semester_klasses(:sk_math_2).reload.created_by_id
+
+    replacement = User.create!(name: "新主任", password: "password")
+    replacement_grant = UserCampuse.new(
+      user: replacement, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    assert replacement_grant.valid?
+  end
+
+  test "create assigns current semester classes matching a grade director grant" do
+    non_matching = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", phase: 1, seq: 40, times: 1
+    )
+    semester_klasses(:sk_math_2).update!(created_by: users(:two))
+
+    post admin_users_path, params: { user: {
+      name: "自动分配主任", password: "password",
+      user_campuses_attributes: { "0" => {
+        campuse_id: campuses(:campuse_1).id, role: "grade_director",
+        grade_ids: [ grades(:grade_7).id.to_s ], genre_ids: [ "TG" ]
+      } }
+    } }
+
+    assert_redirected_to admin_users_path
+    assert_match "正在后台自动分配当前学期班级", flash[:notice]
+
+    user = User.find_by!(name: "自动分配主任")
+    assert_enqueued_with(
+      job: GradeDirectorClassAssignmentJob,
+      args: [ user.id, schools(:school_1).id ]
+    )
+    perform_enqueued_jobs only: GradeDirectorClassAssignmentJob
+
+    assert_equal user.id, semester_klasses(:sk_math_2).reload.created_by_id
+    assert_equal user.id, semester_klasses(:sk_math_3).reload.created_by_id
+    assert_nil semester_klasses(:sk_math_1).reload.created_by_id
+    assert_nil non_matching.reload.created_by_id
+  end
+
+  test "update assigns current semester classes when a grant becomes grade director" do
+    user = User.create!(name: "升级为主任", password: "password")
+    grant = UserCampuse.create!(
+      user:, campuse: campuses(:campuse_1), role: "manager", grade_ids: [ grades(:grade_7).id ]
+    )
+
+    put admin_user_path(user), params: { user: {
+      user_campuses_attributes: { "0" => {
+        id: grant.id, campuse_id: campuses(:campuse_1).id, role: "grade_director",
+        grade_ids: [ grades(:grade_7).id.to_s ], genre_ids: [ "TG" ]
+      } }
+    } }
+
+    assert_redirected_to admin_users_path
+    assert_match "正在后台更新班级归属", flash[:notice]
+    assert_enqueued_with(
+      job: GradeDirectorClassAssignmentJob,
+      args: [ user.id, schools(:school_1).id ]
+    )
+    perform_enqueued_jobs only: GradeDirectorClassAssignmentJob
+
+    assert_equal user.id, semester_klasses(:sk_math_2).reload.created_by_id
+    assert_equal user.id, semester_klasses(:sk_math_3).reload.created_by_id
+  end
+
+  test "editing only the name does not enqueue class assignment" do
+    director = create_grade_director
+
+    assert_no_enqueued_jobs only: GradeDirectorClassAssignmentJob do
+      put admin_user_path(director), params: { user: { name: "改名后的主任" } }
+    end
+    assert_no_enqueued_jobs only: GradeDirectorClassCleanupJob
+
+    assert_redirected_to admin_users_path
+  end
+
+  test "changing a grade director's grade enqueues class assignment" do
+    director = create_grade_director
+    grant = director.user_campuses.sole
+
+    assert_enqueued_with(
+      job: GradeDirectorClassAssignmentJob,
+      args: [ director.id, schools(:school_1).id ]
+    ) do
+      put admin_user_path(director), params: { user: {
+        user_campuses_attributes: { "0" => {
+          id: grant.id, campuse_id: campuses(:campuse_1).id, role: "grade_director",
+          grade_ids: [ grades(:grade_8).id.to_s ], genre_ids: [ "TG" ]
+        } }
+      } }
+    end
+
+    assert_redirected_to admin_users_path
+  end
+
+  test "changing a grade director's genre enqueues class assignment" do
+    director = create_grade_director
+    grant = director.user_campuses.sole
+
+    assert_enqueued_with(
+      job: GradeDirectorClassAssignmentJob,
+      args: [ director.id, schools(:school_1).id ]
+    ) do
+      put admin_user_path(director), params: { user: {
+        user_campuses_attributes: { "0" => {
+          id: grant.id, campuse_id: campuses(:campuse_1).id, role: "grade_director",
+          grade_ids: [ grades(:grade_7).id.to_s ], genre_ids: [ "JY" ]
+        } }
+      } }
+    end
+
+    assert_redirected_to admin_users_path
+  end
+
+  test "removing a grade director grant clears class and manager ownership" do
+    director = create_grade_director
+    grant = director.user_campuses.sole
+    semester_klasses(:sk_math_2).update!(created_by: director)
+    semester_klasses(:sk_math_3).update!(created_by: director)
+    other_genre = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", phase: 1, seq: 41, times: 1, created_by: director
+    )
+
+    put admin_user_path(director), params: { user: {
+      user_campuses_attributes: { "0" => {
+        id: grant.id, campuse_id: campuses(:campuse_1).id, role: "manager",
+        grade_ids: [ grades(:grade_7).id.to_s ]
+      } }
+    } }
+
+    assert_redirected_to admin_users_path
+    assert_match "正在后台更新班级归属", flash[:notice]
+    assert_no_enqueued_jobs only: GradeDirectorClassAssignmentJob
+    assert_enqueued_with(
+      job: GradeDirectorClassCleanupJob,
+      args: [ director.id, [ {
+        "campuse_id" => campuses(:campuse_1).id,
+        "grade_id" => grades(:grade_7).id,
+        "genre" => "TG"
+      } ] ]
+    )
+
+    perform_enqueued_jobs only: GradeDirectorClassCleanupJob
+
+    assert_nil semester_klasses(:sk_math_2).reload.created_by_id
+    assert_nil semester_klasses(:sk_math_3).reload.created_by_id
+    assert_equal director.id, other_genre.reload.created_by_id
+    assert_empty GradeDirectorAssignment.for_students(
+      [ students(:student_7_1).id ],
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current)
+    )
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "待存档主任", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
 end

@@ -1192,4 +1192,81 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal subjects(:math).id, sk.subject_id
     assert_equal 2, sk.courses.count
   end
+
+  test "grade director only sees classes they created" do
+    director = create_grade_director
+    own = semester_klasses(:sk_math_2)
+    own.update!(created_by: director)
+    sign_in_as director
+
+    get admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "a[href='#{admin_semester_klass_path(own)}']", minimum: 1
+    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']", count: 0
+  end
+
+  test "grade director cannot open another director's class" do
+    director = create_grade_director
+    sign_in_as director
+
+    get admin_semester_klass_path(semester_klasses(:sk_math_2))
+
+    assert_response :not_found
+  end
+
+  test "grade director's new class records them as creator" do
+    director = create_grade_director
+    sign_in_as director
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post admin_semester_klasses_path, params: {
+        semester_klass: {
+          grade_id: grades(:grade_7).id, teacher_id: teachers(:math_teacher_1).id,
+          genre: "TG", seq: 71, times: 2
+        }
+      }
+    end
+
+    sk = SemesterKlass.order(:id).last
+    assert_equal director, sk.created_by
+    assert_redirected_to admin_semester_klass_path(sk)
+  end
+
+  test "grade director cannot open a class with an unauthorized genre" do
+    director = create_grade_director(genres: [ "TG" ])
+    sign_in_as director
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post admin_semester_klasses_path, params: {
+        semester_klass: {
+          grade_id: grades(:grade_7).id, teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 72, times: 2
+        }
+      }
+    end
+
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "无权开设该班型", flash[:alert]
+  end
+
+  test "grade director cannot copy classes" do
+    director = create_grade_director
+    sign_in_as director
+
+    get copy_admin_semester_klasses_path
+
+    assert_redirected_to root_path
+    assert_match "年级主任无权限访问该页面", flash[:alert]
+  end
+
+  private
+    def create_grade_director(genres: [ "TG" ])
+      user = User.create!(name: "年级主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: genres
+      )
+      user
+    end
 end

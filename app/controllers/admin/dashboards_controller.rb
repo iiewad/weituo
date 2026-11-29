@@ -12,19 +12,20 @@ class Admin::DashboardsController < AdminController
     @recent_students = @students_scope.includes(:grade, :day_school, :in_semester).order(created_at: :desc).limit(5)
 
     if @semester
-      @klasses_scope = SemesterKlass.where(campuse_id: @campuse.id, semester_id: @semester.id, grade_id: grade_ids)
+      @klasses_scope = visible_klasses(SemesterKlass.where(campuse_id: @campuse.id, semester_id: @semester.id))
+      klass_ids = @klasses_scope.select(:id)
       @klass_count = @klasses_scope.count
       @active_student_count = KlassStudent.active.joins(:semester_klass)
-        .where(semester_klasses: { campuse_id: @campuse.id, semester_id: @semester.id, grade_id: grade_ids }, status: "in")
+        .where(semester_klasses: { id: klass_ids }, status: "in")
         .distinct.count(:student_id)
       @not_in_class_count = @students_scope.where.not(
         id: KlassStudent.active.joins(:semester_klass)
-          .where(semester_klasses: { campuse_id: @campuse.id, semester_id: @semester.id }, status: %w[in out])
+          .where(semester_klasses: { id: klass_ids }, status: %w[in out])
           .select(:student_id)
       ).count
 
       courses = Course.joins(:semester_klass)
-        .where(semester_klasses: { campuse_id: @campuse.id, semester_id: @semester.id, grade_id: grade_ids })
+        .where(semester_klasses: { id: klass_ids })
       @total_courses = courses.count
       @started_courses = courses.where.not(start_date: nil).count
       @today_courses = courses.where(start_date: Date.current)
@@ -44,8 +45,9 @@ class Admin::DashboardsController < AdminController
 
     @progress = @total_courses.zero? ? 0 : (@started_courses * 100 / @total_courses)
 
-    @guide_steps = guide_steps
-    @show_guide = Current.user.guide_completed_at.nil? || params[:guide].present?
+    # 年级主任不能进入教师/学期等设置页，不展示面向管理员的引导
+    @guide_steps = grade_director? ? [] : guide_steps
+    @show_guide = !grade_director? && (Current.user.guide_completed_at.nil? || params[:guide].present?)
   end
 
   private

@@ -3,6 +3,7 @@ class SemesterKlass < ApplicationRecord
   belongs_to :subject
   belongs_to :teacher
   belongs_to :semester
+  belongs_to :created_by, class_name: "User", optional: true
   has_many :courses, dependent: :destroy
   belongs_to :grade
   has_many :klass_students, -> { active }
@@ -34,6 +35,9 @@ class SemesterKlass < ApplicationRecord
   }
 
   GENRE_MAP_REVERSE = GENRE_MAP.invert
+
+  # 班型等级：索引越大越高级，用于学员「管理人」归属（提高 < 精英 < 创新 < 兴趣 < 超常）
+  GENRE_RANK = GENRE_MAP.values.each_with_index.to_h.freeze
 
   # 学期分两个阶段：同一阶段内班型 + 序号唯一，两个阶段之间允许重复
   PHASE_MAP = { 1 => "第一阶段", 2 => "第二阶段" }.freeze

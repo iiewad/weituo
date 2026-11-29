@@ -20,6 +20,7 @@ class Admin::UsersController < AdminController
 
   def create
     sanitize_grade_ids!
+    sanitize_genre_ids!
     unless user_campuses_within_school?
       redirect_to admin_users_path, alert: "无权授予其他学校的校区权限"
       return
@@ -27,7 +28,9 @@ class Admin::UsersController < AdminController
 
     @user = User.new(user_params)
     if @user.save
-      redirect_to admin_users_path, notice: "用户创建成功"
+      notice = "用户创建成功"
+      notice += "，正在后台自动分配当前学期班级" if enqueue_grade_director_class_assignment(@user)
+      redirect_to admin_users_path, notice: notice
     else
       redirect_to admin_users_path, alert: "用户创建失败，#{@user.errors.full_messages.join("；")}"
     end
@@ -35,6 +38,7 @@ class Admin::UsersController < AdminController
 
   def update
     sanitize_grade_ids!
+    sanitize_genre_ids!
     unless user_campuses_within_school?
       redirect_to admin_users_path, alert: "无权授予其他学校的校区权限"
       return
@@ -46,8 +50,20 @@ class Admin::UsersController < AdminController
       return
     end
 
+    previous_pairs = UserCampuse.grade_director_pairs(@user.id, school: Current.school)
+
     if @user.update(user_params)
-      redirect_to admin_users_path, notice: "用户更新成功"
+      current_pairs = UserCampuse.grade_director_pairs(@user.id, school: Current.school)
+      added_pairs = current_pairs - previous_pairs
+      removed_pairs = previous_pairs - current_pairs
+
+      background = false
+      background = true if added_pairs.any? && enqueue_grade_director_class_assignment(@user)
+      background = true if enqueue_grade_director_class_cleanup(@user, removed_pairs)
+
+      notice = "用户更新成功"
+      notice += "，正在后台更新班级归属" if background
+      redirect_to admin_users_path, notice: notice
     else
       redirect_to admin_users_path, alert: "用户更新失败，#{@user.errors.full_messages.join("；")}"
     end
@@ -61,8 +77,12 @@ class Admin::UsersController < AdminController
       return
     end
 
+    removed_pairs = UserCampuse.grade_director_pairs(@user.id)
     @user.archive!
-    redirect_to admin_users_path(status: status_param), notice: "#{@user.name} 已存档"
+
+    notice = "#{@user.name} 已存档"
+    notice += "，正在后台移除班级归属" if enqueue_grade_director_class_cleanup(@user, removed_pairs)
+    redirect_to admin_users_path(status: status_param), notice: notice
   end
 
   def restore
@@ -92,6 +112,45 @@ class Admin::UsersController < AdminController
       end
     end
 
+    # 年级主任的班级分配放到后台，避免保存用户时同步更新大量班级
+    def enqueue_grade_director_class_assignment(user)
+      return false if user.archived?
+      return false unless UserCampuse.grade_directors.where(
+        user_id: user.id, school_id: Current.school.id
+      ).exists?
+
+      GradeDirectorClassAssignmentJob.perform_later(user.id, Current.school.id)
+      true
+    end
+
+    def grade_director_pair_params(pairs)
+      pairs.map do |campuse_id, grade_id, genre|
+        { "campuse_id" => campuse_id, "grade_id" => grade_id, "genre" => genre }
+      end
+    end
+
+    def enqueue_grade_director_class_cleanup(user, removed_pairs)
+      return false if removed_pairs.empty?
+
+      GradeDirectorClassCleanupJob.perform_later(user.id, grade_director_pair_params(removed_pairs))
+      true
+    end
+
+    # 班型授权只对年级主任生效：其他角色清空，班型代码按固定五项收敛
+    def sanitize_genre_ids!
+      rows = params.dig(:user, :user_campuses_attributes)
+      return unless rows
+
+      rows.each_value do |row|
+        if row[:role] == "grade_director"
+          row[:genre_ids] = Array(row[:genre_ids]).map(&:to_s)
+            .select { |code| SemesterKlass::GENRE_MAP.value?(code) }.uniq
+        else
+          row[:genre_ids] = []
+        end
+      end
+    end
+
     # 当前学校的账号 + 尚未分配任何校区的账号（后者不属于任何学校，需要在这里补授权）；
     # 只授权了其他学校的账号不展示。
     def users_in_current_school
@@ -116,7 +175,7 @@ class Admin::UsersController < AdminController
     def user_params
       params.require(:user).permit(
         :name, :password,
-        user_campuses_attributes: [ :id, :campuse_id, :role, :_destroy, grade_ids: [] ]
+        user_campuses_attributes: [ :id, :campuse_id, :role, :_destroy, grade_ids: [], genre_ids: [] ]
       )
     end
 end

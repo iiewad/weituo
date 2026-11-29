@@ -1,0 +1,115 @@
+require "test_helper"
+
+class GradeDirectorAssignmentTest < ActiveSupport::TestCase
+  setup do
+    @campuse = campuses(:campuse_1)
+    @semester = semesters(:semester_current)
+    @student = students(:student_7_1)
+  end
+
+  test "assigns the student to the highest genre class" do
+    tg = create_director("提高班主任", genres: [ "TG" ])
+    jy = create_director("精英班主任", genres: [ "JY" ])
+
+    assert_equal tg, @student.grade_director
+
+    klass = create_klass(genre: "JY")
+    KlassStudent.create!(semester_klass: klass, student: @student, status: "in")
+
+    assert_equal jy, @student.grade_director
+  end
+
+  test "prefers the student's current grade when the highest genre spans grades" do
+    grade7_director = create_director("七年级主任", genres: [ "TG" ], grades: [ grades(:grade_7).id ])
+    grade8_director = create_director("八年级主任", genres: [ "TG" ], grades: [ grades(:grade_8).id ])
+
+    grade8_klass = SemesterKlass.create!(
+      campuse: @campuse, semester: @semester, grade: grades(:grade_8),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", phase: 1, seq: 1, times: 1
+    )
+    KlassStudent.create!(semester_klass: grade8_klass, student: @student, status: "in")
+
+    assert_equal grade7_director, @student.grade_director
+
+    @student.update!(grade_id: grades(:grade_8).id)
+
+    assert_equal grade8_director, @student.grade_director
+  end
+
+  test "recalculates after the highest genre enrollment is withdrawn" do
+    create_director("提高班主任", genres: [ "TG" ])
+    jy = create_director("精英班主任", genres: [ "JY" ])
+    klass = create_klass(genre: "JY")
+    klass_student = KlassStudent.create!(semester_klass: klass, student: @student, status: "in")
+
+    assert_equal jy, @student.grade_director
+
+    klass_student.update!(status: "out")
+
+    assert_equal "提高班主任", @student.grade_director.name
+  end
+
+  test "ignores archived and transfer enrollments" do
+    tg = create_director("提高班主任", genres: [ "TG" ])
+    jy = create_director("精英班主任", genres: [ "JY" ])
+    klass = create_klass(genre: "JY")
+    klass_student = KlassStudent.create!(semester_klass: klass, student: @student, status: "in")
+
+    klass_student.update!(status: "transfer")
+    assert_equal tg, @student.grade_director
+
+    klass_student.update!(status: "in", archived_at: Time.current)
+    assert_equal tg, @student.grade_director
+  end
+
+  test "does not fall back when the highest genre has no director" do
+    create_director("提高班主任", genres: [ "TG" ])
+    klass = create_klass(genre: "CC")
+    KlassStudent.create!(semester_klass: klass, student: @student, status: "in")
+
+    assert_nil @student.grade_director
+  end
+
+  test "only current semester enrollments count" do
+    create_director("提高班主任", genres: [ "TG" ])
+    old_klass = SemesterKlass.create!(
+      campuse: @campuse, semester: semesters(:semester_previous), grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", phase: 1, seq: 20, times: 1
+    )
+    other_student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: old_klass, student: other_student, status: "in")
+
+    assert_nil other_student.grade_director
+  end
+
+  test "returns assignments for a batch of students" do
+    director = create_director("提高班主任", genres: [ "TG" ])
+
+    assignments = GradeDirectorAssignment.for_students(
+      [ @student.id, students(:student_7_2).id ], campuse: @campuse, semester: @semester
+    )
+
+    assert_equal director, assignments[@student.id]
+    assert_nil assignments[students(:student_7_2).id]
+  end
+
+  private
+    def create_director(name, genres:, grades: [ grades(:grade_7).id ])
+      user = User.create!(name:, password: "password")
+      UserCampuse.create!(
+        user:, campuse: @campuse, role: "grade_director",
+        grade_ids: grades, genre_ids: genres
+      )
+      user
+    end
+
+    def create_klass(genre:)
+      SemesterKlass.create!(
+        campuse: @campuse, semester: @semester, grade: grades(:grade_7),
+        subject: subjects(:math), teacher: teachers(:math_teacher_1),
+        genre:, phase: 1, seq: 1, times: 1
+      )
+    end
+end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_140000) do
   create_table "attendances", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "course_id", null: false
     t.bigint "klass_student_id"
@@ -127,7 +127,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.integer "times", null: false
     t.datetime "updated_at", null: false
     t.integer "phase", default: 1, null: false
+    t.bigint "created_by_id"
     t.index ["campuse_id", "semester_id"], name: "index_semester_klasses_on_campuse_id_and_semester_id"
+    t.index ["created_by_id"], name: "index_semester_klasses_on_created_by_id"
     t.index ["grade_id"], name: "fk_rails_bdc752021b"
     t.index ["semester_id", "campuse_id", "grade_id", "subject_id", "genre", "seq", "phase"], name: "index_semester_klasses_on_business_key", unique: true
     t.index ["subject_id"], name: "fk_rails_9c09232f85"
@@ -210,6 +212,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.bigint "school_id", null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
+    t.json "genre_ids"
     t.index ["campuse_id"], name: "index_user_campuses_on_campuse_id"
     t.index ["school_id"], name: "index_user_campuses_on_school_id"
     t.index ["user_id", "campuse_id"], name: "index_user_campuses_on_user_id_and_campuse_id", unique: true
@@ -255,6 +258,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   add_foreign_key "semester_klasses", "semesters"
   add_foreign_key "semester_klasses", "subjects"
   add_foreign_key "semester_klasses", "teachers"
+  add_foreign_key "semester_klasses", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "semesters", "campuses"
   add_foreign_key "sessions", "users"
   add_foreign_key "student_referrals", "students", column: "referred_id"

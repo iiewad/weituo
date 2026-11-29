@@ -124,4 +124,28 @@ class StatementReportModelTest < ActiveSupport::TestCase
     assert_equal report.rows.sum(&:active_count), summary[:active_count]
     assert_kind_of Float, summary[:reserve_rate]
   end
+
+  test "created_by_id scopes next semester classes" do
+    @campuse.update!(reserve_min_attendances: 0)
+    owner = User.create!(name: "报表主任", password: "password")
+    other = User.create!(name: "其他主任", password: "password")
+    current = semester_klasses(:sk_math_2)
+    current.update!(created_by: owner)
+    next_class = SemesterKlass.create!(
+      campuse: @campuse, subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      semester: semesters(:semester_next), grade: grades(:grade_7), genre: "TG",
+      seq: 30, times: 1, created_by: other
+    )
+    students(:student_7_1).join_klass(next_class)
+
+    unscoped = StatementReport.new(SemesterKlass.where(id: current.id), campuse: @campuse).rows.first
+    scoped = StatementReport.new(
+      SemesterKlass.where(id: current.id), campuse: @campuse, created_by_id: owner.id
+    ).rows.first
+
+    assert_equal 1, unscoped.active_count
+    assert_equal 1, unscoped.reserve_count
+    assert_equal 1, scoped.active_count
+    assert_equal 0, scoped.reserve_count
+  end
 end

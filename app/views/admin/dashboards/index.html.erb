@@ -2,7 +2,9 @@
 <% grade_label = @grades.any? ? "授权年级 #{@grades.map(&:name).join(" / ")}" : "暂无授权年级" %>
 <% content_for :page_subtitle, [ @semester&.name, @campuse&.name, grade_label ].compact.join(" · ") %>
 <% content_for :page_actions do %>
-  <%= link_to "使用指引", root_path(guide: 1), class: "btn btn-xs btn-outline btn-primary" %>
+  <% unless grade_director? %>
+    <%= link_to "使用指引", root_path(guide: 1), class: "btn btn-xs btn-outline btn-primary" %>
+  <% end %>
 <% end %>
 
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -83,21 +85,25 @@
         <span class="block font-medium">统计报表</span>
         <span class="mt-0.5 block text-[11px] text-base-content/40">预留 · 续报</span>
       <% end %>
-      <%= link_to copy_admin_semester_klasses_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-        <span class="block font-medium">复制班级</span>
-        <span class="mt-0.5 block text-[11px] text-base-content/40">带到新学期</span>
-      <% end %>
-      <%= link_to admin_teachers_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-        <span class="block font-medium">教师管理</span>
-        <span class="mt-0.5 block text-[11px] text-base-content/40">师资安排</span>
+      <% unless grade_director? %>
+        <%= link_to copy_admin_semester_klasses_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+          <span class="block font-medium">复制班级</span>
+          <span class="mt-0.5 block text-[11px] text-base-content/40">带到新学期</span>
+        <% end %>
+        <%= link_to admin_teachers_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+          <span class="block font-medium">教师管理</span>
+          <span class="mt-0.5 block text-[11px] text-base-content/40">师资安排</span>
+        <% end %>
       <% end %>
       <%= link_to admin_guide_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
         <span class="block font-medium">操作指南</span>
         <span class="mt-0.5 block text-[11px] text-base-content/40">使用帮助</span>
       <% end %>
-      <%= link_to root_path(guide: 1), class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-        <span class="block font-medium">使用指引</span>
-        <span class="mt-0.5 block text-[11px] text-base-content/40">分步上手</span>
+      <% unless grade_director? %>
+        <%= link_to root_path(guide: 1), class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+          <span class="block font-medium">使用指引</span>
+          <span class="mt-0.5 block text-[11px] text-base-content/40">分步上手</span>
+        <% end %>
       <% end %>
     </div>
   </div>

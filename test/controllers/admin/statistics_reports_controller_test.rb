@@ -235,4 +235,43 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, "筛选条件：学期：#{semesters(:semester_current).name}"
     assert_includes strings, "筛选条件：全部学期"
   end
+
+  test "grade director only gets the class tab scoped to own classes" do
+    director = create_grade_director
+    semester_klasses(:sk_math_2).update!(created_by: director)
+    sign_in_as director
+
+    get admin_statistics_reports_path
+
+    assert_response :success
+    assert_select "nav.tabs a.tab-active", text: "班级预留"
+    assert_select "nav.tabs a", text: "概览", count: 0
+    assert_select "nav.tabs a", text: "新增/拓科/回流", count: 0
+    assert_select "label[for='drawer-reserve-setting']", count: 0
+    assert_select "tbody tr", count: 1
+
+    get admin_statistics_reports_path(tab: "overview")
+
+    assert_select "nav.tabs a.tab-active", text: "班级预留"
+  end
+
+  test "grade director cannot export the full workbook" do
+    director = create_grade_director
+    sign_in_as director
+
+    get export_admin_statistics_reports_path
+
+    assert_redirected_to admin_statistics_reports_path(tab: "class", semester_id: semesters(:semester_current).id)
+    assert_match "暂不支持导出统计总表", flash[:alert]
+  end
+
+  private
+    def create_grade_director(genres: [ "TG" ])
+      user = User.create!(name: "年级主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: genres
+      )
+      user
+    end
 end

@@ -298,6 +298,12 @@ class Student < ApplicationRecord
     end
   end
 
+  # 学员当前学期的「管理人」：当前学期在班班级里最高班型对应的年级主任
+  def grade_director(semester: nil)
+    semester ||= Semester.current(campuse_id)
+    GradeDirectorAssignment.for_students([ id ], campuse: campuse, semester: semester)[id]
+  end
+
   private
     def guardian_requirements
       remaining = guardians.reject(&:marked_for_destruction?)

@@ -2,10 +2,13 @@ import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="user-campuses"
 export default class extends Controller {
-  static targets = ["container", "template", "empty", "count"]
+  static targets = ["container", "template", "empty", "count", "role", "genreSection"]
 
   connect() {
-    this.rows().forEach((row) => this.filterRow(row))
+    this.rows().forEach((row) => {
+      this.filterRow(row)
+      this.toggleGenresFor(row)
+    })
     this.refreshEmpty()
   }
 
@@ -13,8 +16,30 @@ export default class extends Controller {
     event.preventDefault()
     const content = this.templateTarget.innerHTML.replace(/NEW_RECORD/g, Date.now())
     this.containerTarget.insertAdjacentHTML("beforeend", content)
-    this.filterRow(this.rows().at(-1))
+    const row = this.rows().at(-1)
+    this.filterRow(row)
+    this.toggleGenresFor(row)
     this.refreshEmpty()
+  }
+
+  toggleGenres(event) {
+    this.toggleGenresFor(event.currentTarget.closest(".nested-fields"))
+  }
+
+  // 班型授权只对年级主任有意义：切换角色时显示/隐藏并清空非年级主任的勾选
+  toggleGenresFor(row) {
+    if (!row) return
+    const role = row.querySelector('[data-user-campuses-target="role"]')
+    const section = row.querySelector('[data-user-campuses-target="genreSection"]')
+    if (!role || !section) return
+
+    const visible = role.value === "grade_director"
+    section.classList.toggle("hidden", !visible)
+    if (!visible) {
+      section.querySelectorAll("input[type='checkbox']").forEach((checkbox) => {
+        checkbox.checked = false
+      })
+    }
   }
 
   remove(event) {
