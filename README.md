@@ -209,7 +209,7 @@ stateDiagram-v2
 
 Kamal，配置见 `config/deploy.yml`；生产使用 4 个 MySQL 库（主库 + cache / queue / cable），连接串由 `*_DATABASE_URL` secrets 提供，后三者通过 `config/database.yml` 的 `migrations_paths` 各自管理迁移（这些目录当前尚未在仓库中创建）。Solid Queue 跑在 Puma 进程内（`SOLID_QUEUE_IN_PUMA`）。
 
-错误上报：接入了 Sentry（`sentry-rails`），只在 production 生效，不做性能采样。DSN 放在 Rails credentials 的 `sentry.dsn`：
+错误上报：接入了 Sentry（`sentry-rails`），只在 production 生效；错误全量上报，性能只采 10% 的事务（`traces_sample_rate = 0.1`，不做 CPU profiling，嫌多就调低或设 0）。DSN 放在 Rails credentials 的 `sentry.dsn`：
 
 ```
 bin/rails credentials:edit

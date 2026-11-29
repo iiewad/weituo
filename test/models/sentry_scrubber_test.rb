@@ -70,7 +70,8 @@ class SentryConfigurationTest < ActiveSupport::TestCase
     assert_equal :off, config.data_collection.url_query_params.mode
     assert_equal :off, config.data_collection.cookies.mode
     refute config.data_collection.user_info
-    assert_equal 0.0, config.traces_sample_rate
+    assert_equal 0.1, config.traces_sample_rate
+    assert_nil config.profiles_sample_rate
     assert_equal %w[production], config.enabled_environments
 
     event = SentryScrubberTest::FakeEvent.new(
@@ -78,5 +79,12 @@ class SentryConfigurationTest < ActiveSupport::TestCase
     )
     config.before_send.call(event, nil)
     assert_equal "[Filtered]", event.request.data["student"]["name"]
+
+    transaction = SentryScrubberTest::FakeEvent.new(
+      SentryScrubberTest::FakeRequest.new({ "student" => { "phone" => "138" } }, nil), [], { id: 1, ip_address: "1.2.3.4" }
+    )
+    config.before_send_transaction.call(transaction, nil)
+    assert_equal "[Filtered]", transaction.request.data["student"]["phone"]
+    assert_equal({ id: 1 }, transaction.user)
   end
 end
