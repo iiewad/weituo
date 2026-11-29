@@ -16,5 +16,7 @@ class Mobile::SemesterKlassesController < MobileController
     @started_courses = @courses.select(&:started?)
     @course = @started_courses.find { |course| course.id == params[:course_id].to_i } ||
       @started_courses.max_by { |course| [ course.start_date, course.seq ] }
+    # 开课必须按顺序：只有第一个未开课课次可以从手机端开，其余等它开完再出现
+    @next_course = @courses.find { |course| !course.started? }
   end
 end

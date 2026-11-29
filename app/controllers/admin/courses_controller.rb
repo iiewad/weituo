@@ -4,16 +4,16 @@ class Admin::CoursesController < AdminController
     @course = @sk.courses.find(params[:id])
 
     if @course.start!
-      redirect_to admin_semester_klass_path(@sk), notice: "第 #{@course.seq} 课考勤已开始"
+      redirect_to course_page_path, notice: "第 #{@course.seq} 课考勤已开始"
     elsif @course.started?
-      redirect_to admin_semester_klass_path(@sk), alert: "第 #{@course.seq} 课已开课，无需重复操作"
+      redirect_to course_page_path, alert: "第 #{@course.seq} 课已开课，无需重复操作"
     else
       blocked = @sk.courses.where("seq < ?", @course.seq).where(start_date: nil).order(:seq).first
-      redirect_to admin_semester_klass_path(@sk),
+      redirect_to course_page_path,
         alert: "请先开第 #{blocked.seq} 课，开课需按课次顺序进行"
     end
   rescue ActiveRecord::RecordNotUnique
-    redirect_to admin_semester_klass_path(@sk), alert: "该课次正在开课，请刷新后重试"
+    redirect_to course_page_path, alert: "该课次正在开课，请刷新后重试"
   end
 
   # 批量开课：把截至所选课次的未开课课次按顺序依次开课；
@@ -24,7 +24,7 @@ class Admin::CoursesController < AdminController
     courses = @sk.courses.where(seq: ..through_seq).where(start_date: nil).order(:seq).to_a
 
     if through_seq <= 0 || courses.empty?
-      redirect_to admin_semester_klass_path(@sk), alert: "所选课次已开课或不存在"
+      redirect_to course_page_path, alert: "所选课次已开课或不存在"
       return
     end
 
@@ -38,9 +38,9 @@ class Admin::CoursesController < AdminController
     else
       "已开第 #{first_seq}–#{courses.last.seq} 课（#{first_date.strftime("%m-%d")} ~ #{last_date.strftime("%m-%d")}）"
     end
-    redirect_to admin_semester_klass_path(@sk), notice: notice
+    redirect_to course_page_path, notice: notice
   rescue ActiveRecord::RecordNotUnique
-    redirect_to admin_semester_klass_path(@sk), alert: "开课发生冲突，请刷新后重试"
+    redirect_to course_page_path, alert: "开课发生冲突，请刷新后重试"
   end
 
   # 修改已开课课次的开课日期：默认只改当前课次，
@@ -50,13 +50,13 @@ class Admin::CoursesController < AdminController
     @course = @sk.courses.find(params[:id])
 
     unless @course.started?
-      redirect_to admin_semester_klass_path(@sk), alert: "第 #{@course.seq} 课尚未开课，请先开课"
+      redirect_to course_page_path, alert: "第 #{@course.seq} 课尚未开课，请先开课"
       return
     end
 
     date = parse_date(params[:start_date])
     if date.nil?
-      redirect_to admin_semester_klass_path(@sk), alert: "开课日期无效，请重新选择"
+      redirect_to course_page_path, alert: "开课日期无效，请重新选择"
       return
     end
 
@@ -71,10 +71,14 @@ class Admin::CoursesController < AdminController
       range = later_seqs.size == 1 ? "第 #{later_seqs.first} 课" : "第 #{later_seqs.first}–#{later_seqs.last} 课"
       notice += "，#{range}已按 #{interval} 天顺延（至 #{last_date.strftime("%m-%d")}）"
     end
-    redirect_to admin_semester_klass_path(@sk), notice: notice
+    redirect_to course_page_path, notice: notice
   end
 
   private
+  # 开课 / 批量开课 / 改日期后的回跳页；手机端 /m 子类覆盖成手机考勤页
+  def course_page_path
+    admin_semester_klass_path(@sk)
+  end
 
   # 只接受明确的 YYYY-MM-DD；Date.parse 会放过「60310-02-02」这类串，写库时才炸
   def parse_date(value)

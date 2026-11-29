@@ -5,10 +5,25 @@
   <span class="m-topbar__extra"><%= @sk.teacher.name %></span>
 </header>
 
+<% if @next_course %>
+  <div class="m-open-course">
+    <div class="m-open-course__text">
+      <div class="m-card__title">第 <%= @next_course.seq %> 课 · 未开课</div>
+      <div class="m-card__hint">开课后会为全班学员生成这一课的考勤</div>
+    </div>
+    <%= button_to "开课", start_mobile_semester_klass_course_path(@sk, @next_course), method: :put,
+          class: "weui-btn weui-btn_primary",
+          form: { class: "m-open-course__form",
+                  data: { turbo_confirm: "确定开始第 #{@next_course.seq} 课（#{mobile_date(Date.current)}）？" } } %>
+  </div>
+<% end %>
+
 <% if @started_courses.empty? %>
   <div class="m-empty">
-    本班尚未开课
-    <div class="m-empty__hint">请先在电脑端开课，再来打考勤</div>
+    本班还没有已开课的课次
+    <div class="m-empty__hint">
+      <%= @next_course ? "点上方「开课」开始第 #{@next_course.seq} 课" : "本班还没有课次，请在电脑端检查课次设置" %>
+    </div>
   </div>
 <% else %>
   <div class="m-tabs">

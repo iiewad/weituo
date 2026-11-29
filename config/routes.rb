@@ -112,6 +112,7 @@ Rails.application.routes.draw do
     resources :semester_klasses, only: [ :index ] do
       member { get :attendance }
       resources :courses, only: [] do
+        member { put :start }
         resources :attendances, only: [] do
           member { put :mark }
         end

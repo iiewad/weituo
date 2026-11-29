@@ -47,11 +47,27 @@ class Mobile::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".m-tab--active", text: /第2课/
   end
 
-  test "attendance shows an empty state before any course starts" do
-    get attendance_mobile_semester_klass_path(semester_klasses(:sk_math_2))
+  test "attendance offers the first course before anything starts" do
+    sk = semester_klasses(:sk_math_2)
+
+    get attendance_mobile_semester_klass_path(sk)
 
     assert_response :success
-    assert_match "本班尚未开课", response.body
+    assert_match "本班还没有已开课的课次", response.body
+    assert_select ".m-open-course .weui-btn", text: "开课"
+    assert_select ".m-open-course form[action='#{start_mobile_semester_klass_course_path(sk, sk.courses.find_by!(seq: 1))}']"
+  end
+
+  test "attendance offers only the next unstarted course" do
+    sk = semester_klasses(:sk_math_2)
+    first = sk.courses.find_by!(seq: 1)
+    first.start!
+
+    get attendance_mobile_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select ".m-open-course .m-card__title", text: /第 2 课/
+    assert_select "form[action='#{start_mobile_semester_klass_course_path(sk, first)}']", count: 0
   end
 
   test "attendance rejects another semester's class" do

@@ -652,3 +652,32 @@ body {
   -webkit-appearance: none;
   appearance: none;
 }
+/* 下一课开课条 */
+.m-open-course {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.m-open-course__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-open-course__form {
+  flex: 0 0 auto;
+}
+
+.m-open-course .weui-btn {
+  width: auto;
+  min-width: 72px;
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background-color: var(--m-brand);
+  background-image: none;
+  font-size: 13px;
+}
