@@ -20,4 +20,25 @@ module StudentScope
 
       grade_ok && day_school_ok && in_semester_ok
     end
+
+    # 当前学期内的报名记录，「在班 / 有退课 / 未入班」筛选与计数共用
+    def klass_students_in_current_semester
+      KlassStudent.active.joins(:semester_klass).where(
+        semester_klasses: { semester_id: Current.semester.id }
+      )
+    end
+
+    def apply_filter(scope, filter)
+      ks = klass_students_in_current_semester
+      case filter
+      when "in_class"
+        scope.where(id: ks.where(status: "in").select(:student_id))
+      when "out_class"
+        scope.where(id: ks.where(status: "out").select(:student_id))
+      when "not_in_class"
+        scope.where.not(id: ks.where(status: %w[in out]).select(:student_id))
+      else
+        scope
+      end
+    end
 end

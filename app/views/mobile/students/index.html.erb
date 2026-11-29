@@ -8,17 +8,32 @@
 
 <%= form_with url: mobile_students_path, method: :get, class: "m-search",
       data: { controller: "student-search" } do %>
+  <%= hidden_field_tag "q[grade_id_eq]", grade_query if grade_query.present? %>
+  <%= hidden_field_tag :filter, @filter if @filter %>
   <input type="search" name="q[name_cont]" value="<%= name_query %>" placeholder="搜索学员姓名"
          data-action="compositionstart->student-search#startComposition compositionend->student-search#endComposition input->student-search#queue search->student-search#submitNow">
 <% end %>
 
 <div class="m-chips">
+  <span class="m-chips__label">状态</span>
+  <%= link_to "全部", mobile_students_path(filter: nil, q: mobile_student_query(name: name_query, grade_id: grade_query)),
+        class: "m-chip #{'m-chip--active' if @filter.nil?}" %>
+  <%= link_to "在班", mobile_students_path(filter: "in_class", q: mobile_student_query(name: name_query, grade_id: grade_query)),
+        class: "m-chip #{'m-chip--active' if @filter == "in_class"}" %>
+  <%= link_to "有退课", mobile_students_path(filter: "out_class", q: mobile_student_query(name: name_query, grade_id: grade_query)),
+        class: "m-chip #{'m-chip--active' if @filter == "out_class"}" %>
+  <%= link_to "未入班", mobile_students_path(filter: "not_in_class", q: mobile_student_query(name: name_query, grade_id: grade_query)),
+        class: "m-chip #{'m-chip--active' if @filter == "not_in_class"}" %>
+</div>
+
+<div class="m-chips">
+  <span class="m-chips__label">年级</span>
   <%= link_to "全部",
-        mobile_students_path(q: mobile_student_query(name: name_query)),
+        mobile_students_path(filter: @filter, q: mobile_student_query(name: name_query)),
         class: "m-chip #{'m-chip--active' if grade_query.blank?}" %>
   <% @grades.each do |grade| %>
     <%= link_to grade.name,
-          mobile_students_path(q: mobile_student_query(name: name_query, grade_id: grade.id)),
+          mobile_students_path(filter: @filter, q: mobile_student_query(name: name_query, grade_id: grade.id)),
           class: "m-chip #{'m-chip--active' if grade_query.to_s == grade.id.to_s}" %>
   <% end %>
 </div>
@@ -26,7 +41,7 @@
 <% if @students.empty? %>
   <div class="m-empty">
     没有找到学员
-    <div class="m-empty__hint">试试换个姓名关键字或年级</div>
+    <div class="m-empty__hint">试试换个姓名、年级或状态筛选</div>
   </div>
 <% else %>
   <div class="m-block">
@@ -48,13 +63,13 @@
   <% if @students.total_pages > 1 %>
     <div class="m-pager">
       <% if @students.prev_page %>
-        <%= link_to "上一页", mobile_students_path(q: mobile_student_query(name: name_query, grade_id: grade_query), page: @students.prev_page) %>
+        <%= link_to "上一页", mobile_students_path(filter: @filter, q: mobile_student_query(name: name_query, grade_id: grade_query), page: @students.prev_page) %>
       <% else %>
         <span class="m-pager__disabled">上一页</span>
       <% end %>
       <span><%= @students.current_page %> / <%= @students.total_pages %></span>
       <% if @students.next_page %>
-        <%= link_to "下一页", mobile_students_path(q: mobile_student_query(name: name_query, grade_id: grade_query), page: @students.next_page) %>
+        <%= link_to "下一页", mobile_students_path(filter: @filter, q: mobile_student_query(name: name_query, grade_id: grade_query), page: @students.next_page) %>
       <% else %>
         <span class="m-pager__disabled">下一页</span>
       <% end %>

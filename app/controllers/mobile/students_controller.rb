@@ -2,13 +2,17 @@ class Mobile::StudentsController < MobileController
   include StudentScope
 
   PER_PAGE = 20
+  FILTERS = %w[in_class out_class not_in_class].freeze
 
   def index
     @q = Student.ransack(params[:q])
     @grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
-    @students = @q.result
-      .where(campuse_id: Current.campuse.id, grade_id: @grades.ids)
-      .active
+    @filter = params[:filter].to_s.presence_in(FILTERS)
+
+    scope = @q.result.where(campuse_id: Current.campuse.id, grade_id: @grades.ids).active
+    scope = apply_filter(scope, @filter) if @filter
+
+    @students = scope
       .includes(:grade, :day_school)
       .order(:name, :name_seq, :id)
       .page(params[:page]).per(PER_PAGE)

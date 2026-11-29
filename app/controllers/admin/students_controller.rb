@@ -205,27 +205,6 @@ class Admin::StudentsController < AdminController
       { filter: params[:filter].presence, per_page: params[:per_page].presence, q: q }.compact
     end
 
-    # 当前学期内的报名记录，用于「在班 / 有退课 / 未入班」筛选与计数
-    def klass_students_in_current_semester
-      KlassStudent.active.joins(:semester_klass).where(
-        semester_klasses: { semester_id: Current.semester.id }
-      )
-    end
-
-    def apply_filter(scope, filter)
-      ks = klass_students_in_current_semester
-      case filter
-      when "in_class"
-        scope.where(id: ks.where(status: "in").select(:student_id))
-      when "out_class"
-        scope.where(id: ks.where(status: "out").select(:student_id))
-      when "not_in_class"
-        scope.where.not(id: ks.where(status: %w[in out]).select(:student_id))
-      else
-        scope
-      end
-    end
-
     # 当前页学员的全部历史报名，按学期倒序，供详情抽屉追溯在班记录
     def klass_student_history(student_ids)
       # 上限取当前查看的学期（而非学校标记的 current），与页面范围、抽屉「当前学期」标记保持一致；

@@ -16,6 +16,32 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{mobile_student_path(students(:student_7_1))}']", count: 0
   end
 
+  test "index filters students by enrollment status" do
+    sk = semester_klasses(:sk_math_2)
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "out")
+
+    get mobile_students_path(filter: "in_class")
+    assert_select "a[href='#{mobile_student_path(students(:student_7_1))}']"
+    assert_select "a[href='#{mobile_student_path(students(:student_7_2))}']", count: 0
+    assert_select "a[href='#{mobile_student_path(students(:student_7_3))}']", count: 0
+
+    get mobile_students_path(filter: "out_class")
+    assert_select "a[href='#{mobile_student_path(students(:student_7_2))}']"
+    assert_select "a[href='#{mobile_student_path(students(:student_7_1))}']", count: 0
+
+    get mobile_students_path(filter: "not_in_class")
+    assert_select "a[href='#{mobile_student_path(students(:student_7_3))}']"
+    assert_select "a[href='#{mobile_student_path(students(:student_7_1))}']", count: 0
+    assert_select "a[href='#{mobile_student_path(students(:student_7_2))}']", count: 0
+  end
+
+  test "unknown student filter is ignored" do
+    get mobile_students_path(filter: "deleted")
+
+    assert_response :success
+    assert_select "a[href='#{mobile_student_path(students(:student_7_1))}']"
+  end
+
   test "index paginates and keeps the search keyword" do
     get mobile_students_path
 
