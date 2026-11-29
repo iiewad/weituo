@@ -59,6 +59,19 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.to_html, "9_学生1"
   end
 
+  test "detail drawer shows every semester's classes regardless of the selected semester" do
+    student = students(:student_7_1)
+
+    # 切到最早的学期，仍要看到更晚学期的班级记录
+    get switch_thread_semester_admin_semester_path(semesters(:semester_previous))
+    get admin_students_path
+
+    assert_response :success
+    drawer = Nokogiri::HTML(response.body).at_css("#drawer-student-detail-#{student.id}").parent
+    assert_includes drawer.text, semester_klasses(:sk_math_1).name
+    assert_includes drawer.text, semester_klasses(:sk_math_2).name
+  end
+
   test "detail drawer shows the viewed semester's class even when it is newer than the flagged current semester" do
     student = students(:student_7_1)
     next_klass = SemesterKlass.create!(
