@@ -94,10 +94,10 @@ class Admin::DashboardsController < AdminController
         },
         {
           title: "看报表、做续报",
-          description: "在班级预留报表查看预留率；用「预留」或「复制」把当前学员带到下学期。",
+          description: "在统计报表查看预留率与生源构成；用「预留」或「复制」把当前学员带到下学期。",
           done: nil,
-          link: statement_admin_semester_klasses_path,
-          link_text: "班级预留报表"
+          link: admin_statistics_reports_path,
+          link_text: "统计报表"
         }
       ]
 

@@ -8,11 +8,14 @@ class GradeReportSheet
   DETAIL_DATA_START_ROW = 4
   DETAIL_HEADERS = %w[学期 年级 类型 学员 说明]
 
-  def initialize(rows:, summary:, campuse:, filter_summary:)
+  def initialize(rows:, summary:, campuse:, filter_summary:,
+                 main_sheet_name: "新增拓科回流报表", detail_sheet_name: "新增拓科回流学员明细")
     @rows = rows
     @summary = summary
     @campuse = campuse
     @filter_summary = filter_summary
+    @main_sheet_name = main_sheet_name
+    @detail_sheet_name = detail_sheet_name
     @data_row_count = 0
   end
 
@@ -23,18 +26,18 @@ class GradeReportSheet
     package.to_stream.read
   end
 
-  # 供其他报表把年级报表的两个 Sheet 追加到同一个 workbook
+  # 供其他报表把新增/拓科/回流报表的两个 Sheet 追加到同一个 workbook
   def add_to_workbook(workbook)
     styles = build_styles(workbook)
     @data_row_count = 0
 
-    workbook.add_worksheet(name: "年级报表") do |sheet|
+    workbook.add_worksheet(name: @main_sheet_name) do |sheet|
       build_header(sheet, styles)
       build_rows(sheet, styles)
       decorate(sheet)
     end
 
-    workbook.add_worksheet(name: "学员明细") do |sheet|
+    workbook.add_worksheet(name: @detail_sheet_name) do |sheet|
       build_detail_header(sheet, styles)
       build_detail_rows(sheet, styles)
       decorate_detail(sheet)
@@ -67,7 +70,7 @@ class GradeReportSheet
     end
 
     def build_header(sheet, styles)
-      XlsxStyle.merged_row(sheet, "#{@campuse.name} · 年级报表", styles[:title], HEADERS.size)
+      XlsxStyle.merged_row(sheet, "#{@campuse.name} · 新增/拓科/回流报表", styles[:title], HEADERS.size)
 
       info = [
         "校区", @campuse.name,

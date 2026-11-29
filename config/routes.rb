@@ -10,11 +10,9 @@ Rails.application.routes.draw do
         post :reserve
       end
       collection do
-        get :statement
         get :copy
         post :copy_create
         get :export_attendances
-        get :export_statement
         patch :update_reserve_setting
       end
       resources :klass_students do
@@ -77,7 +75,7 @@ Rails.application.routes.draw do
     resources :referrals, only: [ :index ] do
       collection { get :export }
     end
-    resources :renewal_reports, only: [ :index ] do
+    resources :statistics_reports, only: [ :index ] do
       collection { get :export }
     end
     resources :grade_subjects, only: [ :index ] do

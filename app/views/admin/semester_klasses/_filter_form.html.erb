@@ -28,11 +28,9 @@
     <div class="w-full sm:w-40">
       <label class="mb-1 block text-xs font-medium text-base-content/50">教师</label>
       <% selected_teacher_id = params[:q].try(:[], :teacher_id_eq) %>
-      <% options = if params[:q].try(:[], :subject_id_eq).blank?
-        option_groups_from_collection_for_select(Subject.includes(:teachers), :teachers, :name, :id, :name, selected_teacher_id)
-      else
-        option_groups_from_collection_for_select(Subject.where(id: params[:q].try(:[], :subject_id_eq)).includes(:teachers), :teachers, :name, :id, :name, selected_teacher_id)
-      end %>
+      <% subjects = Current.campuse.subjects %>
+      <% subjects = subjects.where(id: params[:q].try(:[], :subject_id_eq)) if params[:q].try(:[], :subject_id_eq).present? %>
+      <% options = option_groups_from_collection_for_select(subjects.includes(:teachers), :teachers, :name, :id, :name, selected_teacher_id) %>
       <%= f.select :teacher_id_eq, options, { include_blank: "全部教师" }, class: "select select-sm w-full" %>
     </div>
 

@@ -33,7 +33,7 @@ class StatementReportTest < ActionDispatch::IntegrationTest
     assert_equal 2, row.reserve_count
     assert_equal 1, row.unreserved_count
 
-    get statement_admin_semester_klasses_path
+    get admin_statistics_reports_path(tab: "class", semester_id: semesters(:semester_current).id)
     assert_response :success
     # 抽屉里能看到预留学员的下学期班级来源
     assert_match "下学期（", response.body
@@ -47,11 +47,11 @@ class StatementReportTest < ActionDispatch::IntegrationTest
     # 未预留学员在名单中优先展示
     assert_includes row.active_students.first.tags, "未预留"
 
-    get export_statement_admin_semester_klasses_path
+    get export_admin_statistics_reports_path(semester_id: semesters(:semester_current).id)
     assert_response :success
     workbook = Zip::File.open_buffer(StringIO.new(response.body))
     strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
-    assert_includes strings, "学员明细"
+    assert_includes strings, "预留学员明细"
     assert_includes strings, "下学期（"
     assert_includes strings, next_math.name
   end

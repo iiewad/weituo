@@ -1,3 +1,8 @@
+<div class="mb-4">
+  <h2 class="text-base font-semibold">新增/拓科/回流报表</h2>
+  <p class="mt-1 text-xs text-base-content/50">分学期 × 分年级的新增 / 拓科 / 回流汇总（全部学期时按学期分组）</p>
+</div>
+
 <%
   metrics = [
     [ "新增", :new_count, :new_rate, "bg-secondary" ],
@@ -75,7 +80,7 @@
                     drawer_id: "grade-report-drawer-#{row.semester.id}-#{row.grade.id}",
                     button_name: "详情",
                     drawer_width: "240",
-                    drawer_content: "admin/renewal_reports/grade_detail",
+                    drawer_content: "admin/statistics_reports/grade_detail",
                     drawer_locals: { row: row } %>
             </td>
           </tr>

@@ -1,11 +1,14 @@
-class RenewalSheet
+class StatisticsSheet
   DETAIL_HEADERS = %w[年级 项目 班级数 预留基数(科次) 实际预留(科次) 预留率].freeze
   SUMMARY_NOTE = "基数、实际预留、预留率均按“科次”（人-科，一人报多科各计一次）；新增按“人数”（姓名+年级去重，统计学期在班口径）。".freeze
 
-  def initialize(report:, grade_report: nil, grade_filter_summary: nil)
+  def initialize(report:, grade_report: nil, grade_filter_summary: nil,
+                 statement_report: nil, statement_filter_summary: nil)
     @report = report
     @grade_report = grade_report
     @grade_filter_summary = grade_filter_summary
+    @statement_report = statement_report
+    @statement_filter_summary = statement_filter_summary
   end
 
   def to_xlsx
@@ -22,12 +25,26 @@ class RenewalSheet
       workbook.add_worksheet(name: sheet_name) { |sheet| build_list(sheet, styles, key) }
     end
 
+    if @statement_report
+      StatementSheet.new(
+        rows: @statement_report.rows,
+        summary: @statement_report.summary,
+        campuse: @report.campuse,
+        semester: @report.semester,
+        filter_summary: @statement_filter_summary || "全部班级",
+        main_sheet_name: "班级预留报表",
+        detail_sheet_name: "班级预留学员明细"
+      ).add_to_workbook(workbook)
+    end
+
     if @grade_report
       GradeReportSheet.new(
         rows: @grade_report.rows,
         summary: @grade_report.summary,
         campuse: @report.campuse,
-        filter_summary: @grade_filter_summary || "全部学期"
+        filter_summary: @grade_filter_summary || "全部学期",
+        main_sheet_name: "新增拓科回流报表",
+        detail_sheet_name: "新增拓科回流学员明细"
       ).add_to_workbook(workbook)
     end
 

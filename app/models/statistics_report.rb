@@ -1,6 +1,6 @@
-# 续报统计：基数 / 实际预留按「统计学期 → 下一学期」计算；
-# 纯新 / 拓科 / 回流按统计学期本身（GradeReport）分类，供页面预览与 RenewalSheet 导出使用。
-class RenewalReport
+# 统计报表：基数 / 实际预留按「统计学期 → 下一学期」计算；
+# 纯新 / 拓科 / 回流按统计学期本身（GradeReport）分类，供页面预览与 StatisticsSheet 导出使用。
+class StatisticsReport
   GENRE_GROUP = {
     "XQ" => "兴趣/创新班",
     "XZ" => "兴趣/创新班",

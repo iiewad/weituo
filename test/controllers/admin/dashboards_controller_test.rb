@@ -13,7 +13,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: "最近学员"
     assert_select "a[href='#{admin_students_path}']"
     assert_select "a[href='#{admin_semester_klasses_path}']"
-    assert_select "a[href='#{statement_admin_semester_klasses_path}']"
+    assert_select "a[href='#{admin_statistics_reports_path}']"
   end
 
   test "shows the guide wizard on the first visit" do

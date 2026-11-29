@@ -1,0 +1,48 @@
+<% filters = statistics_filter_params %>
+
+<div class="wt-surface mb-4 p-3">
+  <%= search_form_with model: @q, url: form_url, method: :get, class: "flex flex-wrap items-end gap-2" do |f| %>
+    <% (local_assigns[:hidden_params] || {}).each do |name, value| %>
+      <%= hidden_field_tag name, value %>
+    <% end %>
+    <%= hidden_field_tag :semester_id, @semester&.id || "all" %>
+    <%= hidden_field_tag :tab, "class" %>
+
+    <div class="w-full sm:w-32">
+      <label class="mb-1 block text-xs font-medium text-base-content/50">年级</label>
+      <%= f.collection_select :grade_id_eq, Current.user.grades_by_campuse(Current.campuse.id), :id, :name,
+            { include_blank: "全部年级", selected: filters[:grade_id_eq] },
+            class: "select select-sm w-full" %>
+    </div>
+
+    <div class="w-full sm:w-32">
+      <label class="mb-1 block text-xs font-medium text-base-content/50">科目</label>
+      <%= f.collection_select :subject_id_eq, Current.user.subjects_by_campuse(Current.campuse.id), :id, :name,
+            { include_blank: "全部科目", selected: filters[:subject_id_eq] },
+            class: "select select-sm w-full" %>
+    </div>
+
+    <div class="w-full sm:w-40">
+      <label class="mb-1 block text-xs font-medium text-base-content/50">教师</label>
+      <% selected_teacher_id = filters[:teacher_id_eq] %>
+      <% subjects = Current.campuse.subjects %>
+      <% subjects = subjects.where(id: filters[:subject_id_eq]) if filters[:subject_id_eq].present? %>
+      <% options = option_groups_from_collection_for_select(subjects.includes(:teachers), :teachers, :name, :id, :name, selected_teacher_id) %>
+      <%= f.select :teacher_id_eq, options, { include_blank: "全部教师" }, class: "select select-sm w-full" %>
+    </div>
+
+    <div class="w-full sm:w-32">
+      <label class="mb-1 block text-xs font-medium text-base-content/50">班型</label>
+      <%= f.select :genre_eq, SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] },
+            { include_blank: "全部班型", selected: filters[:genre_eq] },
+            class: "select select-sm w-full" %>
+    </div>
+
+    <div class="flex w-full items-center gap-1 sm:ml-auto sm:w-auto">
+      <%= f.submit "筛选", class: "btn btn-sm btn-primary" %>
+      <% if filters.present? %>
+        <%= link_to "重置", (local_assigns[:reset_url] || form_url), class: "btn btn-sm btn-ghost" %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

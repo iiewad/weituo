@@ -13,20 +13,24 @@ class NavigationTest < ApplicationSystemTestCase
     assert_no_text "7_学生2"
   end
 
-  test "班级预留报表展示汇总卡与表格" do
-    visit statement_admin_semester_klasses_path
+  test "统计报表默认概览，可切换到班级预留页签" do
+    visit admin_statistics_reports_path
 
-    assert_text "班级预留报表"
+    assert_text "统计报表"
+    assert_text "预留基数（科次）"
+    assert_no_text "统计班级"
+
+    click_link "班级预留", exact: true
+
     assert_text "统计班级"
     assert_text "平均预留率"
-    assert_selector "table"
+    assert_selector "label.drawer-button", text: "详情"
   end
 
-  test "续报统计同时展示预留与年级报表" do
-    visit admin_renewal_reports_path
+  test "新增/拓科/回流报表页签展示分学期汇总与详情" do
+    visit admin_statistics_reports_path(tab: "grade")
 
-    assert_text "续报统计"
-    assert_text "年级报表"
+    assert_text "新增/拓科/回流报表"
     assert_text "口径"
     assert_text semesters(:semester_current).name
     assert_selector "table"

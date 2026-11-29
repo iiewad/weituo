@@ -15,7 +15,7 @@ class AdminControllerTest < ActionDispatch::IntegrationTest
       root_path,
       admin_students_path,
       admin_semester_klasses_path,
-      statement_admin_semester_klasses_path,
+      admin_statistics_reports_path,
       admin_teachers_path,
       admin_users_path,
       admin_schools_path,

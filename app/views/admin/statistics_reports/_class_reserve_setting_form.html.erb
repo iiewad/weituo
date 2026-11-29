@@ -1,4 +1,6 @@
 <%= form_with url: update_reserve_setting_admin_semester_klasses_path, method: :patch, local: true, class: "space-y-4" do |form| %>
+  <%= hidden_field_tag :semester_id, @semester&.id || "all" %>
+  <%= hidden_field_tag :tab, @tab %>
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold">预留设置 · <%= Current.campuse.name %></h3>
     <p class="mt-1 text-xs text-base-content/50">在班学员报名下学期同科目班级后，需在该班实际上课达到以下次数，才计入「预留」。</p>

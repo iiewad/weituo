@@ -1,6 +1,6 @@
 require "test_helper"
 
-class RenewalReportTest < ActiveSupport::TestCase
+class StatisticsReportTest < ActiveSupport::TestCase
   setup do
     @campuse = campuses(:campuse_1)
     @campuse.update!(reserve_min_attendances: 0)
@@ -24,7 +24,7 @@ class RenewalReportTest < ActiveSupport::TestCase
     # 只在目标学期入班：不得进入任何分类
     students(:student_7_2).join_klass(target_math)
 
-    report = RenewalReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ])
+    report = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ])
 
     assert_equal @target, report.target_semester
     assert_equal 3, report.base_count
@@ -81,7 +81,7 @@ class RenewalReportTest < ActiveSupport::TestCase
     students(:student_7_4).join_klass(semester_klasses(:sk_math_1)) # 上学期有
     students(:student_7_4).join_klass(target_math) # 统计学期回归 → 回流
 
-    report = RenewalReport.new(campuse: @campuse, semester: @target, grade_ids: [ @grade.id ])
+    report = StatisticsReport.new(campuse: @campuse, semester: @target, grade_ids: [ @grade.id ])
 
     assert_nil report.target_semester
     assert_equal 3, report.base_count

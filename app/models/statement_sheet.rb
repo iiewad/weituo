@@ -8,33 +8,39 @@ class StatementSheet
   DETAIL_DATA_START_ROW = 4
   DETAIL_HEADERS = %w[学期 年级 班级 科目 教师 类型 学员 说明]
 
-  def initialize(rows:, summary:, campuse:, semester:, filter_summary:)
+  def initialize(rows:, summary:, campuse:, semester:, filter_summary:,
+                 main_sheet_name: "班级预留报表", detail_sheet_name: "学员明细")
     @rows = rows
     @summary = summary
     @campuse = campuse
     @semester = semester
     @filter_summary = filter_summary
+    @main_sheet_name = main_sheet_name
+    @detail_sheet_name = detail_sheet_name
   end
 
   def to_xlsx
     package = Axlsx::Package.new
     package.use_shared_strings = true
-    workbook = package.workbook
+    add_to_workbook(package.workbook)
+    package.to_stream.read
+  end
+
+  # 供其他报表把班级预留报表的两个 Sheet 追加到同一个 workbook
+  def add_to_workbook(workbook)
     styles = build_styles(workbook)
 
-    workbook.add_worksheet(name: "班级预留报表") do |sheet|
+    workbook.add_worksheet(name: @main_sheet_name) do |sheet|
       build_header(sheet, styles)
       build_rows(sheet, styles)
       decorate(sheet)
     end
 
-    workbook.add_worksheet(name: "学员明细") do |sheet|
+    workbook.add_worksheet(name: @detail_sheet_name) do |sheet|
       build_detail_header(sheet, styles)
       build_detail_rows(sheet, styles)
       decorate_detail(sheet)
     end
-
-    package.to_stream.read
   end
 
   private

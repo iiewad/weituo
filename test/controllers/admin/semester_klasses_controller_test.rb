@@ -61,31 +61,26 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*100\.0%/
   end
 
-  test "statement renders summary cards and per-class rates" do
-    get statement_admin_semester_klasses_path
-
-    assert_response :success
-    assert_select "h1", text: "班级预留报表"
-    assert_select "th", text: "预留率"
-    assert_select "tbody tr", count: SemesterKlass.where(campuse_id: campuses(:campuse_1).id).count
-    assert_select "h3", text: /学员构成/, count: SemesterKlass.where(campuse_id: campuses(:campuse_1).id).count
-    assert_select "a[href*='export_statement']", text: /导出报表/
-    assert_select "label[for='drawer-reserve-setting']", text: "预留设置"
-    assert_select "form[action='#{update_reserve_setting_admin_semester_klasses_path}'] input[name='reserve_min_attendances']"
-  end
-
   test "update_reserve_setting updates the campus threshold" do
     patch update_reserve_setting_admin_semester_klasses_path, params: { reserve_min_attendances: 6 }
 
-    assert_redirected_to statement_admin_semester_klasses_path
+    assert_redirected_to admin_statistics_reports_path(tab: "class", semester_id: semesters(:semester_current).id)
     assert_equal 6, campuses(:campuse_1).reload.reserve_min_attendances
     assert_match "6 次", flash[:notice]
+  end
+
+  test "update_reserve_setting returns to the tab it was opened from" do
+    patch update_reserve_setting_admin_semester_klasses_path,
+      params: { reserve_min_attendances: 5, tab: "grade", semester_id: semesters(:semester_current).id }
+
+    assert_redirected_to admin_statistics_reports_path(tab: "grade", semester_id: semesters(:semester_current).id)
+    assert_equal 5, campuses(:campuse_1).reload.reserve_min_attendances
   end
 
   test "update_reserve_setting rejects a negative value" do
     patch update_reserve_setting_admin_semester_klasses_path, params: { reserve_min_attendances: -1 }
 
-    assert_redirected_to statement_admin_semester_klasses_path
+    assert_redirected_to admin_statistics_reports_path(tab: "class", semester_id: semesters(:semester_current).id)
     assert_equal 4, campuses(:campuse_1).reserve_min_attendances
     assert_match "不小于 0", flash[:alert]
   end
@@ -589,68 +584,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action$='status=transfer']", count: 0
   end
 
-  test "statement keeps the filter selections after searching" do
-    get statement_admin_semester_klasses_path(q: {
-      semester_id_eq: semesters(:semester_previous).id,
-      grade_id_eq: grades(:grade_7).id,
-      subject_id_eq: subjects(:math).id,
-      teacher_id_eq: teachers(:math_teacher_1).id,
-      genre_eq: "TG"
-    })
-
-    assert_response :success
-    assert_select "select[name='q[semester_id_eq]'] option[selected][value='#{semesters(:semester_previous).id}']"
-    assert_select "select[name='q[grade_id_eq]'] option[selected][value='#{grades(:grade_7).id}']"
-    assert_select "select[name='q[subject_id_eq]'] option[selected][value='#{subjects(:math).id}']"
-    assert_select "select[name='q[teacher_id_eq]'] option[selected][value='#{teachers(:math_teacher_1).id}']"
-    assert_select "select[name='q[genre_eq]'] option[selected][value='TG']"
-    assert_select "a[href*='export_statement'][href*='grade_id_eq']"
-  end
-
   test "copy keeps the semester filter after searching" do
     get copy_admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_previous).id })
 
     assert_response :success
     assert_select "select[name='q[semester_id_eq]'] option[selected][value='#{semesters(:semester_previous).id}']"
-  end
-
-  test "exports the statement as xlsx" do
-    get export_statement_admin_semester_klasses_path
-
-    assert_response :success
-    assert_equal "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.media_type
-    assert_match(/attachment/, response.headers["Content-Disposition"])
-
-    workbook = Zip::File.open_buffer(StringIO.new(response.body))
-    strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
-    assert_includes strings, "班级预留报表"
-    assert_includes strings, "预留率(%)"
-    assert_includes strings, semester_klasses(:sk_math_2).name
-    assert_includes strings, "筛选条件：全部班级"
-    assert_includes strings, "学员明细"
-    assert_includes strings, "类型"
-    assert_includes strings, "说明"
-  end
-
-  test "exports only the filtered classes" do
-    grade_8_klass = SemesterKlass.create!(
-      campuse: campuses(:campuse_1),
-      semester: semesters(:semester_current),
-      grade: grades(:grade_8),
-      subject: subjects(:math),
-      teacher: teachers(:math_teacher_1),
-      genre: "TG",
-      seq: 1,
-      times: 2
-    )
-
-    get export_statement_admin_semester_klasses_path(q: { grade_id_eq: grades(:grade_7).id })
-
-    assert_response :success
-    workbook = Zip::File.open_buffer(StringIO.new(response.body))
-    strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
-    assert_includes strings, "年级：七年级"
-    assert_not_includes strings, grade_8_klass.name
   end
 
   test "show offers an open class entry next to the class actions" do

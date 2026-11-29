@@ -138,9 +138,9 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
 
   test "switching from a collection report returns to that report" do
     get switch_thread_semester_admin_semester_path(semesters(:semester_next)),
-      headers: { "HTTP_REFERER" => statement_admin_semester_klasses_path }
+      headers: { "HTTP_REFERER" => admin_statistics_reports_path }
 
-    assert_redirected_to statement_admin_semester_klasses_path
+    assert_redirected_to admin_statistics_reports_path
     assert_equal semesters(:semester_next).id, session[:current_semester_id]
   end
 

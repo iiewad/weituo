@@ -12,47 +12,20 @@ class Admin::SemesterKlassesController < AdminController
       disposition: "attachment"
   end
 
-  def statement
-    @q = SemesterKlass.ransack(params[:q])
-    @reserve_min_attendances = Current.campuse.reserve_min_attendances
-    report = StatementReport.new(statement_scope, campuse: Current.campuse,
-      reserve_min_attendances: @reserve_min_attendances)
-    @rows = report.rows
-    @summary = report.summary
-    @semesters = Current.campuse.semesters
-  end
-
-  # 班级预留报表：调整本校区「预留」的最少上课次数
+  # 预留设置：调整本校区「预留」的最少上课次数
   def update_reserve_setting
     value = Integer(params[:reserve_min_attendances].to_s, exception: false)
     if value.nil? || value.negative?
-      redirect_to statement_admin_semester_klasses_path, alert: "请输入不小于 0 的整数"
+      redirect_to statistics_reports_path, alert: "请输入不小于 0 的整数"
       return
     end
 
     if Current.campuse.update(reserve_min_attendances: value)
-      redirect_to statement_admin_semester_klasses_path,
+      redirect_to statistics_reports_path,
         notice: "预留设置已更新：下学期同科目班至少上 #{value} 次"
     else
-      redirect_to statement_admin_semester_klasses_path, alert: "预留设置更新失败"
+      redirect_to statistics_reports_path, alert: "预留设置更新失败"
     end
-  end
-
-  def export_statement
-    @q = SemesterKlass.ransack(params[:q])
-    report = StatementReport.new(statement_scope, campuse: Current.campuse,
-      reserve_min_attendances: Current.campuse.reserve_min_attendances)
-
-    send_data StatementSheet.new(
-      rows: report.rows,
-      summary: report.summary,
-      campuse: Current.campuse,
-      semester: Current.semester,
-      filter_summary: statement_filter_summary
-    ).to_xlsx,
-      filename: "班级预留报表-#{Current.semester.name}-#{Current.campuse.name}.xlsx",
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      disposition: "attachment"
   end
 
   def index
@@ -466,35 +439,13 @@ class Admin::SemesterKlassesController < AdminController
       .order(:seq, :id)
   end
 
-  def statement_scope
-    @q.result.joins(:semester, :grade, :subject)
-      .includes(:semester, :grade, :subject, :teacher)
-      .where(campuse_id: Current.campuse.id, grade_id: allowed_grade_ids)
-      .order("semesters.seq desc, grades.level asc, subjects.name asc, semester_klasses.genre asc, semester_klasses.seq asc")
-  end
-
-  def statement_filter_summary
-    filters = params[:q] || {}
-    parts = []
-    if filters[:semester_id_eq].present?
-      parts << "学期：#{Semester.find_by(id: filters[:semester_id_eq])&.name}"
-    end
-    if filters[:grade_id_eq].present?
-      parts << "年级：#{Grade.find_by(id: filters[:grade_id_eq])&.name}"
-    end
-    if filters[:subject_id_eq].present?
-      parts << "科目：#{Subject.find_by(id: filters[:subject_id_eq])&.name}"
-    end
-    if filters[:teacher_id_eq].present?
-      parts << "教师：#{Teacher.find_by(id: filters[:teacher_id_eq])&.name}"
-    end
-    if filters[:genre_eq].present?
-      parts << "班型：#{SemesterKlass::GENRE_MAP_REVERSE[filters[:genre_eq]] || filters[:genre_eq]}"
-    end
-
-    parts << "全部班级" if parts.empty?
-    parts << "预留：下学期同科目班至少上 #{Current.campuse.reserve_min_attendances} 次"
-    parts.join(" · ")
+  # 预留设置抽屉在所有页签的页头都能打开，保存后回到当前页签
+  def statistics_reports_path
+    tab = Admin::StatisticsReportsController::TABS.include?(params[:tab].to_s) ? params[:tab].to_s : "class"
+    admin_statistics_reports_path(
+      tab:,
+      semester_id: params[:semester_id].presence || Current.semester&.id || "all"
+    )
   end
 
   def semester_klass_params
