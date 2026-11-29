@@ -1,0 +1,58 @@
+<% if preview %>
+  <div class="space-y-4">
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">当前校区</p>
+      <p class="mt-1 text-lg font-semibold"><%= preview[:campus_name] %></p>
+      <p class="mt-2"><span class="badge badge-primary badge-sm"><%= preview[:role_label] %></span></p>
+    </div>
+
+    <div class="wt-surface p-4 text-sm">
+      <p class="text-xs text-base-content/50">授权范围</p>
+      <div class="mt-2 flex flex-wrap gap-1">
+        <% if preview[:grade_names].any? %>
+          <% preview[:grade_names].each do |name| %>
+            <span class="badge badge-ghost badge-sm"><%= name %></span>
+          <% end %>
+        <% else %>
+          <span class="badge badge-warning badge-sm">未授权年级</span>
+        <% end %>
+      </div>
+      <% if preview[:genre_names].any? %>
+        <p class="mt-2 text-xs text-base-content/60">班型：<%= preview[:genre_names].join("、") %></p>
+      <% end %>
+    </div>
+
+    <div class="wt-surface p-4 text-sm">
+      <p class="text-xs text-base-content/50">可见模块</p>
+      <div class="mt-2 flex flex-wrap gap-1">
+        <% preview[:modules].each do |label| %>
+          <span class="badge badge-soft badge-primary badge-sm"><%= label %></span>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 text-sm">
+      <div class="wt-surface p-4">
+        <p class="text-xs text-base-content/50">可见班级</p>
+        <p class="mt-1 text-xl font-semibold"><%= preview[:klass_count] %></p>
+      </div>
+      <div class="wt-surface p-4">
+        <p class="text-xs text-base-content/50">可见学员</p>
+        <p class="mt-1 text-xl font-semibold"><%= preview[:student_count] %></p>
+      </div>
+      <% if preview[:managed_count] %>
+        <div class="col-span-2 wt-surface p-4">
+          <p class="text-xs text-base-content/50">管理学员（按最高班型归属）</p>
+          <p class="mt-1 text-xl font-semibold"><%= preview[:managed_count] %></p>
+        </div>
+      <% end %>
+    </div>
+
+    <p class="text-xs text-base-content/40">按当前校区、当前学期统计；可见学员为授权年级内的全部在册学员。</p>
+  </div>
+<% else %>
+  <div class="wt-surface p-6 text-sm">
+    <p class="font-medium">当前校区未授权</p>
+    <p class="mt-2 text-xs text-base-content/60">该账号没有 <%= Current.campuse&.name || "当前校区" %> 的授权，无法在该校区查看班级与学员。</p>
+  </div>
+<% end %>

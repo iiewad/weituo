@@ -33,6 +33,54 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='filter'][value='in_class']"
   end
 
+  test "index filters students by manager" do
+    director = User.create!(name: "学员归属主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    assigned = students(:student_7_1)
+    unassigned = students(:student_7_2)
+
+    get admin_students_path(manager: "unassigned")
+
+    assert_response :success
+    assert_select "tr#student-row-#{assigned.id}", count: 0
+    assert_select "tr#student-row-#{unassigned.id}"
+
+    get admin_students_path(manager: director.id)
+
+    assert_response :success
+    assert_select "tr#student-row-#{assigned.id}"
+    assert_select "tr#student-row-#{unassigned.id}", count: 0
+    assert_select "select[name='manager'] option[selected][value='#{director.id}']"
+    # 切换快捷筛选时保留管理人条件
+    assert_select "a[href*='manager=#{director.id}'][href*='filter=in_class']", minimum: 1
+  end
+
+  test "grade director can filter to their own students" do
+    director = User.create!(name: "本人归属主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sign_in_as director
+
+    get admin_students_path(manager: "mine")
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}"
+    assert_select "tr#student-row-#{students(:student_7_2).id}", count: 0
+    assert_select "select[name='manager'] option", text: "我的学员"
+  end
+
+  test "index ignores an unknown manager filter" do
+    get admin_students_path(manager: "999999")
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}"
+  end
+
   test "index renders a detail drawer with the student's class history" do
     student = students(:student_7_1)
     student.update!(remark: "家长要求每节课反馈")
@@ -209,13 +257,17 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [], JSON.parse(response.body)
   end
 
-  test "options searches across grades for managers with limited grade access" do
+  test "options limits managers to authorized grades" do
     sign_in_as users(:two)
 
     get options_admin_students_path(q: "7_学生1")
 
     assert_response :success
-    assert_includes JSON.parse(response.body).map { |student| student["name"] }, "7_学生1"
+    assert_empty JSON.parse(response.body)
+
+    get options_admin_students_path(q: "8_学生1")
+
+    assert_includes JSON.parse(response.body).map { |student| student["name"] }, "8_学生1"
   end
 
   test "create always uses the current campus" do
@@ -602,7 +654,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "student index shows the grade director as manager" do
     director = create_grade_director
-    semester_klasses(:sk_math_2).update!(created_by: director)
+    semester_klasses(:sk_math_2).update!(grade_director: director)
     sign_in_as director
 
     get admin_students_path

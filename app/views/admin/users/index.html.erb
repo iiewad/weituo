@@ -71,8 +71,8 @@
                       grade_names = Array(user_campuse.grade_ids).map { |id| @grades_by_id[id.to_i]&.name }.compact
                       genre_names = genre_labels(user_campuse.genre_ids)
                     %>
-                    <span class="text-xs <%= grade_names.any? ? "text-base-content/60" : "text-base-content/40" %>">
-                      <%= grade_names.any? ? grade_names.join("、") : "不限年级" %>
+                    <span class="text-xs <%= grade_names.any? ? "text-base-content/60" : "text-warning" %>">
+                      <%= grade_names.any? ? grade_names.join("、") : "未授权年级" %>
                     </span>
                     <% if genre_names.any? %>
                       <span class="text-xs text-base-content/60">班型：<%= genre_names.join("、") %></span>
@@ -86,6 +86,17 @@
           </td>
           <td class="text-right">
             <div class="flex items-center justify-end gap-1">
+              <%= render "admin/shared/drawer", item: user,
+                    drawer_id: "drawer-user-permissions-#{user.id}",
+                    button_name: "权限",
+                    button_class: "btn btn-xs btn-ghost",
+                    drawer_width: "200",
+                    drawer_content: "admin/users/permission_preview",
+                    drawer_locals: { preview: @permission_previews[user.id] } %>
+              <% if !user.archived? && user.user_campuses.any? { |grant| grant.school_id == Current.school.id && grant.role == "grade_director" } %>
+                <%= button_to "同步班级", sync_grade_director_admin_user_path(user), method: :post,
+                      class: "btn btn-xs btn-ghost text-primary", title: "同步当前学期匹配班级的年级主任归属" %>
+              <% end %>
               <%= render "admin/shared/drawer", item: user, drawer_id: "drawer-user-#{user.id}", button_name: "编辑", drawer_width: "240", drawer_content: "admin/users/form" %>
               <% if user.archived? %>
                 <%= button_to "恢复", restore_admin_user_path(user), method: :patch,
@@ -105,3 +116,53 @@
     <div class="p-12 text-center text-sm text-base-content/50">暂无用户，点击右上角「创建用户」添加</div>
   <% end %>
 </div>
+
+<% if @sync_runs.any? %>
+  <div id="recent-sync-runs" class="mt-6">
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="text-sm font-semibold">最近异步任务</h2>
+      <p class="text-xs text-base-content/50">年级主任班级归属分配 / 清理，最多显示最近 10 条</p>
+    </div>
+    <div class="wt-surface overflow-x-auto">
+      <table class="table table-sm">
+        <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+          <tr>
+            <th class="w-28">时间</th>
+            <th>账号</th>
+            <th>类型</th>
+            <th>状态</th>
+            <th>说明</th>
+            <th class="text-right">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @sync_runs.each do |run| %>
+            <%
+              status_class = {
+                "pending" => "badge-ghost",
+                "running" => "badge-info",
+                "succeeded" => "badge-success",
+                "failed" => "badge-error"
+              }.fetch(run.status, "badge-ghost")
+            %>
+            <tr>
+              <td class="whitespace-nowrap text-xs text-base-content/60"><%= run.created_at.strftime("%m-%d %H:%M") %></td>
+              <td class="whitespace-nowrap"><%= run.user.name %></td>
+              <td class="whitespace-nowrap text-xs"><%= run.job_type_label %></td>
+              <td><span class="badge badge-sm <%= status_class %>"><%= run.status_label %></span></td>
+              <td class="max-w-[22rem] truncate text-xs text-base-content/60" title="<%= run.error_message %>">
+                <%= run.error_message.presence || "—" %>
+              </td>
+              <td class="text-right">
+                <% if run.failed? %>
+                  <%= button_to "重试", retry_sync_admin_users_path(run_id: run.id), method: :post,
+                        params: { status: @status }, class: "btn btn-xs btn-primary" %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% end %>

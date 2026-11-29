@@ -21,10 +21,10 @@ class StatementReport
       end
   end
 
-  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, created_by_id: nil)
+  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, grade_director_id: nil)
     @semester_klasses = semester_klasses.to_a
     @campuse = campuse
-    @created_by_id = created_by_id
+    @grade_director_id = grade_director_id
     @reserve_min_attendances = (reserve_min_attendances || campuse.reserve_min_attendances).to_i
     @semesters = campuse.semesters.to_a
     @semesters_by_id = @semesters.index_by(&:id)
@@ -65,19 +65,21 @@ class StatementReport
     end
 
     # 一次取回本校区所有未移出的报名，避免逐班级查询学员与历史数据。
-    # created_by_id 用于年级主任：当前班和下学期班都只看自己创建的班。
+    # grade_director_id 用于年级主任：当前班和下学期班都只看自己归属的班。
     def load_student_data
       @active_student_ids = Hash.new { |hash, key| hash[key] = [] }
       @semester_subject_student_ids = Hash.new { |hash, key| hash[key] = [] }
       @student_semester_subject_classes = Hash.new { |hash, key| hash[key] = [] }
-      klass_conditions = { campuse_id: @campuse.id }
-      klass_conditions[:created_by_id] = @created_by_id if @created_by_id
-      @class_details = SemesterKlass.where(klass_conditions)
-        .includes(:grade, :subject, :teacher)
-        .index_by(&:id)
+      klass_scope = SemesterKlass.where(campuse_id: @campuse.id)
+      if @grade_director_id
+        klass_scope = klass_scope.where(
+          id: SemesterKlass.owned_by_grade_director(@grade_director_id).select(:id)
+        )
+      end
+      @class_details = klass_scope.includes(:grade, :subject, :teacher).index_by(&:id)
 
       KlassStudent.active.joins(:semester_klass)
-        .where(semester_klasses: klass_conditions)
+        .where(semester_klasses: { id: klass_scope.select(:id) })
         .pluck(
           "semester_klasses.semester_id",
           "semester_klasses.subject_id",
@@ -106,9 +108,9 @@ class StatementReport
       # 已登记预留表、但尚未排入下学期班级的学员：未预留原因要区分「未报」与「待分班」。
       # 年级主任只看来源班属于自己的预留，避免把别人的预留显示成自己的。
       reservations = Reservation.where(student_id: @student_info.keys)
-      if @created_by_id
+      if @grade_director_id
         reservations = reservations.joins(:source_semester_klass)
-          .where(semester_klasses: { created_by_id: @created_by_id })
+          .where(semester_klasses: { id: klass_scope.select(:id) })
       end
       @reserved_keys = reservations.pluck(:semester_id, :subject_id, :student_id).to_set
     end

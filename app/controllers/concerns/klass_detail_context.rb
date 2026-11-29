@@ -27,7 +27,9 @@ module KlassDetailContext
       @reserve_teachers = @sk.campuse.teachers.active.where(subject_id: @sk.subject_id).order(:name).to_a
       transfer_scope = @sk.semester.semester_klasses
         .where(campuse_id: @sk.campuse_id, grade_id: @sk.grade_id)
-      transfer_scope = transfer_scope.where(created_by_id: Current.user.id) if grade_director?
+      transfer_scope = transfer_scope.where(
+        id: SemesterKlass.owned_by_grade_director(Current.user.id).select(:id)
+      ) if grade_director?
       @transfer_target_klasses = transfer_scope
         .where.not(id: @sk.id)
         .includes(:subject, :teacher)

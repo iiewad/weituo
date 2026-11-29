@@ -401,7 +401,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
   test "grade director only sees reservations sourced from own classes" do
     director = create_grade_director
-    @sk.update!(created_by: director)
+    @sk.update!(grade_director: director)
     reserve(@student, genre: "JY")
     other_klass = semester_klasses(:sk_math_3)
     Reservation.create!(
@@ -421,7 +421,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
   test "grade director cannot generate a class with an unauthorized genre" do
     director = create_grade_director(genres: [ "TG" ])
-    @sk.update!(created_by: director)
+    @sk.update!(grade_director: director)
     reservation = reserve(@student, genre: "JY")
     sign_in_as director
     switch_to_semester(semesters(:semester_next))
@@ -437,7 +437,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
   test "grade director cannot join another director's class" do
     director = create_grade_director
-    @sk.update!(created_by: director)
+    @sk.update!(grade_director: director)
     reservation = reserve(@student, genre: "TG")
     other_klass = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_next), grade: grades(:grade_8),
@@ -456,7 +456,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
   test "batch drawer keeps the reservation target grade and genre selected" do
     director = create_grade_director(genres: [ "TG" ])
-    @sk.update!(created_by: director)
+    @sk.update!(grade_director: director)
     reserve(@student, genre: "JY", grade: grades(:grade_8))
     sign_in_as director
     switch_to_semester(semesters(:semester_next))
@@ -471,7 +471,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
   test "grade director cannot generate a class for an unauthorized target grade" do
     director = create_grade_director(genres: [ "TG" ])
-    @sk.update!(created_by: director)
+    @sk.update!(grade_director: director)
     reservation = reserve(@student, genre: "TG", grade: grades(:grade_8))
     sign_in_as director
     switch_to_semester(semesters(:semester_next))
@@ -485,6 +485,32 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_match "年级主任只能在授权年级与班型内生成班级", flash[:alert]
+    assert_nil reservation.reload.semester_klass
+  end
+
+  test "manager cannot generate a class for a target grade outside authorized grades" do
+    sign_in_as users(:two)
+    source = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 120, times: 1
+    )
+    reservation = Reservation.create!(
+      student: students(:student_8_1), semester: semesters(:semester_next),
+      subject: subjects(:math), grade: grades(:grade_7), teacher: teachers(:math_teacher_1),
+      genre: "TG", source_semester: source.semester, source_semester_klass: source
+    )
+    switch_to_semester(semesters(:semester_next))
+
+    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+      post batch_enroll_admin_reservations_path, params: {
+        mode: "generate",
+        reservation_ids: [ reservation.id ],
+        groups: { reservation.group_key_string => { grade_id: grades(:grade_7).id, genre: "TG" } }
+      }
+    end
+
+    assert_match "只能在授权年级内生成班级", flash[:alert]
     assert_nil reservation.reload.semester_klass
   end
 

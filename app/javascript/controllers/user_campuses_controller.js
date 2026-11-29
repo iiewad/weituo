@@ -60,6 +60,23 @@ export default class extends Controller {
     this.filterRow(event.currentTarget.closest(".nested-fields"))
   }
 
+  // 一键勾选当前校区全部年级，方便超级管理员补全空授权
+  fillGrades(event) {
+    event.preventDefault()
+    const row = event.currentTarget.closest(".nested-fields")
+    if (!row) return
+
+    const campus = row.querySelector('[data-user-campuses-target="campuse"]')
+    const campusId = campus?.value
+    if (!campusId) return
+
+    row.querySelectorAll("[data-grade-option] input[type='checkbox']").forEach((checkbox) => {
+      if (checkbox.dataset.campuseId === campusId && !checkbox.disabled) {
+        checkbox.checked = true
+      }
+    })
+  }
+
   // 校区决定可选年级：年级归属校区，只保留所选校区自己的年级
   filterRow(row) {
     if (!row) return

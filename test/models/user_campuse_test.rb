@@ -40,6 +40,13 @@ class UserCampuseTest < ActiveSupport::TestCase
     assert_includes uc.errors[:campuse_id], "has already been taken"
   end
 
+  test "requires a role" do
+    uc = UserCampuse.new(role: "")
+
+    assert_not uc.valid?
+    assert uc.errors[:role].any?
+  end
+
   test "rejects unknown roles" do
     uc = UserCampuse.new(user: users(:one), campuse: schools(:school_1).campuses.create!(name: "第三校区"), role: "owner")
 

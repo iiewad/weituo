@@ -2,6 +2,7 @@ class UserCampuse < ApplicationRecord
   belongs_to :school
   belongs_to :user
   belongs_to :campuse
+  has_many :grade_director_scopes, dependent: :delete_all
 
   ROLES = {
     admin: "超级管理员",
@@ -12,13 +13,18 @@ class UserCampuse < ApplicationRecord
   scope :grade_directors, -> { where(role: "grade_director") }
 
   validates :campuse_id, uniqueness: { scope: :user_id }
-  validates :role, inclusion: { in: ROLES.keys.map(&:to_s) }, allow_blank: true
+  validates :role, presence: true, inclusion: { in: ROLES.keys.map(&:to_s) }
   validate :grade_director_scope_present, if: :grade_director?
   validate :grade_director_genres_valid, if: :grade_director?
   validate :grade_director_slot_available, if: :grade_director?
 
   before_validation :fill_school_from_campuse
   before_validation :clear_genre_ids_for_other_roles
+
+  after_save :sync_grade_director_scopes
+  after_create :log_grade_director_grant_added, if: :grade_director?
+  after_update :log_grade_director_grant_changes, if: :grade_director_scope_changed?
+  after_destroy :log_grade_director_grant_removed, if: :grade_director?
 
   def role_label
     ROLES[role&.to_sym] || role.presence || "未设置"
@@ -52,6 +58,72 @@ class UserCampuse < ApplicationRecord
   end
 
   private
+    # JSON 授权仍是业务事实来源；这里同步唯一槽位表，用数据库唯一索引兜住并发写入。
+    def sync_grade_director_scopes
+      grade_director_scopes.delete_all
+      return unless grade_director?
+
+      valid_grade_ids = Grade.where(campuse_id:).pluck(:id) & Array(grade_ids).map(&:to_i)
+      rows = valid_grade_ids.product(Array(genre_ids)).map do |grade_id, genre|
+        {
+          user_campuse_id: id,
+          campuse_id:,
+          grade_id:,
+          genre:,
+          created_at: Time.current,
+          updated_at: Time.current
+        }
+      end
+      GradeDirectorScope.insert_all!(rows) if rows.any?
+    rescue ActiveRecord::RecordNotUnique
+      errors.add(:genre_ids, "年级与班型已被其他年级主任占用")
+      throw :abort
+    end
+
+    def grade_director_scope_changed?
+      saved_change_to_role? || saved_change_to_grade_ids? || saved_change_to_genre_ids?
+    end
+
+    def grade_director_pairs_for(role_value, grade_id_values, genre_values)
+      return [] unless role_value.to_s == "grade_director"
+
+      Array(grade_id_values).map(&:to_i).product(Array(genre_values).map(&:to_s))
+    end
+
+    def log_grade_director_grant_added
+      GradeDirectorAuditLog.record_grant_changes!(
+        grant: self,
+        added: grade_director_pairs_for(role, grade_ids, genre_ids),
+        removed: [],
+        actor: Current.user
+      )
+    end
+
+    def log_grade_director_grant_changes
+      before_role = saved_change_to_role ? saved_change_to_role.first : role
+      before_grades = saved_change_to_grade_ids ? saved_change_to_grade_ids.first : grade_ids
+      before_genres = saved_change_to_genre_ids ? saved_change_to_genre_ids.first : genre_ids
+
+      before_pairs = grade_director_pairs_for(before_role, before_grades, before_genres)
+      after_pairs = grade_director_pairs_for(role, grade_ids, genre_ids)
+
+      GradeDirectorAuditLog.record_grant_changes!(
+        grant: self,
+        added: after_pairs - before_pairs,
+        removed: before_pairs - after_pairs,
+        actor: Current.user
+      )
+    end
+
+    def log_grade_director_grant_removed
+      GradeDirectorAuditLog.record_grant_changes!(
+        grant: self,
+        added: [],
+        removed: grade_director_pairs_for(role, grade_ids, genre_ids),
+        actor: Current.user
+      )
+    end
+
     def fill_school_from_campuse
       self.school_id = campuse.school_id if campuse
     end

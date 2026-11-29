@@ -238,7 +238,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
 
   test "grade director only gets the class tab scoped to own classes" do
     director = create_grade_director
-    semester_klasses(:sk_math_2).update!(created_by: director)
+    semester_klasses(:sk_math_2).update!(grade_director: director)
     sign_in_as director
 
     get admin_statistics_reports_path

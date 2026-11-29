@@ -4,12 +4,16 @@ class SemesterKlass < ApplicationRecord
   belongs_to :teacher
   belongs_to :semester
   belongs_to :created_by, class_name: "User", optional: true
+  belongs_to :grade_director, class_name: "User", optional: true
   has_many :courses, dependent: :destroy
   belongs_to :grade
   has_many :klass_students, -> { active }
   has_many :all_klass_students, class_name: "KlassStudent", dependent: :destroy
   has_many :archived_klass_students, -> { archived }, class_name: "KlassStudent"
   has_many :students, through: :klass_students
+
+  # 年级主任可见范围只看 grade_director_id；P1 回填前未归属的旧班级仅管理员可见。
+  scope :owned_by_grade_director, ->(user_id) { where(grade_director_id: user_id) }
 
   # 同一学期、校区、阶段内，年级+科目+班型+序号唯一（序号可修改，但不能与同组班级冲突）
   validates :seq, uniqueness: {
@@ -54,6 +58,8 @@ class SemesterKlass < ApplicationRecord
 
   after_create :create_courses
   after_update :sync_courses
+  after_create :audit_grade_director_assignment, if: :grade_director_id?
+  after_update :audit_grade_director_change, if: :saved_change_to_grade_director_id?
 
   def create_courses
     self.times.times do |i|
@@ -145,6 +151,27 @@ class SemesterKlass < ApplicationRecord
   end
 
   private
+    # 手动开班 / 复制 / 预留生成时记录初始归属；批量分配与清理走 update_all，由 ownership 服务单独记账。
+    def audit_grade_director_assignment
+      GradeDirectorAuditLog.record_classes!(
+        event: "class_assigned", user: grade_director, klass_ids: [ id ], actor: Current.user
+      )
+    end
+
+    def audit_grade_director_change
+      previous_id, current_id = saved_change_to_grade_director_id
+      if previous_id.present? && (previous_owner = User.find_by(id: previous_id))
+        GradeDirectorAuditLog.record_classes!(
+          event: "class_released", user: previous_owner, klass_ids: [ id ], actor: Current.user
+        )
+      end
+      return if current_id.blank?
+
+      GradeDirectorAuditLog.record_classes!(
+        event: "class_assigned", user: grade_director, klass_ids: [ id ], actor: Current.user
+      )
+    end
+
     def campuse_and_semester_match
       return if campuse.blank? || semester.blank? || campuse_id == semester.campuse_id
 

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
   create_table "attendances", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "course_id", null: false
     t.bigint "klass_student_id"
@@ -44,6 +44,54 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_140000) do
     t.bigint "campuse_id", null: false
     t.string "name"
     t.index ["campuse_id"], name: "index_day_schools_on_campuse_id"
+  end
+
+  create_table "grade_director_audit_logs", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.string "event", null: false
+    t.bigint "actor_id"
+    t.bigint "user_id", null: false
+    t.bigint "campuse_id", null: false
+    t.bigint "grade_id"
+    t.string "genre"
+    t.bigint "semester_klass_id"
+    t.json "details"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_id"], name: "index_grade_director_audit_logs_on_actor_id"
+    t.index ["campuse_id"], name: "index_grade_director_audit_logs_on_campuse_id"
+    t.index ["event", "created_at"], name: "index_grade_director_audit_logs_on_event_and_created_at"
+    t.index ["semester_klass_id"], name: "index_grade_director_audit_logs_on_semester_klass_id"
+    t.index ["user_id", "created_at"], name: "index_grade_director_audit_logs_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_grade_director_audit_logs_on_user_id"
+  end
+
+  create_table "grade_director_scopes", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "user_campuse_id", null: false
+    t.bigint "campuse_id", null: false
+    t.bigint "grade_id", null: false
+    t.string "genre", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["campuse_id", "grade_id", "genre"], name: "index_grade_director_scopes_on_slot", unique: true
+    t.index ["campuse_id"], name: "index_grade_director_scopes_on_campuse_id"
+    t.index ["grade_id"], name: "index_grade_director_scopes_on_grade_id"
+    t.index ["user_campuse_id"], name: "index_grade_director_scopes_on_user_campuse_id"
+  end
+
+  create_table "grade_director_sync_runs", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "job_type", null: false
+    t.string "status", default: "pending", null: false
+    t.json "params"
+    t.text "error_message"
+    t.datetime "started_at"
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "actor_id"
+    t.index ["actor_id"], name: "index_grade_director_sync_runs_on_actor_id"
+    t.index ["status", "created_at"], name: "index_grade_director_sync_runs_on_status_and_created_at"
+    t.index ["user_id"], name: "index_grade_director_sync_runs_on_user_id"
   end
 
   create_table "grade_subjects", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -128,8 +176,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_140000) do
     t.datetime "updated_at", null: false
     t.integer "phase", default: 1, null: false
     t.bigint "created_by_id"
+    t.bigint "grade_director_id"
     t.index ["campuse_id", "semester_id"], name: "index_semester_klasses_on_campuse_id_and_semester_id"
     t.index ["created_by_id"], name: "index_semester_klasses_on_created_by_id"
+    t.index ["grade_director_id"], name: "index_semester_klasses_on_grade_director_id"
     t.index ["grade_id"], name: "fk_rails_bdc752021b"
     t.index ["semester_id", "campuse_id", "grade_id", "subject_id", "genre", "seq", "phase"], name: "index_semester_klasses_on_business_key", unique: true
     t.index ["subject_id"], name: "fk_rails_9c09232f85"
@@ -236,6 +286,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_140000) do
   add_foreign_key "campuses", "schools"
   add_foreign_key "courses", "semester_klasses"
   add_foreign_key "day_schools", "campuses"
+  add_foreign_key "grade_director_audit_logs", "campuses", on_delete: :cascade
+  add_foreign_key "grade_director_audit_logs", "semester_klasses", on_delete: :nullify
+  add_foreign_key "grade_director_audit_logs", "users", column: "actor_id", on_delete: :nullify
+  add_foreign_key "grade_director_audit_logs", "users", on_delete: :cascade
+  add_foreign_key "grade_director_scopes", "campuses", on_delete: :cascade
+  add_foreign_key "grade_director_scopes", "grades", on_delete: :cascade
+  add_foreign_key "grade_director_scopes", "user_campuses", on_delete: :cascade
+  add_foreign_key "grade_director_sync_runs", "users"
+  add_foreign_key "grade_director_sync_runs", "users", column: "actor_id", on_delete: :nullify
   add_foreign_key "grade_subjects", "campuses"
   add_foreign_key "grade_subjects", "grades"
   add_foreign_key "grade_subjects", "semesters"
@@ -259,6 +318,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_140000) do
   add_foreign_key "semester_klasses", "subjects"
   add_foreign_key "semester_klasses", "teachers"
   add_foreign_key "semester_klasses", "users", column: "created_by_id", on_delete: :nullify
+  add_foreign_key "semester_klasses", "users", column: "grade_director_id", on_delete: :nullify
   add_foreign_key "semesters", "campuses"
   add_foreign_key "sessions", "users"
   add_foreign_key "student_referrals", "students", column: "referred_id"

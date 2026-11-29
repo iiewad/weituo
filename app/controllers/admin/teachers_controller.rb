@@ -1,5 +1,5 @@
 class Admin::TeachersController < AdminController
-  before_action :require_non_grade_director
+  before_action -> { require_capability!(:manage_teachers, message: "年级主任无权限访问该页面") }
 
   def index
     @q = Teacher.ransack(params[:q])

@@ -1,4 +1,6 @@
 class Admin::StatisticsReportsController < AdminController
+  before_action -> { require_capability!(:view_reports, message: "无权限访问该页面") }
+
   TABS = %w[overview class grade].freeze
   # 班级预留只接受这四类筛选；学期的唯一来源是页面顶部共享筛选
   FILTER_KEYS = %w[grade_id_eq subject_id_eq teacher_id_eq genre_eq].freeze
@@ -20,7 +22,7 @@ class Admin::StatisticsReportsController < AdminController
   end
 
   def export
-    if grade_director?
+    unless access.can?(:export_reports)
       redirect_to admin_statistics_reports_path(tab: "class", semester_id: semester&.id || "all"),
         alert: "年级主任暂不支持导出统计总表"
       return
@@ -42,7 +44,7 @@ class Admin::StatisticsReportsController < AdminController
   private
     # 年级主任只看班级预留：概览与新增/拓科/回流依赖全年级口径
     def available_report_tabs
-      return [ [ "class", "班级预留" ] ] if grade_director?
+      return [ [ "class", "班级预留" ] ] if access.grade_director?
 
       [ [ "overview", "概览" ], [ "class", "班级预留" ], [ "grade", "新增/拓科/回流" ] ]
     end
@@ -94,7 +96,7 @@ class Admin::StatisticsReportsController < AdminController
       @statement_report ||= StatementReport.new(
         statement_scope, campuse: Current.campuse,
         reserve_min_attendances: Current.campuse.reserve_min_attendances,
-        created_by_id: grade_director? ? Current.user.id : nil
+        grade_director_id: grade_director? ? Current.user.id : nil
       )
     end
 
@@ -102,8 +104,8 @@ class Admin::StatisticsReportsController < AdminController
       @q ||= SemesterKlass.ransack(statistics_filter_params)
       scope = @q.result.joins(:semester, :grade, :subject)
         .includes(:semester, :grade, :subject, :teacher)
-        .where(campuse_id: Current.campuse.id, semester_id: statement_semester.id, grade_id: allowed_grade_ids)
-      scope = scope.where(created_by_id: Current.user.id) if grade_director?
+        .where(campuse_id: Current.campuse.id, semester_id: statement_semester.id)
+      scope = access.report_scope(scope)
       scope.order("semesters.seq desc, grades.level asc, subjects.name asc, semester_klasses.genre asc, semester_klasses.seq asc")
     end
 

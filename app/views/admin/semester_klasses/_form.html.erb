@@ -106,6 +106,19 @@
         </div>
       </div>
 
+      <% unless grade_director? %>
+        <div>
+          <span class="mb-1 block text-xs font-medium text-base-content/60">年级主任归属</span>
+          <%= form.select :grade_director_id,
+                options_for_select(
+                  [ [ "自动匹配", "auto" ], [ "不指定", "none" ] ] + Array(@grade_director_options),
+                  item.grade_director_id || "auto"
+                ),
+                {}, class: "select select-sm w-full" %>
+          <p class="mt-1 text-[11px] leading-tight text-base-content/40">自动匹配当前年级和班型对应的年级主任；也可以不指定。</p>
+        </div>
+      <% end %>
+
       <div>
         <span class="mb-1 block text-xs font-medium text-base-content/60">阶段</span>
         <div class="flex flex-wrap gap-1.5">

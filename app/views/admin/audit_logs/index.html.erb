@@ -1,0 +1,101 @@
+<% content_for :page_title, "审计日志" %>
+<% content_for :page_subtitle, "年级主任授权与班级归属变更记录 · 共 #{@logs.total_count} 条" %>
+
+<div class="wt-surface mb-4 p-3">
+  <%= form_with url: admin_audit_logs_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/50">操作</span>
+      <%= select_tag :event,
+            options_for_select(@events.map { |value, label| [ label, value ] }, @event),
+            class: "select select-sm w-full max-w-40 rounded-field",
+            include_blank: "全部操作" %>
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/50">校区</span>
+      <%= select_tag :campuse_id,
+            options_for_select(@campuses.map { |campuse| [ campuse.name, campuse.id ] }, @campuse&.id),
+            class: "select select-sm w-full max-w-40 rounded-field",
+            include_blank: "全部校区" %>
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/50">年级主任</span>
+      <%= select_tag :user_id,
+            options_for_select(@directors.map { |director| [ director.name, director.id ] }, @director&.id),
+            class: "select select-sm w-full max-w-44 rounded-field",
+            include_blank: "全部主任" %>
+    </label>
+    <%= submit_tag "筛选", class: "btn btn-sm btn-primary" %>
+    <% if @event.present? || @campuse.present? || @director.present? %>
+      <%= link_to "重置", admin_audit_logs_path, class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  <% end %>
+</div>
+
+<div class="wt-surface overflow-x-auto">
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th class="w-36">时间</th>
+        <th>操作</th>
+        <th>年级主任</th>
+        <th>校区</th>
+        <th>年级 / 班型</th>
+        <th>班级</th>
+        <th>操作人</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @logs.each do |log| %>
+        <%
+          event_class = {
+            "grant_added" => "badge-success",
+            "grant_removed" => "badge-warning",
+            "class_assigned" => "badge-primary",
+            "class_released" => "badge-ghost"
+          }.fetch(log.event, "badge-ghost")
+        %>
+        <tr>
+          <td class="whitespace-nowrap text-xs text-base-content/60"><%= log.created_at.strftime("%Y-%m-%d %H:%M") %></td>
+          <td><span class="badge badge-sm <%= event_class %>"><%= log.event_label %></span></td>
+          <td class="whitespace-nowrap"><%= log.user.name %></td>
+          <td class="whitespace-nowrap text-base-content/70"><%= log.campuse.name %></td>
+          <td class="whitespace-nowrap">
+            <span class="badge badge-ghost badge-sm"><%= @grades_by_id[log.grade_id]&.name || "—" %></span>
+            <% if log.genre.present? %>
+              <span class="text-xs text-base-content/60"><%= genre_labels([ log.genre ]).first || log.genre %></span>
+            <% end %>
+          </td>
+          <td class="text-xs">
+            <% if log.semester_klass %>
+              <div class="font-medium"><%= log.semester_klass.name %></div>
+              <div class="text-base-content/50"><%= log.semester_klass.semester.name %></div>
+            <% else %>
+              <span class="text-base-content/40">—</span>
+            <% end %>
+          </td>
+          <td class="whitespace-nowrap text-xs text-base-content/60"><%= log.actor&.name || "系统" %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <% if @logs.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">暂无符合条件的审计记录</div>
+  <% end %>
+</div>
+
+<% page_params = { event: @event, campuse_id: @campuse&.id, user_id: @director&.id }.compact %>
+<% if @logs.total_pages > 1 %>
+  <div class="mt-4 flex items-center justify-center gap-2 text-sm">
+    <% if @logs.prev_page %>
+      <%= link_to "‹ 上一页", admin_audit_logs_path(page_params.merge(page: @logs.prev_page)), class: "btn btn-xs btn-ghost" %>
+    <% else %>
+      <span class="btn btn-xs btn-ghost cursor-not-allowed opacity-40">‹ 上一页</span>
+    <% end %>
+    <span class="text-xs text-base-content/60"><%= @logs.current_page %> / <%= @logs.total_pages %></span>
+    <% if @logs.next_page %>
+      <%= link_to "下一页 ›", admin_audit_logs_path(page_params.merge(page: @logs.next_page)), class: "btn btn-xs btn-ghost" %>
+    <% else %>
+      <span class="btn btn-xs btn-ghost cursor-not-allowed opacity-40">下一页 ›</span>
+    <% end %>
+  </div>
+<% end %>

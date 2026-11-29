@@ -34,8 +34,35 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "tr", text: /未分配年级用户/ do
-      assert_select "td", text: /不限年级/
+      assert_select "td", text: /未授权年级/
     end
+    assert_select "button[data-action='user-campuses#fillGrades']", minimum: 1
+  end
+
+  test "index shows a permission preview with role, modules and data scope" do
+    get admin_users_path
+
+    assert_response :success
+    drawer = Nokogiri::HTML(response.body).at_css("#drawer-user-permissions-#{users(:one).id}").parent
+
+    assert_includes drawer.text, "超级管理员"
+    assert_includes drawer.text, "系统设置"
+    assert_includes drawer.text, "可见班级"
+    assert_includes drawer.text, "可见学员"
+  end
+
+  test "permission preview counts the students managed by a grade director" do
+    director = create_grade_director
+
+    get admin_users_path
+
+    assert_response :success
+    drawer = Nokogiri::HTML(response.body).at_css("#drawer-user-permissions-#{director.id}").parent
+
+    assert_includes drawer.text, "年级主任"
+    assert_includes drawer.text, "班级管理"
+    managed_label = drawer.css("p").find { |paragraph| paragraph.text.include?("管理学员（按最高班型归属）") }
+    assert_equal "1", managed_label.next_element.text.strip
   end
 
   test "index hides users assigned only to another school" do
@@ -344,7 +371,7 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
 
   test "archiving a grade director releases the director slot" do
     director = create_grade_director
-    semester_klasses(:sk_math_2).update!(created_by: director)
+    semester_klasses(:sk_math_2).update!(grade_director: director)
     assert_equal 1, director.user_campuses.grade_directors.count
 
     patch archive_admin_user_path(director)
@@ -353,16 +380,16 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_match "正在后台移除班级归属", flash[:notice]
     assert director.reload.archived?
     assert_empty director.user_campuses.grade_directors
-    assert_enqueued_with(
-      job: GradeDirectorClassCleanupJob,
-      args: [ director.id, [ {
-        "campuse_id" => campuses(:campuse_1).id,
-        "grade_id" => grades(:grade_7).id,
-        "genre" => "TG"
-      } ] ]
-    )
+    assert_enqueued_with(job: GradeDirectorClassCleanupJob)
+    run = GradeDirectorSyncRun.find_by!(user: director, job_type: "cleanup")
+    assert_equal [ {
+      "campuse_id" => campuses(:campuse_1).id,
+      "grade_id" => grades(:grade_7).id,
+      "genre" => "TG"
+    } ], run.params["removed_pairs"]
     perform_enqueued_jobs only: GradeDirectorClassCleanupJob
-    assert_nil semester_klasses(:sk_math_2).reload.created_by_id
+    assert_equal "succeeded", run.reload.status
+    assert_nil semester_klasses(:sk_math_2).reload.grade_director_id
 
     replacement = User.create!(name: "新主任", password: "password")
     replacement_grant = UserCampuse.new(
@@ -370,6 +397,88 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
       grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
     )
     assert replacement_grant.valid?
+  end
+
+  test "manual sync enqueues grade director class assignment" do
+    director = create_grade_director
+
+    assert_enqueued_with(job: GradeDirectorClassAssignmentJob) do
+      post sync_grade_director_admin_user_path(director)
+    end
+
+    assert_redirected_to admin_users_path
+    assert_match "已提交", flash[:notice]
+    run = GradeDirectorSyncRun.find_by!(user: director, job_type: "assignment")
+    assert_equal({ "school_id" => schools(:school_1).id }, run.params)
+    assert_equal "pending", run.status
+    assert_equal users(:one), run.actor
+  end
+
+  test "user index offers manual sync for grade director accounts" do
+    director = create_grade_director
+
+    get admin_users_path
+
+    assert_response :success
+    assert_select "form[action='#{sync_grade_director_admin_user_path(director)}']"
+  end
+
+  test "user index lists recent sync runs and offers retry only for failures" do
+    director = create_grade_director
+    failed = GradeDirectorSyncRun.create!(
+      user: director, job_type: "assignment", status: "failed",
+      params: { "school_id" => schools(:school_1).id },
+      error_message: "ActiveRecord::Deadlocked: boom"
+    )
+    GradeDirectorSyncRun.create!(
+      user: director, job_type: "cleanup", status: "succeeded", params: {}
+    )
+
+    get admin_users_path
+
+    assert_response :success
+    assert_select "#recent-sync-runs table tbody tr", count: 2
+    assert_select "#recent-sync-runs tr", text: /ActiveRecord::Deadlocked: boom/ do
+      assert_select "form[action='#{retry_sync_admin_users_path(run_id: failed.id)}']"
+    end
+    assert_select "#recent-sync-runs tr", text: /已完成/ do
+      assert_select "form[action*='retry_sync']", count: 0
+    end
+  end
+
+  test "retry sync enqueues a copy of a failed run" do
+    director = create_grade_director
+    failed = GradeDirectorSyncRun.create!(
+      user: director, job_type: "assignment", status: "failed",
+      params: { "school_id" => schools(:school_1).id }, error_message: "boom"
+    )
+
+    assert_difference -> { GradeDirectorSyncRun.where(user: director, job_type: "assignment").count }, 1 do
+      assert_enqueued_with(job: GradeDirectorClassAssignmentJob) do
+        post retry_sync_admin_users_path, params: { run_id: failed.id }
+      end
+    end
+
+    copied = GradeDirectorSyncRun.where(user: director, job_type: "assignment").order(:id).last
+    assert_not_equal failed.id, copied.id
+    assert_equal "pending", copied.status
+    assert_equal failed.params, copied.params
+    assert_equal "failed", failed.reload.status
+    assert_redirected_to admin_users_path
+  end
+
+  test "retry sync rejects a run that is not failed" do
+    director = create_grade_director
+    run = GradeDirectorSyncRun.create!(
+      user: director, job_type: "assignment", status: "succeeded", params: {}
+    )
+
+    assert_no_enqueued_jobs only: GradeDirectorClassAssignmentJob do
+      post retry_sync_admin_users_path, params: { run_id: run.id }
+    end
+
+    assert_redirected_to admin_users_path
+    assert_match "只有失败的任务可以重试", flash[:alert]
   end
 
   test "create assigns current semester classes matching a grade director grant" do
@@ -392,16 +501,17 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_match "正在后台自动分配当前学期班级", flash[:notice]
 
     user = User.find_by!(name: "自动分配主任")
-    assert_enqueued_with(
-      job: GradeDirectorClassAssignmentJob,
-      args: [ user.id, schools(:school_1).id ]
-    )
+    assert_enqueued_with(job: GradeDirectorClassAssignmentJob)
+    run = GradeDirectorSyncRun.find_by!(user:, job_type: "assignment")
+    assert_equal({ "school_id" => schools(:school_1).id }, run.params)
     perform_enqueued_jobs only: GradeDirectorClassAssignmentJob
+    assert_equal "succeeded", run.reload.status
 
-    assert_equal user.id, semester_klasses(:sk_math_2).reload.created_by_id
-    assert_equal user.id, semester_klasses(:sk_math_3).reload.created_by_id
-    assert_nil semester_klasses(:sk_math_1).reload.created_by_id
-    assert_nil non_matching.reload.created_by_id
+    assert_equal user.id, semester_klasses(:sk_math_2).reload.grade_director_id
+    assert_equal users(:two).id, semester_klasses(:sk_math_2).reload.created_by_id
+    assert_equal user.id, semester_klasses(:sk_math_3).reload.grade_director_id
+    assert_nil semester_klasses(:sk_math_1).reload.grade_director_id
+    assert_nil non_matching.reload.grade_director_id
   end
 
   test "update assigns current semester classes when a grant becomes grade director" do
@@ -419,14 +529,14 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_users_path
     assert_match "正在后台更新班级归属", flash[:notice]
-    assert_enqueued_with(
-      job: GradeDirectorClassAssignmentJob,
-      args: [ user.id, schools(:school_1).id ]
-    )
+    assert_enqueued_with(job: GradeDirectorClassAssignmentJob)
+    run = GradeDirectorSyncRun.find_by!(user:, job_type: "assignment")
+    assert_equal({ "school_id" => schools(:school_1).id }, run.params)
     perform_enqueued_jobs only: GradeDirectorClassAssignmentJob
+    assert_equal "succeeded", run.reload.status
 
-    assert_equal user.id, semester_klasses(:sk_math_2).reload.created_by_id
-    assert_equal user.id, semester_klasses(:sk_math_3).reload.created_by_id
+    assert_equal user.id, semester_klasses(:sk_math_2).reload.grade_director_id
+    assert_equal user.id, semester_klasses(:sk_math_3).reload.grade_director_id
   end
 
   test "editing only the name does not enqueue class assignment" do
@@ -444,10 +554,7 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     director = create_grade_director
     grant = director.user_campuses.sole
 
-    assert_enqueued_with(
-      job: GradeDirectorClassAssignmentJob,
-      args: [ director.id, schools(:school_1).id ]
-    ) do
+    assert_enqueued_with(job: GradeDirectorClassAssignmentJob) do
       put admin_user_path(director), params: { user: {
         user_campuses_attributes: { "0" => {
           id: grant.id, campuse_id: campuses(:campuse_1).id, role: "grade_director",
@@ -463,10 +570,7 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     director = create_grade_director
     grant = director.user_campuses.sole
 
-    assert_enqueued_with(
-      job: GradeDirectorClassAssignmentJob,
-      args: [ director.id, schools(:school_1).id ]
-    ) do
+    assert_enqueued_with(job: GradeDirectorClassAssignmentJob) do
       put admin_user_path(director), params: { user: {
         user_campuses_attributes: { "0" => {
           id: grant.id, campuse_id: campuses(:campuse_1).id, role: "grade_director",
@@ -481,12 +585,12 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
   test "removing a grade director grant clears class and manager ownership" do
     director = create_grade_director
     grant = director.user_campuses.sole
-    semester_klasses(:sk_math_2).update!(created_by: director)
-    semester_klasses(:sk_math_3).update!(created_by: director)
+    semester_klasses(:sk_math_2).update!(grade_director: director)
+    semester_klasses(:sk_math_3).update!(grade_director: director)
     other_genre = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
-      genre: "JY", phase: 1, seq: 41, times: 1, created_by: director
+      genre: "JY", phase: 1, seq: 41, times: 1, grade_director: director
     )
 
     put admin_user_path(director), params: { user: {
@@ -499,20 +603,20 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_users_path
     assert_match "正在后台更新班级归属", flash[:notice]
     assert_no_enqueued_jobs only: GradeDirectorClassAssignmentJob
-    assert_enqueued_with(
-      job: GradeDirectorClassCleanupJob,
-      args: [ director.id, [ {
-        "campuse_id" => campuses(:campuse_1).id,
-        "grade_id" => grades(:grade_7).id,
-        "genre" => "TG"
-      } ] ]
-    )
+    assert_enqueued_with(job: GradeDirectorClassCleanupJob)
+    run = GradeDirectorSyncRun.find_by!(user: director, job_type: "cleanup")
+    assert_equal [ {
+      "campuse_id" => campuses(:campuse_1).id,
+      "grade_id" => grades(:grade_7).id,
+      "genre" => "TG"
+    } ], run.params["removed_pairs"]
 
     perform_enqueued_jobs only: GradeDirectorClassCleanupJob
+    assert_equal "succeeded", run.reload.status
 
-    assert_nil semester_klasses(:sk_math_2).reload.created_by_id
-    assert_nil semester_klasses(:sk_math_3).reload.created_by_id
-    assert_equal director.id, other_genre.reload.created_by_id
+    assert_nil semester_klasses(:sk_math_2).reload.grade_director_id
+    assert_nil semester_klasses(:sk_math_3).reload.grade_director_id
+    assert_equal director.id, other_genre.reload.grade_director_id
     assert_empty GradeDirectorAssignment.for_students(
       [ students(:student_7_1).id ],
       campuse: campuses(:campuse_1), semester: semesters(:semester_current)

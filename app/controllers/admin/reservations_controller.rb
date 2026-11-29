@@ -1,4 +1,6 @@
 class Admin::ReservationsController < AdminController
+  before_action -> { require_capability!(:view_reservations, message: "无权限访问该页面") }
+
   # 预留表：只列出目标学期为当前所选学期的预留，可按学员姓名 / 年级 / 科目 / 班型 / 教师 / 状态筛选
   def index
     @grades = Current.campuse.grades.order(:level)
@@ -114,21 +116,22 @@ class Admin::ReservationsController < AdminController
   end
 
   private
-    # 授权范围：预留的目标年级，或来源班级的年级（预留到高一年级时，仍能看到自己班的学员）；
-    # 年级主任只看来源班属于自己的预留
+    # 授权范围由 AdminAccess 统一维护；年级主任只看来源班属于自己的预留
     def visible_reservations
-      scope = Reservation.joins(:student).where(students: { campuse_id: Current.campuse.id, deleted_at: nil })
-
-      if grade_director?
-        scope.where(source_semester_klass_id: visible_klasses(Current.campuse.semester_klasses).select(:id))
-      else
-        scope.where(grade_id: allowed_grade_ids)
-          .or(scope.where(source_semester_klass_id: SemesterKlass.where(grade_id: allowed_grade_ids).select(:id)))
-      end
+      access.visible_reservations
     end
 
     def index_params
       { q: params[:q]&.to_unsafe_h, status: params[:status] }.compact
+    end
+
+    # 超级管理员不受年级限制；管理员限授权年级；年级主任再限授权班型。
+    def reservation_class_in_scope?(settings)
+      return true if access.admin?
+      return false unless allowed_grade_ids.include?(settings[:grade].id)
+      return true unless access.grade_director?
+
+      allowed_genre_codes.include?(settings[:genre])
     end
 
     # 按分组批量生成下学期班级，仅加入选中的预留学员；每个分组的班级信息（年级 / 班型 / 阶段 / 教师 / 课次）可单独调整
@@ -143,10 +146,9 @@ class Admin::ReservationsController < AdminController
         return
       end
 
-      if grade_director? && plans.any? { |_sample, settings, _group|
-           !allowed_grade_ids.include?(settings[:grade].id) || !allowed_genre_codes.include?(settings[:genre])
-         }
-        redirect_to back, alert: "年级主任只能在授权年级与班型内生成班级"
+      if plans.any? { |_sample, settings, _group| !reservation_class_in_scope?(settings) }
+        redirect_to back,
+          alert: access.grade_director? ? "年级主任只能在授权年级与班型内生成班级" : "只能在授权年级内生成班级"
         return
       end
 
@@ -244,6 +246,7 @@ class Admin::ReservationsController < AdminController
       SemesterKlass.create!(
         semester: semester, campuse: Current.campuse, grade: grade, subject: subject,
         teacher: teacher, genre: genre, phase: phase, created_by: Current.user,
+        grade_director: GradeDirectorClassOwnership.owner_for(Current.campuse.id, grade.id, genre),
         seq: SemesterKlass.next_seq(
           campuse_id: Current.campuse.id, semester_id: semester.id,
           grade_id: grade.id, subject_id: subject.id, genre: genre, phase: phase

@@ -1,8 +1,11 @@
 class Admin::StudentsController < AdminController
   include StudentScope
 
+  before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
+
   # 批量导入与升年级涉及跨年级/整批建档，仍由管理员操作
-  before_action :require_non_grade_director, only: %i[import promote]
+  before_action -> { require_capability!(:import_students, message: "年级主任无权限访问该页面") }, only: :import
+  before_action -> { require_capability!(:promote_students, message: "年级主任无权限访问该页面") }, only: :promote
 
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
   DEFAULT_PER_PAGE = 30
@@ -15,6 +18,9 @@ class Admin::StudentsController < AdminController
       campuse_id: Current.campuse.id,
       grade_id: @grades.ids
     )
+    @manager_filter = normalize_manager_filter(params[:manager])
+    @manager_filter_options = manager_filter_options
+    scoped = apply_manager_filter(scoped) if @manager_filter.present?
     base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
     @per_page = PER_PAGE_OPTIONS.include?(params[:per_page].to_i) ? params[:per_page].to_i : DEFAULT_PER_PAGE
@@ -78,12 +84,13 @@ class Admin::StudentsController < AdminController
     end
   end
 
-  # 推荐人选择器的远程候选：只按姓名搜索当前校区学员（允许跨年级），不返回无查询条件的全量列表。
+  # 推荐人选择器的远程候选：只按姓名搜索当前校区学员；超级管理员可跨年级，其他角色限授权年级。
   def options
     query = params[:q].to_s.strip
     return render json: [] if query.blank?
 
     scope = Student.active.where(campuse_id: Current.campuse.id).includes(:grade)
+    scope = scope.where(grade_id: allowed_grade_ids) unless access.can?(:search_all_students)
     scope = scope.where.not(id: params[:exclude_id]) if params[:exclude_id].present?
     scope = scope.where("students.name LIKE ?", "%#{Student.sanitize_sql_like(query)}%")
 
@@ -207,7 +214,7 @@ class Admin::StudentsController < AdminController
   private
     # 只能操作授权年级内的学员；年级主任与管理员共用该范围
     def editable_student_scope
-      Student.where(campuse_id: Current.campuse.id, grade_id: allowed_grade_ids)
+      access.editable_students(Student)
     end
 
     # 删除 / 恢复后回到原来的筛选与搜索状态
@@ -215,7 +222,55 @@ class Admin::StudentsController < AdminController
       q = params[:q]
       q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
       q = nil if q.blank?
-      { filter: params[:filter].presence, per_page: params[:per_page].presence, q: q }.compact
+      {
+        filter: params[:filter].presence,
+        manager: @manager_filter.presence,
+        per_page: params[:per_page].presence,
+        q: q
+      }.compact
+    end
+
+    # 「管理人」筛选只影响展示，不改变授权年级内的可编辑范围。
+    # 取值：mine（我的学员）/ unassigned（未分配管理人）/ 年级主任 id。
+    def normalize_manager_filter(value)
+      value = value.to_s
+      return value if %w[mine unassigned].include?(value)
+      return value if value.match?(/\A\d+\z/) && grade_director_grants.any? { |grant| grant.user_id == value.to_i }
+
+      nil
+    end
+
+    def manager_filter_options
+      options = [ [ "全部管理人", "" ], [ "未分配管理人", "unassigned" ] ]
+      options.insert(1, [ "我的学员", "mine" ]) if grade_director?
+      options + grade_director_grants.map(&:user).uniq.sort_by(&:name).map { |user| [ user.name, user.id.to_s ] }
+    end
+
+    def grade_director_grants
+      @grade_director_grants ||= UserCampuse.grade_directors
+        .where(campuse_id: Current.campuse.id)
+        .joins(:user).where(users: { archived_at: nil })
+        .includes(:user)
+        .to_a
+    end
+
+    def apply_manager_filter(scope)
+      ids = scope.pluck(:id)
+      assignments = GradeDirectorAssignment.for_students(
+        ids, campuse: Current.campuse, semester: Current.semester
+      )
+
+      matched_ids =
+        case @manager_filter
+        when "mine"
+          assignments.select { |_student_id, director| director == Current.user }.keys
+        when "unassigned"
+          ids - assignments.keys
+        else
+          assignments.select { |_student_id, director| director.id == @manager_filter.to_i }.keys
+        end
+
+      scope.where(id: matched_ids)
     end
 
     # 当前页学员的全部历史报名，按学期倒序，供详情抽屉追溯在班记录；

@@ -16,6 +16,10 @@
     <div class="weui-cell__ft"><%= @student.grade.name %></div>
   </div>
   <div class="weui-cell">
+    <div class="weui-cell__bd">管理人</div>
+    <div class="weui-cell__ft"><%= @manager&.name || "—" %></div>
+  </div>
+  <div class="weui-cell">
     <div class="weui-cell__bd">性别</div>
     <div class="weui-cell__ft"><%= mobile_gender_label(@student) %></div>
   </div>

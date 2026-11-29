@@ -3,7 +3,7 @@ class AdminController < ApplicationController
   before_action :require_campuse_access, if: :authenticated?
   before_action :require_semester_context, if: :authenticated?
 
-  helper_method :grade_director?, :allowed_genre_codes
+  helper_method :access, :grade_director?, :allowed_genre_codes
 
   # 不依赖学期上下文的页面：新校区还没有学期时仍可访问（配置页与看板）
   SEMESTER_OPTIONAL_CONTROLLERS = %w[
@@ -16,41 +16,40 @@ class AdminController < ApplicationController
   private
     def require_admin
       return if bootstrap_mode?
-      return if Current.user&.has_role_by_campuse_id(Current.campuse&.id, "admin")
+      return if access.admin?
 
       redirect_to root_path, alert: "只有超级管理员可以执行此操作"
     end
 
-    def require_non_grade_director
-      return unless grade_director?
+    def require_capability!(capability, message: "无权限执行此操作")
+      return if access.can?(capability)
 
-      redirect_to root_path, alert: "年级主任无权限访问该页面"
+      redirect_to root_path, alert: message
+    end
+
+    def access
+      @access ||= AdminAccess.new(user: Current.user, campuse: Current.campuse, semester: Current.semester)
     end
 
     def allowed_grade_ids
-      @allowed_grade_ids ||= Current.user.grades_by_campuse(Current.campuse.id).ids
+      access.allowed_grade_ids
     end
 
     # 年级主任按授权班型带班，并且只管理自己创建的班；其它角色不受影响
     def grade_director?
-      return @grade_director if defined?(@grade_director)
-
-      @grade_director = Current.user.present? && Current.campuse.present? &&
-        Current.user.grade_director_by_campuse_id?(Current.campuse.id)
+      access.grade_director?
     end
 
     def allowed_genre_codes
-      @allowed_genre_codes ||= Current.user.genre_ids_by_campuse(Current.campuse.id)
+      access.allowed_genre_codes
     end
 
     def visible_klasses(scope)
-      scope = scope.where(grade_id: allowed_grade_ids)
-      scope = scope.where(created_by_id: Current.user.id) if grade_director?
-      scope
+      access.visible_klasses(scope)
     end
 
     def klass_genre_allowed?(genre)
-      !grade_director? || allowed_genre_codes.include?(genre.to_s)
+      access.klass_genre_allowed?(genre)
     end
 
     # 当前校区、当前学期、授权年级内的班级；与页面展示范围保持一致，避免跨学期改数据
@@ -114,7 +113,7 @@ class AdminController < ApplicationController
       return if Current.semester || Current.campuse.nil?
       return if SEMESTER_OPTIONAL_CONTROLLERS.include?(controller_path)
 
-      if Current.user.has_role_by_campuse_id(Current.campuse.id, "admin")
+      if access.admin?
         redirect_to admin_semesters_path, alert: "当前校区还没有学期，请先创建学期"
       else
         redirect_to root_path, alert: "当前校区还没有学期，请联系超级管理员先创建学期"

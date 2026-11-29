@@ -1,15 +1,20 @@
 class Admin::SemesterKlassesController < AdminController
   include KlassDetailContext
 
+  before_action -> { require_capability!(:manage_klasses, message: "无权限访问该页面") }
+
   # 复制会读取其他主任的班级，预留设置是校区级配置，先只对管理员开放
-  before_action :require_non_grade_director, only: %i[copy copy_create update_reserve_setting]
+  before_action -> { require_capability!(:copy_klass, message: "年级主任无权限访问该页面") },
+    only: %i[copy copy_create]
+  before_action -> { require_capability!(:manage_reserve_setting, message: "年级主任无权限访问该页面") },
+    only: :update_reserve_setting
 
   def export_attendances
     send_data AttendanceWorkbook.new(
       campuse: Current.campuse,
       semester: Current.semester,
       grade_ids: allowed_grade_ids,
-      created_by_id: grade_director? ? Current.user.id : nil
+      grade_director_id: grade_director? ? Current.user.id : nil
     ).to_xlsx,
       filename: "班级考勤表-#{Current.semester.name}-#{Current.campuse.name}.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -37,11 +42,11 @@ class Admin::SemesterKlassesController < AdminController
     @sks = visible_klasses(@q.result).where(
       campuse_id: Current.campuse.id,
       semester_id: Current.semester.id,
-    ).includes(:grade, :subject, :teacher, :courses).distinct.to_a
+    ).includes(:grade, :subject, :teacher, :grade_director, :courses).distinct.to_a
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     @reserve_rates = StatementReport.new(
-      @sks, campuse: Current.campuse, created_by_id: grade_director? ? Current.user.id : nil
+      @sks, campuse: Current.campuse, grade_director_id: grade_director? ? Current.user.id : nil
     ).rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
     @total_courses = @sks.sum { |sk| sk.times.to_i }
     @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }
@@ -49,6 +54,7 @@ class Admin::SemesterKlassesController < AdminController
     @new_class_candidates = new_class_candidates
     set_teacher_groups
     set_grade_subject_times_defaults
+    set_grade_director_options
   end
 
   def create
@@ -77,6 +83,12 @@ class Admin::SemesterKlassesController < AdminController
       genre: @sk.genre,
       phase: @sk.phase
     )
+    owner = resolve_grade_director(grade_id: @sk.grade_id, genre: @sk.genre)
+    if owner == :invalid
+      redirect_to admin_semester_klasses_path, alert: "所选年级主任与该班级的年级/班型不匹配"
+      return
+    end
+    @sk.grade_director = owner
 
     if @sk.save
       added, created, skipped, grade_mismatch, same_subject = apply_students(@sk)
@@ -103,6 +115,12 @@ class Admin::SemesterKlassesController < AdminController
     teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
     attrs = semester_klass_params.except(:teacher_id).merge(teacher_id: teacher.id, subject_id: teacher.subject_id)
     attrs[:times] = @sk.times if attrs[:times].blank?
+    owner = resolve_grade_director(grade_id: attrs[:grade_id] || @sk.grade_id, genre: attrs[:genre] || @sk.genre)
+    if owner == :invalid
+      redirect_to admin_semester_klasses_path, alert: "所选年级主任与该班级的年级/班型不匹配"
+      return
+    end
+    attrs[:grade_director] = owner
 
     if @sk.update(attrs)
       added, created, skipped, grade_mismatch, same_subject = apply_students(@sk)
@@ -162,6 +180,9 @@ class Admin::SemesterKlassesController < AdminController
     @sk.created_by = Current.user
     @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
     @sk.subject = @sk.teacher.subject
+    @sk.grade_director = GradeDirectorClassOwnership.owner_for(
+      Current.campuse.id, @sk.grade_id, @sk.genre
+    )
 
     if @sk.save
       student_ids = Array(params[:student_ids]).reject(&:blank?)
@@ -257,7 +278,7 @@ class Admin::SemesterKlassesController < AdminController
 
   def show
     @sk = visible_klasses(Current.semester.semester_klasses.where(campuse_id: Current.campuse.id))
-      .includes(:semester, :grade, :subject, :teacher)
+      .includes(:semester, :grade, :subject, :teacher, :grade_director)
       .find(params[:id])
     set_klass_context
   end
@@ -304,6 +325,7 @@ class Admin::SemesterKlassesController < AdminController
       .index_by(&:klass_student_id)
     set_teacher_groups
     set_grade_subject_times_defaults
+    set_grade_director_options
     @new_class_candidates = new_class_candidates
   end
 
@@ -317,6 +339,36 @@ class Admin::SemesterKlassesController < AdminController
     @teacher_groups = teachers.group_by(&:subject)
       .sort_by { |subject, _| subject.id }
       .map { |subject, list| [ subject.name, list.map { |teacher| [ teacher.name, teacher.id ] } ] }
+  end
+
+  def set_grade_director_options
+    grants = UserCampuse.grade_directors.where(campuse_id: Current.campuse.id)
+      .joins(:user).where(users: { archived_at: nil }).includes(:user)
+    @grade_director_options = grants.map do |grant|
+      grades = Grade.where(id: grant.grade_ids).order(:level).pluck(:name)
+      genres = Array(grant.genre_ids).map { |code| SemesterKlass::GENRE_MAP_REVERSE[code] }.compact
+      [ "#{grant.user.name}（#{grades.join("、")} · #{genres.join("、")}）", grant.user_id ]
+    end
+    if @sk&.grade_director_id && @grade_director_options.none? { |_, id| id == @sk.grade_director_id }
+      @grade_director_options << [ "#{@sk.grade_director.name}（当前归属）", @sk.grade_director_id ]
+    end
+  end
+
+  # 班级表单的归属选择："auto" 自动匹配，"none" 不指定，数字为用户 id。
+  def resolve_grade_director(grade_id:, genre:)
+    return Current.user if grade_director?
+
+    raw = params.dig(:semester_klass, :grade_director_id)
+    return @sk&.grade_director if raw.nil? && @sk&.persisted?
+    return GradeDirectorClassOwnership.owner_for(Current.campuse.id, grade_id, genre) if raw.blank? || raw == "auto"
+    return nil if raw == "none"
+
+    owner = User.find_by(id: raw)
+    return :invalid if owner.blank?
+    return owner if @sk&.grade_director_id == owner.id &&
+      @sk.grade_id == grade_id.to_i && @sk.genre == genre.to_s
+
+    GradeDirectorClassOwnership.valid_owner?(owner, Current.campuse.id, grade_id, genre) ? owner : :invalid
   end
 
   def configured_times_for(grade_id, subject_id)

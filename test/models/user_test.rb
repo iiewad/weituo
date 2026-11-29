@@ -27,6 +27,19 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ "8", "9" ], users(:two).grade_ids_by_campuse(campuses(:campuse_1).id)
   end
 
+  test "a grant without a valid role exposes no data" do
+    user = User.create!(name: "空角色数据#{User.count}", password: "password")
+    UserCampuse.new(
+      user:, school: schools(:school_1), campuse: campuses(:campuse_1), role: "",
+      grade_ids: [ grades(:grade_7).id ]
+    ).save!(validate: false)
+
+    campuse_id = campuses(:campuse_1).id
+    assert_empty user.grade_ids_by_campuse(campuse_id)
+    assert_empty user.grades_by_campuse(campuse_id)
+    assert_empty user.subjects_by_campuse(campuse_id)
+  end
+
   test "authenticates with the configured password" do
     assert users(:one).authenticate("password")
     assert_not users(:one).authenticate("wrong")

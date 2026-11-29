@@ -54,6 +54,7 @@
             <%= student.grade.name %>
             <% if student.day_school %><span> · <%= student.day_school.name %></span><% end %>
             <% if student.layer.present? %><span> · <%= student.layer %></span><% end %>
+            <% if @managers[student.id] %><span> · 管理人 <%= @managers[student.id].name %></span><% end %>
           </div>
         </div>
         <span class="m-student-row__phone"><%= student.phone.presence || "—" %></span>

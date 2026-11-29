@@ -62,7 +62,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
 
   test "grade director dashboard only counts own classes and hides the guide" do
     director = create_grade_director
-    semester_klasses(:sk_math_2).update!(created_by: director)
+    semester_klasses(:sk_math_2).update!(grade_director: director)
     sign_in_as director
 
     get root_path

@@ -1,0 +1,90 @@
+# 年级主任班级归属：owner 使用 semester_klasses.grade_director_id，
+# created_by_id 仅保留创建人审计；归属变更会写入 GradeDirectorAuditLog。
+class GradeDirectorClassOwnership
+  class << self
+    # 当前 (校区, 年级, 班型) 唯一有效年级主任；无有效授权时返回 nil。
+    def owner_for(campuse_id, grade_id, genre)
+      UserCampuse.grade_directors.where(campuse_id:)
+        .joins(:user).where(users: { archived_at: nil })
+        .includes(:user).find do |grant|
+          Array(grant.grade_ids).map(&:to_i).include?(grade_id.to_i) &&
+            Array(grant.genre_ids).include?(genre.to_s)
+        end&.user
+    end
+
+    def valid_owner?(user, campuse_id, grade_id, genre)
+      user.present? && owner_for(campuse_id, grade_id, genre) == user
+    end
+
+    # 授权新增/变更或手动同步：把授权校区当前学期匹配的班级归到该主任。
+    # 已有其他主任归属的班级不抢占；NULL 或已属于本人的班级会被设置。
+    def assign_current_semester!(user, school: nil, actor: nil)
+      return 0 if user.archived?
+
+      grants = UserCampuse.grade_directors.where(user_id: user.id)
+      grants = grants.where(school_id: school.id) if school
+      grants.sum do |grant|
+        semester = Semester.current(grant.campuse_id)
+        grade_ids = Array(grant.grade_ids).map(&:to_i)
+        genre_ids = Array(grant.genre_ids).map(&:to_s)
+        next 0 if semester.nil? || grade_ids.empty? || genre_ids.empty?
+
+        scope = SemesterKlass.where(
+          campuse_id: grant.campuse_id,
+          semester_id: semester.id,
+          grade_id: grade_ids,
+          genre: genre_ids
+        )
+        assigned_ids = scope.where(grade_director_id: nil).pluck(:id)
+        updated = scope.where(grade_director_id: [ nil, user.id ])
+          .update_all(grade_director_id: user.id, updated_at: Time.current)
+        GradeDirectorAuditLog.record_classes!(
+          event: "class_assigned", user:, klass_ids: assigned_ids, actor:
+        ) if assigned_ids.any?
+        updated
+      end
+    end
+
+    # 授权移除/收窄/存档：清除已移除 (校区, 年级, 班型) 范围内属于该主任的归属。
+    # 执行时重新核对当前授权，避免授权刚被重新加回时误清。
+    def clear!(user, removed_pairs, actor: nil)
+      covered = UserCampuse.grade_director_pairs(user.id, active_users_only: true)
+      removed_pairs.sum do |pair|
+        campuse_id = pair["campuse_id"].to_i
+        grade_id = pair["grade_id"].to_i
+        genre = pair["genre"].to_s
+        next 0 if covered.include?([ campuse_id, grade_id, genre ])
+
+        scope = SemesterKlass.where(campuse_id:, grade_id:, genre:, grade_director_id: user.id)
+        cleared_ids = scope.pluck(:id)
+        count = scope.update_all(grade_director_id: nil, updated_at: Time.current)
+        if cleared_ids.any?
+          GradeDirectorAuditLog.record_classes!(
+            event: "class_released", user:, klass_ids: cleared_ids, actor:
+          )
+        end
+        count
+      end
+    end
+
+    # 从旧的 created_by 归属回填当前 active 年级主任；created_by 不在对应授权时保持 NULL。
+    def backfill!(dry_run: false)
+      count = 0
+      assigned = Hash.new { |hash, owner| hash[owner] = [] }
+      SemesterKlass.where(grade_director_id: nil).where.not(created_by_id: nil).find_each do |klass|
+        owner = owner_for(klass.campuse_id, klass.grade_id, klass.genre)
+        next unless owner && owner.id == klass.created_by_id
+
+        count += 1
+        next if dry_run
+
+        klass.update_columns(grade_director_id: owner.id, updated_at: Time.current)
+        assigned[owner] << klass.id
+      end
+      assigned.each do |owner, klass_ids|
+        GradeDirectorAuditLog.record_classes!(event: "class_assigned", user: owner, klass_ids:)
+      end
+      count
+    end
+  end
+end

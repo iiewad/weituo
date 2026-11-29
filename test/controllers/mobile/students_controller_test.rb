@@ -35,6 +35,23 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{mobile_student_path(students(:student_7_2))}']", count: 0
   end
 
+  test "shows the student's manager on the list and detail" do
+    director = User.create!(name: "手机归属主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    get mobile_students_path(q: { name_cont: "7_学生1" })
+    assert_response :success
+    assert_includes response.body, "管理人 手机归属主任"
+
+    get mobile_student_path(students(:student_7_1))
+    assert_response :success
+    assert_select ".weui-cell__bd", text: "管理人"
+    assert_includes response.body, "手机归属主任"
+  end
+
   test "unknown student filter is ignored" do
     get mobile_students_path(filter: "deleted")
 

@@ -1,0 +1,92 @@
+require "test_helper"
+
+class Admin::AccessControlTest < ActionDispatch::IntegrationTest
+  test "manager can manage teachers and referrals but not system settings" do
+    sign_in_as users(:two)
+
+    get admin_teachers_path
+    assert_response :success
+    get admin_referrals_path
+    assert_response :success
+
+    get admin_users_path
+    assert_redirected_to root_path
+    get admin_schools_path
+    assert_redirected_to root_path
+    get admin_semesters_path
+    assert_redirected_to root_path
+    get admin_grade_subjects_path
+    assert_redirected_to root_path
+    get admin_day_schools_path
+    assert_redirected_to root_path
+  end
+
+  test "grade director can use class/student/report pages but not teacher/referral/user pages" do
+    director = create_grade_director
+    sign_in_as director
+
+    get admin_semester_klasses_path
+    assert_response :success
+    get admin_students_path
+    assert_response :success
+    get admin_statistics_reports_path
+    assert_response :success
+
+    get admin_teachers_path
+    assert_redirected_to root_path
+    assert_match "年级主任无权限访问该页面", flash[:alert]
+    get admin_referrals_path
+    assert_redirected_to root_path
+    assert_match "年级主任无权限访问该页面", flash[:alert]
+    get admin_users_path
+    assert_redirected_to root_path
+  end
+
+  test "authenticated user can open the login page without admin sidebar" do
+    sign_in_as users(:one)
+
+    get new_session_path
+
+    assert_response :success
+    assert_select ".wt-sidebar", count: 0
+  end
+
+  test "blank role grant cannot access data pages" do
+    user = User.create!(name: "空角色入口#{User.count}", password: "password")
+    UserCampuse.new(
+      user:, school: schools(:school_1), campuse: campuses(:campuse_1), role: "",
+      grade_ids: [ grades(:grade_7).id ]
+    ).save!(validate: false)
+    sign_in_as user
+
+    [ admin_students_path, admin_semester_klasses_path,
+      admin_statistics_reports_path, admin_reservations_path ].each do |path|
+      get path
+      assert_redirected_to root_path
+      assert_match "无权限访问该页面", flash[:alert]
+    end
+  end
+
+  test "admin can access system settings" do
+    sign_in_as users(:one)
+
+    get admin_users_path
+    assert_response :success
+    get admin_schools_path
+    assert_response :success
+    get admin_grade_subjects_path
+    assert_response :success
+    get admin_day_schools_path
+    assert_response :success
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "入口主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
+end

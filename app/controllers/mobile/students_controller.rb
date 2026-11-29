@@ -16,6 +16,9 @@ class Mobile::StudentsController < MobileController
       .includes(:grade, :day_school)
       .order(:name, :name_seq, :id)
       .page(params[:page]).per(PER_PAGE)
+    @managers = GradeDirectorAssignment.for_students(
+      @students.map(&:id), campuse: Current.campuse, semester: Current.semester
+    )
   end
 
   def new
@@ -47,6 +50,9 @@ class Mobile::StudentsController < MobileController
 
   def show
     @student = mobile_student_scope.find(params[:id])
+    @manager = GradeDirectorAssignment.for_students(
+      [ @student.id ], campuse: Current.campuse, semester: Current.semester
+    )[@student.id]
     @guardians = @student.guardians.order(:id)
     @klass_students = @student.klass_students
       .includes(semester_klass: [ :semester, :grade, :subject, :teacher ])

@@ -86,11 +86,16 @@ Rails.application.routes.draw do
     resources :grades, only: [ :create, :update, :destroy ]
     resources :subjects, only: [ :create, :update, :destroy ]
     resources :users, only: [ :index, :create, :update ] do
+      collection do
+        post :retry_sync
+      end
       member do
         patch :archive
         patch :restore
+        post :sync_grade_director
       end
     end
+    resources :audit_logs, only: [ :index ]
     resource :account, only: [ :edit, :update ], controller: "accounts"
     resources :semesters, only: [ :index, :create, :update, :destroy ] do
       member do

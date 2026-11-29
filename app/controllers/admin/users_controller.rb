@@ -16,6 +16,12 @@ class Admin::UsersController < AdminController
     @campuses = Current.school.campuses.order(:name, :id)
     @grades = Grade.where(campuse_id: @campuses.select(:id)).order(:level).to_a
     @grades_by_id = @grades.index_by(&:id)
+    @permission_previews = build_permission_previews
+    @sync_runs = GradeDirectorSyncRun
+      .where(user_id: users_in_current_school.select(:id))
+      .includes(:user)
+      .recent
+      .limit(10)
   end
 
   def create
@@ -91,9 +97,74 @@ class Admin::UsersController < AdminController
     redirect_to admin_users_path(status: status_param), notice: "#{@user.name} 已恢复"
   end
 
+  # 手动补同步：处理管理员后来新建、当前学期尚未归到主任名下的班级。
+  def sync_grade_director
+    @user = users_in_current_school.active.find(params[:id])
+    unless UserCampuse.grade_directors.where(user_id: @user.id, school_id: Current.school.id).exists?
+      redirect_to admin_users_path(status: status_param), alert: "该账号没有年级主任授权"
+      return
+    end
+
+    GradeDirectorSyncRun.enqueue!(
+      user: @user,
+      job_type: "assignment",
+      params: { "school_id" => Current.school.id }
+    )
+    redirect_to admin_users_path(status: status_param), notice: "已提交当前学期班级归属同步"
+  end
+
+  # 失败的后台任务重试：按原任务参数新建执行记录并重新入队。
+  def retry_sync
+    run = GradeDirectorSyncRun.where(user_id: users_in_current_school.select(:id)).find(params[:run_id])
+    unless run.failed?
+      redirect_to admin_users_path(status: status_param), alert: "只有失败的任务可以重试"
+      return
+    end
+
+    run.retry!
+    redirect_to admin_users_path(status: status_param), notice: "已重新提交#{run.job_type_label}任务"
+  end
+
   private
     def status_param
       params[:status].presence_in(USER_STATUSES)
+    end
+
+    # 权限预览按「当前校区 + 当前学期」统计，分别展示角色、可见模块与数据范围。
+    def build_permission_previews
+      return {} unless Current.campuse && Current.semester
+
+      managed_counts = managed_student_counts
+
+      @users.each_with_object({}) do |user, previews|
+        grant = user.user_campuses.find { |user_campuse| user_campuse.campuse_id == Current.campuse.id }
+        next unless grant
+
+        access = AdminAccess.new(user:, campuse: Current.campuse, semester: Current.semester)
+        previews[user.id] = {
+          campus_name: Current.campuse.name,
+          role_label: grant.role_label,
+          grade_names: Array(grant.grade_ids).map { |id| @grades_by_id[id.to_i]&.name }.compact,
+          genre_names: Array(grant.genre_ids).filter_map { |code| SemesterKlass::GENRE_MAP_REVERSE[code] },
+          modules: AdminAccess.module_labels_for(grant.role),
+          klass_count: access.visible_klasses(
+            SemesterKlass.where(campuse_id: Current.campuse.id, semester_id: Current.semester.id)
+          ).count,
+          student_count: access.editable_students(Student).active.count,
+          managed_count: grant.grade_director? ? managed_counts[user.id].to_i : nil
+        }
+      end
+    end
+
+    # 当前校区当前学期的学员管理人分布，一次计算供所有年级主任复用。
+    def managed_student_counts
+      return {} unless UserCampuse.grade_directors.where(campuse_id: Current.campuse.id).exists?
+
+      student_ids = Student.active.where(campuse_id: Current.campuse.id).pluck(:id)
+      GradeDirectorAssignment
+        .for_students(student_ids, campuse: Current.campuse, semester: Current.semester)
+        .values
+        .each_with_object(Hash.new(0)) { |director, counts| counts[director.id] += 1 }
     end
 
     # 年级按校区隔离：前端 chip 过滤可被绕过，服务端再按行所属校区剔除越界的年级 id
@@ -119,7 +190,11 @@ class Admin::UsersController < AdminController
         user_id: user.id, school_id: Current.school.id
       ).exists?
 
-      GradeDirectorClassAssignmentJob.perform_later(user.id, Current.school.id)
+      GradeDirectorSyncRun.enqueue!(
+        user: user,
+        job_type: "assignment",
+        params: { "school_id" => Current.school.id }
+      )
       true
     end
 
@@ -132,7 +207,11 @@ class Admin::UsersController < AdminController
     def enqueue_grade_director_class_cleanup(user, removed_pairs)
       return false if removed_pairs.empty?
 
-      GradeDirectorClassCleanupJob.perform_later(user.id, grade_director_pair_params(removed_pairs))
+      GradeDirectorSyncRun.enqueue!(
+        user: user,
+        job_type: "cleanup",
+        params: { "removed_pairs" => grade_director_pair_params(removed_pairs) }
+      )
       true
     end
 

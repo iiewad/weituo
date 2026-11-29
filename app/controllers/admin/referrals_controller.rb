@@ -1,5 +1,5 @@
 class Admin::ReferralsController < AdminController
-  before_action :require_non_grade_director
+  before_action -> { require_capability!(:manage_referrals, message: "年级主任无权限访问该页面") }
 
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
   DEFAULT_PER_PAGE = 20

@@ -1196,7 +1196,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   test "grade director only sees classes they created" do
     director = create_grade_director
     own = semester_klasses(:sk_math_2)
-    own.update!(created_by: director)
+    own.update!(grade_director: director)
     sign_in_as director
 
     get admin_semester_klasses_path
@@ -1230,7 +1230,51 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     sk = SemesterKlass.order(:id).last
     assert_equal director, sk.created_by
+    assert_equal director, sk.grade_director
     assert_redirected_to admin_semester_klass_path(sk)
+  end
+
+  test "admin-created class is assigned to the matching grade director" do
+    director = create_grade_director
+
+    post admin_semester_klasses_path, params: {
+      semester_klass: {
+        grade_id: grades(:grade_7).id, teacher_id: teachers(:math_teacher_1).id,
+        genre: "TG", seq: 73, times: 2
+      }
+    }
+
+    sk = SemesterKlass.order(:id).last
+    assert_equal users(:one), sk.created_by
+    assert_equal director, sk.grade_director
+  end
+
+  test "admin can create a class without a grade director owner" do
+    create_grade_director
+
+    post admin_semester_klasses_path, params: {
+      semester_klass: {
+        grade_id: grades(:grade_7).id, teacher_id: teachers(:math_teacher_1).id,
+        genre: "TG", seq: 74, times: 2, grade_director_id: "none"
+      }
+    }
+
+    assert_nil SemesterKlass.order(:id).last.grade_director
+  end
+
+  test "admin class form offers grade director assignment" do
+    get admin_semester_klasses_path
+
+    assert_select "select[name='semester_klass[grade_director_id]']"
+  end
+
+  test "grade director class form does not offer owner switch" do
+    director = create_grade_director
+    sign_in_as director
+
+    get admin_semester_klasses_path
+
+    assert_select "select[name='semester_klass[grade_director_id]']", count: 0
   end
 
   test "grade director cannot open a class with an unauthorized genre" do

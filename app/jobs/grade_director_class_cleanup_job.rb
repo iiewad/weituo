@@ -1,23 +1,28 @@
-# 年级主任授权移除/收窄后，异步清除该主任在已移除范围内的班级归属。
-# 只处理 created_by_id 为该用户的班级；job 执行时会再次核对当前授权，避免授权刚被重新加回时误清。
+# 年级主任授权移除/收窄后，异步清除该主任在已移除范围内的班级归属（grade_director_id）。
+# created_by_id 保留为创建人审计；job 执行时会再次核对当前授权，避免授权刚被重新加回时误清。
 class GradeDirectorClassCleanupJob < ApplicationJob
   queue_as :default
   retry_on ActiveRecord::Deadlocked, wait: 5.seconds, attempts: 3
 
-  def perform(user_id, removed_pairs)
-    user = User.find_by(id: user_id)
-    return if user.blank? || removed_pairs.blank?
+  def perform(run_id)
+    run = GradeDirectorSyncRun.find_by(id: run_id)
+    return if run.nil?
 
-    covered = UserCampuse.grade_director_pairs(user.id, active_users_only: true)
-    removed_pairs.each do |pair|
-      campuse_id = pair["campuse_id"].to_i
-      grade_id = pair["grade_id"].to_i
-      genre = pair["genre"].to_s
-      next if covered.include?([ campuse_id, grade_id, genre ])
-
-      SemesterKlass.where(
-        campuse_id:, grade_id:, genre:, created_by_id: user.id
-      ).update_all(created_by_id: nil, updated_at: Time.current)
+    user = User.find_by(id: run.user_id)
+    removed_pairs = Array(run.params["removed_pairs"])
+    if user.blank? || removed_pairs.empty?
+      run.succeed!
+      return
     end
+
+    run.start!
+    cleared = GradeDirectorClassOwnership.clear!(user, removed_pairs, actor: run.actor)
+    run.succeed!
+    Rails.logger.info(
+      "[GradeDirectorClassCleanupJob] user=#{user.id} cleared=#{cleared}"
+    )
+  rescue => error
+    run&.fail!(error)
+    raise
   end
 end

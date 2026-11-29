@@ -39,7 +39,9 @@
           </main>
           <%= render "admin/shared/footer" %>
         </div>
-        <%= render "admin/shared/sidebar" %>
+        <% if controller_path.start_with?("admin/") %>
+          <%= render "admin/shared/sidebar" %>
+        <% end %>
       </div>
     <% else %>
       <%= render "admin/shared/navbar" unless params[:controller] == "sessions" && params[:action] == "new" %>

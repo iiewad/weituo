@@ -4,7 +4,7 @@
 <% genre_label = genre_permissions.any? ? "授权班型 #{genre_permissions.join(" / ")}" : nil %>
 <% content_for :page_subtitle, [ @semester&.name, @campuse&.name, grade_label, genre_label ].compact.join(" · ") %>
 <% content_for :page_actions do %>
-  <% unless grade_director? %>
+  <% unless access.grade_director? %>
     <%= link_to "使用指引", root_path(guide: 1), class: "btn btn-xs btn-outline btn-primary" %>
   <% end %>
 <% end %>
@@ -87,11 +87,13 @@
         <span class="block font-medium">统计报表</span>
         <span class="mt-0.5 block text-[11px] text-base-content/40">预留 · 续报</span>
       <% end %>
-      <% unless grade_director? %>
+      <% if access.can?(:copy_klass) %>
         <%= link_to copy_admin_semester_klasses_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
           <span class="block font-medium">复制班级</span>
           <span class="mt-0.5 block text-[11px] text-base-content/40">带到新学期</span>
         <% end %>
+      <% end %>
+      <% if access.can?(:manage_teachers) %>
         <%= link_to admin_teachers_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
           <span class="block font-medium">教师管理</span>
           <span class="mt-0.5 block text-[11px] text-base-content/40">师资安排</span>
@@ -101,7 +103,7 @@
         <span class="block font-medium">操作指南</span>
         <span class="mt-0.5 block text-[11px] text-base-content/40">使用帮助</span>
       <% end %>
-      <% unless grade_director? %>
+      <% unless access.grade_director? %>
         <%= link_to root_path(guide: 1), class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
           <span class="block font-medium">使用指引</span>
           <span class="mt-0.5 block text-[11px] text-base-content/40">分步上手</span>
