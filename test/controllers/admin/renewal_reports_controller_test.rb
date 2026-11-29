@@ -24,7 +24,10 @@ class Admin::RenewalReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='semester_id'] option[selected][value='all']", text: "全部学期"
     assert_select "a[href='#{export_admin_renewal_reports_path(semester_id: "all")}']", text: /导出年级报表/
     assert_select "div", text: /当前为「全部学期」/
-    assert_select "p", text: "预留基数（科次）", count: 0
+    assert_select "div", text: /上方汇总卡、各年级汇总和新增生源分类按当前学期（#{semesters(:semester_current).name}）显示/
+    assert_select "p", text: "预留基数（科次）", count: 1
+    assert_select "h2", text: "各年级汇总", count: 1
+    assert_select "h2", text: /新增生源分类（当前学期）/, count: 1
     assert_select "td", text: "#{semesters(:semester_previous).name}小计"
     assert_select "td", text: "#{semesters(:semester_current).name}小计"
   end

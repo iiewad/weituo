@@ -2,7 +2,11 @@ class Admin::RenewalReportsController < AdminController
   def index
     @report = renewal_report
     @semesters = Current.campuse.semesters.order(seq: :desc)
-    @summary = @report.summary
+    # 全部学期时上部汇总卡回落到当前学期；预留明细仍需选择具体学期
+    @summary_report = @report.semester ? @report : RenewalReport.new(
+      campuse: Current.campuse, semester: Current.semester, grade_ids: allowed_grade_ids
+    )
+    @summary = @summary_report.summary
 
     @grade_report = grade_report
     @grade_rows = @grade_report.rows

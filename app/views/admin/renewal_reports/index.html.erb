@@ -44,12 +44,17 @@
   </div>
 <% end %>
 
-<% if @report.semester %>
+<% unless @report.semester %>
+  <div class="mb-4 rounded-box border border-base-300 bg-base-200/40 px-4 py-3 text-sm text-base-content/60">
+    当前为「全部学期」：上方汇总卡、各年级汇总和新增生源分类按当前学期（<%= @summary_report.semester.name %>）显示，预留仍按当前学期 → 下一学期核定；下方年级报表展示全部学期。
+  </div>
+<% end %>
+
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   <div class="wt-surface p-4">
     <p class="text-xs text-base-content/50">预留基数（科次）</p>
     <p class="mt-1 text-2xl font-semibold"><%= @summary[:base_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
-    <p class="mt-2 text-[11px] text-base-content/40">统计学期在班 <%= @summary[:class_count] %> 个班级</p>
+    <p class="mt-2 text-[11px] text-base-content/40"><%= @report.semester ? "统计学期" : "当前学期" %>在班 <%= @summary[:class_count] %> 个班级</p>
   </div>
   <div class="wt-surface p-4">
     <p class="text-xs text-base-content/50">实际预留（科次）</p>
@@ -65,7 +70,7 @@
     <p class="text-xs text-base-content/50">当季新增人数</p>
     <p class="mt-1 text-2xl font-semibold"><%= @summary[:new_total_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
     <p class="mt-2 text-[11px] text-base-content/40">
-      <% @report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
+      <% @summary_report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
     </p>
   </div>
 </div>
@@ -74,7 +79,7 @@
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
       <h2 class="text-sm font-semibold">各年级汇总</h2>
-      <span class="text-xs text-base-content/40">统计学期在读 <%= @summary[:semester_active_count] %> 人</span>
+      <span class="text-xs text-base-content/40"><%= @report.semester ? "统计学期" : "当前学期" %>在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">
       <thead class="bg-base-200/60 text-xs text-base-content/60">
@@ -87,7 +92,7 @@
         </tr>
       </thead>
       <tbody>
-        <% @report.grade_rows.each do |row| %>
+        <% @summary_report.grade_rows.each do |row| %>
           <tr class="hover:bg-base-200/40">
             <td><span class="badge badge-ghost badge-sm"><%= row.grade.name %></span></td>
             <td><%= row.base_count %></td>
@@ -99,11 +104,11 @@
             </td>
           </tr>
         <% end %>
-        <% if @report.grade_rows.empty? %>
+        <% if @summary_report.grade_rows.empty? %>
           <tr><td colspan="5" class="py-8 text-center text-xs text-base-content/40">暂无数据</td></tr>
         <% end %>
       </tbody>
-      <% if @report.grade_rows.any? %>
+      <% if @summary_report.grade_rows.any? %>
         <tfoot>
           <tr class="bg-base-200/30 text-xs font-semibold">
             <td>合计</td>
@@ -119,7 +124,7 @@
 
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
-      <h2 class="text-sm font-semibold">新增生源分类（统计学期）</h2>
+      <h2 class="text-sm font-semibold">新增生源分类（<%= @report.semester ? "统计学期" : "当前学期" %>）</h2>
       <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人 · 当季在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">
@@ -129,13 +134,13 @@
           <th>人数</th>
           <th>占新增比例</th>
           <th>占当季比例</th>
-          <% @report.grades.each do |grade| %>
+          <% @summary_report.grades.each do |grade| %>
             <th class="text-center"><%= grade.name.sub(/年级\z/, "") %></th>
           <% end %>
         </tr>
       </thead>
       <tbody>
-        <% @report.category_rows.each do |row| %>
+        <% @summary_report.category_rows.each do |row| %>
           <tr class="hover:bg-base-200/40">
             <td>
               <span class="badge badge-ghost badge-sm"><%= row.label %></span>
@@ -144,7 +149,7 @@
             <td class="font-semibold"><%= row.count %></td>
             <td><%= @summary[:new_total_count].zero? ? "0.0" : (row.count.to_f / @summary[:new_total_count] * 100).round(1) %>%</td>
             <td><%= @summary[:semester_active_count].zero? ? "0.0" : (row.count.to_f / @summary[:semester_active_count] * 100).round(1) %>%</td>
-            <% @report.grades.each do |grade| %>
+            <% @summary_report.grades.each do |grade| %>
               <td class="text-center"><%= row.grade_counts[grade.id].to_i %></td>
             <% end %>
           </tr>
@@ -153,11 +158,6 @@
     </table>
   </div>
 </div>
-<% else %>
-  <div class="mb-4 rounded-box border border-base-300 bg-base-200/40 px-4 py-3 text-sm text-base-content/60">
-    当前为「全部学期」：续报统计需要选择具体学期，请在上方切换；下方年级报表展示全部学期。
-  </div>
-<% end %>
 
 <div class="mt-10 border-t border-base-300 pt-6">
   <div class="mb-4">
