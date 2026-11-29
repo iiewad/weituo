@@ -634,7 +634,71 @@ test "mark transfer_out streams a row replacement and leaves the enrollment unto
     assert_equal "out", target.klass_students.find_by!(student_id: students(:student_7_1).id).status
   end
 
+  test "transfer refreshes the student's grade director on the student list" do
+    tg = create_grade_director("TG主任", "TG")
+    jy = create_grade_director("JY主任", "JY")
+    xq = create_grade_director("XQ主任", "XQ")
+    source = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", seq: 97, times: 1
+    )
+    target = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "XQ", seq: 98, times: 1
+    )
+    klass_student = KlassStudent.create!(
+      semester_klass: source, student: students(:student_7_1), status: "in"
+    )
+    course = source.courses.find_by!(seq: 1)
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student:, status: "normal")
+
+    get admin_students_path
+    assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{jy.name}/
+
+    transfer_to(attendance, target)
+
+    get admin_students_path
+    assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{xq.name}/
+    assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{tg.name}/, count: 0
+  end
+
+  test "quit refreshes the student's grade director on the student list" do
+    tg = create_grade_director("TG主任", "TG")
+    jy = create_grade_director("JY主任", "JY")
+    klass = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", seq: 96, times: 1
+    )
+    klass_student = KlassStudent.create!(
+      semester_klass: klass, student: students(:student_7_1), status: "in"
+    )
+    course = klass.courses.find_by!(seq: 1)
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student:, status: "normal")
+
+    get admin_students_path
+    assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{jy.name}/
+
+    mark(attendance, "quit")
+
+    get admin_students_path
+    assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{tg.name}/
+  end
+
   private
+    def create_grade_director(name, genre)
+      user = User.create!(name:, password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ genre ]
+      )
+      user
+    end
+
     def transfer_to(attendance, target)
       put transfer_admin_semester_klass_course_attendance_path(
         attendance.course.semester_klass, attendance.course, attendance,

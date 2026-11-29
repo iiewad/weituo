@@ -50,6 +50,42 @@ class GradeDirectorAssignmentTest < ActiveSupport::TestCase
     assert_equal "提高班主任", @student.grade_director.name
   end
 
+  test "refreshes after quitting the highest genre class through attendance" do
+    tg = create_director("提高班主任", genres: [ "TG" ])
+    jy = create_director("精英班主任", genres: [ "JY" ])
+    klass = create_klass(genre: "JY")
+    klass_student = KlassStudent.create!(semester_klass: klass, student: @student, status: "in")
+    course = klass.courses.first
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student:, status: "normal")
+
+    assert_equal jy, @student.grade_director
+
+    attendance.mark_quit!
+
+    assert_equal tg, @student.reload.grade_director
+  end
+
+  test "refreshes after transferring the highest genre class" do
+    jy = create_director("精英班主任", genres: [ "JY" ])
+    xq = create_director("兴趣班主任", genres: [ "XQ" ])
+    source = create_klass(genre: "JY")
+    source_ks = KlassStudent.create!(semester_klass: source, student: @student, status: "in")
+    course = source.courses.first
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student: source_ks, status: "normal")
+    target = create_klass(genre: "XQ")
+
+    assert_equal jy, @student.grade_director
+
+    Attendance.transaction do
+      attendance.mark_transfer!
+      @student.join_klass(target, transfer_from: source)
+    end
+
+    assert_equal xq, @student.reload.grade_director
+  end
+
   test "ignores archived and transfer enrollments" do
     tg = create_director("提高班主任", genres: [ "TG" ])
     jy = create_director("精英班主任", genres: [ "JY" ])

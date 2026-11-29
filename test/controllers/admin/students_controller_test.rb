@@ -634,6 +634,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "年级主任无权限访问该页面", flash[:alert]
   end
 
+  test "student index opts out of Turbo cache so the manager column refreshes" do
+    get admin_students_path
+
+    assert_select "meta[name='turbo-cache-control'][content='no-cache']"
+  end
+
   private
     def create_grade_director(genres: [ "TG" ])
       user = User.create!(name: "年级主任#{User.count}", password: "password")
