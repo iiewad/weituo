@@ -54,6 +54,9 @@
             <% end %>
           <% end %>
           <li class="my-1 border-t border-base-300/70 pt-1">
+            <%= link_to "修改密码", edit_admin_account_path %>
+          </li>
+          <li>
             <%= button_to "注销登录", session_path, method: :delete, class: "text-error" %>
           </li>
         </ul>

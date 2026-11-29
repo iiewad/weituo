@@ -12,9 +12,16 @@
         <%= form.text_field :name, class: "input input-sm w-full", placeholder: "请输入用户名", required: true, autocomplete: "off" %>
       </div>
       <div>
+        <% other_super_admin = item.persisted? && item != Current.user && item.super_admin? %>
         <%= form.label :password, "密码", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-        <%= form.password_field :password, class: "input input-sm w-full", required: item.new_record?, autocomplete: "new-password",
-              placeholder: item.new_record? ? "请输入密码" : "留空则不修改" %>
+        <% if other_super_admin %>
+          <p class="rounded-box border border-base-300 bg-base-200/50 px-2.5 py-1.5 text-[11px] leading-snug text-base-content/50">
+            其他超级管理员的密码不能在这里修改，请让对方通过顶栏「修改密码」自行修改。
+          </p>
+        <% else %>
+          <%= form.password_field :password, class: "input input-sm w-full", required: item.new_record?, autocomplete: "new-password",
+                placeholder: item.new_record? ? "请输入密码" : "留空则不修改" %>
+        <% end %>
       </div>
     </div>
   </div>

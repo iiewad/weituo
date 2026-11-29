@@ -31,6 +31,11 @@ class Admin::UsersController < AdminController
     end
 
     @user = users_in_current_school.find(params[:id])
+    if @user != Current.user && @user.super_admin? && params.dig(:user, :password).present?
+      redirect_to admin_users_path, alert: "不能修改其他超级管理员的密码，请让对方通过「修改密码」自行修改"
+      return
+    end
+
     if @user.update(user_params)
       redirect_to admin_users_path, notice: "用户更新成功"
     else
@@ -55,8 +60,12 @@ class Admin::UsersController < AdminController
       end
     end
 
+    # 当前学校的账号 + 尚未分配任何校区的账号（后者不属于任何学校，需要在这里补授权）；
+    # 只授权了其他学校的账号不展示。
     def users_in_current_school
-      User.where(id: UserCampuse.where(school_id: Current.school.id).select(:user_id))
+      granted = User.where(id: UserCampuse.where(school_id: Current.school.id).select(:user_id))
+      unassigned = User.where.not(id: UserCampuse.select(:user_id))
+      granted.or(unassigned)
     end
 
     def user_campuses_within_school?

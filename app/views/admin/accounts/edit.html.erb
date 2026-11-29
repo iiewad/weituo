@@ -1,0 +1,48 @@
+<% content_for :page_title, "修改密码" %>
+<% content_for :page_subtitle, "当前账号：#{Current.user.name}" %>
+<% content_for :breadcrumb do %><span>修改密码</span><% end %>
+
+<div class="mx-auto max-w-xl space-y-4">
+  <div class="wt-surface p-4">
+    <h2 class="text-sm font-semibold">账号信息</h2>
+    <div class="mt-3 flex flex-wrap items-center gap-1.5">
+      <span class="badge badge-outline badge-primary badge-sm"><%= Current.user.name %></span>
+      <% role_labels = Current.user.user_campuses.map(&:role_label).uniq %>
+      <% role_labels.each do |label| %>
+        <span class="badge badge-ghost badge-sm"><%= label %></span>
+      <% end %>
+    </div>
+    <p class="mt-3 text-xs text-base-content/50">
+      这里只能修改登录密码。分管校区、分管年级和权限由超级管理员在「用户管理」中维护，不能在自助页面修改。
+    </p>
+  </div>
+
+  <%= form_with url: admin_account_path, method: :patch, scope: :user, class: "wt-surface space-y-4 p-4" do |form| %>
+    <% if Current.user.errors.any? %>
+      <div class="rounded-box border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
+        <% Current.user.errors.full_messages.each do |message| %>
+          <p><%= message %></p>
+        <% end %>
+      </div>
+    <% end %>
+
+    <div>
+      <%= form.label :current_password, "当前密码", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.password_field :current_password, class: "input input-sm w-full", required: true, autocomplete: "current-password" %>
+    </div>
+
+    <div>
+      <%= form.label :password, "新密码", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.password_field :password, class: "input input-sm w-full", required: true, autocomplete: "new-password" %>
+    </div>
+
+    <div>
+      <%= form.label :password_confirmation, "确认新密码", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.password_field :password_confirmation, class: "input input-sm w-full", required: true, autocomplete: "new-password" %>
+    </div>
+
+    <div class="flex justify-end">
+      <%= form.submit "保存新密码", class: "btn btn-sm btn-primary" %>
+    </div>
+  <% end %>
+</div>

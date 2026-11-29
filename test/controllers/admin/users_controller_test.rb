@@ -12,6 +12,58 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /超级管理员/
   end
 
+  test "index lists users without any campus assignment" do
+    User.create!(name: "未分配校区用户", password: "password")
+
+    get admin_users_path
+
+    assert_response :success
+    assert_select "td", text: /未分配校区用户/
+    assert_select "tr", text: /未分配校区用户/ do
+      assert_select ".badge", text: "未授权"
+    end
+  end
+
+  test "index lists users with a campus but no grade assignment" do
+    grade_less = User.create!(name: "未分配年级用户", password: "password")
+    UserCampuse.create!(user: grade_less, campuse: campuses(:campuse_1), role: "manager", grade_ids: [])
+
+    get admin_users_path
+
+    assert_response :success
+    assert_select "tr", text: /未分配年级用户/ do
+      assert_select "td", text: /不限年级/
+    end
+  end
+
+  test "index hides users assigned only to another school" do
+    other_campus = School.create!(name: "其他学校").campuses.create!(name: "其他校区")
+    other_user = User.create!(name: "其他学校用户", password: "password")
+    UserCampuse.create!(user: other_user, campuse: other_campus, role: "manager", grade_ids: [])
+
+    get admin_users_path
+
+    assert_response :success
+    assert_select "td", text: /其他学校用户/, count: 0
+  end
+
+  test "grants a campus to an unassigned user" do
+    stray = User.create!(name: "待授权用户", password: "password")
+
+    put admin_user_path(stray), params: { user: {
+      name: "待授权用户",
+      user_campuses_attributes: { "0" => {
+        campuse_id: campuses(:campuse_1).id, role: "manager", grade_ids: [ grades(:grade_8).id ]
+      } }
+    } }
+
+    assert_redirected_to admin_users_path
+    user_campuse = stray.reload.user_campuses.sole
+    assert_equal schools(:school_1), user_campuse.school
+    assert_equal "manager", user_campuse.role
+    assert_equal [ grades(:grade_8).id ], user_campuse.grade_ids
+  end
+
   test "index renders authorization rows wired for campus and grade filtering" do
     get admin_users_path
 
@@ -81,6 +133,47 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_users_path
     assert_equal "改名", user.reload.name
     assert user.authenticate("newpassword")
+  end
+
+  test "cannot change another super admin's password" do
+    other_admin = User.create!(name: "admin2", password: "password")
+    UserCampuse.create!(user: other_admin, campuse: campuses(:campuse_1), role: "admin", grade_ids: [])
+    assert other_admin.super_admin?
+
+    put admin_user_path(other_admin), params: { user: { name: "admin2", password: "newpassword" } }
+
+    assert_redirected_to admin_users_path
+    assert_match "不能修改其他超级管理员的密码", flash[:alert]
+    assert other_admin.reload.authenticate("password")
+    assert_not other_admin.authenticate("newpassword")
+  end
+
+  test "can still edit another super admin's name without the password" do
+    other_admin = User.create!(name: "admin2", password: "password")
+    UserCampuse.create!(user: other_admin, campuse: campuses(:campuse_1), role: "admin", grade_ids: [])
+
+    put admin_user_path(other_admin), params: { user: { name: "改过的超管" } }
+
+    assert_redirected_to admin_users_path
+    assert_equal "改过的超管", other_admin.reload.name
+  end
+
+  test "can change own password from user management" do
+    put admin_user_path(users(:one)), params: { user: { password: "newpassword" } }
+
+    assert_redirected_to admin_users_path
+    assert users(:one).reload.authenticate("newpassword")
+  end
+
+  test "hides the password field when editing another super admin" do
+    other_admin = User.create!(name: "admin2", password: "password")
+    UserCampuse.create!(user: other_admin, campuse: campuses(:campuse_1), role: "admin", grade_ids: [])
+
+    get admin_users_path
+
+    assert_response :success
+    assert_select "form[action='#{admin_user_path(other_admin)}'] input[name='user[password]']", count: 0
+    assert_select "form[action='#{admin_user_path(users(:two))}'] input[name='user[password]']", count: 1
   end
 
   test "update lets the password stay unchanged when blank" do

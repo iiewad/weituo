@@ -24,4 +24,10 @@ class User < ApplicationRecord
   def has_role_by_campuse_id(campuse_id, role)
     user_campuses.where(campuse_id:).collect(&:role).include?(role)
   end
+
+  # 登录密码是账号级（跨校区、跨学校共用），只要在任一校区有 admin 角色，
+  # 就按超级管理员对待：其他管理员不能重置其密码，只能由本人自助修改。
+  def super_admin?
+    user_campuses.any? { |user_campuse| user_campuse.role == "admin" }
+  end
 end
