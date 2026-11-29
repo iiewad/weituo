@@ -21,6 +21,13 @@
     <div class="weui-cell__bd">当前学期</div>
     <div class="weui-cell__ft"><%= Current.semester&.name || "未设置" %></div>
   </div>
+  <% genre_permissions = grade_director_genre_labels %>
+  <% if genre_permissions.any? %>
+    <div class="weui-cell">
+      <div class="weui-cell__bd">我的班型权限</div>
+      <div class="weui-cell__ft"><%= genre_permissions.join(" / ") %></div>
+    </div>
+  <% end %>
 </div>
 
 <% unless Current.semester %>

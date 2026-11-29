@@ -69,7 +69,7 @@
                     <span class="badge badge-ghost badge-sm"><%= user_campuse.role_label %></span>
                     <%
                       grade_names = Array(user_campuse.grade_ids).map { |id| @grades_by_id[id.to_i]&.name }.compact
-                      genre_names = Array(user_campuse.genre_ids).map { |code| SemesterKlass::GENRE_MAP_REVERSE[code] }.compact
+                      genre_names = genre_labels(user_campuse.genre_ids)
                     %>
                     <span class="text-xs <%= grade_names.any? ? "text-base-content/60" : "text-base-content/40" %>">
                       <%= grade_names.any? ? grade_names.join("、") : "不限年级" %>

@@ -12,6 +12,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: "最近班级"
     assert_select "h2", text: "最近学员"
     assert_select "a[href='#{admin_students_path}']"
+    assert_select "#grade-director-genres", count: 0
     assert_select "a[href='#{admin_semester_klasses_path}']"
     assert_select "a[href='#{admin_statistics_reports_path}']"
   end
@@ -71,6 +72,8 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']", count: 0
     assert_select "dialog#guide-wizard", count: 0
     assert_select "a[href='#{admin_teachers_path}']", count: 0
+    assert_select "#grade-director-genres", text: /提高班/
+    assert_match "授权班型 提高班", response.body
   end
 
   private

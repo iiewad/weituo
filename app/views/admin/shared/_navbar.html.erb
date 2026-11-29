@@ -30,6 +30,14 @@
           <span class="text-base-content/50">学期</span>
           <span class="font-semibold"><%= semester&.name || "未设置" %></span>
         </div>
+        <% current_genre_labels = grade_director_genre_labels %>
+        <% if current_genre_labels.any? %>
+          <div id="grade-director-genres" class="flex items-center gap-2 whitespace-nowrap rounded-full border border-base-300/70 bg-base-200/60 px-3 py-1.5 text-xs">
+            <span class="h-2 w-2 rounded-full bg-warning"></span>
+            <span class="text-base-content/50">班型</span>
+            <span class="font-semibold"><%= current_genre_labels.join(" / ") %></span>
+          </div>
+        <% end %>
       </div>
 
       <div class="dropdown dropdown-end ml-1">

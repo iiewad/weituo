@@ -11,6 +11,7 @@ class Mobile::HomeControllerTest < ActionDispatch::IntegrationTest
     assert_match campuses(:campuse_1).name, response.body
     assert_select "a[href='#{mobile_semester_klasses_path}']"
     assert_select "a[href='#{mobile_students_path}']"
+    assert_select ".weui-cell", text: /我的班型权限/, count: 0
   end
 
   test "workbench still renders when the campus has no semester" do
@@ -42,4 +43,25 @@ class Mobile::HomeControllerTest < ActionDispatch::IntegrationTest
     assert_match "未授权", flash[:alert]
     assert_equal campuses(:campuse_1).id, session[:current_campuse_id]
   end
+
+  test "workbench shows the grade director's genre permissions" do
+    director = create_grade_director
+    sign_in_as director
+
+    get mobile_root_path
+
+    assert_response :success
+    assert_select ".weui-cell", text: /我的班型权限/
+    assert_match "提高班", response.body
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "年级主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
 end
