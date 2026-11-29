@@ -209,6 +209,17 @@ stateDiagram-v2
 
 Kamal，配置见 `config/deploy.yml`；生产使用 4 个 MySQL 库（主库 + cache / queue / cable），连接串由 `*_DATABASE_URL` secrets 提供，后三者通过 `config/database.yml` 的 `migrations_paths` 各自管理迁移（这些目录当前尚未在仓库中创建）。Solid Queue 跑在 Puma 进程内（`SOLID_QUEUE_IN_PUMA`）。
 
+错误上报：接入了 Sentry（`sentry-rails`），只在 production 生效，不做性能采样。DSN 放在 Rails credentials 的 `sentry.dsn`：
+
+```
+bin/rails credentials:edit
+# 加入：
+sentry:
+  dsn: https://<key>@o<org>.ingest.sentry.io/<project>
+```
+
+不需要额外的部署 secret。上报前由 `app/models/sentry_scrubber.rb` 统一脱敏——请求体、查询串与 breadcrumb 里含 name / phone / address / remark / guardian 等字段一律替换为 `[Filtered]`，用户只保留账号 id。
+
 CI/CD：`.github/workflows/ci.yml` 在 PR 和 push `main` 时跑 `bin/ci`；`.github/workflows/cd.yml` 由 **CI 在 main 上成功完成后**触发 `kamal redeploy`，并固定签出 CI 验证过的那个 commit。推送 `main` 会触发部署，请谨慎。
 
 镜像仓库为阿里云 ACR 个人版，不接受 OCI attestation manifest，因此 `config/deploy.yml` 关闭了 buildx 的 `provenance` / `sbom`。

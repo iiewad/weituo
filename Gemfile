@@ -74,3 +74,5 @@ gem "caxlsx"
 gem "redcarpet"
 
 gem "roo", "~> 4.0"
+
+gem "sentry-rails", "~> 7.3"

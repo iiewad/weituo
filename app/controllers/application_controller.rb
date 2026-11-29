@@ -6,9 +6,16 @@ class ApplicationController < ActionController::Base
   # Changes to the importmap will invalidate the etag for HTML responses
   stale_when_importmap_changes
 
+  before_action :set_sentry_user, if: :authenticated?
+
   helper_method :bootstrap_mode?
 
   private
+    # Sentry 只记录账号 id（姓名、ip 等由 SentryScrubber 去掉），方便按账号定位问题
+    def set_sentry_user
+      Sentry.set_user(id: Current.user&.id) if defined?(Sentry)
+    end
+
     # 系统尚无任何校区（初始部署或校区刚被全部删除）时为引导模式：
     # 允许已登录用户进入「学校管理」创建校区，否则将永远无法恢复配置
     def bootstrap_mode?
