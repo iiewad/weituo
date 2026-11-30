@@ -21,6 +21,8 @@ class Semester < ApplicationRecord
   has_many :grade_subjects, dependent: :destroy
   # 学期删除后预留记录失去目标，一并删除，否则外键会拦住学期管理页的学期删除
   has_many :reservations, dependent: :destroy
+  # 特殊学员排除按学期生效；学期删除时一并删除，否则外键会拦住学期删除
+  has_many :student_exclusions, dependent: :destroy
   # 学员的入学学期；学期删除时置空，不删学员
   has_many :students, class_name: "Student", foreign_key: :in_semester_id, dependent: :nullify, inverse_of: :in_semester
 
