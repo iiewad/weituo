@@ -12,6 +12,12 @@ class Student < ApplicationRecord
   scope :active, -> { where(deleted_at: nil) }
   scope :deleted, -> { where.not(deleted_at: nil) }
 
+  # 同校区内在册学员中出现 2 次及以上的姓名，用于「重名学员」筛选；
+  # 按姓名判定（与 name_seq 按校区+姓名+序号的唯一口径一致），不含已删除学员。
+  def self.duplicate_names_in(campuse_id)
+    active.where(campuse_id: campuse_id).group(:name).having("COUNT(*) > 1").select(:name)
+  end
+
   belongs_to :day_school, optional: true
   belongs_to :campuse
   belongs_to :grade, optional: true

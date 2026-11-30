@@ -145,6 +145,20 @@ class StudentTest < ActiveSupport::TestCase
     assert_equal "七年级 · 序号 2", second.identity_detail
   end
 
+  test "duplicate_names_in returns only names repeated among active students" do
+    campuse = campuses(:campuse_1)
+    first = Student.create!(name: "重名查询", campuse:, grade: grades(:grade_7))
+    second = Student.create!(name: "重名查询", campuse:, grade: grades(:grade_7))
+    Student.create!(name: "唯一姓名", campuse:, grade: grades(:grade_7))
+    deleted = Student.create!(name: "半个重名", campuse:, grade: grades(:grade_7))
+    deleted.soft_delete!
+
+    names = Student.duplicate_names_in(campuse.id)
+
+    assert_equal [ "重名查询" ], names.pluck(:name)
+    assert_equal [ first.id, second.id ], Student.where(name: names).order(:id).pluck(:id)
+  end
+
   test "renaming keeps the name sequence when it is free" do
     campuse = campuses(:campuse_1)
     student = Student.create!(name: "旧名", campuse:, grade: grades(:grade_7))

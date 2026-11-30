@@ -23,7 +23,7 @@
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
   <% filters.each do |label, filter, count, track, bar| %>
     <% active = params[:filter].to_s == filter.to_s %>
-    <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence, q: params[:q]&.to_unsafe_h, per_page: @per_page),
+    <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only), q: params[:q]&.to_unsafe_h, per_page: @per_page),
           class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
       <p class="text-xs text-base-content/50"><%= label %></p>
       <p class="mt-1 text-2xl font-semibold"><%= count %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
@@ -37,6 +37,7 @@
 </div>
 
 <% list_state = { filter: params[:filter].presence, manager: @manager_filter.presence, per_page: @per_page,
+                  duplicate: ("1" if @duplicate_only),
                   q: params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : params[:q] }.compact %>
 
 <%= form_with url: promote_admin_students_path, method: :post, id: "bulk-promote-form", class: "hidden" do |form| %>
@@ -185,6 +186,7 @@
   page_params = {
     filter: params[:filter].presence,
     manager: @manager_filter.presence,
+    duplicate: ("1" if @duplicate_only),
     q: params[:q]&.to_unsafe_h,
     per_page: @per_page
   }.compact
@@ -202,6 +204,7 @@
     <%= form_with url: admin_students_path, method: :get, class: "flex items-center gap-1.5" do %>
       <%= hidden_field_tag :filter, params[:filter] if params[:filter].present? %>
       <%= hidden_field_tag :manager, @manager_filter if @manager_filter.present? %>
+      <%= hidden_field_tag :duplicate, "1" if @duplicate_only %>
       <% (params[:q] || {}).each do |key, value| %>
         <%= hidden_field_tag "q[#{key}]", value %>
       <% end %>

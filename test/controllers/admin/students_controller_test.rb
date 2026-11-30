@@ -133,6 +133,33 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_7_1).id}"
   end
 
+  test "index duplicate checkbox lists every student in a same-name group and keeps the state" do
+    first = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    second = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_8))
+    unique = Student.create!(name: "不重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+
+    get admin_students_path(duplicate: "1", per_page: 50)
+
+    assert_response :success
+    assert_select "tr#student-row-#{first.id}"
+    assert_select "tr#student-row-#{second.id}"
+    assert_select "tr#student-row-#{unique.id}", count: 0
+    assert_select "input[name='duplicate'][value='1'][checked]"
+    assert_select "a[href*='duplicate=1'][href*='per_page=50']", minimum: 1
+  end
+
+  test "index duplicate checkbox ignores soft-deleted students" do
+    active = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    deleted = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    deleted.soft_delete!
+
+    get admin_students_path(duplicate: "1")
+
+    assert_response :success
+    assert_select "tr#student-row-#{active.id}", count: 0
+    assert_select "tr#student-row-#{deleted.id}", count: 0
+  end
+
   test "index renders a detail drawer with the student's class history" do
     student = students(:student_7_1)
     student.update!(remark: "家长要求每节课反馈")

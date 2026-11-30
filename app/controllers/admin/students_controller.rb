@@ -21,6 +21,8 @@ class Admin::StudentsController < AdminController
     @manager_filter = normalize_manager_filter(params[:manager])
     @manager_filter_options = manager_filter_options
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
+    @duplicate_only = params[:duplicate] == "1"
+    scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
     base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
     @per_page = PER_PAGE_OPTIONS.include?(params[:per_page].to_i) ? params[:per_page].to_i : DEFAULT_PER_PAGE
@@ -235,6 +237,7 @@ class Admin::StudentsController < AdminController
       {
         filter: params[:filter].presence,
         manager: @manager_filter.presence,
+        duplicate: ("1" if @duplicate_only),
         per_page: params[:per_page].presence,
         q: q
       }.compact
