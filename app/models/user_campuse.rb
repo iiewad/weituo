@@ -11,12 +11,14 @@ class UserCampuse < ApplicationRecord
   }.freeze
 
   scope :grade_directors, -> { where(role: "grade_director") }
+  # 学员「管理人」：管理员与年级主任都按年级 + 班型归属学员
+  scope :student_managers, -> { where(role: %w[grade_director manager]) }
 
   validates :campuse_id, uniqueness: { scope: :user_id }
   validates :role, presence: true, inclusion: { in: ROLES.keys.map(&:to_s) }
   validate :grade_director_scope_present, if: :grade_director?
-  validate :grade_director_genres_valid, if: :grade_director?
-  validate :grade_director_slot_available, if: :grade_director?
+  validate :manager_genres_valid, if: :student_manager?
+  validate :manager_slot_available, if: :student_manager?
 
   before_validation :fill_school_from_campuse
   before_validation :clear_genre_ids_for_other_roles
@@ -34,12 +36,16 @@ class UserCampuse < ApplicationRecord
     role == "grade_director"
   end
 
+  def student_manager?
+    grade_director? || role == "manager"
+  end
+
   # 表单提交的多选年级会带上空字符串，统一存成整数数组
   def grade_ids=(value)
     super(Array(value).reject(&:blank?).map(&:to_i).uniq)
   end
 
-  # 班型授权只对年级主任生效，存班型代码（TG / JY / XZ / XQ / CC）
+  # 班型授权只对管理员与年级主任生效，存班型代码（TG / JY / XZ / XQ / CC）
   def genre_ids=(value)
     super(Array(value).reject(&:blank?).map(&:to_s).uniq)
   end
@@ -61,7 +67,7 @@ class UserCampuse < ApplicationRecord
     # JSON 授权仍是业务事实来源；这里同步唯一槽位表，用数据库唯一索引兜住并发写入。
     def sync_grade_director_scopes
       grade_director_scopes.delete_all
-      return unless grade_director?
+      return unless student_manager?
 
       valid_grade_ids = Grade.where(campuse_id:).pluck(:id) & Array(grade_ids).map(&:to_i)
       rows = valid_grade_ids.product(Array(genre_ids)).map do |grade_id, genre|
@@ -76,7 +82,7 @@ class UserCampuse < ApplicationRecord
       end
       GradeDirectorScope.insert_all!(rows) if rows.any?
     rescue ActiveRecord::RecordNotUnique
-      errors.add(:genre_ids, "年级与班型已被其他年级主任占用")
+      errors.add(:genre_ids, "年级与班型已被其他管理人占用")
       throw :abort
     end
 
@@ -129,7 +135,7 @@ class UserCampuse < ApplicationRecord
     end
 
     def clear_genre_ids_for_other_roles
-      self.genre_ids = [] unless grade_director?
+      self.genre_ids = [] unless student_manager?
     end
 
     def grade_director_scope_present
@@ -137,24 +143,24 @@ class UserCampuse < ApplicationRecord
       errors.add(:genre_ids, "年级主任至少选择一个班型") if Array(genre_ids).empty?
     end
 
-    def grade_director_genres_valid
+    def manager_genres_valid
       invalid = Array(genre_ids) - SemesterKlass::GENRE_MAP.values
       errors.add(:genre_ids, "包含无效班型") if invalid.any?
     end
 
-    def grade_director_slot_available
+    def manager_slot_available
       return if campuse_id.blank?
 
       mine = Array(grade_ids).map(&:to_i).product(Array(genre_ids))
       return if mine.empty?
 
-      UserCampuse.grade_directors.where(campuse_id:).where.not(id:).each do |other|
+      UserCampuse.student_managers.where(campuse_id:).where.not(id:).each do |other|
         next if other.marked_for_destruction?
 
         theirs = Array(other.grade_ids).map(&:to_i).product(Array(other.genre_ids))
         next if (mine & theirs).empty?
 
-        errors.add(:genre_ids, "年级与班型已被其他年级主任占用")
+        errors.add(:genre_ids, "年级与班型已被其他管理人占用")
         break
       end
     end

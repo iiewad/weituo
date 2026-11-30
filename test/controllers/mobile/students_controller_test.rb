@@ -52,6 +52,19 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "手机归属主任"
   end
 
+  test "shows a manager-role manager as the student's manager" do
+    manager = User.create!(name: "手机归属管理员", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    get mobile_students_path(q: { name_cont: "7_学生1" })
+
+    assert_response :success
+    assert_includes response.body, "管理人 手机归属管理员"
+  end
+
   test "unknown student filter is ignored" do
     get mobile_students_path(filter: "deleted")
 

@@ -26,14 +26,14 @@ export default class extends Controller {
     this.toggleGenresFor(event.currentTarget.closest(".nested-fields"))
   }
 
-  // 班型授权只对年级主任有意义：切换角色时显示/隐藏并清空非年级主任的勾选
+  // 班型授权只对管理员与年级主任有意义：切换角色时显示/隐藏并清空其他角色的勾选
   toggleGenresFor(row) {
     if (!row) return
     const role = row.querySelector('[data-user-campuses-target="role"]')
     const section = row.querySelector('[data-user-campuses-target="genreSection"]')
     if (!role || !section) return
 
-    const visible = role.value === "grade_director"
+    const visible = role.value === "grade_director" || role.value === "manager"
     section.classList.toggle("hidden", !visible)
     if (!visible) {
       section.querySelectorAll("input[type='checkbox']").forEach((checkbox) => {

@@ -131,7 +131,37 @@ class GradeDirectorAssignmentTest < ActiveSupport::TestCase
     assert_nil assignments[students(:student_7_2).id]
   end
 
+  test "manager with matching grade and genre is the student's manager" do
+    manager = create_manager("管理员甲", genres: [ "TG" ])
+
+    assert_equal manager, @student.grade_director
+  end
+
+  test "highest genre manager wins over a lower genre grade director" do
+    create_director("提高班主任", genres: [ "TG" ])
+    jy_manager = create_manager("精英管理员", genres: [ "JY" ])
+    klass = create_klass(genre: "JY")
+    KlassStudent.create!(semester_klass: klass, student: @student, status: "in")
+
+    assert_equal jy_manager, @student.grade_director
+  end
+
+  test "manager with no matching genre leaves the student unassigned" do
+    create_manager("管理员甲", genres: [ "JY" ])
+
+    assert_nil @student.grade_director
+  end
+
   private
+    def create_manager(name, genres:, grades: [ grades(:grade_7).id ])
+      user = User.create!(name:, password: "password")
+      UserCampuse.create!(
+        user:, campuse: @campuse, role: "manager",
+        grade_ids: grades, genre_ids: genres
+      )
+      user
+    end
+
     def create_director(name, genres:, grades: [ grades(:grade_7).id ])
       user = User.create!(name:, password: "password")
       UserCampuse.create!(

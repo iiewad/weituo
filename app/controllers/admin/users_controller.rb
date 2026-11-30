@@ -163,14 +163,14 @@ class Admin::UsersController < AdminController
             SemesterKlass.where(campuse_id: Current.campuse.id, semester_id: Current.semester.id)
           ).count,
           student_count: access.editable_students(Student).active.count,
-          managed_count: grant.grade_director? ? managed_counts[user.id].to_i : nil
+          managed_count: grant.student_manager? ? managed_counts[user.id].to_i : nil
         }
       end
     end
 
-    # 当前校区当前学期的学员管理人分布，一次计算供所有年级主任复用。
+    # 当前校区当前学期的学员管理人分布，一次计算供所有管理人复用。
     def managed_student_counts
-      return {} unless UserCampuse.grade_directors.where(campuse_id: Current.campuse.id).exists?
+      return {} unless UserCampuse.student_managers.where(campuse_id: Current.campuse.id).exists?
 
       student_ids = Student.active.where(campuse_id: Current.campuse.id).pluck(:id)
       GradeDirectorAssignment
@@ -256,13 +256,13 @@ class Admin::UsersController < AdminController
       true
     end
 
-    # 班型授权只对年级主任生效：其他角色清空，班型代码按固定五项收敛
+    # 班型授权只对管理员与年级主任生效：其他角色清空，班型代码按固定五项收敛
     def sanitize_genre_ids!
       rows = params.dig(:user, :user_campuses_attributes)
       return unless rows
 
       rows.each_value do |row|
-        if row[:role] == "grade_director"
+        if %w[grade_director manager].include?(row[:role])
           row[:genre_ids] = Array(row[:genre_ids]).map(&:to_s)
             .select { |code| SemesterKlass::GENRE_MAP.value?(code) }.uniq
         else

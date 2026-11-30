@@ -41,7 +41,7 @@ class Admin::StudentsController < AdminController
       .includes(:rich_text_reason)
       .index_by(&:student_id)
     # 管理人筛选已经算过一遍全量归属，这里直接复用，避免重复 pluck 与 Ruby 排序。
-    @grade_directors_by_student =
+    @managers_by_student =
       if @manager_assignments
         @manager_assignments.slice(*student_ids)
       else
@@ -263,24 +263,24 @@ class Admin::StudentsController < AdminController
     end
 
     # 「管理人」筛选只影响展示，不改变授权年级内的可编辑范围。
-    # 可多选，取值：mine（我为管理人）/ unassigned（未分配管理人）/ 年级主任 id。
+    # 可多选，取值：mine（我为管理人）/ unassigned（未分配管理人）/ 管理人 id。
     def normalize_manager_filter(values)
       Array(values).map(&:to_s).select do |value|
         %w[mine unassigned].include?(value) ||
-          (value.match?(/\A\d+\z/) && grade_director_grants.any? { |grant| grant.user_id == value.to_i })
+          (value.match?(/\A\d+\z/) && student_manager_grants.any? { |grant| grant.user_id == value.to_i })
       end
     end
 
     def manager_filter_options
       options = [ [ "未分配管理人", "unassigned" ] ]
-      options.unshift([ "我为管理人", "mine" ]) if grade_director?
-      directors = grade_director_grants.map(&:user).uniq
-      directors = directors.reject { |user| user == Current.user } if grade_director?
-      options + directors.sort_by(&:name).map { |user| [ user.name, user.id.to_s ] }
+      options.unshift([ "我为管理人", "mine" ]) if grade_director? || access.manager?
+      managers = student_manager_grants.map(&:user).uniq
+      managers = managers.reject { |user| user == Current.user } if grade_director? || access.manager?
+      options + managers.sort_by(&:name).map { |user| [ user.name, user.id.to_s ] }
     end
 
-    def grade_director_grants
-      @grade_director_grants ||= UserCampuse.grade_directors
+    def student_manager_grants
+      @student_manager_grants ||= UserCampuse.student_managers
         .where(campuse_id: Current.campuse.id)
         .joins(:user).where(users: { archived_at: nil })
         .includes(:user)

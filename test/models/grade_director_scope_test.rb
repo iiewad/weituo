@@ -21,10 +21,27 @@ class GradeDirectorScopeTest < ActiveSupport::TestCase
     assert_equal [ [ grades(:grade_8).id, "JY" ] ], scopes_for(@grant).pluck(:grade_id, :genre)
   end
 
-  test "clears scopes when the role is no longer a grade director" do
+  test "keeps scopes when the role changes to manager" do
     @grant.update!(role: "manager")
 
+    assert_equal [ [ grades(:grade_7).id, "TG" ] ], scopes_for(@grant).pluck(:grade_id, :genre)
+  end
+
+  test "clears scopes when the role changes to super admin" do
+    @grant.update!(role: "admin")
+
     assert_empty scopes_for(@grant)
+  end
+
+  test "mirrors manager grants too" do
+    manager = User.create!(name: "槽位管理员", password: "password")
+    grant = UserCampuse.create!(
+      user: manager, campuse: @campuse, role: "manager",
+      grade_ids: [ grades(:grade_8).id ], genre_ids: [ "JY" ]
+    )
+
+    assert_equal [ [ @campuse.id, grades(:grade_8).id, "JY" ] ],
+      scopes_for(grant).pluck(:campuse_id, :grade_id, :genre)
   end
 
   test "clears scopes when the grant is destroyed" do
@@ -33,7 +50,7 @@ class GradeDirectorScopeTest < ActiveSupport::TestCase
     assert_equal 0, GradeDirectorScope.where(user_campuse_id: @grant.id).count
   end
 
-  test "the database rejects a second director on the same slot" do
+  test "the database rejects a second grant on the same slot" do
     other_user = User.create!(name: "并发主任", password: "password")
     other_grant = UserCampuse.create!(
       user: other_user, campuse: @campuse, role: "manager",
@@ -58,7 +75,7 @@ class GradeDirectorScopeTest < ActiveSupport::TestCase
       )
     end
 
-    assert_includes error.record.errors[:genre_ids], "年级与班型已被其他年级主任占用"
+    assert_includes error.record.errors[:genre_ids], "年级与班型已被其他管理人占用"
   end
 
   private

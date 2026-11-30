@@ -65,6 +65,22 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "1", managed_label.next_element.text.strip
   end
 
+  test "permission preview counts the students managed by a manager" do
+    manager = User.create!(name: "管理学员的管理员", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    get admin_users_path
+
+    assert_response :success
+    drawer = Nokogiri::HTML(response.body).at_css("#drawer-user-permissions-#{manager.id}").parent
+    assert_includes drawer.text, "管理员"
+    managed_label = drawer.css("p").find { |paragraph| paragraph.text.include?("管理学员（按最高班型归属）") }
+    assert_equal "1", managed_label.next_element.text.strip
+  end
+
   test "index hides users assigned only to another school" do
     other_campus = School.create!(name: "其他学校").campuses.create!(name: "其他校区")
     other_user = User.create!(name: "其他学校用户", password: "password")
@@ -375,6 +391,24 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     user_campuse = User.find_by!(name: "年级主任用户").user_campuses.sole
     assert_equal [ "TG", "JY" ], user_campuse.genre_ids
     assert_equal "年级主任", user_campuse.role_label
+  end
+
+  test "create stores genre authorization for a manager without assigning classes" do
+    assert_no_enqueued_jobs only: GradeDirectorClassAssignmentJob do
+      post admin_users_path, params: { user: {
+        name: "带班型的管理员", password: "password",
+        user_campuses_attributes: { "0" => {
+          campuse_id: campuses(:campuse_1).id, role: "manager",
+          grade_ids: [ grades(:grade_7).id.to_s ], genre_ids: [ "TG" ]
+        } }
+      } }
+    end
+
+    assert_redirected_to admin_users_path
+    user_campuse = User.find_by!(name: "带班型的管理员").user_campuses.sole
+    assert_equal "manager", user_campuse.role
+    assert_equal [ "TG" ], user_campuse.genre_ids
+    assert user_campuse.student_manager?
   end
 
   test "create rejects a grade director whose grade and genre are already taken" do

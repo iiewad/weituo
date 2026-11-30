@@ -77,7 +77,7 @@ class UserCampuseTest < ActiveSupport::TestCase
     )
 
     assert_not duplicate.valid?
-    assert_includes duplicate.errors[:genre_ids], "年级与班型已被其他年级主任占用"
+    assert_includes duplicate.errors[:genre_ids], "年级与班型已被其他管理人占用"
   end
 
   test "grade director can take a different genre in the same grade" do
@@ -91,7 +91,7 @@ class UserCampuseTest < ActiveSupport::TestCase
     assert another.valid?
   end
 
-  test "non grade director roles drop genre authorization" do
+  test "manager keeps genre authorization" do
     uc = UserCampuse.new(
       user: User.create!(name: "普通管理员", password: "password"),
       campuse: campuses(:campuse_1), role: "manager",
@@ -99,7 +99,43 @@ class UserCampuseTest < ActiveSupport::TestCase
     )
 
     assert uc.valid?
+    assert_equal [ "TG" ], uc.genre_ids
+    assert uc.student_manager?
+  end
+
+  test "manager without genres is valid" do
+    uc = UserCampuse.new(
+      user: User.create!(name: "校务管理员", password: "password"),
+      campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+
+    assert uc.valid?
+    assert_equal [], Array(uc.genre_ids)
+  end
+
+  test "super admin drops genre authorization" do
+    uc = UserCampuse.new(
+      user: User.create!(name: "超级管理员乙", password: "password"),
+      campuse: schools(:school_1).campuses.create!(name: "第四校区"), role: "admin",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    assert uc.valid?
     assert_equal [], uc.genre_ids
+    assert_not uc.student_manager?
+  end
+
+  test "manager and grade director cannot take the same slot" do
+    create_director(name: "主任甲", grades: [ grades(:grade_7).id ], genres: [ "TG" ])
+    duplicate = UserCampuse.new(
+      user: User.create!(name: "管理员乙", password: "password"),
+      campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    assert_not duplicate.valid?
+    assert_includes duplicate.errors[:genre_ids], "年级与班型已被其他管理人占用"
   end
 
   private

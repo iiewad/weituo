@@ -52,12 +52,12 @@
       <%= form.select :role, role_options, { prompt: existing_admin ? nil : "选择角色" },
             { class: "select select-sm w-full", required: !existing_admin, disabled: existing_admin,
               data: { action: "change->user-campuses#toggleGenres", user_campuses_target: "role" } } %>
-      <p class="mt-1 text-[11px] leading-tight text-base-content/40"><%= existing_admin ? "超级管理员授权仅超级管理员可修改。" : "超级管理员可进入系统设置；管理员可维护学期、年级科目、日校、用户与教师，但不能授予超级管理员；年级主任按授权班型开设并管理自己创建的班。" %></p>
+      <p class="mt-1 text-[11px] leading-tight text-base-content/40"><%= existing_admin ? "超级管理员授权仅超级管理员可修改。" : "超级管理员可进入系统设置；管理员可维护学期、年级科目、日校、用户与教师，但不能授予超级管理员；管理员与年级主任可按授权班型管理学员，年级主任还可按授权班型开设并管理自己创建的班。" %></p>
     </div>
 
     <fieldset class="sm:col-span-2" data-user-campuses-target="genreSection">
       <legend class="mb-1 text-xs font-medium text-base-content/60">
-        授权班型 <span class="font-normal text-base-content/40">（仅年级主任需要选择；同一年级同一班型只能授权一位年级主任）</span>
+        授权班型 <span class="font-normal text-base-content/40">（管理员、年级主任可按授权班型管理学员；同一年级同一班型只能授权一位管理人）</span>
       </legend>
       <%= form.hidden_field :genre_ids, value: "", multiple: true, id: nil %>
       <div class="flex flex-wrap gap-1.5">

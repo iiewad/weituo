@@ -131,6 +131,41 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='manager[]'][value='#{director.id}']", count: 0
   end
 
+  test "manager can be selected in the manager filter" do
+    manager = create_manager
+    assigned = students(:student_7_1)
+    unassigned = students(:student_7_2)
+
+    get admin_students_path(manager: manager.id)
+
+    assert_response :success
+    assert_select "tr#student-row-#{assigned.id}"
+    assert_select "tr#student-row-#{unassigned.id}", count: 0
+    assert_select "input[name='manager[]'][value='#{manager.id}'][checked]"
+  end
+
+  test "manager can filter to their own students" do
+    manager = create_manager
+    sign_in_as manager
+
+    get admin_students_path(manager: "mine")
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}"
+    assert_select "tr#student-row-#{students(:student_7_2).id}", count: 0
+    assert_select "input[name='manager[]'][value='mine'][checked][aria-label='我为管理人']"
+    assert_select "input[name='manager[]'][value='#{manager.id}']", count: 0
+  end
+
+  test "student index shows the manager as manager" do
+    manager = create_manager
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{manager.name}/
+  end
+
   test "index accepts multiple grade checkboxes" do
     get admin_students_path(q: { grade_id_in: [ grades(:grade_7).id, grades(:grade_8).id ] })
 
@@ -905,6 +940,15 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       user = User.create!(name: "年级主任#{User.count}", password: "password")
       UserCampuse.create!(
         user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: genres
+      )
+      user
+    end
+
+    def create_manager(genres: [ "TG" ])
+      user = User.create!(name: "管理员#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "manager",
         grade_ids: [ grades(:grade_7).id ], genre_ids: genres
       )
       user

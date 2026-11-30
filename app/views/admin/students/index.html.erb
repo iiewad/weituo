@@ -130,7 +130,7 @@
             <% end %>
           </td>
           <td><span class="badge badge-outline badge-primary badge-sm"><%= student.grade&.name || "—" %></span></td>
-          <td class="whitespace-nowrap text-xs text-base-content/70"><%= @grade_directors_by_student[student.id]&.name || "—" %></td>
+          <td class="whitespace-nowrap text-xs text-base-content/70"><%= @managers_by_student[student.id]&.name || "—" %></td>
           <td class="text-base-content/70"><%= student.day_school&.name || "—" %></td>
           <td class="text-base-content/70"><%= student.day_school_class_name.presence || "—" %></td>
           <td><span class="badge badge-ghost badge-sm"><%= student.layer.presence || "—" %></span></td>
@@ -152,7 +152,7 @@
                     drawer_src: drawer_admin_student_path(student),
                     drawer_frame_id: student_drawer_frame_id(student) %>
               <% if access.can?(:request_student_exclusion) && !student.deleted? && exclusion.nil? &&
-                    (access.admin? || access.manager? || @grade_directors_by_student[student.id] == Current.user) %>
+                    (access.admin? || access.manager? || @managers_by_student[student.id] == Current.user) %>
                 <%= link_to "申请排除", admin_student_exclusions_path(student_id: student.id),
                       class: "btn btn-xs btn-ghost text-warning" %>
               <% end %>
