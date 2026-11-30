@@ -105,6 +105,9 @@ Rails.application.routes.draw do
     resources :audit_logs, only: [ :index ]
     resource :account, only: [ :edit, :update ], controller: "accounts"
     resources :semesters, only: [ :index, :create, :update, :destroy ]
+    get "semester_setup", to: "semester_setup#show", as: :semester_setup
+    post "semester_setup/create_semester", to: "semester_setup#create_semester", as: :semester_setup_create_semester
+    put "semester_setup/sync", to: "semester_setup#sync", as: :semester_setup_sync
     resources :schools, only: [ :index, :update ] do
       resources :campuses do
         member do

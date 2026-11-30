@@ -12,6 +12,14 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_select ".badge", text: "当前学期"
   end
 
+  test "index offers a grade subject link for each semester" do
+    get admin_semesters_path
+
+    [ semesters(:semester_current), semesters(:semester_next) ].each do |semester|
+      assert_select "a[href='#{admin_grade_subjects_path(semester_id: semester.id)}']", text: "年级科目"
+    end
+  end
+
   test "index does not list semesters from another campuse" do
     other_campuse = Campuse.create!(name: "其他校区", school: schools(:school_1))
     other_campuse.semesters.create!(name: "其他校区学期", seq: 1)

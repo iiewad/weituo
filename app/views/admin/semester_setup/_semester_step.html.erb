@@ -1,0 +1,23 @@
+<div class="wt-surface max-w-2xl p-5">
+  <h2 class="text-base font-semibold">第 1 步 · 新建学期</h2>
+  <p class="mt-1 text-xs text-base-content/50">序号决定学期先后顺序，同一校区内不能重复。未勾选「设为当前学期」也可在后续步骤配置该学期。</p>
+
+  <%= form_with model: @new_semester, url: admin_semester_setup_create_semester_path, method: :post, local: true,
+                namespace: "setup_semester", class: "mt-4 max-w-lg space-y-3" do |form| %>
+    <div>
+      <%= form.label :name, "学期名称", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.text_field :name, class: "input input-sm w-full", placeholder: "例如：2026秋季", required: true %>
+    </div>
+    <div>
+      <%= form.label :seq, "序号", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.number_field :seq, class: "input input-sm w-full", required: true, min: 1 %>
+    </div>
+    <label class="flex cursor-pointer items-start gap-2 text-xs text-base-content/70">
+      <%= form.check_box :current, class: "checkbox checkbox-sm checkbox-primary mt-0.5" %>
+      <span>设为当前学期<span class="block text-base-content/40">每个校区只有一个当前学期；不勾选也可以继续准备该学期。</span></span>
+    </label>
+    <div class="flex justify-end pt-1">
+      <%= form.submit "创建并继续", class: "btn btn-primary" %>
+    </div>
+  <% end %>
+</div>

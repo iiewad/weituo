@@ -21,7 +21,7 @@ class Admin::GradeSubjectsControllerTest < ActionDispatch::IntegrationTest
       put sync_admin_grade_subjects_path, params: { combinations: [ "7-1", "8-2", "7-2" ] }
     end
 
-    assert_redirected_to admin_grade_subjects_path
+    assert_redirected_to admin_grade_subjects_path(semester_id: semesters(:semester_current).id)
     added = campuses(:campuse_1).grade_subjects.find_by!(
       semester: semesters(:semester_current), grade_id: grades(:grade_7).id, subject_id: subjects(:eng).id
     )
@@ -84,6 +84,36 @@ class Admin::GradeSubjectsControllerTest < ActionDispatch::IntegrationTest
 
     assert GradeSubject.exists?(other.id)
     assert GradeSubject.exists?(next_semester.id)
+  end
+
+  test "index renders the matrix for the selected semester" do
+    get admin_grade_subjects_path, params: { semester_id: semesters(:semester_next).id }
+
+    assert_response :success
+    assert_select "h1 + p", text: /#{Regexp.escape(semesters(:semester_next).name)}/
+    assert_select "input#combo_7_1:not([checked])"
+  end
+
+  test "sync writes combinations only into the selected semester" do
+    put sync_admin_grade_subjects_path, params: {
+      semester_id: semesters(:semester_next).id, combinations: [ "7-1" ]
+    }
+
+    assert_redirected_to admin_grade_subjects_path(semester_id: semesters(:semester_next).id)
+    assert campuses(:campuse_1).grade_subjects.exists?(
+      semester: semesters(:semester_next), grade_id: grades(:grade_7).id, subject_id: subjects(:math).id
+    )
+    assert_not campuses(:campuse_1).grade_subjects.exists?(
+      semester: semesters(:semester_next), grade_id: grades(:grade_8).id, subject_id: subjects(:eng).id
+    )
+    assert_equal 2, campuses(:campuse_1).grade_subjects.where(semester_id: semesters(:semester_current).id).count
+  end
+
+  test "an invalid semester id is rejected" do
+    get admin_grade_subjects_path, params: { semester_id: 999_999 }
+
+    assert_redirected_to admin_semesters_path
+    assert_match "不属于当前校区", flash[:alert]
   end
 
   test "managers cannot access grade subject management" do

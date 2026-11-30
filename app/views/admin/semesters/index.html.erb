@@ -6,9 +6,7 @@
   <span>学期管理</span>
 <% end %>
 <% content_for :page_actions do %>
-  <%= render "admin/shared/drawer", item: Semester.new(campuse: Current.campuse, seq: (@semesters.maximum(:seq).to_i + 1)),
-        drawer_id: "drawer-semester-new", button_name: "新增学期", drawer_width: "120",
-        drawer_content: "admin/semesters/form" %>
+  <%= link_to "学期准备", admin_semester_setup_path, class: "btn btn-outline btn-sm" %>
 <% end %>
 
 <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
@@ -54,6 +52,8 @@
           </td>
           <td>
             <div class="flex items-center justify-end gap-1">
+              <%= link_to "年级科目", admin_grade_subjects_path(semester_id: semester.id),
+                    class: "btn btn-xs btn-ghost" %>
               <%= render "admin/shared/drawer", item: semester, drawer_id: "drawer-semester-#{semester.id}",
                     button_name: "编辑", button_class: "btn btn-xs btn-outline btn-primary",
                     drawer_width: "120", drawer_content: "admin/semesters/form" %>
@@ -71,6 +71,6 @@
   </table>
 
   <% if @semesters.empty? %>
-    <div class="p-10 text-center text-sm text-base-content/50">当前校区还没有学期，点右上角「新增学期」添加。</div>
+    <div class="p-10 text-center text-sm text-base-content/50">当前校区还没有学期，点右上角「学期准备」创建。</div>
   <% end %>
 </div>

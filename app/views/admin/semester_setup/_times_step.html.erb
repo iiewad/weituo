@@ -1,0 +1,50 @@
+<% if params[:done].present? %>
+  <div class="alert alert-success alert-soft mb-4 rounded-box">
+    <span>「<%= @semester.name %>」的准备已完成。接下来可到班级管理开班，或在学期管理把它设为当前学期。</span>
+    <div class="flex flex-wrap gap-2">
+      <%= link_to "去班级管理", admin_semester_klasses_path, class: "btn btn-sm btn-outline" %>
+      <%= link_to "去学期管理", admin_semesters_path, class: "btn btn-sm btn-outline" %>
+    </div>
+  </div>
+<% end %>
+
+<div class="wt-surface p-5">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h2 class="text-base font-semibold">第 3 步 · 课次设置</h2>
+      <p class="mt-1 text-xs text-base-content/50">为「<%= @semester.name %>」的已开设组合设置默认课次，开班时自动填入。</p>
+    </div>
+    <%= link_to "返回上一步", admin_semester_setup_path(step: "grade_subjects", semester_id: @semester.id), class: "btn btn-ghost btn-sm" %>
+  </div>
+
+  <% if @grade_subjects.empty? %>
+    <p class="py-10 text-center text-sm text-base-content/50">还没有开设任何年级科目组合，请先返回上一步勾选。</p>
+  <% else %>
+    <%= form_with url: admin_semester_setup_sync_path(step: "times", semester_id: @semester.id), method: :put,
+                  local: true, class: "mt-4" do |form| %>
+      <div class="overflow-x-auto">
+        <table class="table table-sm">
+          <thead class="bg-base-200/60 text-xs text-base-content/60">
+            <tr><th>年级</th><th>科目</th><th class="w-40">课次</th></tr>
+          </thead>
+          <tbody>
+            <% @grade_subjects.includes(:grade, :subject).sort_by { |item| [ item.grade.level, item.subject.name ] }.each do |item| %>
+              <tr>
+                <td><%= item.grade.name %></td>
+                <td><%= item.subject.name %></td>
+                <td>
+                  <%= hidden_field_tag "combinations[]", "#{item.grade_id}-#{item.subject_id}", id: nil %>
+                  <%= number_field_tag "times[#{item.grade_id}-#{item.subject_id}]", item.times,
+                        min: 1, class: "input input-sm w-24", required: true %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <div class="mt-4 flex justify-end">
+        <%= form.submit "保存课次，完成准备", class: "btn btn-primary" %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

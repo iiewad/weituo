@@ -1,9 +1,14 @@
 <% content_for :page_title, "年级科目管理" %>
-<% content_for :page_subtitle, "#{Current.school&.name} · #{Current.campuse&.name} · #{Current.semester&.name} · 维护当前校区本学期开设的年级科目组合与课次" %>
+<% content_for :page_subtitle, "#{Current.school&.name} · #{Current.campuse&.name} · #{@semester.name} · 维护该学期开设的年级科目组合与课次" %>
 <% content_for :breadcrumb do %>
-  <span>系统设置</span>
+  <span>学期管理</span>
+  <span>/</span>
+  <span><%= @semester.name %></span>
   <span>/</span>
   <span>年级科目管理</span>
+<% end %>
+<% content_for :page_actions do %>
+  <%= link_to "返回学期管理", admin_semesters_path, class: "btn btn-outline btn-sm" %>
 <% end %>
 
 <%
@@ -31,14 +36,14 @@
 
 <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
   <span class="badge badge-soft badge-primary badge-sm">说明</span>
-  <span>勾选表示本学期开设该年级的该科目；取消勾选即移除该组合。</span>
+  <span>勾选表示为「<%= @semester.name %>」开设该年级的该科目；取消勾选即移除该组合。</span>
   <span class="text-base-content/30">·</span>
-  <span>每个学期单独设置，切换顶栏学期后分别维护。</span>
+  <span>每个学期单独设置，从学期管理对应学期的「年级科目」按钮进入。</span>
   <span class="text-base-content/30">·</span>
   <span>已有班级的组合不能取消，需先移除外班课次或班级。</span>
 </div>
 
-<%= form_with url: sync_admin_grade_subjects_path, method: :put, class: "space-y-4" do |form| %>
+<%= form_with url: sync_admin_grade_subjects_path(semester_id: @semester.id), method: :put, class: "space-y-4" do |form| %>
   <div class="wt-surface overflow-x-auto">
     <% if @grades.empty? || @subjects.empty? %>
       <p class="p-10 text-center text-sm text-base-content/50">请先在系统字典中维护年级与科目数据</p>
@@ -85,7 +90,7 @@
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <div>
         <h2 class="text-sm font-semibold">课次设置</h2>
-        <p class="mt-0.5 text-xs text-base-content/50">每个学期单独设置；开班时作为该年级科目的默认课次。</p>
+        <p class="mt-0.5 text-xs text-base-content/50">「<%= @semester.name %>」单独设置；开班时作为该年级科目的默认课次。</p>
       </div>
       <span class="text-xs text-base-content/50"><%= @grade_subjects.size %> 个组合</span>
     </div>
@@ -116,7 +121,7 @@
   </div>
 
   <div class="flex justify-end gap-2">
-    <%= link_to "取消", admin_grade_subjects_path, class: "btn btn-ghost" %>
+    <%= link_to "取消", admin_grade_subjects_path(semester_id: @semester.id), class: "btn btn-ghost" %>
     <%= form.submit "保存配置", class: "btn btn-primary" %>
   </div>
 <% end %>
@@ -144,6 +149,7 @@
     </div>
 
     <%= form_with url: admin_grades_path, method: :post, class: "mt-3 flex flex-wrap items-end gap-2 border-t border-base-200 pt-3" do |form| %>
+      <%= hidden_field_tag "semester_id", @semester.id, id: nil %>
       <div>
         <%= form.label :level, "序号", class: "mb-1 block text-xs text-base-content/60" %>
         <%= form.number_field :level, name: "grade[level]", class: "input input-sm w-20", min: 1, required: true %>
@@ -178,6 +184,7 @@
     </div>
 
     <%= form_with url: admin_subjects_path, method: :post, class: "mt-3 flex flex-wrap items-end gap-2 border-t border-base-200 pt-3" do |form| %>
+      <%= hidden_field_tag "semester_id", @semester.id, id: nil %>
       <div>
         <%= form.label :code, "编码", class: "mb-1 block text-xs text-base-content/60" %>
         <%= form.text_field :code, name: "subject[code]", class: "input input-sm w-24", placeholder: "如：PHY", required: true %>
