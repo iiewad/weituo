@@ -23,6 +23,8 @@ Rails.application.routes.draw do
         end
         collection do
           delete :remove_batch
+          put :quit_batch
+          put :transfer_batch
         end
       end
       resources :courses do

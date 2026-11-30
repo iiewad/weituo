@@ -1,34 +1,23 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="transfer-drawer"
-// 考勤卡上的「转出」按钮会带上本次考勤的地址、学员信息和该学员已加入的班级，
-// 打开抽屉后按学员隐藏已在班级，并支持按科目 / 班型筛选目标班。
+// 工具栏「转出」打开抽屉时由 attendance-select 调用 prepare()，
+// 按已选学员隐藏其已在的班级，并支持按科目 / 班型筛选目标班。
 export default class extends Controller {
   static targets = [
-    "toggle", "form", "summary", "option",
-    "subjectFilter", "genreFilter", "empty", "submit"
+    "form", "subjectFilter", "genreFilter", "empty", "submit", "option"
   ]
 
   connect() {
     this.enrolledIds = new Set()
   }
 
-  open(event) {
-    const {
-      transferUrl, transferStudent, transferSource, transferCourse,
-      transferClassIds, transferSubjectId
-    } = event.currentTarget.dataset
-
-    this.enrolledIds = new Set((transferClassIds || "").split(",").filter(Boolean))
-    this.formTarget.action = transferUrl
-    this.summaryTarget.textContent = `将 ${transferStudent} 从 ${transferSource}（${transferCourse}）转出，请选择要转入的班级。`
+  prepare({ enrolledIds = [], subjectId = "" } = {}) {
+    this.enrolledIds = new Set(enrolledIds.map(String))
     this.resetFilters()
     // 默认按当前班级科目筛选；若目标班没有该科目，select 会自动回落到「全部科目」
-    if (this.hasSubjectFilterTarget && transferSubjectId) {
-      this.subjectFilterTarget.value = transferSubjectId
-    }
+    if (this.hasSubjectFilterTarget && subjectId) this.subjectFilterTarget.value = subjectId
     this.applyFilters()
-    this.toggleTarget.checked = true
   }
 
   applyFilters() {

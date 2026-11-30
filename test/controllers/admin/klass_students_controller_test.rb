@@ -85,4 +85,96 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "请选择要移出的学员", flash[:alert]
     assert_nil klass_students(:ks_2).reload.archived_at
   end
+
+  test "quit_batch quits the selected students from the chosen course" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    other = KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    first = course.attendances.create!(klass_student: ks, status: "normal")
+    second = course.attendances.create!(klass_student: other, status: "normal")
+
+    put quit_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ ks.id, other.id ], course_id: course.id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已退课 2 名学员", flash[:notice]
+    assert_equal "quit", first.reload.status
+    assert_equal "quit", second.reload.status
+    assert_equal "out", ks.reload.status
+    assert_equal "out", other.reload.status
+    assert_equal users(:one), first.marked_by
+  end
+
+  test "quit_batch skips students whose attendance cannot quit" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    skip_ks = KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "transfer")
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    course.attendances.create!(klass_student: ks, status: "normal")
+    course.attendances.create!(klass_student: skip_ks, status: "transfer")
+
+    put quit_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ ks.id, skip_ks.id ], course_id: course.id }
+
+    assert_match "已退课 1 名学员", flash[:notice]
+    assert_match "跳过 1 名状态不符的学员", flash[:notice]
+    assert_equal "out", ks.reload.status
+    assert_equal "transfer", skip_ks.reload.status
+  end
+
+  test "quit_batch with no selection or an unstarted course is rejected" do
+    sk = semester_klasses(:sk_math_2)
+
+    put quit_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [] }
+    assert_match "请选择要退课的学员", flash[:alert]
+
+    put quit_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ klass_students(:ks_2).id ], course_id: sk.courses.find_by!(seq: 3).id }
+    assert_match "请选择已开课的课次", flash[:alert]
+  end
+
+  test "transfer_batch transfers the selected students to the target class" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    target = semester_klasses(:sk_math_3)
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student: ks, status: "normal")
+    target.courses.find_by!(seq: 1).update!(start_date: Date.current)
+
+    put transfer_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ ks.id ], course_id: course.id, target_semester_klass_id: target.id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已将 1 名学员转出到 #{target.name}", flash[:notice]
+    assert_equal "transfer", attendance.reload.status
+    assert_equal target.id, attendance.transfer_target_klass_id
+    assert_equal "transfer", ks.reload.status
+    target_ks = target.klass_students.find_by!(student_id: ks.student_id)
+    assert_equal sk, target_ks.transfer_source_klass
+    assert_equal 2, target_ks.transfer_in_seq
+    assert_equal "transfer_in", target.courses.find_by!(seq: 1).attendances.find_by!(klass_student_id: target_ks.id).status
+  end
+
+  test "transfer_batch requires a target class and skips students already enrolled there" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    course.attendances.create!(klass_student: ks, status: "normal")
+
+    put transfer_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ ks.id ], course_id: course.id }
+    assert_match "请选择要转入的班级", flash[:alert]
+
+    target = semester_klasses(:sk_math_3)
+    KlassStudent.create!(semester_klass: target, student: ks.student, status: "in")
+    put transfer_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ ks.id ], course_id: course.id, target_semester_klass_id: target.id }
+    assert_match "跳过 1 名状态不符的学员", flash[:notice]
+    assert_equal "in", ks.reload.status
+  end
 end

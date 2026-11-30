@@ -13,8 +13,8 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     target_first.update!(start_date: Date.current)
 
     visit admin_semester_klass_path(sk)
-    find("[data-floating-card-target='trigger']").click
-    find("button[data-action='transfer-drawer#open']", text: "转出").click
+    find("input[data-ks-id='#{klass_students(:ks_2).id}']").check
+    find("button[data-attendance-select-target='transferButton']").click
 
     assert find("#drawer-transfer", visible: :all).checked?, "转出抽屉应被打开"
 
@@ -45,8 +45,8 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     a_first.attendances.create!(klass_student: klass_students(:ks_2), status: "normal")
 
     visit admin_semester_klass_path(class_a)
-    find("[data-floating-card-target='trigger']").click
-    find("button[data-action='transfer-drawer#open']", text: "转出").click
+    find("input[data-ks-id='#{klass_students(:ks_2).id}']").check
+    find("button[data-attendance-select-target='transferButton']").click
     choose "target_semester_klass_id_#{class_b.id}"
     click_button "确认转出"
     assert_text "已将"
@@ -58,8 +58,8 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     b_first.attendances.find_or_create_by!(klass_student: b_ks)
 
     visit admin_semester_klass_path(class_b)
-    find("[data-floating-card-target='trigger']").click
-    find("button[data-action='transfer-drawer#open']", text: "转出").click
+    find("input[data-ks-id='#{b_ks.id}']").check
+    find("button[data-attendance-select-target='transferButton']").click
 
     # 原班处于「转出」状态，重新显示在可选列表中
     assert_selector "label[data-class-id='#{class_a.id}']", visible: true
@@ -108,8 +108,8 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     )
 
     visit admin_semester_klass_path(sk)
-    find("[data-floating-card-target='trigger']").click
-    find("button[data-action='transfer-drawer#open']", text: "转出").click
+    find("input[data-ks-id='#{klass_students(:ks_2).id}']").check
+    find("button[data-attendance-select-target='transferButton']").click
 
     # 默认按当前班级科目（数学）筛选；学员已在的数学班不展示
     assert_equal sk.subject_id.to_s, find("#transfer_subject_filter").value
@@ -129,5 +129,22 @@ class AttendanceTransferTest < ApplicationSystemTestCase
       assert_selector "[data-transfer-drawer-target='empty']", visible: true
       assert find("[data-transfer-drawer-target='submit']").disabled?, "没有可转班级时应禁用提交"
     end
+  end
+
+  test "勾选学员后从工具栏退课" do
+    sign_in
+    sk = semester_klasses(:sk_math_2)
+    course = sk.courses.find_by!(seq: 1)
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student: klass_students(:ks_2), status: "normal")
+
+    visit admin_semester_klass_path(sk)
+    find("input[data-ks-id='#{klass_students(:ks_2).id}']").check
+    find("button[data-attendance-select-target='quitButton']").click
+    click_button "确认退课"
+
+    assert_text "已退课 1 名学员"
+    assert_equal "quit", attendance.reload.status
+    assert_equal "out", klass_students(:ks_2).reload.status
   end
 end

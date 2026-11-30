@@ -233,18 +233,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    # 缺课 / 事假 / 病假 三项排在同一行，退课 / 转出为两列；手动标记转入 / 转出入口已移除
+    # 缺课 / 事假 / 病假 三项排在同一行；退课 / 转出已移到工具栏 btn-group
     assert_select "[data-floating-card-target='card'] .grid.grid-cols-3", count: 1
-    assert_select "[data-floating-card-target='card'] .grid.grid-cols-2", count: 1
-    assert_select "[data-floating-card-target='card'] button", text: "标记为转入", count: 0
-    assert_select "[data-floating-card-target='card'] button", text: "标记为转出", count: 0
+    assert_select "[data-floating-card-target='card'] .grid.grid-cols-2", count: 0
     card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
     assert_includes card.text, "正常"
     assert_includes card.text, "缺课"
     assert_includes card.text, "事假"
     assert_includes card.text, "病假"
-    assert_includes card.text, "转出"
-    assert_select "[data-action='transfer-drawer#open']", text: "转出"
+    assert_not_includes card.text, "退课"
+    assert_not_includes card.text, "转出"
+    assert_select ".join .join-item[data-attendance-select-target='removeButton']", text: "移出"
+    assert_select ".join .join-item[data-attendance-select-target='transferButton']", text: "转出"
+    assert_select ".join .join-item[data-attendance-select-target='quitButton']", text: "退课"
     assert_select "#drawer-transfer"
     assert_select "input[type='radio'][name='target_semester_klass_id'][value='#{semester_klasses(:sk_math_3).id}']"
     assert_select "[data-controller~='attendance-search'] input[data-attendance-search-target='input'][placeholder='搜索学员姓名']"
@@ -575,8 +576,9 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    button = Nokogiri::HTML(response.body).at_css("button[data-transfer-url]")
-    assert_includes button["data-transfer-class-ids"].split(","), target.id.to_s
+    checkbox = Nokogiri::HTML(response.body).at_css("input[data-ks-id='#{klass_students(:ks_2).id}']")
+    assert_includes checkbox["data-enrolled-target-ids"].split(","), target.id.to_s
+    button = Nokogiri::HTML(response.body).at_css("button[data-attendance-select-target='transferButton']")
     assert_equal sk.subject_id.to_s, button["data-transfer-subject-id"]
     assert_select "select#transfer_subject_filter"
     assert_select "select#transfer_genre_filter"
@@ -649,7 +651,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes card.text, "重新加入"
   end
 
-  test "show lets a student on leave still quit or transfer" do
+  test "show keeps leave corrections in the card and leave/transfer in the toolbar" do
     sk = semester_klasses(:sk_math_2)
     course = sk.courses.find_by!(seq: 1)
     course.update!(start_date: Date.current)
@@ -660,8 +662,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
     assert_includes card.text, "补课销假"
-    assert_includes card.text, "退课"
-    assert_includes card.text, "转出"
+    assert_not_includes card.text, "退课"
+    assert_not_includes card.text, "转出"
+    assert_select ".join .join-item[data-attendance-select-target='quitButton']", text: "退课"
+    assert_select ".join .join-item[data-attendance-select-target='transferButton']", text: "转出"
   end
 
   test "show does not offer filled for quit or transferred students" do
@@ -695,8 +699,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "button[disabled][title*='暂无可转入的班级']", text: "转出"
-    assert_select "form[action$='status=transfer']", count: 0
+    assert_select "button[data-attendance-select-target='transferButton'][data-has-targets='false'][disabled]", text: "转出"
+    assert_select "[data-action='transfer-drawer#open']", count: 0
   end
 
   test "copy keeps the semester filter after searching" do

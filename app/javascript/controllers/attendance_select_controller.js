@@ -1,12 +1,14 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="attendance-select"
-// 考勤表勾选学员后，工具栏「预留」/「移出」把勾选学员带入对应弹窗确认。
+// 考勤表勾选学员后，工具栏「预留 / 移出 / 转出 / 退课」把勾选学员带入对应弹窗确认。
 export default class extends Controller {
   static targets = [
-    "rowCheckbox", "selectAll", "count", "reserveButton", "removeButton",
-    "reserveModal", "removeModal", "reserveList", "reserveEmpty", "reserveSubmit", "reserveSkipped",
-    "removeList", "removeSubmit"
+    "rowCheckbox", "selectAll", "count", "reserveButton", "removeButton", "quitButton", "transferButton",
+    "reserveModal", "removeModal", "quitModal",
+    "reserveList", "reserveEmpty", "reserveSubmit", "reserveSkipped",
+    "removeList", "removeSubmit", "quitList", "quitSubmit",
+    "transferToggle", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter"
   ]
 
   connect() {
@@ -34,6 +36,10 @@ export default class extends Controller {
       this.reserveButtonTarget.disabled = !selected.some((checkbox) => checkbox.dataset.reserveEligible === "true")
     }
     if (this.hasRemoveButtonTarget) this.removeButtonTarget.disabled = selected.length === 0
+    if (this.hasQuitButtonTarget) this.quitButtonTarget.disabled = selected.length === 0
+    if (this.hasTransferButtonTarget) {
+      this.transferButtonTarget.disabled = selected.length === 0 || this.transferButtonTarget.dataset.hasTargets !== "true"
+    }
     if (this.hasSelectAllTarget) {
       const visible = this.visibleCheckboxes()
       this.selectAllTarget.checked = visible.length > 0 && visible.every((checkbox) => checkbox.checked)
@@ -58,6 +64,37 @@ export default class extends Controller {
     this.renderList(this.removeListTarget, selected)
     if (this.hasRemoveSubmitTarget) this.removeSubmitTarget.disabled = selected.length === 0
     this.removeModalTarget.showModal()
+  }
+
+  openQuit() {
+    const selected = this.selected()
+    this.renderList(this.quitListTarget, selected)
+    if (this.hasQuitSubmitTarget) this.quitSubmitTarget.disabled = selected.length === 0
+    this.quitModalTarget.showModal()
+  }
+
+  openTransfer(event) {
+    const selected = this.selected()
+    if (selected.length === 0) return
+
+    this.renderList(this.transferListTarget, selected)
+    const enrolledIds = new Set()
+    selected.forEach((checkbox) => {
+      (checkbox.dataset.enrolledTargetIds || "").split(",").filter(Boolean).forEach((id) => enrolledIds.add(id))
+    })
+
+    const action = event.currentTarget.dataset.transferUrl
+    const subjectId = event.currentTarget.dataset.transferSubjectId
+    if (this.hasTransferFormTarget && action) this.transferFormTarget.action = action
+    if (this.hasTransferSummaryTarget) {
+      this.transferSummaryTarget.textContent = `将 ${selected.length} 名学员转出，请选择要转入的班级。`
+    }
+    if (this.hasTransferSubjectFilterTarget) this.transferSubjectFilterTarget.value = ""
+    if (this.hasTransferSubmitTarget) this.transferSubmitTarget.disabled = false
+
+    const drawer = this.application.getControllerForElementAndIdentifier(this.element, "transfer-drawer")
+    drawer?.prepare({ enrolledIds: [ ...enrolledIds ], subjectId })
+    if (this.hasTransferToggleTarget) this.transferToggleTarget.checked = true
   }
 
   renderList(list, selected) {

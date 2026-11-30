@@ -1,0 +1,27 @@
+<dialog id="quit-modal" class="modal" data-attendance-select-target="quitModal">
+  <div class="modal-box max-w-lg">
+    <form method="dialog">
+      <button class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3" aria-label="关闭">✕</button>
+    </form>
+
+    <h3 class="text-base font-semibold">退课</h3>
+    <p class="mt-1 text-xs text-base-content/50">以下学员将从所选课次起退课，报名状态同步改为退课：</p>
+
+    <%= form_with url: quit_batch_admin_semester_klass_klass_students_path(@sk), method: :put,
+          local: true, class: "mt-3 space-y-4" do |form| %>
+      <div class="flex flex-wrap gap-1" data-attendance-select-target="quitList"
+           data-input-name="ids[]" data-value-key="ks"></div>
+      <label class="block">
+        <span class="mb-1 block text-xs text-base-content/60">从哪节课起退课</span>
+        <%= select_tag :course_id,
+              options_for_select(@courses.select(&:started?).map { |course| [ "第 #{course.seq} 课", course.id ] }),
+              class: "select select-sm w-full" %>
+      </label>
+      <p class="text-[11px] leading-snug text-base-content/40">
+        退课后学员仍留在班级列表，所选课次及之后已开课课次记为退课，未开课课次开课时沿用退课状态；可在页面下方「转出 / 退课学员」中撤销。
+      </p>
+      <%= form.submit "确认退课", class: "btn btn-error w-full", disabled: true, data: { attendance_select_target: "quitSubmit" } %>
+    <% end %>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
+</dialog>

@@ -6,6 +6,7 @@
            aria-label="选择 <%= ks.student.name %>" data-student-name="<%= ks.student.identity_label %>"
            data-ks-id="<%= ks.id %>"
            data-reserve-eligible="<%= ks.status == "in" && @next_semester.present? && !@reserved_student_ids.include?(ks.student_id) %>"
+           data-enrolled-target-ids="<%= @enrolled_target_ids_by_student[ks.student_id]&.join(",") %>"
            data-attendance-select-target="rowCheckbox" data-action="change->attendance-select#refresh">
   </td>
   <th class="sticky left-0 z-10 bg-base-100 font-medium">

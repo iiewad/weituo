@@ -35,6 +35,10 @@ class AttendanceCardTest < ApplicationSystemTestCase
 
     card = find("[data-floating-card-target='card']")
     assert card.visible?
+    within(card) do
+      assert_no_button "退课"
+      assert_no_button "转出"
+    end
 
     hit = page.evaluate_script(<<~JS)
       (() => {

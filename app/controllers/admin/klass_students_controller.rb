@@ -1,4 +1,6 @@
 class Admin::KlassStudentsController < AdminController
+  include KlassTransferTargets
+
   def destroy
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     @klass_student = @sk.klass_students.find(params[:id])
@@ -17,6 +19,83 @@ class Admin::KlassStudentsController < AdminController
 
     klass_students.each(&:archive!)
     redirect_to admin_semester_klass_path(@sk), notice: "已移出 #{klass_students.size} 名学员，历史考勤已保留"
+  end
+
+  # 考勤表勾选后批量退课：从所选课次起级联，报名转 out
+  def quit_batch
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    klass_students = @sk.klass_students.where(id: params[:ids]).to_a
+    if klass_students.empty?
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择要退课的学员"
+      return
+    end
+
+    course = @sk.courses.find_by(id: params[:course_id])
+    unless course&.started?
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择已开课的课次"
+      return
+    end
+
+    valid = klass_students.select { |ks| ks.in? && course.attendances.find_by(klass_student_id: ks.id)&.may_mark_quit? }
+    Attendance.transaction do
+      valid.each do |ks|
+        attendance = course.attendances.find_by!(klass_student_id: ks.id)
+        attendance.mark_quit!
+        attendance.update!(marked_by: Current.user)
+      end
+    end
+
+    skipped = klass_students.size - valid.size
+    notice = "已退课 #{valid.size} 名学员"
+    notice += "，跳过 #{skipped} 名状态不符的学员" if skipped.positive?
+    redirect_to admin_semester_klass_path(@sk), notice: notice
+  end
+
+  # 考勤表勾选后批量转出：所选课次决定目标班入班课次，一并加入目标班
+  def transfer_batch
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    course = @sk.courses.find_by(id: params[:course_id])
+    unless course&.started?
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择已开课的课次"
+      return
+    end
+
+    target = transfer_target_klasses_for(@sk).find_by(id: params[:target_semester_klass_id])
+    if target.blank?
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择要转入的班级"
+      return
+    end
+    if KlassTransfer.join_course_seq_for(course: course, target: target).nil?
+      redirect_to admin_semester_klass_path(@sk), alert: "#{target.name} 没有课次，无法转入"
+      return
+    end
+
+    klass_students = @sk.klass_students.where(id: params[:ids]).to_a
+    if klass_students.empty?
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择要转出的学员"
+      return
+    end
+
+    valid = klass_students.select do |ks|
+      enrollment = KlassStudent.active.find_by(semester_klass_id: target.id, student_id: ks.student_id)
+      (enrollment.blank? || enrollment.transfer?) &&
+        course.attendances.find_by(klass_student_id: ks.id)&.may_mark_transfer?
+    end
+    Attendance.transaction do
+      valid.each do |ks|
+        KlassTransfer.new(
+          source_sk: @sk,
+          attendance: course.attendances.find_by!(klass_student_id: ks.id),
+          target: target,
+          actor: Current.user
+        ).call
+      end
+    end
+
+    skipped = klass_students.size - valid.size
+    notice = "已将 #{valid.size} 名学员转出到 #{target.name}"
+    notice += "，跳过 #{skipped} 名状态不符的学员" if skipped.positive?
+    redirect_to admin_semester_klass_path(@sk), notice: notice
   end
 
   def restore

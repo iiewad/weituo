@@ -60,8 +60,17 @@
             <button type="button" class="btn btn-sm btn-outline btn-primary whitespace-nowrap"
                     data-attendance-select-target="reserveButton" data-action="attendance-select#openReserve" disabled>预留</button>
           <% end %>
-          <button type="button" class="btn btn-sm btn-outline btn-error whitespace-nowrap"
-                  data-attendance-select-target="removeButton" data-action="attendance-select#openRemove" disabled>移出</button>
+          <div class="join">
+            <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
+                    data-attendance-select-target="removeButton" data-action="attendance-select#openRemove" disabled>移出</button>
+            <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
+                    data-attendance-select-target="transferButton" data-action="attendance-select#openTransfer"
+                    data-transfer-url="<%= transfer_batch_admin_semester_klass_klass_students_path(@sk) %>"
+                    data-transfer-subject-id="<%= @sk.subject_id %>"
+                    data-has-targets="<%= @transfer_target_klasses.any? %>" disabled>转出</button>
+            <button type="button" class="btn btn-sm btn-outline join-item whitespace-nowrap"
+                    data-attendance-select-target="quitButton" data-action="attendance-select#openQuit" disabled>退课</button>
+          </div>
         <% end %>
         <% if @next_course %>
           <% unstarted_courses = @courses.reject(&:started?) %>
@@ -141,6 +150,7 @@
 <% end %>
 <%= render "admin/semester_klasses/reserve_modal" %>
 <%= render "admin/semester_klasses/remove_modal" %>
+<%= render "admin/semester_klasses/quit_modal" %>
 <%= render "admin/semester_klasses/course_date_drawer" %>
 </div>
 
@@ -167,9 +177,9 @@
               <% if transfer %>
                 <p class="mt-0.5 text-xs text-base-content/40">
                   <% if target_klass %>
-                    已转入 <%= target_klass.name %>，如需回班请在该班考勤格中转出到本班
+                    已转入 <%= target_klass.name %>，如需回班请在该班勾选学员后点「转出」转回本班
                   <% else %>
-                    如需回班，请到转入的班级中转出到本班
+                    如需回班，请到转入的班级勾选学员后点「转出」转回本班
                   <% end %>
                 </p>
               <% end %>
