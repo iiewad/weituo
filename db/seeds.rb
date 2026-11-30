@@ -1,6 +1,6 @@
 # 重建一套覆盖全部功能的演示数据（会清空现有业务数据）。
 # 运行：bin/rails db:seed
-# 演示账号：admin / user1 / user2 / user3，密码均为 password；pending 为未授权账号。
+# 演示账号：admin / user1 / user2 / user3 / director（年级主任），密码均为 password；pending 为未授权账号。
 
 abort "db/seeds.rb 会清空业务数据，仅用于本地与测试环境。" if Rails.env.production?
 
@@ -8,12 +8,15 @@ rng = Random.new(20261117)
 
 puts "清空现有数据…"
 [
+  ActiveStorage::Attachment, ActiveStorage::VariantRecord, ActiveStorage::Blob,
+  ActionText::RichText,
+  GradeDirectorAuditLog, GradeDirectorScope, GradeDirectorSyncRun,
   Attendance, Reservation, KlassStudent, Course, SemesterKlass,
   StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
   DaySchool, Semester,
   UserCampuse, Session, User,
-  Campuse, School,
-  Subject, Grade
+  Subject, Grade,
+  Campuse, School
 ].each(&:delete_all)
 
 def term_name(date)
@@ -128,6 +131,13 @@ UserCampuse.create!(user: user2, school:, campuse: campuses[1], role: "manager",
 user3 = User.create!(name: "user3", password: "password")
 UserCampuse.create!(user: user3, school:, campuse: campuses[0], role: "manager", grade_ids: [ grades_by[campuses[0].id][2].id ])
 
+# 年级主任：用于演示排除申请的发起与审批链路
+director = User.create!(name: "director", password: "password")
+UserCampuse.create!(
+  user: director, school:, campuse: campuses[0], role: "grade_director",
+  grade_ids: [ grades_by[campuses[0].id].first.id ], genre_ids: [ "TG" ]
+)
+
 User.create!(name: "pending", password: "password")
 
 puts "创建学员与监护人…"
@@ -224,6 +234,8 @@ class_specs_by = curriculums_by.transform_values do |curriculum|
 end
 
 rosters = {}
+# 同一学期同学科只允许一个班型在班：按 [校区, 学期, 年级, 科目] 记录已被占用的学员
+subject_roster_used = Hash.new { |hash, key| hash[key] = Set.new }
 classes = []
 
 campuses.each do |campuse|
@@ -250,6 +262,16 @@ campuses.each do |campuse|
       if semester == current_semester_by[campuse.id] && campuse == campuses[1] && spec[:grade] == grades_by[campuse.id][2] && spec[:subject].name == "化学"
         roster = []
       end
+
+      # 同学期同科目只能在一个班型：剔除已被其它班型占用的学员，并从剩余学员中补足人数
+      subject_key = [ campuse.id, semester.id, spec[:grade].id, spec[:subject].id ]
+      used = subject_roster_used[subject_key]
+      target_size = roster.size
+      roster = roster - used.to_a
+      fill = (pool - used.to_a - roster).sample([ target_size - roster.size, 0 ].max, random: rng)
+      roster = roster + fill
+      rosters[key] = roster
+      used.merge(roster)
 
       teacher = teachers[[ campuse.id, spec[:subject].id ]][spec[:genre] == "JY" ? 1 : 0]
       times = case semester_index
@@ -355,6 +377,53 @@ current_count, current_generated = seed_reservations(classes, rng, source_index:
 next_count, next_generated = seed_reservations(classes, rng, source_index: 2,
   target_semester_by: semesters_by.transform_values { |list| list[3] })
 
+puts "创建特殊学员排除记录…"
+exclusion_campuse = campuses[0]
+exclusion_grade = grades_by[exclusion_campuse.id].first
+exclusion_pool = students_by[[ exclusion_campuse.id, exclusion_grade.id ]]
+current_exclusion_semester = current_semester_by[exclusion_campuse.id]
+previous_exclusion_semester = semesters_by[exclusion_campuse.id][1]
+future_exclusion_semester = semesters_by[exclusion_campuse.id][3]
+
+create_exclusion = lambda do |semester:, student:, status:, requested_by:, reason:,
+                             reviewed_by: nil, review_note: nil, revoked_by: nil, revoke_note: nil|
+  StudentExclusion.create!(
+    campuse: exclusion_campuse, semester:, student:, status:, requested_by:, reason:,
+    reviewed_by:, reviewed_at: reviewed_by ? Time.current : nil, review_note:,
+    revoked_by:, revoked_at: revoked_by ? Time.current : nil, revoke_note:
+  )
+end
+
+# 当前学期：已通过的排除会影响该学期统计报表；待审批的只显示审批中标记
+create_exclusion.call(
+  semester: current_exclusion_semester, student: exclusion_pool[0], status: "approved",
+  requested_by: admin, reviewed_by: admin, review_note: "管理员发起，直接生效",
+  reason: "<div><strong>长期请假</strong>：已与家长确认本学期不参与续报统计。</div><div>后续返校再恢复计入。</div>"
+)
+create_exclusion.call(
+  semester: current_exclusion_semester, student: exclusion_pool[1], status: "pending",
+  requested_by: director,
+  reason: "<div>内部子女，<em>暂不纳入</em>预留口径，等待管理员审批。</div>"
+)
+# 历史学期：同一学员跨学期排除记录，便于在学员详情查看各学期记录
+create_exclusion.call(
+  semester: previous_exclusion_semester, student: exclusion_pool[0], status: "approved",
+  requested_by: admin, reviewed_by: admin, review_note: "管理员发起，直接生效",
+  reason: "<div>上学期长期请假，<strong>仅该学期</strong>不参与统计。</div>"
+)
+create_exclusion.call(
+  semester: previous_exclusion_semester, student: exclusion_pool[2], status: "rejected",
+  requested_by: director, reviewed_by: admin, review_note: "材料不足，请补充说明后重新提交",
+  reason: "<div>情况说明不充分，申请驳回。</div>"
+)
+# 未来学期：已撤销的排除，演示撤销后恢复参与计算
+create_exclusion.call(
+  semester: future_exclusion_semester, student: exclusion_pool[3], status: "revoked",
+  requested_by: admin, reviewed_by: admin, review_note: "管理员发起，直接生效",
+  revoked_by: admin, revoke_note: "误操作已撤销，恢复参与统计",
+  reason: "<div>误登记的排除记录，已撤销。</div>"
+)
+
 puts <<~SUMMARY
   种子数据已生成：
     学校 #{School.count} 所 / 校区 #{Campuse.count} 个 / 学期 #{Semester.count} 个
@@ -362,6 +431,7 @@ puts <<~SUMMARY
     学员 #{Student.count} 名 / 监护人 #{Guardian.count} 名 / 推荐关系 #{StudentReferral.count} 条
     班级 #{SemesterKlass.count} 个 / 课次 #{Course.count} 节 / 考勤 #{Attendance.count} 条
     预留 #{Reservation.count} 条（当前学期 #{current_count} 条、已生成 #{current_generated} 条；下学期 #{next_count} 条、已生成 #{next_generated} 条）
-  账号：admin、user1、user2、user3（密码 password）；pending 为未授权账号。
-  提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)} 的预留，在顶栏切换学期后可查看并生成班级。
+    特殊学员排除 #{StudentExclusion.count} 条（已通过 #{StudentExclusion.approved.count} 条 · 待审批 #{StudentExclusion.pending.count} 条）
+  账号：admin、user1、user2、user3、director（密码 password）；pending 为未授权账号。
+  提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)} 的预留，在顶栏切换学期后可查看并生成班级；排除审核页可体验发起、审批与撤销。
 SUMMARY
