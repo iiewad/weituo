@@ -1,6 +1,6 @@
 class StatisticsSheet
   DETAIL_HEADERS = %w[年级 项目 班级数 基数(人数) 预留人数 预留率].freeze
-  SUMMARY_NOTE = "当季 = 统计学期；基数 = 统计学期在班人数，预留 = 统计学期在班且下一学期也在班的人数，预留率 = 预留人数 ÷ 在班人数（均按学员去重）；" \
+  SUMMARY_NOTE = "当季 = 统计学期；基数 = 统计学期在班人数，预留 = 统计学期在班且下一学期同科目班上课达到最少次数的人数，预留率 = 预留人数 ÷ 在班人数（均按学员去重）；" \
     "纯新 / 拓科 / 回流按统计学期统计，占新增比例 = 该类人数 ÷ 新增总人数，占当季比例 = 该类人数 ÷ 统计学期在读人数。".freeze
 
   def initialize(report:, grade_report: nil, grade_filter_summary: nil,
@@ -332,7 +332,7 @@ class StatisticsSheet
     end
 
     def summary_note
-      "#{SUMMARY_NOTE}基数=统计学期在班人数；预留=统计学期在班且下一学期也在班的人数。"
+      "#{SUMMARY_NOTE}基数=统计学期在班人数；预留=统计学期在班且下一学期同科目班上课达到最少上课次数的人数。"
     end
 
     def rate(numerator, denominator)

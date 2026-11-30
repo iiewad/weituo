@@ -17,6 +17,8 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
       text: /导出统计总表/
     assert_select "p", text: "基数（人数）", count: 1
     assert_select "h2", text: "各年级汇总", count: 1
+    # 预留设置改为页头直接查看 / 设置
+    assert_select "form[action='#{update_reserve_setting_admin_semester_klasses_path}'] input[name='reserve_min_attendances'][value='4']", count: 1
     # 新增分类按统计学期统计
     assert_select "h2", text: /新增生源分类（#{semesters(:semester_current).name}）/, count: 1
     assert_select "h2", text: "班级预留报表", count: 0

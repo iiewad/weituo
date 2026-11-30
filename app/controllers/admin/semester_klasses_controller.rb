@@ -27,7 +27,7 @@ class Admin::SemesterKlassesController < AdminController
       disposition: "attachment"
   end
 
-  # 预留设置：调整本校区「预留」的最少上课次数
+  # 预留设置：统计报表页头直接查看 / 调整本校区的最少上课次数
   def update_reserve_setting
     value = Integer(params[:reserve_min_attendances].to_s, exception: false)
     if value.nil? || value.negative?
@@ -36,8 +36,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     if Current.campuse.update(reserve_min_attendances: value)
-      redirect_to statistics_reports_path,
-        notice: "预留设置已更新：下学期同科目班至少上 #{value} 次"
+      redirect_to statistics_reports_path, notice: "预留设置已更新：最少上课 #{value} 次"
     else
       redirect_to statistics_reports_path, alert: "预留设置更新失败"
     end
@@ -521,12 +520,13 @@ class Admin::SemesterKlassesController < AdminController
       .order(:seq, :id)
   end
 
-  # 预留设置抽屉在所有页签的页头都能打开，保存后回到当前页签
+  # 预留设置表单在统计报表页头，保存后回到当前页签
   def statistics_reports_path
     tab = Admin::StatisticsReportsController::TABS.include?(params[:tab].to_s) ? params[:tab].to_s : "class"
     admin_statistics_reports_path(
       tab:,
-      semester_id: params[:semester_id].presence || Current.semester&.id || "all"
+      semester_id: params[:semester_id].presence || Current.semester&.id || "all",
+      q: Admin::StatisticsReportsController.filter_params(params).presence
     )
   end
 

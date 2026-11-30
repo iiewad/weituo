@@ -8,6 +8,15 @@ class Admin::StatisticsReportsController < AdminController
 
   helper_method :report_tab_path, :statistics_filter_params, :available_report_tabs
 
+  # params[:q] 可能被构造为 String / Array；白名单收敛后供页面、导出与预留设置跳转共用
+  def self.filter_params(params)
+    raw = params[:q]
+    filters = raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : {}
+    filters.slice(*FILTER_KEYS)
+      .select { |_, value| value.is_a?(String) || value.is_a?(Numeric) }
+      .compact_blank
+  end
+
   def index
     @tab = active_tab
     @semesters = Current.campuse.semesters.order(seq: :desc)
@@ -103,6 +112,7 @@ class Admin::StatisticsReportsController < AdminController
     def statement_report
       @statement_report ||= StatementReport.new(
         statement_scope, campuse: Current.campuse,
+        reserve_min_attendances: Current.campuse.reserve_min_attendances,
         grade_director_id: grade_director? ? Current.user.id : nil
       )
     end
@@ -130,7 +140,7 @@ class Admin::StatisticsReportsController < AdminController
       if filters[:genre_eq].present?
         parts << "班型：#{SemesterKlass::GENRE_MAP_REVERSE[filters[:genre_eq]] || filters[:genre_eq]}"
       end
-      parts << "预留：统计学期在班且下一学期仍在班"
+      parts << "预留：下学期同科目班至少上 #{Current.campuse.reserve_min_attendances} 次"
       "#{parts.join(" · ")}#{excluded_summary_suffix(statement_semester.id)}"
     end
 
@@ -156,16 +166,9 @@ class Admin::StatisticsReportsController < AdminController
         .to_a
     end
 
-    # params[:q] 可能被构造为 String / Array；统一收敛成白名单内的字符串 hash，
-    # 视图、tab 链接、导出与 ransack 都只读这份数据。
+    # 视图、tab 链接、导出与 ransack 都只读这份收敛后的筛选参数
     def statistics_filter_params
-      @statistics_filter_params ||= begin
-        raw = params[:q]
-        filters = raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : {}
-        filters.slice(*FILTER_KEYS)
-          .select { |_, value| value.is_a?(String) || value.is_a?(Numeric) }
-          .compact_blank
-      end
+      @statistics_filter_params ||= self.class.filter_params(params)
     end
 
     def report_tab_path(tab)

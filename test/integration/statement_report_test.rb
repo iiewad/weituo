@@ -42,7 +42,7 @@ class StatementReportTest < ActionDispatch::IntegrationTest
     # 在班名单会标注该生的预留 / 未预留身份
     assert_select ".roster-chip", text: /#{students(:student_7_3).name}\s*预留/
     assert_select ".roster-chip", text: /#{students(:student_7_2).name}\s*未预留/
-    assert_match "下学期（#{next_semester.name}）未在班", response.body
+    assert_match "下学期（#{next_semester.name}）未报同科目", response.body
 
     # 未预留学员在名单中优先展示
     assert_includes row.active_students.first.tags, "未预留"

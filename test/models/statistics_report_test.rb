@@ -106,6 +106,21 @@ class StatisticsReportTest < ActiveSupport::TestCase
     assert_equal 2, genre_row.base_count
   end
 
+  test "overview reserve follows the campus attendance threshold" do
+    @campuse.update!(reserve_min_attendances: 2)
+    target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
+    student = students(:student_7_1)
+    student.join_klass(target_math)
+    target_math.courses.order(:seq).first.start!
+
+    report = -> { StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]) }
+    assert_equal 1, report.call.base_count
+    assert_equal 0, report.call.reserve_count
+
+    @campuse.update!(reserve_min_attendances: 1)
+    assert_equal 1, report.call.reserve_count
+  end
+
   test "approved student exclusions reduce base reserve and active counts" do
     target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
     excluded = students(:student_7_1)

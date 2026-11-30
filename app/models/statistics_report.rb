@@ -1,6 +1,6 @@
 # 统计报表（统一口径）：
 # - 当季 = 统计学期；基数 / 预留 / 预留率都按「人数」（学员去重），不按科次。
-# - 预留 = 统计学期在班且下一学期也在班的学员。
+# - 预留 = 统计学期在班、且下一学期同科目班上课达到校区最少上课次数的学员。
 # - 纯新 / 拓科 / 回流按统计学期统计（不再看下一学期）。
 # 供页面预览与 StatisticsSheet 导出使用。
 class StatisticsReport
@@ -59,7 +59,10 @@ class StatisticsReport
     @target_semester = semester&.related_next_semester
 
     @statement_report = if semester
-      StatementReport.new(source_klasses, campuse:)
+      StatementReport.new(
+        source_klasses, campuse:,
+        reserve_min_attendances: campuse.reserve_min_attendances
+      )
     end
 
     # 新增分类与预留基数都按统计学期

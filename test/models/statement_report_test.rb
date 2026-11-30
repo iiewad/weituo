@@ -39,28 +39,33 @@ class StatementReportModelTest < ActiveSupport::TestCase
     end
 
     assert_equal SemesterKlass.where(campuse_id: @campuse.id).count, rows.size
-    # 10 次为固定查询（学期、班级、报名、学员、预留表、排除名单等），新增固定查询时同步调整
-    assert_operator queries, :<=, 11, "报表应只做固定次数的查询，实际发出 #{queries} 次"
+    # 11 次为固定查询（学期、班级、报名、学员、出勤、预留表、排除名单等），新增固定查询时同步调整
+    assert_operator queries, :<=, 12, "报表应只做固定次数的查询，实际发出 #{queries} 次"
   end
 
-  test "reserve only requires enrollment in the next semester" do
+  test "reserve requires the attendance threshold in the next semester same-subject class" do
+    @campuse.update!(reserve_min_attendances: 2)
     current = semester_klasses(:sk_math_2)
     next_class = SemesterKlass.create!(
-      campuse: @campuse, subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
-      semester: semesters(:semester_next), grade: grades(:grade_7), genre: "TG", seq: 9, times: 2
+      campuse: @campuse, subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      semester: semesters(:semester_next), grade: grades(:grade_7), genre: "TG", seq: 9, times: 3
     )
     attendee = students(:student_7_1)
-    absent = students(:student_7_2)
-    [ attendee, absent ].each { |student| student.join_klass(current) }
-    # 下一学期只报英语班，即使不是同学科也算预留
-    attendee.join_klass(next_class)
+    short = students(:student_7_2)
+    [ attendee, short ].each { |student| student.join_klass(current) }
+    [ attendee, short ].each { |student| student.join_klass(next_class) }
+
+    next_class.courses.order(:seq).limit(2).each(&:start!)
+    # 第二位学员只保留 1 次出勤，达不到 2 次门槛
+    short_ks = next_class.klass_students.find_by!(student_id: short.id)
+    next_class.courses.find_by!(seq: 2).attendances.find_by!(klass_student_id: short_ks.id).destroy!
 
     row = StatementReport.new(SemesterKlass.where(id: current.id), campuse: @campuse).rows.first
 
     assert_equal 2, row.active_count
     assert_equal 1, row.reserve_count
     assert_equal [ attendee.identity_label ], row.reserve_students.map(&:name)
-    assert_equal [ absent.identity_label ], row.unreserved_students.map(&:name)
+    assert_includes row.unreserved_students.map(&:detail).join(" "), "已上 1 次，未达 2 次"
   end
 
   test "quitting the next semester class does not count as reserved" do
@@ -84,6 +89,27 @@ class StatementReportModelTest < ActiveSupport::TestCase
     assert_equal 2, row.active_count
     assert_equal 1, row.reserve_count
     assert_equal [ stayer.identity_label ], row.reserve_students.map(&:name)
+  end
+
+  test "unreserved detail tells a quit next-semester enrollment apart from never enrolling" do
+    @campuse.update!(reserve_min_attendances: 2)
+    current = semester_klasses(:sk_math_2)
+    next_class = SemesterKlass.create!(
+      campuse: @campuse, subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      semester: semesters(:semester_next), grade: grades(:grade_7), genre: "TG", seq: 9, times: 2
+    )
+    student = students(:student_7_6)
+    student.join_klass(current)
+    student.join_klass(next_class)
+    next_class.courses.order(:seq).each(&:start!)
+    ks = next_class.klass_students.find_by!(student_id: student.id)
+    next_class.courses.first.attendances.find_by!(klass_student_id: ks.id).mark_quit!
+    assert ks.reload.out?
+
+    row = StatementReport.new(SemesterKlass.where(id: current.id), campuse: @campuse).rows.first
+
+    assert_not_includes row.reserve_students.map(&:name), student.identity_label
+    assert_includes row.unreserved_students.map(&:detail).join(" "), "下学期同科目班已退课 / 转出"
   end
 
   test "unreserved detail tells a pending reservation apart from not enrolled" do

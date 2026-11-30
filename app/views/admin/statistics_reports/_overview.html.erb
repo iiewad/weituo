@@ -1,7 +1,7 @@
 <% if @semester %>
   <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
     <span class="badge badge-soft badge-primary badge-sm">口径</span>
-    <span><b class="text-base-content/80">当季 = 统计学期</b>：基数 = 统计学期在班人数；预留 = 统计学期在班且下一学期也在班的人数；预留率 = 预留人数 ÷ 在班人数；新增 / 拓科 / 回流按统计学期统计。</span>
+    <span><b class="text-base-content/80">当季 = 统计学期</b>：基数 = 统计学期在班人数；预留 = 统计学期在班且下一学期同科目班上课 ≥ <%= Current.campuse.reserve_min_attendances %> 次的人数；预留率 = 预留人数 ÷ 在班人数；新增 / 拓科 / 回流按统计学期统计。</span>
   </div>
 <% end %>
 

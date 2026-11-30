@@ -97,6 +97,22 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 5, campuses(:campuse_1).reload.reserve_min_attendances
   end
 
+  test "update_reserve_setting keeps the grade filter" do
+    patch update_reserve_setting_admin_semester_klasses_path,
+      params: {
+        reserve_min_attendances: 3,
+        tab: "class",
+        semester_id: semesters(:semester_current).id,
+        q: { grade_id_eq: grades(:grade_7).id }
+      }
+
+    assert_redirected_to admin_statistics_reports_path(
+      tab: "class",
+      semester_id: semesters(:semester_current).id,
+      q: { grade_id_eq: grades(:grade_7).id }
+    )
+  end
+
   test "update_reserve_setting rejects a negative value" do
     patch update_reserve_setting_admin_semester_klasses_path, params: { reserve_min_attendances: -1 }
 

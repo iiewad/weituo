@@ -13,6 +13,21 @@
   <% else %>
     <span class="badge badge-ghost badge-sm">已排除 0 人</span>
   <% end %>
+  <% if access.can?(:manage_reserve_setting) %>
+    <%= form_with url: update_reserve_setting_admin_semester_klasses_path, method: :patch,
+          local: true, class: "flex items-center gap-1.5" do %>
+      <%= hidden_field_tag :tab, @tab %>
+      <%= hidden_field_tag :semester_id, @semester&.id || "all" %>
+      <% statistics_filter_params.each do |key, value| %>
+        <%= hidden_field_tag "q[#{key}]", value %>
+      <% end %>
+      <label for="reserve-min-attendances" class="text-xs text-base-content/60">预留设置 · 最少上课</label>
+      <%= number_field_tag :reserve_min_attendances, Current.campuse.reserve_min_attendances,
+            id: "reserve-min-attendances", min: 0, step: 1, required: true,
+            class: "input input-xs w-16", aria: { label: "最少上课次数" } %>
+      <%= submit_tag "保存", class: "btn btn-xs btn-outline btn-primary" %>
+    <% end %>
+  <% end %>
   <% if access.can?(:export_reports) %>
     <% export_path = export_admin_statistics_reports_path(semester_id: @semester&.id || "all", q: statistics_filter_params.presence) %>
     <%= link_to export_path, class: "btn btn-xs btn-outline btn-primary", data: { turbo: false } do %>
