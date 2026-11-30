@@ -2,11 +2,9 @@
   <span class="badge badge-soft badge-primary badge-sm mr-1">全部学期</span>
   当前为「全部学期」：
   <% case @tab %>
-  <% when "overview" %>
-    概览按当前学期（<%= Current.semester.name %>）统计，预留仍按当前学期 → 下一学期核定。
   <% when "class" %>
     班级预留按当前学期（<%= Current.semester.name %>）统计。
   <% else %>
-    新增/拓科/回流报表按学期分组展示全部学期。
+    统计总表按当前学期（<%= Current.semester.name %>）统计，预留仍按当前学期 → 下一学期核定；导出附加的「新增拓科回流报表」覆盖全部学期。
   <% end %>
 </div>

@@ -1,5 +1,5 @@
 <% content_for :page_title, "统计报表" %>
-<% content_for :page_subtitle, "概览、班级预留与新增/拓科/回流报表三个页签共用学期筛选（支持全部学期）" %>
+<% content_for :page_subtitle, "统计总表按统计报表口径铺开明细、汇总、新增分类与三类名单；与班级预留共用学期筛选（支持全部学期）" %>
 <% content_for :breadcrumb do %><span>统计报表</span><% end %>
 
 <% content_for :page_actions do %>
@@ -17,6 +17,7 @@
     <%= form_with url: update_reserve_setting_admin_semester_klasses_path, method: :patch,
           local: true, class: "flex items-center gap-1.5" do %>
       <%= hidden_field_tag :tab, @tab %>
+      <%= hidden_field_tag :section, @section %>
       <%= hidden_field_tag :semester_id, @semester&.id || "all" %>
       <% statistics_filter_params.each do |key, value| %>
         <%= hidden_field_tag "q[#{key}]", value %>
@@ -44,6 +45,7 @@
 
   <%= form_with url: admin_statistics_reports_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
     <%= hidden_field_tag :tab, @tab %>
+    <%= hidden_field_tag :section, @section %>
     <% statistics_filter_params.each do |key, value| %>
       <%= hidden_field_tag "q[#{key}]", value %>
     <% end %>
@@ -54,7 +56,7 @@
             class: "select select-sm w-44",
             onchange: "this.form.requestSubmit()" %>
     </div>
-    <% if @semester && @tab != "grade" %>
+    <% if @semester && @tab == "overview" %>
       <div class="pb-2 text-xs text-base-content/60">
         预留对照（下一学期）：
         <% if @target_semester %>
@@ -71,17 +73,14 @@
   <%= render "admin/statistics_reports/all_semesters_notice" %>
 <% end %>
 
-<% if @tab != "grade" && @semester && @target_semester.nil? %>
+<% if @tab == "overview" && @semester && @target_semester.nil? %>
   <div class="mb-4 rounded-box border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-base-content/70">
-    统计学期没有下一个学期：实际预留为 0，新增生源分类仍按统计学期统计。请先在「学期管理」创建下学期并完成分班。
+    统计学期没有下一个学期：实际预留为 0，新增生源分类回落到统计学期统计。请先在「学期管理」创建下学期并完成分班。
   </div>
 <% end %>
 
-<% case @tab %>
-<% when "overview" %>
+<% if @tab == "overview" %>
   <%= render "admin/statistics_reports/overview" %>
-<% when "class" %>
+<% else %>
   <%= render "admin/statistics_reports/class_report" %>
-<% when "grade" %>
-  <%= render "admin/statistics_reports/grade_report" %>
 <% end %>

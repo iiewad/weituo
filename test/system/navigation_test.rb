@@ -13,7 +13,7 @@ class NavigationTest < ApplicationSystemTestCase
     assert_no_text "7_学生2"
   end
 
-  test "统计报表默认概览，可切换到班级预留页签" do
+  test "统计报表默认统计总表，可切换到班级预留页签" do
     visit admin_statistics_reports_path
 
     assert_text "统计报表"
@@ -27,14 +27,21 @@ class NavigationTest < ApplicationSystemTestCase
     assert_selector "label.drawer-button", text: "详情"
   end
 
-  test "新增/拓科/回流报表页签展示分学期汇总与详情" do
-    visit admin_statistics_reports_path(tab: "grade")
+  test "统计总表用二级子页签切换六个区块" do
+    visit admin_statistics_reports_path
 
-    assert_text "新增/拓科/回流报表"
+    assert_selector "h2", text: "汇总", exact_text: true
+    assert_no_selector "h2", text: "明细", exact_text: true
     assert_text "口径"
-    assert_text semesters(:semester_current).name
-    assert_selector "table"
-    assert_selector "label.drawer-button", text: "详情"
+    assert_text "预留基数（科次）"
+    assert_selector "nav[aria-label='统计总表子页签'] a.tab-active", text: "汇总"
+
+    click_link "明细", exact: true
+
+    assert_selector "h2", text: "明细", exact_text: true
+    assert_no_selector "h2", text: "汇总", exact_text: true
+    assert_text "预留基数（科次）"
+    assert_match(/section=detail/, current_url)
   end
 
   test "班级列表可通过学期筛选查看其它学期" do

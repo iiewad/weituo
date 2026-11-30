@@ -1,0 +1,104 @@
+<div id="report-summary" class="wt-surface overflow-x-auto">
+  <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
+    <h2 class="text-sm font-semibold">汇总</h2>
+    <span class="text-xs text-base-content/40">培训学校预留汇总 · 比例与合计自动计算</span>
+  </div>
+  <div class="space-y-5 p-4">
+    <div>
+      <h3 class="mb-2 text-xs font-semibold text-base-content/70">一、各年级汇总</h3>
+      <table class="table table-sm">
+        <thead class="bg-base-200/60 text-xs text-base-content/60">
+          <tr>
+            <th>年级</th>
+            <th class="text-right">基数（科次）</th>
+            <th class="text-right">预留（科次）</th>
+            <th class="text-right">预留比例</th>
+            <th class="text-right">新增（人数）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% report.grade_rows.each do |row| %>
+            <tr class="hover:bg-base-200/40">
+              <td><span class="badge badge-ghost badge-sm"><%= row.grade.name %></span></td>
+              <td class="text-right"><%= row.base_count %></td>
+              <td class="text-right"><%= row.reserve_count %></td>
+              <td class="text-right"><%= number_with_precision(row.reserve_rate * 100, precision: 2) %>%</td>
+              <td class="text-right"><%= row.new_total_count %></td>
+            </tr>
+          <% end %>
+          <% if report.grade_rows.empty? %>
+            <tr><td colspan="5" class="py-8 text-center text-xs text-base-content/40">暂无数据</td></tr>
+          <% end %>
+        </tbody>
+        <% if report.grade_rows.any? %>
+          <tfoot>
+            <tr class="bg-base-200/30 text-xs font-semibold">
+              <td>合计</td>
+              <td class="text-right"><%= summary[:base_count] %></td>
+              <td class="text-right"><%= summary[:reserve_count] %></td>
+              <td class="text-right"><%= number_with_precision(summary[:reserve_rate] * 100, precision: 2) %>%</td>
+              <td class="text-right"><%= summary[:new_total_count] %></td>
+            </tr>
+          </tfoot>
+        <% end %>
+      </table>
+    </div>
+
+    <%
+      [
+        [ "二、各科目汇总", "科目", report.subject_totals ],
+        [ "三、各班型汇总", "班型", report.genre_totals ]
+      ].each do |title, label, totals|
+    %>
+      <div>
+        <h3 class="mb-2 text-xs font-semibold text-base-content/70"><%= title %></h3>
+        <table class="table table-sm">
+          <thead class="bg-base-200/60 text-xs text-base-content/60">
+            <tr>
+              <th><%= label %></th>
+              <th class="text-right">基数（科次）</th>
+              <th class="text-right">预留（科次）</th>
+              <th class="text-right">预留比例</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% totals.each do |item, base, reserve| %>
+              <tr class="hover:bg-base-200/40">
+                <td class="font-medium"><%= item.is_a?(String) ? item : item.name %></td>
+                <td class="text-right"><%= base %></td>
+                <td class="text-right"><%= reserve %></td>
+                <td class="text-right"><%= number_with_precision((base.zero? ? 0.0 : reserve.to_f / base) * 100, precision: 2) %>%</td>
+              </tr>
+            <% end %>
+            <% if totals.empty? %>
+              <tr><td colspan="4" class="py-8 text-center text-xs text-base-content/40">暂无数据</td></tr>
+            <% end %>
+          </tbody>
+          <% if totals.any? %>
+            <% base = totals.sum { |_, value, _| value }; reserve = totals.sum { |_, _, value| value } %>
+            <tfoot>
+              <tr class="bg-base-200/30 text-xs font-semibold">
+                <td>合计</td>
+                <td class="text-right"><%= base %></td>
+                <td class="text-right"><%= reserve %></td>
+                <td class="text-right"><%= number_with_precision((base.zero? ? 0.0 : reserve.to_f / base) * 100, precision: 2) %>%</td>
+              </tr>
+            </tfoot>
+          <% end %>
+        </table>
+      </div>
+    <% end %>
+
+    <div class="max-w-md">
+      <h3 class="mb-2 text-xs font-semibold text-base-content/70">四、全校总汇总</h3>
+      <table class="table table-sm">
+        <tbody>
+          <tr><td>预留总人数</td><td class="text-right font-semibold"><%= report.reserved_person_count %><span class="ml-1 text-xs font-normal text-base-content/50">人</span></td></tr>
+          <tr><td>基数（班容量）合计</td><td class="text-right font-semibold"><%= summary[:base_count] %><span class="ml-1 text-xs font-normal text-base-content/50">科次</span></td></tr>
+          <tr><td>全校总预留比例</td><td class="text-right font-semibold"><%= number_with_precision(summary[:reserve_rate] * 100, precision: 2) %>%</td></tr>
+          <tr><td>全校新增总人数</td><td class="text-right font-semibold"><%= summary[:new_total_count] %><span class="ml-1 text-xs font-normal text-base-content/50">人</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

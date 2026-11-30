@@ -91,10 +91,27 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
   test "update_reserve_setting returns to the tab it was opened from" do
     patch update_reserve_setting_admin_semester_klasses_path,
-      params: { reserve_min_attendances: 5, tab: "grade", semester_id: semesters(:semester_current).id }
+      params: { reserve_min_attendances: 5, tab: "overview", semester_id: semesters(:semester_current).id }
 
-    assert_redirected_to admin_statistics_reports_path(tab: "grade", semester_id: semesters(:semester_current).id)
+    assert_redirected_to admin_statistics_reports_path(tab: "overview", semester_id: semesters(:semester_current).id)
     assert_equal 5, campuses(:campuse_1).reload.reserve_min_attendances
+  end
+
+  test "update_reserve_setting returns to the sub-section it was opened from" do
+    patch update_reserve_setting_admin_semester_klasses_path,
+      params: { reserve_min_attendances: 5, tab: "overview", section: "detail", semester_id: semesters(:semester_current).id }
+
+    assert_redirected_to admin_statistics_reports_path(
+      tab: "overview", section: "detail", semester_id: semesters(:semester_current).id
+    )
+    assert_equal 5, campuses(:campuse_1).reload.reserve_min_attendances
+  end
+
+  test "update_reserve_setting ignores an invalid sub-section" do
+    patch update_reserve_setting_admin_semester_klasses_path,
+      params: { reserve_min_attendances: 5, tab: "overview", section: "bogus", semester_id: semesters(:semester_current).id }
+
+    assert_redirected_to admin_statistics_reports_path(tab: "overview", semester_id: semesters(:semester_current).id)
   end
 
   test "update_reserve_setting keeps the grade filter" do

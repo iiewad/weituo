@@ -3,28 +3,68 @@ require "test_helper"
 class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
   setup { sign_in_as users(:one) }
 
-  test "default tab is overview with summary cards and export" do
+  test "default tab opens the summary sub-section with export" do
     get admin_statistics_reports_path
 
     assert_response :success
     assert_select "h1", text: "统计报表"
-    assert_select "nav.tabs a.tab-active", text: "概览"
-    assert_select "nav.tabs a[aria-current='page']", text: "概览"
+    assert_select "nav.tabs a.tab-active", text: "统计总表"
+    assert_select "nav.tabs a[aria-current='page']", text: "统计总表"
     assert_select "select[name='semester_id'] option[selected][value='#{semesters(:semester_current).id}']"
     assert_select "label", text: "学期"
     assert_select "input[name='tab'][value='overview']"
     assert_select "a[href='#{export_admin_statistics_reports_path(semester_id: semesters(:semester_current).id)}']",
       text: /导出统计总表/
-    assert_select "p", text: "基数（人数）", count: 1
-    assert_select "h2", text: "各年级汇总", count: 1
+    assert_select "p", text: "预留基数（科次）", count: 1
+    assert_select "p", text: "实际预留（科次）", count: 1
+    assert_select "h2", text: "汇总", count: 1
+    [ "明细", "新增分类汇总", "纯新生", "拓科", "回流" ].each do |section|
+      assert_select "h2", text: section, count: 0
+    end
+    assert_select "nav[aria-label='统计总表子页签'] a.tab-active", text: "汇总"
+    assert_select "nav[aria-label='统计总表子页签'] a[aria-current='page']", text: "汇总"
+    assert_select "input[name='section'][value='summary']", minimum: 2
     # 预留设置改为页头直接查看 / 设置
     assert_select "form[action='#{update_reserve_setting_admin_semester_klasses_path}'] input[name='reserve_min_attendances'][value='4']", count: 1
-    # 新增分类按统计学期统计
-    assert_select "h2", text: /新增生源分类（#{semesters(:semester_current).name}）/, count: 1
     assert_select "h2", text: "班级预留报表", count: 0
-    assert_select "h2", text: "新增/拓科/回流报表", count: 0
     assert_select "select[name='q[grade_id_eq]']", count: 0
     assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
+  end
+
+  test "each sub-section renders only its own block" do
+    {
+      "summary" => "汇总", "detail" => "明细", "category" => "新增分类汇总",
+      "new" => "纯新生", "expand" => "拓科", "return" => "回流"
+    }.each do |section, heading|
+      get admin_statistics_reports_path(section:)
+
+      assert_response :success
+      assert_select "nav[aria-label='统计总表子页签'] a.tab-active", text: heading
+      assert_select "h2", text: heading, count: 1
+      (Admin::StatisticsReportsController::SECTION_LABELS.values - [ heading ]).each do |other|
+        assert_select "h2", text: other, count: 0
+      end
+      assert_select "p", text: "预留基数（科次）", count: 1
+    end
+  end
+
+  test "invalid section falls back to summary" do
+    get admin_statistics_reports_path(section: "bogus")
+
+    assert_response :success
+    assert_select "nav[aria-label='统计总表子页签'] a.tab-active", text: "汇总"
+    assert_select "h2", text: "汇总", count: 1
+  end
+
+  test "sub-section links preserve tab semester and filters" do
+    filters = { grade_id_eq: grades(:grade_7).id, genre_eq: "TG" }
+    get admin_statistics_reports_path(section: "detail", semester_id: semesters(:semester_previous).id, q: filters)
+
+    assert_response :success
+    assert_select "a[href='#{admin_statistics_reports_path(tab: "overview", section: "summary", semester_id: semesters(:semester_previous).id, q: filters)}']",
+      text: "汇总"
+    assert_select "a[href='#{admin_statistics_reports_path(tab: "class", section: "detail", semester_id: semesters(:semester_previous).id, q: filters)}']",
+      text: "班级预留"
   end
 
   test "shows approved exclusions in the page header" do
@@ -61,50 +101,39 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "nav.tabs a.tab-active", text: "班级预留"
     assert_select "h2", text: "班级预留报表", count: 1
+    assert_select "nav[aria-label='统计总表子页签']", count: 0
     assert_select "p", text: "统计班级", count: 1
     assert_select "p", text: "平均预留率", count: 1
     assert_select "select[name='q[grade_id_eq]']"
     assert_select "input[name='tab'][value='class']", minimum: 1
-    assert_select "p", text: "基数（人数）", count: 0
+    assert_select "p", text: "预留基数（科次）", count: 0
     # 班级预留 tab 不再提供复制班级入口
     assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
 
-  test "grade tab renders grade report only" do
-    get admin_statistics_reports_path(tab: "grade")
+  test "classification sections follow the semester next to the selected one" do
+    get admin_statistics_reports_path(section: "category", semester_id: semesters(:semester_previous).id)
 
     assert_response :success
-    assert_select "nav.tabs a.tab-active", text: "新增/拓科/回流"
-    assert_select "input[name='tab'][value='grade']"
-    assert_select "h2", text: "新增/拓科/回流报表", count: 1
-    assert_select "td", text: "#{semesters(:semester_current).name}小计"
-    assert_select "select[name='q[grade_id_eq]']", count: 0
-    assert_select "p", text: "统计班级", count: 0
+    assert_select "span", text: /分类学期：#{Regexp.escape(semesters(:semester_current).name)}/
+    assert_select "span", text: /分类学期：#{Regexp.escape(semesters(:semester_next).name)}/, count: 0
   end
 
-  test "invalid tab falls back to overview" do
+  test "invalid tab falls back to the summary table" do
     get admin_statistics_reports_path(tab: "bogus")
 
     assert_response :success
-    assert_select "nav.tabs a.tab-active", text: "概览"
-    assert_select "p", text: "基数（人数）", count: 1
+    assert_select "nav.tabs a.tab-active", text: "统计总表"
+    assert_select "p", text: "预留基数（科次）", count: 1
   end
 
-  test "grade tab follows the selected semester" do
-    get admin_statistics_reports_path(tab: "grade", semester_id: semesters(:semester_previous).id)
-
-    assert_response :success
-    assert_select "td", text: "#{semesters(:semester_previous).name}小计"
-    assert_select "td", text: "#{semesters(:semester_current).name}小计", count: 0
-    assert_select "td", text: "#{semesters(:semester_next).name}小计", count: 0
-  end
-
-  test "all semesters keeps current-semester overview and class while grade covers all" do
+  test "all semesters keeps current-semester summary and class" do
     get admin_statistics_reports_path(semester_id: "all")
     assert_response :success
-    assert_select "div", text: /概览按当前学期（#{semesters(:semester_current).name}）统计/
-    assert_select "p", text: "基数（人数）", count: 1
-    assert_select "h2", text: "各年级汇总", count: 1
+    assert_select "div", text: /统计总表按当前学期（#{semesters(:semester_current).name}）统计/
+    assert_select "p", text: "预留基数（科次）", count: 1
+    assert_select "h2", text: "汇总", count: 1
+    assert_select "h2", text: "明细", count: 0
     assert_select "h2", text: "班级预留报表", count: 0
 
     get admin_statistics_reports_path(tab: "class", semester_id: "all")
@@ -112,12 +141,6 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "div", text: /班级预留按当前学期（#{semesters(:semester_current).name}）统计/
     assert_select "h2", text: "班级预留报表", count: 1
     assert_select "input[name='semester_id'][value='all']", minimum: 1
-
-    get admin_statistics_reports_path(tab: "grade", semester_id: "all")
-    assert_response :success
-    assert_select "div", text: /新增\/拓科\/回流报表按学期分组展示全部学期/
-    assert_select "td", text: "#{semesters(:semester_previous).name}小计"
-    assert_select "td", text: "#{semesters(:semester_current).name}小计"
   end
 
   test "class filters, tab links and export preserve shared semester and q" do
@@ -138,10 +161,10 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='tab'][value='class']", minimum: 1
     assert_select "a[href='#{export_admin_statistics_reports_path(semester_id: semesters(:semester_current).id, q: filters)}']",
       text: /导出统计总表/
-    assert_select "a[href='#{admin_statistics_reports_path(tab: "overview", semester_id: semesters(:semester_current).id, q: filters)}']",
-      text: "概览"
-    assert_select "a[href='#{admin_statistics_reports_path(tab: "grade", semester_id: semesters(:semester_current).id, q: filters)}']",
-      text: "新增/拓科/回流"
+    assert_select "a[href='#{admin_statistics_reports_path(tab: "overview", section: "summary", semester_id: semesters(:semester_current).id, q: filters)}']",
+      text: "统计总表"
+    assert_select "a[href='#{admin_statistics_reports_path(tab: "class", section: "summary", semester_id: semesters(:semester_current).id, q: filters)}']",
+      text: "班级预留"
   end
 
   test "class filters narrow the page rows and the exported class sheet" do
@@ -180,7 +203,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     get admin_statistics_reports_path(q: "abc")
 
     assert_response :success
-    assert_select "nav.tabs a.tab-active", text: "概览"
+    assert_select "nav.tabs a.tab-active", text: "统计总表"
 
     get admin_statistics_reports_path(tab: "class", q: [ "abc" ])
 
@@ -206,12 +229,12 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", minimum: 1
   end
 
-  test "no-next-semester warning is only shown outside the grade tab" do
+  test "no-next-semester warning is only shown on the summary tab" do
     get admin_statistics_reports_path(semester_id: semesters(:semester_next).id)
     assert_response :success
     assert_select "div", text: /实际预留为 0/
 
-    get admin_statistics_reports_path(tab: "grade", semester_id: semesters(:semester_next).id)
+    get admin_statistics_reports_path(tab: "class", semester_id: semesters(:semester_next).id)
     assert_response :success
     assert_select "div", text: /实际预留为 0/, count: 0
   end
@@ -219,7 +242,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
   test "manager only sees allowed grades on every tab" do
     sign_in_as users(:two)
 
-    %w[overview class grade].each do |tab|
+    %w[overview class].each do |tab|
       get admin_statistics_reports_path(tab:)
 
       assert_response :success
@@ -241,10 +264,13 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     end
 
     strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
-    assert_includes strings, "基数(人数)"
+    assert_includes strings, "预留基数(科次)"
+    assert_includes strings, "实际预留(科次)"
+    assert_includes strings, "人数(按人去重)"
+    assert_includes strings, "预留总人数"
     assert_includes strings, "全校合计"
     assert_includes strings, "新增合计"
-    assert_includes strings, "纯新生 · #{semesters(:semester_current).name}"
+    assert_includes strings, "纯新生 · #{semesters(:semester_next).name}"
     assert_includes strings, "筛选条件：学期：#{semesters(:semester_current).name}"
   end
 
@@ -272,8 +298,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "nav.tabs a.tab-active", text: "班级预留"
-    assert_select "nav.tabs a", text: "概览", count: 0
-    assert_select "nav.tabs a", text: "新增/拓科/回流", count: 0
+    assert_select "nav.tabs a", text: "统计总表", count: 0
     assert_select "label[for='drawer-reserve-setting']", count: 0
     assert_select "tbody tr", count: 1
 

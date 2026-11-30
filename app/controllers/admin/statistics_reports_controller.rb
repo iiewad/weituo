@@ -2,11 +2,18 @@ class Admin::StatisticsReportsController < AdminController
   before_action -> { require_capability!(:view_reports, message: "无权限访问该页面") }
   before_action :load_excluded_students, only: %i[index export]
 
-  TABS = %w[overview class grade].freeze
+  TABS = %w[overview class].freeze
+  # 统计总表的二级页签：默认「汇总」，顺序与顶部统计卡的口径一致
+  SECTIONS = %w[summary detail category new expand return].freeze
+  SECTION_LABELS = {
+    "summary" => "汇总", "detail" => "明细", "category" => "新增分类汇总",
+    "new" => "纯新生", "expand" => "拓科", "return" => "回流"
+  }.freeze
   # 班级预留只接受这四类筛选；学期的唯一来源是页面顶部共享筛选
   FILTER_KEYS = %w[grade_id_eq subject_id_eq teacher_id_eq genre_eq].freeze
 
-  helper_method :report_tab_path, :statistics_filter_params, :available_report_tabs
+  helper_method :report_tab_path, :statistics_filter_params, :available_report_tabs,
+    :report_section_path, :available_report_sections
 
   # params[:q] 可能被构造为 String / Array；白名单收敛后供页面、导出与预留设置跳转共用
   def self.filter_params(params)
@@ -19,11 +26,12 @@ class Admin::StatisticsReportsController < AdminController
 
   def index
     @tab = active_tab
+    @section = active_section
     @semesters = Current.campuse.semesters.order(seq: :desc)
     @semester = semester
     @target_semester = @semester&.related_next_semester
-    # 页头名单跟随当前页签的统计学期；全部学期时展示全部学期的排除记录
-    @report_semester = @tab == "grade" ? @semester : (@semester || Current.semester)
+    # 页头名单跟随统计学期（全部学期时回落到当前学期）
+    @report_semester = @semester || Current.semester
     @report_excluded_students = if @report_semester
       @excluded_students.select { |exclusion| exclusion.semester_id == @report_semester.id }
     else
@@ -32,7 +40,6 @@ class Admin::StatisticsReportsController < AdminController
 
     case @tab
     when "class" then load_class_tab
-    when "grade" then load_grade_tab
     else load_overview_tab
     end
   end
@@ -62,7 +69,7 @@ class Admin::StatisticsReportsController < AdminController
     def available_report_tabs
       return [ [ "class", "班级预留" ] ] if access.grade_director?
 
-      [ [ "overview", "概览" ], [ "class", "班级预留" ], [ "grade", "新增/拓科/回流" ] ]
+      [ [ "overview", "统计总表" ], [ "class", "班级预留" ] ]
     end
 
     def active_tab
@@ -70,9 +77,18 @@ class Admin::StatisticsReportsController < AdminController
       tabs.include?(params[:tab].to_s) ? params[:tab].to_s : tabs.first
     end
 
+    def active_section
+      SECTIONS.include?(params[:section].to_s) ? params[:section].to_s : "summary"
+    end
+
+    def available_report_sections
+      SECTIONS.map { |key| [ key, SECTION_LABELS.fetch(key) ] }
+    end
+
     def load_overview_tab
       @summary_report = summary_report
       @summary = @summary_report.summary
+      @classification_semester = @summary_report.classification_semester
     end
 
     def load_class_tab
@@ -83,22 +99,16 @@ class Admin::StatisticsReportsController < AdminController
       @statement_summary = @statement_report.summary
     end
 
-    def load_grade_tab
-      @grade_report = grade_report
-      @grade_rows = @grade_report.rows
-      @grade_groups = @grade_report.semester_groups
-      @grade_summary = @grade_report.summary
-    end
-
-    # 概览/全部学期时回落到当前学期；班级预留同样使用该学期
+    # 统计总表/全部学期时回落到当前学期；班级预留同样使用该学期
     def summary_report
       @summary_report ||= StatisticsReport.new(
         campuse: Current.campuse, semester: semester || Current.semester, grade_ids: allowed_grade_ids
       )
     end
 
+    # 仅导出附加的「新增拓科回流报表」使用：不限学期时展示全部学期
     def grade_report
-      GradeReport.new(
+      @grade_report ||= GradeReport.new(
         campuse: Current.campuse, grade_ids: allowed_grade_ids,
         semester_id: semester&.id
       )
@@ -174,6 +184,16 @@ class Admin::StatisticsReportsController < AdminController
     def report_tab_path(tab)
       admin_statistics_reports_path(
         tab:,
+        section: @section,
+        semester_id: @semester&.id || "all",
+        q: statistics_filter_params.presence
+      )
+    end
+
+    def report_section_path(section)
+      admin_statistics_reports_path(
+        tab: @tab,
+        section:,
         semester_id: @semester&.id || "all",
         q: statistics_filter_params.presence
       )

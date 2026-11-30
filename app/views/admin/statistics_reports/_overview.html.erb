@@ -1,115 +1,53 @@
-<% if @semester %>
-  <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
-    <span class="badge badge-soft badge-primary badge-sm">口径</span>
-    <span><b class="text-base-content/80">当季 = 统计学期</b>：基数 = 统计学期在班人数；预留 = 统计学期在班且下一学期同科目班上课 ≥ <%= Current.campuse.reserve_min_attendances %> 次的人数；预留率 = 预留人数 ÷ 在班人数；新增 / 拓科 / 回流按统计学期统计。</span>
-  </div>
-<% end %>
+<%
+  report = @summary_report
+  summary = @summary
+  classification = @classification_semester
+%>
+
+<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
+  <span class="badge badge-soft badge-primary badge-sm">口径</span>
+  <span><b class="text-base-content/80">科次</b>：基数 / 实际预留 / 预留率按「人-科」统计（同一学员同一科目跨一期、二期只算一次）；新增按人数（姓名 + 年级去重）</span>
+  <span><b class="text-base-content/80">下一学期</b>：预留 = 统计学期在班且下一学期同科目班上课 ≥ <%= Current.campuse.reserve_min_attendances %> 次；纯新 / 拓科 / 回流看<%= classification&.name || "下一学期" %></span>
+</div>
 
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">基数（人数）</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @summary[:base_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-2 text-[11px] text-base-content/40"><%= @semester ? "统计学期" : "当前学期" %>在班 <%= @summary[:class_count] %> 个班级</p>
+    <p class="text-xs text-base-content/50">预留基数（科次）</p>
+    <p class="mt-1 text-2xl font-semibold"><%= summary[:base_count] %><span class="ml-1 text-sm font-normal text-base-content/50">科次</span></p>
+    <p class="mt-2 text-[11px] text-base-content/40"><%= @semester ? "统计学期" : "当前学期" %>在班 <%= summary[:class_count] %> 个班级</p>
   </div>
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">预留人数</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @summary[:reserve_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-2 text-[11px] text-base-content/40">统计学期在班且下一学期也在班</p>
+    <p class="text-xs text-base-content/50">实际预留（科次）</p>
+    <p class="mt-1 text-2xl font-semibold"><%= summary[:reserve_count] %><span class="ml-1 text-sm font-normal text-base-content/50">科次</span></p>
+    <p class="mt-2 text-[11px] text-base-content/40">预留总人数 <%= summary[:reserved_person_count] %> 人（按学员去重）</p>
   </div>
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">全校预留率</p>
-    <p class="mt-1 text-2xl font-semibold"><%= number_with_precision(@summary[:reserve_rate] * 100, precision: 2) %><span class="ml-0.5 text-sm font-normal text-base-content/50">%</span></p>
-    <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 rounded-full bg-primary" style="width: <%= (@summary[:reserve_rate] * 100).clamp(0, 100) %>%"></span></p>
+    <p class="text-xs text-base-content/50">全校总预留比例</p>
+    <p class="mt-1 text-2xl font-semibold"><%= number_with_precision(summary[:reserve_rate] * 100, precision: 2) %><span class="ml-0.5 text-sm font-normal text-base-content/50">%</span></p>
+    <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 rounded-full bg-primary" style="width: <%= (summary[:reserve_rate] * 100).clamp(0, 100) %>%"></span></p>
   </div>
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">新增人数（统计学期）</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @summary[:new_total_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+    <p class="text-xs text-base-content/50">全校新增总人数</p>
+    <p class="mt-1 text-2xl font-semibold"><%= summary[:new_total_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
     <p class="mt-2 text-[11px] text-base-content/40">
-      <% @summary_report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
+      <% report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
     </p>
   </div>
 </div>
 
-<div class="grid gap-4 xl:grid-cols-2">
-  <div class="wt-surface overflow-x-auto">
-    <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
-      <h2 class="text-sm font-semibold">各年级汇总</h2>
-      <span class="text-xs text-base-content/40">统计学期在读 <%= @summary[:semester_active_count] %> 人</span>
-    </div>
-    <table class="table table-sm">
-      <thead class="bg-base-200/60 text-xs text-base-content/60">
-        <tr>
-          <th>年级</th>
-          <th>基数（人）</th>
-          <th>预留（人）</th>
-          <th>预留率</th>
-          <th>新增（人）</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% @summary_report.grade_rows.each do |row| %>
-          <tr class="hover:bg-base-200/40">
-            <td><span class="badge badge-ghost badge-sm"><%= row.grade.name %></span></td>
-            <td><%= row.base_count %></td>
-            <td><%= row.reserve_count %></td>
-            <td><%= number_with_precision(row.reserve_rate * 100, precision: 2) %>%</td>
-            <td>
-              <%= row.new_total_count %>
-              <span class="ml-1 text-[11px] text-base-content/40"><%= row.new_count %> / <%= row.expand_count %> / <%= row.return_count %></span>
-            </td>
-          </tr>
-        <% end %>
-        <% if @summary_report.grade_rows.empty? %>
-          <tr><td colspan="5" class="py-8 text-center text-xs text-base-content/40">暂无数据</td></tr>
-        <% end %>
-      </tbody>
-      <% if @summary_report.grade_rows.any? %>
-        <tfoot>
-          <tr class="bg-base-200/30 text-xs font-semibold">
-            <td>合计</td>
-            <td><%= @summary[:base_count] %></td>
-            <td><%= @summary[:reserve_count] %></td>
-            <td><%= number_with_precision(@summary[:reserve_rate] * 100, precision: 2) %>%</td>
-            <td><%= @summary[:new_total_count] %></td>
-          </tr>
-        </tfoot>
-      <% end %>
-    </table>
-  </div>
+<%= render "admin/statistics_reports/section_tabs" %>
 
-  <div class="wt-surface overflow-x-auto">
-    <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
-      <h2 class="text-sm font-semibold">新增生源分类（<%= @semester&.name || "统计学期" %>）</h2>
-      <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人 · 在读 <%= @summary[:semester_active_count] %> 人</span>
-    </div>
-    <table class="table table-sm">
-      <thead class="bg-base-200/60 text-xs text-base-content/60">
-        <tr>
-          <th>分类</th>
-          <th>人数</th>
-          <th>占新增比例</th>
-          <th>占当季比例</th>
-          <% @summary_report.grades.each do |grade| %>
-            <th class="text-center"><%= grade.name.sub(/年级\z/, "") %></th>
-          <% end %>
-        </tr>
-      </thead>
-      <tbody>
-        <% @summary_report.category_rows.each do |row| %>
-          <tr class="hover:bg-base-200/40">
-            <td>
-              <span class="badge badge-ghost badge-sm"><%= row.label %></span>
-              <p class="mt-1 text-[11px] text-base-content/40"><%= row.description %></p>
-            </td>
-            <td class="font-semibold"><%= row.count %></td>
-            <td><%= @summary[:new_total_count].zero? ? "0.00" : number_with_precision(row.count.to_f / @summary[:new_total_count] * 100, precision: 2) %>%</td>
-            <td><%= @summary[:semester_active_count].zero? ? "0.00" : number_with_precision(row.count.to_f / @summary[:semester_active_count] * 100, precision: 2) %>%</td>
-            <% @summary_report.grades.each do |grade| %>
-              <td class="text-center"><%= row.grade_counts[grade.id].to_i %></td>
-            <% end %>
-          </tr>
-        <% end %>
-      </tbody>
-    </table>
-  </div>
+<div class="mt-4">
+  <% case @section
+     when "detail" %>
+    <%= render "admin/statistics_reports/detail_section", report: report %>
+  <% when "category" %>
+    <%= render "admin/statistics_reports/category_section", report: report, summary: summary, classification: classification %>
+  <% when "new", "expand", "return" %>
+    <%= render "admin/statistics_reports/person_list",
+          report: report, key: @section, label: Admin::StatisticsReportsController::SECTION_LABELS.fetch(@section),
+          classification: classification %>
+  <% else %>
+    <%= render "admin/statistics_reports/summary_section", report: report, summary: summary %>
+  <% end %>
 </div>

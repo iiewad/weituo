@@ -72,7 +72,7 @@ class StatementSheet
         "校区", @campuse.name,
         "班级", "#{@summary[:class_count]} 个",
         "在班", "#{@summary[:active_count]} 人",
-        "平均预留", format("%.2f%%", @summary[:reserve_rate])
+        "平均预留", format("%.2f%%", @summary[:reserve_rate] * 100)
       ]
       XlsxStyle.full_row(sheet, info, [ styles[:label], styles[:value] ] * 4, HEADERS.size)
 

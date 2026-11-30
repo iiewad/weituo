@@ -35,6 +35,8 @@ class StatementReportTest < ActionDispatch::IntegrationTest
 
     get admin_statistics_reports_path(tab: "class", semester_id: semesters(:semester_current).id)
     assert_response :success
+    # 平均预留率是 0~1 的比率，卡片需按百分比展示（2/3 → 66.67%）
+    assert_select "p", text: "66.67%"
     # 抽屉里能看到预留学员的下学期班级来源
     assert_match "下学期（", response.body
     assert_match next_math.name, response.body
@@ -51,6 +53,8 @@ class StatementReportTest < ActionDispatch::IntegrationTest
     assert_response :success
     workbook = Zip::File.open_buffer(StringIO.new(response.body))
     strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
+    assert_includes strings, "平均预留"
+    assert_includes strings, "66.67%"
     assert_includes strings, "预留学员明细"
     assert_includes strings, "下学期（"
     assert_includes strings, next_math.name

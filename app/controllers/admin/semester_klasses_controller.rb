@@ -523,8 +523,10 @@ class Admin::SemesterKlassesController < AdminController
   # 预留设置表单在统计报表页头，保存后回到当前页签
   def statistics_reports_path
     tab = Admin::StatisticsReportsController::TABS.include?(params[:tab].to_s) ? params[:tab].to_s : "class"
+    section = params[:section].presence_in(Admin::StatisticsReportsController::SECTIONS)
     admin_statistics_reports_path(
       tab:,
+      section:,
       semester_id: params[:semester_id].presence || Current.semester&.id || "all",
       q: Admin::StatisticsReportsController.filter_params(params).presence
     )

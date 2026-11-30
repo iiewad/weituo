@@ -9,7 +9,7 @@ class StatisticsReportTest < ActiveSupport::TestCase
     @grade = grades(:grade_7)
   end
 
-  test "base reserve and categories all follow the statistical semester" do
+  test "base and reserve follow the statistical semester while categories follow the next semester" do
     current_eng = create_klass(@source, subjects(:eng), teachers(:eng_teacher_1), seq: 11)
     target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
 
@@ -42,10 +42,10 @@ class StatisticsReportTest < ActiveSupport::TestCase
     assert_equal 3, genre.base_count
     assert_equal 2, genre.reserve_count
 
-    # 新增分类按统计学期统计，不再看下一学期
-    assert_equal @source, report.classification_semester
+    # 新增分类看下一学期（暑续秋看秋季新增）
+    assert_equal @target, report.classification_semester
     assert_equal 1, report.new_total_count
-    assert_equal [ students(:student_7_3).identity_label ],
+    assert_equal [ students(:student_7_2).identity_label ],
       report.detail_entries("new").map { |detail| detail.entry.name }
     assert_empty report.detail_entries("expand")
     assert_empty report.detail_entries("return")
@@ -58,7 +58,7 @@ class StatisticsReportTest < ActiveSupport::TestCase
     assert_equal 3, grade_row.active_count
   end
 
-  test "categories still use the statistical semester without a next semester" do
+  test "categories fall back to the statistical semester without a next semester" do
     target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
 
     students(:student_7_1).join_klass(target_math) # 延续
@@ -69,6 +69,7 @@ class StatisticsReportTest < ActiveSupport::TestCase
     report = StatisticsReport.new(campuse: @campuse, semester: @target, grade_ids: [ @grade.id ])
 
     assert_nil report.target_semester
+    assert_equal @target, report.classification_semester
     assert_equal 3, report.base_count
     assert_equal 0, report.reserve_count
     assert_equal 2, report.new_total_count
@@ -96,7 +97,7 @@ class StatisticsReportTest < ActiveSupport::TestCase
     report = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ])
 
     math_row = report.subject_rows.find { |row| row.subject.name == "数学" }
-    # fixtures 还有 sk_math_3（无学员），班级数按班级计，人数按学员去重
+    # fixtures 还有 sk_math_3（无学员），班级数按班级计，基数按人-科去重
     assert_equal 3, math_row.class_count
     assert_equal 2, math_row.base_count
     assert_equal 2, report.base_count
@@ -119,6 +120,29 @@ class StatisticsReportTest < ActiveSupport::TestCase
 
     @campuse.update!(reserve_min_attendances: 1)
     assert_equal 1, report.call.reserve_count
+  end
+
+  test "base and reserve count person-subject pairs while new classifications count people" do
+    current_eng = create_klass(@source, subjects(:eng), teachers(:eng_teacher_1), seq: 11)
+    target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
+    target_eng = create_klass(@target, subjects(:eng), teachers(:eng_teacher_1), seq: 11)
+    student = students(:student_7_1)
+    student.join_klass(current_eng)
+    student.join_klass(target_math)
+    student.join_klass(target_eng)
+
+    report = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ])
+
+    # 同一学员报数学 + 英语：基数 / 预留按科次各算 2，预留总人数按人算 1
+    assert_equal 2, report.base_count
+    assert_equal 2, report.reserve_count
+    assert_equal 1, report.reserved_person_count
+    assert_equal 2, report.genre_rows.first.base_count
+    assert_equal 2, report.grade_rows.first.base_count
+    # 占当季比例的分母是分类学期（秋季）在读人数，不是统计学期的科次
+    assert_equal 1, report.semester_active_count
+    # 新增按人数去重：该学员有历史学期，不计入纯新
+    assert_equal 0, report.new_total_count
   end
 
   test "approved student exclusions reduce base reserve and active counts" do
@@ -159,9 +183,10 @@ class StatisticsReportTest < ActiveSupport::TestCase
     assert_equal before[:semester_active_count], after[:semester_active_count]
   end
 
-  test "overview applies statistical semester exclusions to classification counts" do
+  test "statistical semester exclusions also remove students from classification counts" do
     student = students(:student_7_2)
-    student.join_klass(semester_klasses(:sk_math_2))
+    target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
+    student.join_klass(target_math)
 
     before = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]).summary
     assert_equal 1, before[:new_total_count]

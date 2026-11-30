@@ -1,0 +1,35 @@
+<%
+  entries = report.detail_entries(key)
+%>
+
+<div id="report-<%= key %>" class="wt-surface overflow-x-auto">
+  <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
+    <h2 class="text-sm font-semibold"><%= label %></h2>
+    <span class="text-xs text-base-content/40"><%= classification&.name || "统计学期" %> · <%= entries.size %> 人</span>
+  </div>
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs text-base-content/60">
+      <tr>
+        <th class="w-16">序号</th>
+        <th>姓名</th>
+        <th>年级</th>
+        <th>当季所报学科</th>
+        <th>新增学科</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% entries.each.with_index(1) do |detail, index| %>
+        <tr class="hover:bg-base-200/40">
+          <td class="text-base-content/40"><%= index %></td>
+          <td class="font-medium"><%= detail.entry.name %></td>
+          <td><span class="badge badge-ghost badge-sm"><%= detail.grade.name %></span></td>
+          <td><%= Array(detail.entry.subjects).join("、") %></td>
+          <td><%= Array(detail.entry.added_subjects).join("、") %></td>
+        </tr>
+      <% end %>
+      <% if entries.empty? %>
+        <tr><td colspan="5" class="py-8 text-center text-xs text-base-content/40">暂无学员</td></tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

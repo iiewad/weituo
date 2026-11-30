@@ -1,0 +1,49 @@
+<div id="report-category" class="wt-surface overflow-x-auto">
+  <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
+    <h2 class="text-sm font-semibold">新增分类汇总</h2>
+    <span class="text-xs text-base-content/40">分类学期：<%= classification&.name || "统计学期" %> · 人数按姓名 + 年级去重</span>
+  </div>
+  <div class="p-4">
+    <table class="table table-sm">
+      <thead class="bg-base-200/60 text-xs text-base-content/60">
+        <tr>
+          <th>分类</th>
+          <th class="text-right">人数(按人去重)</th>
+          <th class="text-right">占新增比例</th>
+          <th class="text-right">占当季比例</th>
+          <% report.grades.each do |grade| %>
+            <th class="text-center"><%= grade.name.sub(/年级\z/, "") %></th>
+          <% end %>
+          <th>说明</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% report.category_rows.each do |row| %>
+          <tr class="hover:bg-base-200/40">
+            <td><span class="badge badge-ghost badge-sm"><%= row.label %></span></td>
+            <td class="text-right font-semibold"><%= row.count %></td>
+            <td class="text-right"><%= summary[:new_total_count].zero? ? "0.00" : number_with_precision(row.count.to_f / summary[:new_total_count] * 100, precision: 2) %>%</td>
+            <td class="text-right"><%= summary[:semester_active_count].zero? ? "0.00" : number_with_precision(row.count.to_f / summary[:semester_active_count] * 100, precision: 2) %>%</td>
+            <% report.grades.each do |grade| %>
+              <td class="text-center"><%= row.grade_counts[grade.id].to_i %></td>
+            <% end %>
+            <td class="text-xs text-base-content/50"><%= row.description %></td>
+          </tr>
+        <% end %>
+      </tbody>
+      <tfoot>
+        <tr class="bg-base-200/30 text-xs font-semibold">
+          <td>新增合计</td>
+          <td class="text-right"><%= summary[:new_total_count] %></td>
+          <td class="text-right"><%= summary[:new_total_count].zero? ? "0.00" : "100.00" %>%</td>
+          <td class="text-right"><%= summary[:semester_active_count].zero? ? "0.00" : number_with_precision(summary[:new_total_count].to_f / summary[:semester_active_count] * 100, precision: 2) %>%</td>
+          <% report.grades.each do |grade| %>
+            <% total = report.category_rows.sum { |row| row.grade_counts[grade.id].to_i } %>
+            <td class="text-center"><%= total %></td>
+          <% end %>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
