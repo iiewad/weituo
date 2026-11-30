@@ -20,6 +20,7 @@ class Admin::StudentsController < AdminController
     )
     @manager_filter = normalize_manager_filter(params[:manager])
     @manager_filter_options = manager_filter_options
+    @selected_grade_ids = Array(params[:q].respond_to?(:to_unsafe_h) ? params[:q][:grade_id_in] : nil).map(&:to_s)
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
     @duplicate_only = params[:duplicate] == "1"
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
@@ -244,19 +245,20 @@ class Admin::StudentsController < AdminController
     end
 
     # 「管理人」筛选只影响展示，不改变授权年级内的可编辑范围。
-    # 取值：mine（我的学员）/ unassigned（未分配管理人）/ 年级主任 id。
-    def normalize_manager_filter(value)
-      value = value.to_s
-      return value if %w[mine unassigned].include?(value)
-      return value if value.match?(/\A\d+\z/) && grade_director_grants.any? { |grant| grant.user_id == value.to_i }
-
-      nil
+    # 可多选，取值：mine（我为管理人）/ unassigned（未分配管理人）/ 年级主任 id。
+    def normalize_manager_filter(values)
+      Array(values).map(&:to_s).select do |value|
+        %w[mine unassigned].include?(value) ||
+          (value.match?(/\A\d+\z/) && grade_director_grants.any? { |grant| grant.user_id == value.to_i })
+      end
     end
 
     def manager_filter_options
-      options = [ [ "全部管理人", "" ], [ "未分配管理人", "unassigned" ] ]
-      options.insert(1, [ "我的学员", "mine" ]) if grade_director?
-      options + grade_director_grants.map(&:user).uniq.sort_by(&:name).map { |user| [ user.name, user.id.to_s ] }
+      options = [ [ "未分配管理人", "unassigned" ] ]
+      options.unshift([ "我为管理人", "mine" ]) if grade_director?
+      directors = grade_director_grants.map(&:user).uniq
+      directors = directors.reject { |user| user == Current.user } if grade_director?
+      options + directors.sort_by(&:name).map { |user| [ user.name, user.id.to_s ] }
     end
 
     def grade_director_grants
@@ -273,17 +275,18 @@ class Admin::StudentsController < AdminController
         ids, campuse: Current.campuse, semester: Current.semester
       )
 
-      matched_ids =
-        case @manager_filter
+      matched_ids = @manager_filter.flat_map do |filter|
+        case filter
         when "mine"
           assignments.select { |_student_id, director| director == Current.user }.keys
         when "unassigned"
           ids - assignments.keys
         else
-          assignments.select { |_student_id, director| director.id == @manager_filter.to_i }.keys
+          assignments.select { |_student_id, director| director.id == filter.to_i }.keys
         end
+      end
 
-      scope.where(id: matched_ids)
+      scope.where(id: matched_ids.uniq)
     end
 
     # 当前页学员的全部历史报名，按学期倒序，供详情抽屉追溯在班记录；

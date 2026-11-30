@@ -77,11 +77,14 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index keeps the filter and quick filter state after searching" do
-    get admin_students_path(q: { name_cont: "7_学生1", grade_id_eq: grades(:grade_7).id }, filter: "in_class")
+    get admin_students_path(q: { name_cont: "7_学生1", grade_id_in: [ grades(:grade_7).id ] }, filter: "in_class")
 
     assert_response :success
-    assert_select "input[name='q[name_cont]'][value='7_学生1']"
-    assert_select "select[name='q[grade_id_eq]'] option[selected][value='#{grades(:grade_7).id}']"
+    assert_select "form[data-controller='filter-form']"
+    assert_select "input[type='search'][name='q[name_cont]'][value='7_学生1']"
+    assert_select "input[type='search'][name='q[name_cont]'][data-action*='submitIfEmpty']"
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_7).id}'][checked]"
+    assert_select "div.filter[aria-label='年级筛选'] button.filter-reset[data-action='click->filter-form#clearGroup']", text: "×"
     assert_select "input[name='filter'][value='in_class']"
   end
 
@@ -105,9 +108,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#student-row-#{assigned.id}"
     assert_select "tr#student-row-#{unassigned.id}", count: 0
-    assert_select "select[name='manager'] option[selected][value='#{director.id}']"
-    # 切换快捷筛选时保留管理人条件
-    assert_select "a[href*='manager=#{director.id}'][href*='filter=in_class']", minimum: 1
+    assert_select "input[name='manager[]'][value='#{director.id}'][checked]"
+    assert_select "div.filter[aria-label='管理人筛选'] button.filter-reset"
+    # 切换顶部状态卡时保留管理人条件
+    assert_select "a[href*='manager%5B%5D=#{director.id}'][href*='filter=in_class']", minimum: 1
   end
 
   test "grade director can filter to their own students" do
@@ -123,7 +127,35 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#student-row-#{students(:student_7_1).id}"
     assert_select "tr#student-row-#{students(:student_7_2).id}", count: 0
-    assert_select "select[name='manager'] option", text: "我的学员"
+    assert_select "input[name='manager[]'][value='mine'][checked][aria-label='我为管理人']"
+    assert_select "input[name='manager[]'][value='#{director.id}']", count: 0
+  end
+
+  test "index accepts multiple grade checkboxes" do
+    get admin_students_path(q: { grade_id_in: [ grades(:grade_7).id, grades(:grade_8).id ] })
+
+    assert_response :success
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_7).id}'][checked]"
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_8).id}'][checked]"
+  end
+
+  test "filter checkboxes keep other filters in the form" do
+    director = User.create!(name: "芯片归属主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sign_in_as director
+
+    get admin_students_path(filter: "in_class", manager: "mine", per_page: 50)
+
+    assert_response :success
+    assert_select "input[name='manager[]'][value='mine'][checked][aria-label='我为管理人']"
+    assert_select "form input[name='filter'][value='in_class']"
+    assert_select "form input[name='per_page'][value='50']"
+    assert_select "div.filter[aria-label='年级筛选'] input[type='checkbox']", minimum: 1
+    assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox']", minimum: 2
+    assert_select "div.filter button.filter-reset", minimum: 2
   end
 
   test "index ignores an unknown manager filter" do
@@ -133,7 +165,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_7_1).id}"
   end
 
-  test "index duplicate checkbox lists every student in a same-name group and keeps the state" do
+  test "index duplicate button lists every student in a same-name group and keeps the state" do
     first = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
     second = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_8))
     unique = Student.create!(name: "不重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
@@ -144,11 +176,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{first.id}"
     assert_select "tr#student-row-#{second.id}"
     assert_select "tr#student-row-#{unique.id}", count: 0
-    assert_select "input[name='duplicate'][value='1'][checked]"
+    assert_select "button[aria-pressed='true']", text: "重名检查"
+    assert_select "input#duplicate-hidden[name='duplicate'][value='1']"
     assert_select "a[href*='duplicate=1'][href*='per_page=50']", minimum: 1
   end
 
-  test "index duplicate checkbox ignores soft-deleted students" do
+  test "index duplicate button ignores soft-deleted students" do
     active = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
     deleted = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
     deleted.soft_delete!

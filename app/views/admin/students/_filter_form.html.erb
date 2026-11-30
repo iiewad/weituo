@@ -1,19 +1,53 @@
-<%= search_form_for @q, url: admin_students_path, class: "flex flex-wrap items-center gap-2 sm:flex-nowrap" do |f| %>
+<%= search_form_for @q, url: admin_students_path,
+      class: "wt-surface grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-3",
+      data: { controller: "filter-form" } do |f| %>
   <%= hidden_field_tag :filter, params[:filter] if params[:filter].present? %>
   <%= hidden_field_tag :per_page, @per_page if @per_page.present? %>
-  <label class="input input-sm flex w-full max-w-xs items-center gap-2 rounded-field">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 shrink-0 opacity-60"><path fill-rule="evenodd" d="M9.965 11.026a5 5 0 1 1 1.06-1.06l2.755 2.754a.75.75 0 1 1-1.06 1.06l-2.755-2.754ZM10.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z" clip-rule="evenodd" /></svg>
-    <%= f.search_field :name_cont, placeholder: "姓名搜索", class: "grow" %>
-  </label>
-  <%= f.select :grade_id_eq, @grades.map { |g| [ g.name, g.id ] }, { prompt: "全部年级" }, class: "select select-sm w-full max-w-40 rounded-field" %>
-  <%= select_tag :manager, options_for_select(@manager_filter_options, @manager_filter),
-        class: "select select-sm w-full max-w-44 rounded-field", aria: { label: "管理人筛选" } %>
-  <label class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-sm text-base-content/70" title="排查数据用：列出同校区内姓名重复的全部学员">
-    <%= check_box_tag :duplicate, "1", @duplicate_only, class: "checkbox checkbox-sm" %>
-    <span>只看重名</span>
-  </label>
-  <%= f.submit "查找", class: "btn btn-sm btn-primary" %>
-  <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only %>
-    <%= link_to "重置", admin_students_path(per_page: @per_page), class: "btn btn-sm btn-ghost" %>
-  <% end %>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">姓名搜索</legend>
+    <div class="join mt-2 w-full">
+      <%= f.search_field :name_cont, placeholder: "输入姓名搜索", class: "input input-sm join-item grow min-w-0",
+            data: { action: "search->filter-form#submitIfEmpty" } %>
+      <%= f.submit "查找", class: "btn btn-sm btn-primary join-item" %>
+    </div>
+  </fieldset>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">年级筛选</legend>
+    <div class="filter mt-2" role="group" aria-label="年级筛选">
+      <% @grades.each do |grade| %>
+        <%= check_box_tag "q[grade_id_in][]", grade.id, @selected_grade_ids.include?(grade.id.to_s),
+              id: "grade_filter_#{grade.id}", class: "btn btn-sm", aria: { label: grade.name },
+              data: { action: "change->filter-form#submit" } %>
+      <% end %>
+      <button type="button" class="btn btn-sm btn-square filter-reset" title="清除年级筛选"
+              data-action="click->filter-form#clearGroup">×</button>
+    </div>
+  </fieldset>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">管理人筛选</legend>
+    <div class="filter mt-2" role="group" aria-label="管理人筛选">
+      <% @manager_filter_options.each do |label, value| %>
+        <%= check_box_tag "manager[]", value, @manager_filter.include?(value),
+              id: "manager_filter_#{value}", class: "btn btn-sm", aria: { label: label },
+              data: { action: "change->filter-form#submit" } %>
+      <% end %>
+      <button type="button" class="btn btn-sm btn-square filter-reset" title="清除管理人筛选"
+              data-action="click->filter-form#clearGroup">×</button>
+    </div>
+  </fieldset>
+
+  <div class="flex items-center justify-between gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-3">
+    <%= hidden_field_tag :duplicate, (@duplicate_only ? "1" : ""),
+          id: "duplicate-hidden", data: { filter_form_target: "duplicate" } %>
+    <%= button_tag "重名检查", type: "button",
+          class: "btn btn-sm #{@duplicate_only ? "btn-primary" : "btn-outline"}",
+          aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区内姓名重复的全部学员",
+          data: { action: "click->filter-form#toggleDuplicate" } %>
+    <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only %>
+      <%= link_to "重置", admin_students_path(per_page: @per_page), class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  </div>
 <% end %>

@@ -203,10 +203,18 @@
 
     <%= form_with url: admin_students_path, method: :get, class: "flex items-center gap-1.5" do %>
       <%= hidden_field_tag :filter, params[:filter] if params[:filter].present? %>
-      <%= hidden_field_tag :manager, @manager_filter if @manager_filter.present? %>
+      <% @manager_filter.each do |manager| %>
+        <%= hidden_field_tag "manager[]", manager %>
+      <% end %>
       <%= hidden_field_tag :duplicate, "1" if @duplicate_only %>
-      <% (params[:q] || {}).each do |key, value| %>
-        <%= hidden_field_tag "q[#{key}]", value %>
+      <% (params[:q].respond_to?(:each) ? params[:q] : {}).each do |key, value| %>
+        <% if value.is_a?(Array) %>
+          <% value.each do |item| %>
+            <%= hidden_field_tag "q[#{key}][]", item %>
+          <% end %>
+        <% else %>
+          <%= hidden_field_tag "q[#{key}]", value %>
+        <% end %>
       <% end %>
       <label for="students-per-page" class="text-xs">每页</label>
       <%= select_tag :per_page, options_for_select(@per_page_options, @per_page),

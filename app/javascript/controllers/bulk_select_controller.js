@@ -17,8 +17,8 @@ export default class extends Controller {
 
   update() {
     const selected = this.itemTargets.filter((item) => item.checked).length
-    this.countTarget.textContent = selected
-    this.submitTarget.disabled = selected === 0
+    if (this.hasCountTarget) this.countTarget.textContent = selected
+    if (this.hasSubmitTarget) this.submitTarget.disabled = selected === 0
 
     if (this.hasAllTarget) {
       this.allTarget.checked = selected > 0 && selected === this.itemTargets.length
