@@ -36,17 +36,16 @@
         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3M4 11h16M5 21h14a1 1 0 001-1V7a1 1 0 00-1-1H5a1 1 0 00-1 1v13a1 1 0 001 1zm3-6h2m4 0h2m-8 4h2m4 0h2" /></svg>
         <span class="wt-sidebar-text">预留表</span>
       <% end %>
+      <p class="wt-sidebar-heading px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-base-content/40">学员与教师</p>
+      <%= link_to admin_students_path, class: "wt-side-link", title: "学员管理", aria: { current: ("page" if under.call("/admin/students")) } do %>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6-4a4 4 0 01-4 4" /></svg>
+        <span class="wt-sidebar-text">学员管理</span>
+      <% end %>
       <% if access.can?(:view_student_exclusions) %>
         <%= link_to admin_student_exclusions_path, class: "wt-side-link", title: "排除审核", aria: { current: ("page" if under.call("/admin/student_exclusions")) } do %>
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
           <span class="wt-sidebar-text">排除审核</span>
         <% end %>
-      <% end %>
-
-      <p class="wt-sidebar-heading px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-base-content/40">学员与教师</p>
-      <%= link_to admin_students_path, class: "wt-side-link", title: "学员管理", aria: { current: ("page" if under.call("/admin/students")) } do %>
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6-4a4 4 0 01-4 4" /></svg>
-        <span class="wt-sidebar-text">学员管理</span>
       <% end %>
       <% if access.can?(:manage_referrals) %>
       <%= link_to admin_referrals_path, class: "wt-side-link", title: "推荐看板", aria: { current: ("page" if under.call("/admin/referrals")) } do %>
