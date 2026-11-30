@@ -81,8 +81,6 @@
         <th>日校</th>
         <th>日校班级</th>
         <th>层级</th>
-        <th>生日</th>
-        <th>电话</th>
         <th>监护人</th>
         <th>备注</th>
         <th class="text-right">操作</th>
@@ -129,8 +127,6 @@
           <td class="text-base-content/70"><%= student.day_school&.name || "—" %></td>
           <td class="text-base-content/70"><%= student.day_school_class_name.presence || "—" %></td>
           <td><span class="badge badge-ghost badge-sm"><%= student.layer.presence || "—" %></span></td>
-          <td class="whitespace-nowrap text-base-content/70"><%= student.birthday&.strftime("%Y-%m-%d") || "—" %></td>
-          <td class="whitespace-nowrap text-base-content/70"><%= student.phone.presence || "—" %></td>
           <td class="text-base-content/70"><%= student.guardians.map { |g| [ g.relationship, g.phone ].compact.join(" ") }.join("、").presence || "—" %></td>
           <td class="max-w-[12rem] text-base-content/70">
             <% if student.remark.present? %>
