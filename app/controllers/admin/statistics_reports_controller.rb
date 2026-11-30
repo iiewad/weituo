@@ -13,7 +13,6 @@ class Admin::StatisticsReportsController < AdminController
     @semesters = Current.campuse.semesters.order(seq: :desc)
     @semester = semester
     @target_semester = @semester&.related_next_semester
-    @reserve_min_attendances = Current.campuse.reserve_min_attendances
     # 页头名单跟随当前页签的统计学期；全部学期时展示全部学期的排除记录
     @report_semester = @tab == "grade" ? @semester : (@semester || Current.semester)
     @report_excluded_students = if @report_semester
@@ -104,7 +103,6 @@ class Admin::StatisticsReportsController < AdminController
     def statement_report
       @statement_report ||= StatementReport.new(
         statement_scope, campuse: Current.campuse,
-        reserve_min_attendances: Current.campuse.reserve_min_attendances,
         grade_director_id: grade_director? ? Current.user.id : nil
       )
     end
@@ -132,7 +130,7 @@ class Admin::StatisticsReportsController < AdminController
       if filters[:genre_eq].present?
         parts << "班型：#{SemesterKlass::GENRE_MAP_REVERSE[filters[:genre_eq]] || filters[:genre_eq]}"
       end
-      parts << "预留：下学期同科目班至少上 #{Current.campuse.reserve_min_attendances} 次"
+      parts << "预留：统计学期在班且下一学期仍在班"
       "#{parts.join(" · ")}#{excluded_summary_suffix(statement_semester.id)}"
     end
 

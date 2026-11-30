@@ -78,9 +78,9 @@ class GradeReportSheet
       info = [
         "校区", @campuse.name,
         "覆盖学期", "#{@summary[:semester_count]} 个",
-        "在班", "#{@summary[:active_count]} 人次",
+        "在班", "#{@summary[:active_count]} 人",
         "新增 / 拓科 / 回流",
-        "#{@summary[:new_count]} / #{@summary[:expand_count]} / #{@summary[:return_count]} 人次"
+        "#{@summary[:new_count]} / #{@summary[:expand_count]} / #{@summary[:return_count]} 人"
       ]
       XlsxStyle.full_row(sheet, info, [ styles[:label], styles[:value] ] * 4, HEADERS.size)
 

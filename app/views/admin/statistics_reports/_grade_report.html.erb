@@ -13,15 +13,15 @@
 
 <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
   <span class="badge badge-soft badge-primary badge-sm">口径</span>
-  <span><b class="text-base-content/80">新增</b>：历史学期无入班记录</span>
-  <span><b class="text-base-content/80">拓科</b>：上学期入过班，该学期有上学期没学的科目（换科也算）</span>
-  <span><b class="text-base-content/80">回流</b>：上学期未入班，但更早学期有入班记录（隔一个或多个学期均算）</span>
+  <span><b class="text-base-content/80">纯新</b>：此前任何一学期都没有入班记录</span>
+  <span><b class="text-base-content/80">拓科</b>：上学期在读，统计学期新增了未学过的学科（换科也算）</span>
+  <span><b class="text-base-content/80">回流</b>：此前上过课，上学期缺席，统计学期回归（隔一个或多个学期均算）</span>
 </div>
 
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   <div class="wt-surface p-4">
     <p class="text-xs text-base-content/50">在班学员</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @grade_summary[:active_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
+    <p class="mt-1 text-2xl font-semibold"><%= @grade_summary[:active_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
     <p class="mt-2 h-1 w-full rounded-full bg-base-200"><span class="block h-1 w-2/3 rounded-full bg-base-content/30"></span></p>
   </div>
   <% [
@@ -31,7 +31,7 @@
   ].each do |label, count, color, track| %>
     <div class="wt-surface p-4">
       <p class="text-xs text-base-content/50"><%= label %></p>
-      <p class="mt-1 text-2xl font-semibold"><%= count %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
+      <p class="mt-1 text-2xl font-semibold"><%= count %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
       <p class="mt-2 h-1 w-full rounded-full <%= track %>"><span class="block h-1 w-1/3 rounded-full <%= color %>"></span></p>
     </div>
   <% end %>

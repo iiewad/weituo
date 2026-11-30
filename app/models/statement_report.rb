@@ -1,3 +1,5 @@
+# 班级预留报表：按班级统计「统计学期在班」且「下一学期也在班」的学员（按人数去重）。
+# 口径与统计报表一致：下一学期只要还在班（不限制同学科、不设出勤次数门槛）。
 class StatementReport
   Entry = Struct.new(:student_id, :name, :detail, keyword_init: true)
   RosterEntry = Struct.new(:name, :tags, keyword_init: true)
@@ -21,12 +23,11 @@ class StatementReport
       end
   end
 
-  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, grade_director_id: nil, apply_exclusions: true)
+  def initialize(semester_klasses, campuse:, grade_director_id: nil, apply_exclusions: true)
     @semester_klasses = semester_klasses.to_a
     @campuse = campuse
     @grade_director_id = grade_director_id
     @apply_exclusions = apply_exclusions
-    @reserve_min_attendances = (reserve_min_attendances || campuse.reserve_min_attendances).to_i
     @semesters = campuse.semesters.to_a
     @semesters_by_id = @semesters.index_by(&:id)
     build_semester_index
@@ -41,20 +42,17 @@ class StatementReport
 
   def summary
     current_rows = rows
+    active = current_rows.sum(&:active_count)
+    reserve = current_rows.sum(&:reserve_count)
     {
       class_count: current_rows.size,
-      active_count: current_rows.sum(&:active_count),
-      reserve_rate: average(current_rows, :reserve_rate)
+      active_count: active,
+      reserve_count: reserve,
+      reserve_rate: active.zero? ? 0.0 : (reserve.to_f / active).round(4)
     }
   end
 
   private
-    def average(rows, method)
-      return 0.0 if rows.empty?
-
-      (rows.sum { |row| row.public_send(method) } / rows.size * 100).round(2)
-    end
-
     def build_semester_index
       @next_semester_ids = {}
 
@@ -65,13 +63,13 @@ class StatementReport
       end
     end
 
-    # 一次取回本校区所有未移出的报名，避免逐班级查询学员与历史数据。
+    # 一次取回本校区所有未移出的报名，避免逐班级查询学员。
     # grade_director_id 用于年级主任：当前班和下学期班都只看自己归属的班。
     def load_student_data
       @excluded_student_ids_by_semester = @apply_exclusions ? StudentExclusion.approved_student_ids_by_semester(@campuse.id) : {}
       @active_student_ids = Hash.new { |hash, key| hash[key] = [] }
-      @semester_subject_student_ids = Hash.new { |hash, key| hash[key] = [] }
-      @student_semester_subject_classes = Hash.new { |hash, key| hash[key] = [] }
+      @semester_students = Hash.new { |hash, key| hash[key] = Set.new }
+      @student_semester_classes = Hash.new { |hash, key| hash[key] = [] }
       klass_scope = SemesterKlass.where(campuse_id: @campuse.id)
       if @grade_director_id
         klass_scope = klass_scope.where(
@@ -89,26 +87,18 @@ class StatementReport
           "klass_students.student_id",
           "klass_students.status"
         ).each do |semester_id, subject_id, semester_klass_id, student_id, status|
-          # 分母：当前班只算在班学员；下学期同科目班退课 / 转出的报名同样算「报过」，达标后离班不回滚
-          @active_student_ids[semester_klass_id] << student_id if status == "in"
-          @semester_subject_student_ids[[ semester_id, subject_id ]] << student_id
-          @student_semester_subject_classes[[ semester_id, subject_id, student_id ]] << semester_klass_id
+          next unless status == "in"
+
+          @active_student_ids[semester_klass_id] << student_id
+          @semester_students[semester_id] << student_id
+          @student_semester_classes[[ semester_id, student_id ]] << semester_klass_id
         end
 
       @student_info = Student.where(id: @active_student_ids.values.flatten.uniq)
         .includes(:day_school)
         .index_by(&:id)
 
-      # 下学期同科目班的实际出勤次数，用于「至少上课 N 次才计入预留」
-      class_ids = @student_semester_subject_classes.values.flatten.uniq
-      @study_counts = Attendance
-        .joins(:klass_student)
-        .where(status: %w[normal filled], klass_students: { semester_klass_id: class_ids })
-        .group("klass_students.semester_klass_id", "klass_students.student_id")
-        .count
-
       # 已登记预留表、但尚未排入下学期班级的学员：未预留原因要区分「未报」与「待分班」。
-      # 年级主任只看来源班属于自己的预留，避免把别人的预留显示成自己的。
       reservations = Reservation.where(student_id: @student_info.keys)
       if @grade_director_id
         reservations = reservations.joins(:source_semester_klass)
@@ -117,24 +107,14 @@ class StatementReport
       @reserved_keys = reservations.pluck(:semester_id, :subject_id, :student_id).to_set
     end
 
-    def study_count(student_id, semester_id, subject_id)
-      return 0 if semester_id.blank?
-
-      @student_semester_subject_classes[[ semester_id, subject_id, student_id ]]
-        .uniq
-        .sum { |class_id| @study_counts[[ class_id, student_id ]].to_i }
-    end
-
     def build_row(semester_klass)
       excluded_ids = @excluded_student_ids_by_semester[semester_klass.semester_id] || Set.new
       active_ids = @active_student_ids[semester_klass.id].uniq
         .reject { |student_id| excluded_ids.include?(student_id) }
 
       next_semester_id = @next_semester_ids[semester_klass.semester_id]
-      next_subject_ids = next_semester_id ? @semester_subject_student_ids[[ next_semester_id, semester_klass.subject_id ]].uniq : []
-      reserve_ids = (active_ids & next_subject_ids).select do |student_id|
-        study_count(student_id, next_semester_id, semester_klass.subject_id) >= @reserve_min_attendances
-      end
+      # 新口径：下一学期仍在班即算预留，不限制同学科、不看出勤次数
+      reserve_ids = active_ids & @semester_students[next_semester_id].to_a
       unreserved_ids = active_ids - reserve_ids
 
       Row.new(
@@ -172,15 +152,12 @@ class StatementReport
         student = @student_info[id]
         next unless student
 
-        enrolled_next = @student_semester_subject_classes[[ next_semester_id, subject_id, id ]].present?
         detail = if next_semester_id.blank?
           "暂无下学期"
-        elsif enrolled_next
-          "下学期同科目班已上 #{study_count(id, next_semester_id, subject_id)} 次，未达 #{@reserve_min_attendances} 次"
         elsif @reserved_keys.include?([ next_semester_id, subject_id, id ])
           "已登记预留，待分班"
         else
-          "下学期（#{next_semester&.name}）未报同科目"
+          "下学期（#{next_semester&.name}）未在班"
         end
 
         Entry.new(student_id: id, name: student.identity_label, detail:)
@@ -194,16 +171,16 @@ class StatementReport
         student = @student_info[id]
         next unless student
 
-        class_ids = @student_semester_subject_classes[[ next_semester_id, subject_id, id ]].uniq
+        class_ids = @student_semester_classes[[ next_semester_id, id ]].uniq
         labels = class_ids.map { |class_id|
           semester_klass = @class_details[class_id]
           "#{semester_klass.name}(#{semester_klass.teacher.name})"
         }.uniq
 
         detail = if labels.any?
-          "下学期（#{next_semester&.name}）：#{labels.join("、")} · 已上 #{study_count(id, next_semester_id, subject_id)} 次"
+          "下学期（#{next_semester&.name}）：#{labels.join("、")}"
         else
-          "下学期暂无同科目班级"
+          "下学期（#{next_semester&.name}）在班"
         end
 
         Entry.new(student_id: id, name: student.identity_label, detail:)

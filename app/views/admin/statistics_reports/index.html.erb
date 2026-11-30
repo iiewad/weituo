@@ -13,11 +13,6 @@
   <% else %>
     <span class="badge badge-ghost badge-sm">已排除 0 人</span>
   <% end %>
-  <% if access.can?(:manage_reserve_setting) %>
-    <%= render "admin/shared/drawer", item: Current.campuse, drawer_id: "drawer-reserve-setting",
-          button_name: "预留设置", button_class: "btn btn-xs btn-outline btn-primary",
-          drawer_width: "180", drawer_content: "admin/statistics_reports/class_reserve_setting_form" %>
-  <% end %>
   <% if access.can?(:export_reports) %>
     <% export_path = export_admin_statistics_reports_path(semester_id: @semester&.id || "all", q: statistics_filter_params.presence) %>
     <%= link_to export_path, class: "btn btn-xs btn-outline btn-primary", data: { turbo: false } do %>

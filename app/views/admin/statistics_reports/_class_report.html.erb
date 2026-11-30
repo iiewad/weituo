@@ -5,7 +5,7 @@
 
   <div class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
     <span class="badge badge-soft badge-primary badge-sm">口径</span>
-    <span><b class="text-base-content/80">预留</b>：下学期同科目班上课 ≥ <%= @reserve_min_attendances %> 次（达标后退课 / 转出的仍计入）</span>
+    <span><b class="text-base-content/80">预留</b>：统计学期在班且下一学期仍在班（不限制同学科、不看出勤次数）</span>
   </div>
 
   <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -16,7 +16,7 @@
     </div>
     <div class="wt-surface p-4">
       <p class="text-xs text-base-content/50">在班学员</p>
-      <p class="mt-1 text-2xl font-semibold"><%= @statement_summary[:active_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
+      <p class="mt-1 text-2xl font-semibold"><%= @statement_summary[:active_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
       <p class="mt-2 h-1 w-full rounded-full bg-secondary/20"><span class="block h-1 w-2/3 rounded-full bg-secondary"></span></p>
     </div>
     <div class="wt-surface p-4">

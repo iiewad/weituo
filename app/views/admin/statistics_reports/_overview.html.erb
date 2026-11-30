@@ -1,20 +1,20 @@
 <% if @semester %>
   <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
     <span class="badge badge-soft badge-primary badge-sm">口径</span>
-    <span><b class="text-base-content/80">预留</b>：基数、实际预留、预留率均按科次（同一科目跨班只计一次），看「统计学期 → 下一学期」；<b class="text-base-content/80">新增</b>：按人数去重，<%= @summary_report.classification_semester&.name || "统计学期" %>在班学员中的纯新生、拓科、回流</span>
+    <span><b class="text-base-content/80">当季 = 统计学期</b>：基数 = 统计学期在班人数；预留 = 统计学期在班且下一学期也在班的人数；预留率 = 预留人数 ÷ 在班人数；新增 / 拓科 / 回流按统计学期统计。</span>
   </div>
 <% end %>
 
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">预留基数（科次）</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @summary[:base_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
+    <p class="text-xs text-base-content/50">基数（人数）</p>
+    <p class="mt-1 text-2xl font-semibold"><%= @summary[:base_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
     <p class="mt-2 text-[11px] text-base-content/40"><%= @semester ? "统计学期" : "当前学期" %>在班 <%= @summary[:class_count] %> 个班级</p>
   </div>
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">实际预留（科次）</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @summary[:reserve_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人次</span></p>
-    <p class="mt-2 text-[11px] text-base-content/40">预留学员去重 <%= @summary[:reserved_person_count] %> 人</p>
+    <p class="text-xs text-base-content/50">预留人数</p>
+    <p class="mt-1 text-2xl font-semibold"><%= @summary[:reserve_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+    <p class="mt-2 text-[11px] text-base-content/40">统计学期在班且下一学期也在班</p>
   </div>
   <div class="wt-surface p-4">
     <p class="text-xs text-base-content/50">全校预留率</p>
@@ -22,7 +22,7 @@
     <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 rounded-full bg-primary" style="width: <%= (@summary[:reserve_rate] * 100).clamp(0, 100) %>%"></span></p>
   </div>
   <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">新增人数（<%= @summary_report.classification_semester&.name || "当前学期" %>）</p>
+    <p class="text-xs text-base-content/50">新增人数（统计学期）</p>
     <p class="mt-1 text-2xl font-semibold"><%= @summary[:new_total_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
     <p class="mt-2 text-[11px] text-base-content/40">
       <% @summary_report.category_rows.each_with_index do |row, index| %><%= " · " if index.positive? %><%= row.label %> <%= row.count %><% end %>
@@ -34,16 +34,16 @@
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
       <h2 class="text-sm font-semibold">各年级汇总</h2>
-      <span class="text-xs text-base-content/40"><%= @summary_report.classification_semester&.name || (@semester ? "统计学期" : "当前学期") %>在读 <%= @summary[:semester_active_count] %> 人</span>
+      <span class="text-xs text-base-content/40">统计学期在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">
       <thead class="bg-base-200/60 text-xs text-base-content/60">
         <tr>
           <th>年级</th>
-          <th>基数(科次)</th>
-          <th>预留(科次)</th>
+          <th>基数（人）</th>
+          <th>预留（人）</th>
           <th>预留率</th>
-          <th>新增(人数)</th>
+          <th>新增（人）</th>
         </tr>
       </thead>
       <tbody>
@@ -79,7 +79,7 @@
 
   <div class="wt-surface overflow-x-auto">
     <div class="flex items-center justify-between border-b border-base-200 px-4 py-3">
-      <h2 class="text-sm font-semibold">新增生源分类（<%= @summary_report.classification_semester&.name || (@semester ? "统计学期" : "当前学期") %>）</h2>
+      <h2 class="text-sm font-semibold">新增生源分类（<%= @semester&.name || "统计学期" %>）</h2>
       <span class="text-xs text-base-content/40">新增合计 <%= @summary[:new_total_count] %> 人 · 在读 <%= @summary[:semester_active_count] %> 人</span>
     </div>
     <table class="table table-sm">

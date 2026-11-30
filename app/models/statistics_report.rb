@@ -1,6 +1,8 @@
-# 统计报表：基数 / 实际预留按「统计学期 → 下一学期」计算；
-# 纯新 / 拓科 / 回流按下一学期（无下一学期时回落到统计学期）分类，
-# 与「暑续秋」口径一致：暑假班看秋季新增，供页面预览与 StatisticsSheet 导出使用。
+# 统计报表（统一口径）：
+# - 当季 = 统计学期；基数 / 预留 / 预留率都按「人数」（学员去重），不按科次。
+# - 预留 = 统计学期在班且下一学期也在班的学员。
+# - 纯新 / 拓科 / 回流按统计学期统计（不再看下一学期）。
+# 供页面预览与 StatisticsSheet 导出使用。
 class StatisticsReport
   GENRE_GROUP = {
     "XQ" => "兴趣/创新班",
@@ -41,49 +43,50 @@ class StatisticsReport
   DetailRow = Struct.new(:grade, :entry, keyword_init: true)
 
   CATEGORIES = [
-    [ "new", "纯新", :new_count, "此前任何一季都没有入班记录" ],
+    [ "new", "纯新", :new_count, "此前任何一学期都没有入班记录" ],
     [ "expand", "拓科", :expand_count, "上学期在读，统计学期新增了未学过的学科" ],
     [ "return", "回流", :return_count, "此前上过课，上学期缺席，统计学期回归" ]
   ].freeze
 
   CATEGORY_TITLES = { "new" => "纯新生", "expand" => "拓科", "return" => "回流" }.freeze
 
-  attr_reader :campuse, :semester, :target_semester, :classification_semester
+  attr_reader :campuse, :semester, :target_semester
 
   def initialize(campuse:, semester:, grade_ids:)
     @campuse = campuse
     @semester = semester
     @grade_ids = Array(grade_ids).map(&:to_i)
     @target_semester = semester&.related_next_semester
-    # 新增分类看下一学期（如「暑续秋」看秋季新增）；没有下学期时回落到统计学期
-    @classification_semester = @target_semester || semester
 
     @statement_report = if semester
-      StatementReport.new(
-        source_klasses, campuse:,
-        reserve_min_attendances: campuse.reserve_min_attendances
-      )
+      StatementReport.new(source_klasses, campuse:)
     end
-    # 分类（纯新 / 拓科 / 回流 / 在读）按 classification_semester；预留仍按统计学期 → 下一学期
-    if @classification_semester
+
+    # 新增分类与预留基数都按统计学期
+    if semester
       @grade_report = GradeReport.new(
-        campuse:, grade_ids: @grade_ids, semester_id: @classification_semester.id,
-        exclusion_semester_id: semester&.id
+        campuse:, grade_ids: @grade_ids, semester_id: semester.id,
+        exclusion_semester_id: semester.id
       )
     end
+  end
+
+  # 兼容旧调用方：新增分类所属学期现在就是统计学期
+  def classification_semester
+    semester
   end
 
   def class_count
     statement_rows.size
   end
 
-  # 基数 / 预留按「人-科」去重：同一学员在同一科目的多个班级（如一期 / 二期）只计一次
+  # 基数 / 预留：统计学期在班 / 在班且下一学期也在班的学员，按人去重（跨班、跨科目只算一次）
   def base_count
-    subject_rows.sum(&:base_count)
+    statement_rows.flat_map { |row| row.active_ids }.uniq.size
   end
 
   def reserve_count
-    subject_rows.sum(&:reserve_count)
+    statement_rows.flat_map { |row| row.reserve_ids }.uniq.size
   end
 
   def reserve_rate
@@ -91,12 +94,12 @@ class StatisticsReport
   end
 
   def reserved_person_count
-    statement_rows.flat_map { |row| Array(row.reserve_ids) }.uniq.size
+    reserve_count
   end
 
-  # 「占当季比例」分母：分类学期（有下学期时即下学期）的在班人数
+  # 「占当季比例」分母：统计学期在读人数
   def semester_active_count
-    grade_report_rows.sum(&:active_count)
+    base_count
   end
 
   def new_total_count
@@ -110,7 +113,7 @@ class StatisticsReport
     }
   end
 
-  # 一行一个「年级 × 科目」；基数 / 预留按人-科去重，同一科目的多个班级不重复计人
+  # 一行一个「年级 × 科目」；基数 / 预留按学员去重（同一科目跨一期 / 二期只计一次）
   def subject_rows
     @subject_rows ||= group_statement_rows { |sk| [ sk.grade_id, sk.subject_id ] }
       .map { |rows|
@@ -124,16 +127,15 @@ class StatisticsReport
       .sort_by { |row| [ row.grade.level, row.subject.name ] }
   end
 
-  # 一行一个「年级 × 班型」；兴趣班与创新班按统计表口径合并
-  # 基数 / 预留同样按「人-科目」去重（班型下可能同时有数学、英语等不同科目）
+  # 一行一个「年级 × 班型」；兴趣班与创新班按统计表口径合并，人数按学员去重
   def genre_rows
     @genre_rows ||= group_statement_rows { |sk| [ sk.grade_id, genre_group(sk.genre) ] }
       .map { |rows|
         sk = rows.first.semester_klass
         GenreRow.new(
           grade: sk.grade, genre: genre_group(sk.genre), class_count: rows.size,
-          base_count: student_subject_pairs(rows, :active_ids),
-          reserve_count: student_subject_pairs(rows, :reserve_ids)
+          base_count: rows.flat_map { |row| row.active_ids }.uniq.size,
+          reserve_count: rows.flat_map { |row| row.reserve_ids }.uniq.size
         )
       }
       .sort_by { |row| [ row.grade.level, genre_order(row.genre) ] }
@@ -141,8 +143,7 @@ class StatisticsReport
 
   def grade_rows
     @grade_rows ||= begin
-      source_by_grade = subject_rows.group_by { |row| row.grade.id }
-      # 新增 / 拓科 / 回流 / 在读 = 分类学期（有下学期时为下学期）；基数 / 预留 = 统计学期科目班 → 下一学期
+      source_by_grade = statement_rows.group_by { |row| row.semester_klass.grade_id }
       category_by_grade = grade_report_rows.index_by { |row| row.grade.id }
       grades = Grade.where(id: (source_by_grade.keys | category_by_grade.keys)).index_by(&:id)
 
@@ -154,8 +155,8 @@ class StatisticsReport
         category_row = category_by_grade[grade_id]
         GradeRow.new(
           grade:,
-          base_count: source_rows.sum(&:base_count),
-          reserve_count: source_rows.sum(&:reserve_count),
+          base_count: source_rows.flat_map { |row| row.active_ids }.uniq.size,
+          reserve_count: source_rows.flat_map { |row| row.reserve_ids }.uniq.size,
           new_count: category_row&.new_count.to_i,
           expand_count: category_row&.expand_count.to_i,
           return_count: category_row&.return_count.to_i,
@@ -195,7 +196,7 @@ class StatisticsReport
     CATEGORY_TITLES.fetch(key)
   end
 
-  # 明细页名单：保持统计学期的年级顺序，组内按姓名排序
+  # 明细页名单：保持统计学的年级顺序，组内按姓名排序
   def detail_entries(key)
     grade_report_rows.flat_map { |row|
       row.public_send("#{key}_students").map { |entry| DetailRow.new(grade: row.grade, entry:) }
@@ -219,12 +220,6 @@ class StatisticsReport
 
     def group_statement_rows(&key)
       statement_rows.group_by { |row| key.call(row.semester_klass) }.values
-    end
-
-    def student_subject_pairs(rows, ids_method)
-      rows.flat_map { |row|
-        row.public_send(ids_method).map { |student_id| [ student_id, row.semester_klass.subject_id ] }
-      }.uniq.size
     end
 
     def genre_group(genre)

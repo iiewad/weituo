@@ -15,16 +15,13 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='tab'][value='overview']"
     assert_select "a[href='#{export_admin_statistics_reports_path(semester_id: semesters(:semester_current).id)}']",
       text: /导出统计总表/
-    assert_select "p", text: "预留基数（科次）", count: 1
+    assert_select "p", text: "基数（人数）", count: 1
     assert_select "h2", text: "各年级汇总", count: 1
-    # 新增分类看下一学期（分类学期），不是统计学期
-    assert_select "h2", text: /新增生源分类（#{semesters(:semester_next).name}）/, count: 1
+    # 新增分类按统计学期统计
+    assert_select "h2", text: /新增生源分类（#{semesters(:semester_current).name}）/, count: 1
     assert_select "h2", text: "班级预留报表", count: 0
     assert_select "h2", text: "新增/拓科/回流报表", count: 0
     assert_select "select[name='q[grade_id_eq]']", count: 0
-    # 预留设置属于页面级操作，不随 tab 变化
-    assert_select "label[for='drawer-reserve-setting']", text: "预留设置"
-    assert_select "form[action='#{update_reserve_setting_admin_semester_klasses_path}'] input[name='tab'][value='overview']"
     assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
 
@@ -66,7 +63,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: "平均预留率", count: 1
     assert_select "select[name='q[grade_id_eq]']"
     assert_select "input[name='tab'][value='class']", minimum: 1
-    assert_select "p", text: "预留基数（科次）", count: 0
+    assert_select "p", text: "基数（人数）", count: 0
     # 班级预留 tab 不再提供复制班级入口
     assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
@@ -88,7 +85,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "nav.tabs a.tab-active", text: "概览"
-    assert_select "p", text: "预留基数（科次）", count: 1
+    assert_select "p", text: "基数（人数）", count: 1
   end
 
   test "grade tab follows the selected semester" do
@@ -104,7 +101,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     get admin_statistics_reports_path(semester_id: "all")
     assert_response :success
     assert_select "div", text: /概览按当前学期（#{semesters(:semester_current).name}）统计/
-    assert_select "p", text: "预留基数（科次）", count: 1
+    assert_select "p", text: "基数（人数）", count: 1
     assert_select "h2", text: "各年级汇总", count: 1
     assert_select "h2", text: "班级预留报表", count: 0
 
@@ -242,10 +239,10 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     end
 
     strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
-    assert_includes strings, "预留基数(科次)"
+    assert_includes strings, "基数(人数)"
     assert_includes strings, "全校合计"
     assert_includes strings, "新增合计"
-    assert_includes strings, "纯新生 · #{semesters(:semester_next).name}"
+    assert_includes strings, "纯新生 · #{semesters(:semester_current).name}"
     assert_includes strings, "筛选条件：学期：#{semesters(:semester_current).name}"
   end
 
