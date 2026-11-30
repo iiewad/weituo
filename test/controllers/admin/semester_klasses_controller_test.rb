@@ -420,18 +420,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "show offers the copy drawer targeting the next semester" do
+  test "show does not offer a copy button" do
     sk = semester_klasses(:sk_math_2)
-    next_semester = semesters(:semester_next)
 
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "input#drawer-copy"
-    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)}']"
-    assert_select "turbo-frame#klass-drawer-frame-copy-#{sk.id}"
-    # 表单不再首屏预渲染，打开抽屉时才由上面的 frame 端点返回
-    assert_select "form[action='#{copy_create_admin_semester_klasses_path}']", count: 0
+    assert_select "input#drawer-copy", count: 0
+    assert_select "label[for='drawer-copy']", count: 0
+  end
+
+  test "drawer endpoint renders the copy form targeting the next semester" do
+    sk = semester_klasses(:sk_math_2)
+    next_semester = semesters(:semester_next)
 
     get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
     assert_response :success
