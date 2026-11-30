@@ -6,6 +6,7 @@ class Campuse < ApplicationRecord
   # 年级科目配置依赖学期/年级/科目，须先于它们删除；学期删除会带走预留记录
   has_many :semester_klasses, dependent: :destroy
   has_many :students, dependent: :destroy
+  has_many :student_exclusions, dependent: :destroy
   has_many :teachers, dependent: :destroy
   has_many :day_schools, dependent: :destroy
   has_many :user_campuses, dependent: :destroy

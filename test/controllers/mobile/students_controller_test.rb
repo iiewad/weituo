@@ -121,6 +121,29 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href^='tel:']"
   end
 
+  test "show displays exclusion records across semesters" do
+    student = students(:student_7_1)
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: student,
+      status: "approved", reason: "<div>本学期手机排除</div>",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_previous), student: student,
+      status: "revoked", reason: "<div>上学期手机排除</div>",
+      requested_by: users(:one), revoked_by: users(:one), revoked_at: Time.current
+    )
+
+    get mobile_student_path(student)
+
+    assert_response :success
+    assert_select ".m-section-title", text: "排除记录"
+    assert_includes response.body, "本学期手机排除"
+    assert_includes response.body, "上学期手机排除"
+    assert_includes response.body, semesters(:semester_current).name
+    assert_includes response.body, semesters(:semester_previous).name
+  end
+
   test "deleted students and other grades are not reachable" do
     students(:student_7_1).soft_delete!
     get mobile_student_path(students(:student_7_1))

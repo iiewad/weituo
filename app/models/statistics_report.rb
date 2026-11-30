@@ -66,7 +66,10 @@ class StatisticsReport
     end
     # 分类（纯新 / 拓科 / 回流 / 在读）按 classification_semester；预留仍按统计学期 → 下一学期
     if @classification_semester
-      @grade_report = GradeReport.new(campuse:, grade_ids: @grade_ids, semester_id: @classification_semester.id)
+      @grade_report = GradeReport.new(
+        campuse:, grade_ids: @grade_ids, semester_id: @classification_semester.id,
+        exclusion_semester_id: semester&.id
+      )
     end
   end
 

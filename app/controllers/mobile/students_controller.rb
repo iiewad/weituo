@@ -59,6 +59,11 @@ class Mobile::StudentsController < MobileController
       .to_a
       .sort_by { |klass_student| [ klass_student.semester_klass.semester.seq, klass_student.semester_klass_id ] }
       .reverse
+    @exclusions = StudentExclusion
+      .where(campuse_id: Current.campuse.id, student_id: @student.id)
+      .joins(:semester)
+      .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
+      .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
   end
 
   def edit

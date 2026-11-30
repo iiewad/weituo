@@ -85,6 +85,36 @@ class GradeReportModelTest < ActiveSupport::TestCase
     assert_equal 1, filtered.semester_groups.size
   end
 
+  test "approved student exclusions are removed from cohort counts and rosters" do
+    excluded = students(:student_7_1)
+    before_count = report_row(@current).active_count
+
+    StudentExclusion.create!(
+      campuse: @campuse, semester: semesters(:semester_current), student: excluded,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    after_row = report_row(@current)
+    assert_equal before_count - 1, after_row.active_count
+    assert_not_includes after_row.active_students.map(&:name), excluded.identity_label
+  end
+
+  test "approved exclusions only affect their own semester" do
+    student = students(:student_7_1)
+    StudentExclusion.create!(
+      campuse: @campuse, semester: semesters(:semester_previous), student: student,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    current_row = report_row(@current)
+    previous_row = report_row(@previous)
+
+    assert_includes current_row.active_students.map(&:name), student.identity_label
+    assert_not_includes previous_row.active_students.map(&:name), student.identity_label
+  end
+
   test "computes every row with a fixed number of queries" do
     queries = 0
     test_thread = Thread.current
@@ -100,8 +130,8 @@ class GradeReportModelTest < ActiveSupport::TestCase
     end
 
     assert_operator rows.size, :>, 0
-    # 5 次为固定查询（学期、报名、年级、学员、科目），新增固定查询时同步调整
-    assert_operator queries, :<=, 6, "报表应只做固定次数的查询，实际发出 #{queries} 次"
+    # 6 次为固定查询（学期、报名、年级、学员、科目、排除名单），新增固定查询时同步调整
+    assert_operator queries, :<=, 7, "报表应只做固定次数的查询，实际发出 #{queries} 次"
   end
 
   private

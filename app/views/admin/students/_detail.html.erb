@@ -6,6 +6,7 @@
     "transfer" => [ "转出", "badge-soft badge-neutral" ]
   }
   grouped_history = history.group_by { |ks| ks.semester_klass.semester }
+  exclusions = local_assigns[:exclusions] || []
 %>
 
 <div class="space-y-4">
@@ -148,6 +149,68 @@
                       <% if quit_or_transfer.positive? %> · 退转 <%= quit_or_transfer %><% end %>
                       <% if transferred_in.positive? %> · 转入 <%= transferred_in %><% end %>
                     </p>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="wt-surface p-4">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-sm font-semibold">排除记录</h3>
+      <span class="text-xs text-base-content/50">共 <%= exclusions.size %> 条</span>
+    </div>
+
+    <% if exclusions.empty? %>
+      <p class="mt-3 text-xs text-base-content/40">暂无排除记录</p>
+    <% else %>
+      <div class="mt-3 space-y-3">
+        <% exclusions.group_by(&:semester).sort_by { |semester, _| -semester.seq.to_i }.each do |semester, records| %>
+          <div class="rounded-box border border-base-300 bg-base-100 p-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="badge badge-soft badge-primary badge-sm"><%= semester.name %></span>
+              <span class="text-xs text-base-content/40"><%= records.size %> 条</span>
+            </div>
+
+            <div class="mt-2 space-y-2">
+              <% records.each do |exclusion| %>
+                <%
+                  exclusion_badge = {
+                    "pending" => "badge-warning",
+                    "approved" => "badge-success",
+                    "rejected" => "badge-error",
+                    "revoked" => "badge-ghost"
+                  }.fetch(exclusion.status, "badge-ghost")
+                %>
+                <div class="rounded-box bg-base-200/40 px-2.5 py-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="badge <%= exclusion_badge %> badge-xs"><%= exclusion.status_label %></span>
+                    <span class="text-[11px] text-base-content/40"><%= exclusion.created_at.strftime("%Y-%m-%d %H:%M") %></span>
+                  </div>
+
+                  <div class="mt-1.5 text-xs text-base-content/80">
+                    <div class="trix-content"><%= exclusion.reason %></div>
+                  </div>
+
+                  <p class="mt-1 text-[11px] text-base-content/40">
+                    发起：<%= exclusion.requested_by&.name || "—" %>
+                    <% if exclusion.reviewed_at %>
+                      · 审批：<%= exclusion.reviewed_by&.name || "—" %> <%= exclusion.reviewed_at.strftime("%Y-%m-%d %H:%M") %>
+                    <% end %>
+                    <% if exclusion.revoked_at %>
+                      · 撤销：<%= exclusion.revoked_by&.name || "—" %> <%= exclusion.revoked_at.strftime("%Y-%m-%d %H:%M") %>
+                    <% end %>
+                  </p>
+
+                  <% if exclusion.review_note.present? %>
+                    <p class="mt-1 whitespace-pre-line text-[11px] text-base-content/50">审批备注：<%= exclusion.review_note %></p>
+                  <% end %>
+                  <% if exclusion.revoke_note.present? %>
+                    <p class="mt-1 whitespace-pre-line text-[11px] text-base-content/50">撤销备注：<%= exclusion.revoke_note %></p>
                   <% end %>
                 </div>
               <% end %>

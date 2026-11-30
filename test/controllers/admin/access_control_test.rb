@@ -80,6 +80,21 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "student exclusion page follows role capabilities" do
+    sign_in_as users(:two)
+    get admin_student_exclusions_path
+    assert_response :success
+
+    director = create_grade_director
+    sign_in_as director
+    get admin_student_exclusions_path
+    assert_response :success
+
+    patch approve_admin_student_exclusion_path(1)
+    assert_redirected_to root_path
+    assert_match "无权限审批排除申请", flash[:alert]
+  end
+
   private
     def create_grade_director
       user = User.create!(name: "入口主任#{User.count}", password: "password")

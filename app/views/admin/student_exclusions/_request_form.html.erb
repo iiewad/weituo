@@ -1,0 +1,45 @@
+<div class="space-y-4">
+  <div>
+    <h3 class="text-sm font-semibold">发起排除申请</h3>
+    <p class="mt-1 text-xs text-base-content/50">
+      排除只影响 <b>本学期（<%= Current.semester&.name %>）</b> 的统计报表，其他学期不受影响。
+      <%= access.admin? || access.manager? ? "发起后立即生效。" : "提交后需由管理员审批。" %>
+    </p>
+  </div>
+
+  <%= form_with url: admin_student_exclusions_path, method: :post, class: "space-y-3" do %>
+    <div data-controller="search-select">
+      <label for="exclusion-student-search" class="mb-1 block text-xs font-medium text-base-content/60">学员</label>
+      <%= select_tag :student_id,
+            options_for_select([ [ "选择学员", "" ] ] + @request_students.map { |candidate|
+              [ [ candidate.name, candidate.grade&.name, candidate.identity_suffix ].compact.join(" · "), candidate.id ]
+            }, @preselected_student_id),
+            class: "select select-sm w-full",
+            data: { search_select_target: "select" } %>
+      <div class="relative">
+        <input type="text" id="exclusion-student-search" class="input input-sm w-full"
+               autocomplete="off" placeholder="输入学员姓名搜索" required
+               data-search-select-target="input"
+               data-action="focus->search-select#open input->search-select#filter keydown->search-select#keydown blur->search-select#close">
+        <div class="absolute z-30 mt-1 hidden max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
+             data-search-select-target="results" data-action="pointerdown->search-select#pick"></div>
+      </div>
+      <% if @request_students.empty? %>
+        <p class="mt-1 text-[11px] text-warning">没有可发起排除申请的学员。</p>
+      <% end %>
+    </div>
+
+    <div>
+      <%= label_tag :reason, "排除原因（详细说明）", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= rich_text_area_tag :reason, nil,
+            class: "trix-content exclusion-reason-editor",
+            placeholder: "请填写详细原因，例如：长期请假、内部子女、特殊协议等" %>
+      <p class="mt-1 text-[11px] text-base-content/40">支持分段、列表、加粗等格式，也可上传图片或附件；提交后按富文本保存。</p>
+    </div>
+
+    <div class="flex gap-2">
+      <%= submit_tag "提交申请", class: "btn btn-sm btn-primary flex-1" %>
+      <label for="<%= local_assigns[:drawer_id] || "drawer-exclusion-new" %>" class="btn btn-sm btn-ghost">取消</label>
+    </div>
+  <% end %>
+</div>

@@ -1,0 +1,15 @@
+student_exclusion_pending_reason:
+  record_type: StudentExclusion
+  record_id: 1001
+  name: reason
+  body: "<div>长期请假</div>"
+  created_at: 2026-11-01 10:00:00
+  updated_at: 2026-11-01 10:00:00
+
+student_exclusion_rejected_reason:
+  record_type: StudentExclusion
+  record_id: 1002
+  name: reason
+  body: "<div>内部子女</div>"
+  created_at: 2026-11-01 10:00:00
+  updated_at: 2026-11-01 10:00:00

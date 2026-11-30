@@ -3,6 +3,16 @@
 <% content_for :breadcrumb do %><span>统计报表</span><% end %>
 
 <% content_for :page_actions do %>
+  <% if @report_excluded_students.any? %>
+    <%= render "admin/shared/drawer", item: Current.campuse,
+          drawer_id: "drawer-excluded-students",
+          button_name: "已排除 #{@report_excluded_students.size} 人",
+          button_class: "btn btn-xs btn-outline btn-warning",
+          drawer_width: "220",
+          drawer_content: "admin/statistics_reports/excluded_students" %>
+  <% else %>
+    <span class="badge badge-ghost badge-sm">已排除 0 人</span>
+  <% end %>
   <% if access.can?(:manage_reserve_setting) %>
     <%= render "admin/shared/drawer", item: Current.campuse, drawer_id: "drawer-reserve-setting",
           button_name: "预留设置", button_class: "btn btn-xs btn-outline btn-primary",

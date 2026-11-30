@@ -73,4 +73,21 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_not access.can?(:manage_students)
     assert_empty access.editable_students(Student)
   end
+
+  test "student exclusion capabilities follow role" do
+    admin = access_for(users(:one))
+    assert admin.can?(:view_student_exclusions)
+    assert admin.can?(:request_student_exclusion)
+    assert admin.can?(:review_student_exclusion)
+
+    manager = access_for(users(:two))
+    assert manager.can?(:view_student_exclusions)
+    assert manager.can?(:request_student_exclusion)
+    assert manager.can?(:review_student_exclusion)
+
+    director = access_for(create_director)
+    assert director.can?(:view_student_exclusions)
+    assert director.can?(:request_student_exclusion)
+    assert_not director.can?(:review_student_exclusion)
+  end
 end

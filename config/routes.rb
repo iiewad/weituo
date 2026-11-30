@@ -54,6 +54,13 @@ Rails.application.routes.draw do
         post :batch_enroll
       end
     end
+    resources :student_exclusions, only: [ :index, :create ] do
+      member do
+        patch :approve
+        patch :reject
+        patch :revoke
+      end
+    end
     resources :day_schools, only: [ :index, :create, :update, :destroy ] do
       collection do
         post :import

@@ -10,7 +10,45 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_170000) do
+  create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.string "name", null: false
+    t.text "body", size: :long
+    t.string "record_type", null: false
+    t.bigint "record_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["record_type", "record_id", "name"], name: "index_action_text_rich_texts_uniqueness", unique: true
+  end
+
+  create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "record_type", null: false
+    t.bigint "record_id", null: false
+    t.bigint "blob_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["blob_id"], name: "index_active_storage_attachments_on_blob_id"
+    t.index ["record_type", "record_id", "name", "blob_id"], name: "index_active_storage_attachments_uniqueness", unique: true
+  end
+
+  create_table "active_storage_blobs", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.string "key", null: false
+    t.string "filename", null: false
+    t.string "content_type"
+    t.text "metadata"
+    t.string "service_name", null: false
+    t.bigint "byte_size", null: false
+    t.string "checksum"
+    t.datetime "created_at", null: false
+    t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true
+  end
+
+  create_table "active_storage_variant_records", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "blob_id", null: false
+    t.string "variation_digest", null: false
+    t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
+  end
+
   create_table "attendances", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "course_id", null: false
     t.bigint "klass_student_id"
@@ -203,6 +241,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "student_exclusions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.bigint "semester_id", null: false
+    t.bigint "student_id", null: false
+    t.string "status", default: "pending", null: false
+    t.bigint "requested_by_id", null: false
+    t.bigint "reviewed_by_id"
+    t.datetime "reviewed_at"
+    t.text "review_note"
+    t.bigint "revoked_by_id"
+    t.datetime "revoked_at"
+    t.text "revoke_note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.virtual "active_semester_id", type: :bigint, as: "(case when (`status` in (_utf8mb4'pending',_utf8mb4'approved')) then `semester_id` end)"
+    t.virtual "active_student_id", type: :bigint, as: "(case when (`status` in (_utf8mb4'pending',_utf8mb4'approved')) then `student_id` end)"
+    t.index ["active_semester_id", "active_student_id"], name: "idx_on_active_semester_id_active_student_id_d02630a0e3", unique: true
+    t.index ["campuse_id", "semester_id", "student_id", "status"], name: "idx_on_campuse_id_semester_id_student_id_status_419648fee5"
+    t.index ["campuse_id"], name: "index_student_exclusions_on_campuse_id"
+    t.index ["requested_by_id"], name: "index_student_exclusions_on_requested_by_id"
+    t.index ["reviewed_by_id"], name: "index_student_exclusions_on_reviewed_by_id"
+    t.index ["revoked_by_id"], name: "index_student_exclusions_on_revoked_by_id"
+    t.index ["semester_id", "status", "created_at"], name: "idx_on_semester_id_status_created_at_45a72bcc6b"
+    t.index ["semester_id"], name: "index_student_exclusions_on_semester_id"
+    t.index ["student_id"], name: "index_student_exclusions_on_student_id"
+  end
+
   create_table "student_referrals", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "referrer_id", null: false
     t.bigint "referred_id", null: false
@@ -279,6 +344,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
     t.index ["name"], name: "index_users_on_name", unique: true
   end
 
+  add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "attendances", "courses"
   add_foreign_key "attendances", "klass_students"
   add_foreign_key "attendances", "semester_klasses", column: "transfer_target_klass_id", on_delete: :nullify
@@ -321,6 +388,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
   add_foreign_key "semester_klasses", "users", column: "grade_director_id", on_delete: :nullify
   add_foreign_key "semesters", "campuses"
   add_foreign_key "sessions", "users"
+  add_foreign_key "student_exclusions", "campuses"
+  add_foreign_key "student_exclusions", "semesters"
+  add_foreign_key "student_exclusions", "students", on_delete: :cascade
+  add_foreign_key "student_exclusions", "users", column: "requested_by_id"
+  add_foreign_key "student_exclusions", "users", column: "reviewed_by_id", on_delete: :nullify
+  add_foreign_key "student_exclusions", "users", column: "revoked_by_id", on_delete: :nullify
   add_foreign_key "student_referrals", "students", column: "referred_id"
   add_foreign_key "student_referrals", "students", column: "referrer_id"
   add_foreign_key "students", "campuses"

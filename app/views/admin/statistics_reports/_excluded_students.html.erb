@@ -1,0 +1,32 @@
+<div class="space-y-4">
+  <div>
+    <h3 class="text-sm font-semibold">已排除学员</h3>
+    <p class="mt-1 text-xs text-base-content/50">以下学员在对应统计学期不参与班级预留、概览与新增/拓科/回流统计；其他学期不受影响。</p>
+  </div>
+
+  <div class="space-y-2">
+    <% @report_excluded_students.each do |exclusion| %>
+      <% student = exclusion.student %>
+      <div class="rounded-box border border-warning/30 bg-warning/5 px-3 py-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm font-medium"><%= student.identity_label %></span>
+          <div class="flex items-center gap-1">
+            <span class="badge badge-ghost badge-xs"><%= exclusion.semester&.name || "—" %></span>
+            <span class="badge badge-warning badge-xs"><%= student.grade&.name || "—" %></span>
+            <% if student.deleted? %>
+              <span class="badge badge-error badge-xs">已删除</span>
+            <% end %>
+          </div>
+        </div>
+        <p class="mt-1 text-xs text-base-content/60">原因：<%= truncate(exclusion.reason&.to_plain_text.to_s, length: 80) %></p>
+        <p class="mt-0.5 text-[11px] text-base-content/40">
+          发起：<%= exclusion.requested_by&.name || "—" %>
+          · 审批：<%= exclusion.reviewed_by&.name || "—" %>
+          <%= exclusion.reviewed_at&.strftime("%Y-%m-%d %H:%M") %>
+        </p>
+      </div>
+    <% end %>
+  </div>
+
+  <%= link_to "前往排除审核", admin_student_exclusions_path, class: "btn btn-sm btn-outline btn-primary w-full" %>
+</div>

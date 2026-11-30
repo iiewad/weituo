@@ -32,6 +32,16 @@ class Admin::StudentsController < AdminController
 
     @filter_counts = filter_counts(scoped)
     student_ids = @students.map(&:id)
+    @exclusions_by_student = StudentExclusion.active
+      .where(campuse_id: Current.campuse.id, student_id: student_ids, semester_id: Current.semester&.id)
+      .includes(:rich_text_reason)
+      .index_by(&:student_id)
+    @exclusion_history_by_student = StudentExclusion
+      .where(campuse_id: Current.campuse.id, student_id: student_ids)
+      .joins(:semester)
+      .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
+      .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
+      .group_by(&:student_id)
     @grade_directors_by_student = GradeDirectorAssignment.for_students(
       student_ids, campuse: Current.campuse, semester: Current.semester
     )

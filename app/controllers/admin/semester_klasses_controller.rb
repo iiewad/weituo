@@ -53,8 +53,10 @@ class Admin::SemesterKlassesController < AdminController
     ).includes(:grade, :subject, :teacher, :grade_director, :courses).distinct.to_a
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
+    # 班级管理页同时展示真实在班人数，预留率必须使用同一口径，不应用排除
     @reserve_rates = StatementReport.new(
-      @sks, campuse: Current.campuse, grade_director_id: grade_director? ? Current.user.id : nil
+      @sks, campuse: Current.campuse, grade_director_id: grade_director? ? Current.user.id : nil,
+      apply_exclusions: false
     ).rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
     @total_courses = @sks.sum { |sk| sk.times.to_i }
     @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }

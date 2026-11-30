@@ -21,10 +21,11 @@ class StatementReport
       end
   end
 
-  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, grade_director_id: nil)
+  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, grade_director_id: nil, apply_exclusions: true)
     @semester_klasses = semester_klasses.to_a
     @campuse = campuse
     @grade_director_id = grade_director_id
+    @apply_exclusions = apply_exclusions
     @reserve_min_attendances = (reserve_min_attendances || campuse.reserve_min_attendances).to_i
     @semesters = campuse.semesters.to_a
     @semesters_by_id = @semesters.index_by(&:id)
@@ -67,6 +68,7 @@ class StatementReport
     # 一次取回本校区所有未移出的报名，避免逐班级查询学员与历史数据。
     # grade_director_id 用于年级主任：当前班和下学期班都只看自己归属的班。
     def load_student_data
+      @excluded_student_ids_by_semester = @apply_exclusions ? StudentExclusion.approved_student_ids_by_semester(@campuse.id) : {}
       @active_student_ids = Hash.new { |hash, key| hash[key] = [] }
       @semester_subject_student_ids = Hash.new { |hash, key| hash[key] = [] }
       @student_semester_subject_classes = Hash.new { |hash, key| hash[key] = [] }
@@ -124,7 +126,9 @@ class StatementReport
     end
 
     def build_row(semester_klass)
+      excluded_ids = @excluded_student_ids_by_semester[semester_klass.semester_id] || Set.new
       active_ids = @active_student_ids[semester_klass.id].uniq
+        .reject { |student_id| excluded_ids.include?(student_id) }
 
       next_semester_id = @next_semester_ids[semester_klass.semester_id]
       next_subject_ids = next_semester_id ? @semester_subject_student_ids[[ next_semester_id, semester_klass.subject_id ]].uniq : []

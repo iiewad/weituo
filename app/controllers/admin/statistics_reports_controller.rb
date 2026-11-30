@@ -1,5 +1,6 @@
 class Admin::StatisticsReportsController < AdminController
   before_action -> { require_capability!(:view_reports, message: "无权限访问该页面") }
+  before_action :load_excluded_students, only: %i[index export]
 
   TABS = %w[overview class grade].freeze
   # 班级预留只接受这四类筛选；学期的唯一来源是页面顶部共享筛选
@@ -13,6 +14,13 @@ class Admin::StatisticsReportsController < AdminController
     @semester = semester
     @target_semester = @semester&.related_next_semester
     @reserve_min_attendances = Current.campuse.reserve_min_attendances
+    # 页头名单跟随当前页签的统计学期；全部学期时展示全部学期的排除记录
+    @report_semester = @tab == "grade" ? @semester : (@semester || Current.semester)
+    @report_excluded_students = if @report_semester
+      @excluded_students.select { |exclusion| exclusion.semester_id == @report_semester.id }
+    else
+      @excluded_students
+    end
 
     case @tab
     when "class" then load_class_tab
@@ -89,7 +97,8 @@ class Admin::StatisticsReportsController < AdminController
     end
 
     def grade_filter_summary
-      semester ? "学期：#{semester.name}" : "全部学期"
+      base = semester ? "学期：#{semester.name}" : "全部学期"
+      "#{base}#{excluded_summary_suffix(semester&.id)}"
     end
 
     def statement_report
@@ -124,7 +133,29 @@ class Admin::StatisticsReportsController < AdminController
         parts << "班型：#{SemesterKlass::GENRE_MAP_REVERSE[filters[:genre_eq]] || filters[:genre_eq]}"
       end
       parts << "预留：下学期同科目班至少上 #{Current.campuse.reserve_min_attendances} 次"
-      parts.join(" · ")
+      "#{parts.join(" · ")}#{excluded_summary_suffix(statement_semester.id)}"
+    end
+
+    def excluded_summary_suffix(semester_id = nil)
+      count = if semester_id
+        @excluded_counts_by_semester[semester_id].to_i
+      else
+        @excluded_counts_by_semester.values.sum
+      end
+      count.positive? ? " · 已排除 #{count} 人（不参与计算）" : ""
+    end
+
+    # 页头名单：当前校区 + 账号授权年级内已通过的排除记录（按学期统计）
+    def load_excluded_students
+      scope = StudentExclusion.approved.where(
+        campuse_id: Current.campuse.id,
+        student_id: access.editable_students(Student).select(:id)
+      )
+      @excluded_counts_by_semester = scope.group(:semester_id).count
+      @excluded_students = scope
+        .includes(:semester, :requested_by, :reviewed_by, :rich_text_reason, student: :grade)
+        .order(reviewed_at: :desc, id: :desc)
+        .to_a
     end
 
     # params[:q] 可能被构造为 String / Array；统一收敛成白名单内的字符串 hash，

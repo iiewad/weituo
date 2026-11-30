@@ -39,8 +39,8 @@ class StatementReportModelTest < ActiveSupport::TestCase
     end
 
     assert_equal SemesterKlass.where(campuse_id: @campuse.id).count, rows.size
-    # 10 次为固定查询（学期、班级、报名、学员、出勤、预留表等），新增固定查询时同步调整
-    assert_operator queries, :<=, 11, "报表应只做固定次数的查询，实际发出 #{queries} 次"
+    # 11 次为固定查询（学期、班级、报名、学员、出勤、预留表、排除名单等），新增固定查询时同步调整
+    assert_operator queries, :<=, 12, "报表应只做固定次数的查询，实际发出 #{queries} 次"
   end
 
   test "reserve requires enough attendance in the next semester subject class" do
@@ -123,6 +123,52 @@ class StatementReportModelTest < ActiveSupport::TestCase
     assert_equal report.rows.size, summary[:class_count]
     assert_equal report.rows.sum(&:active_count), summary[:active_count]
     assert_kind_of Float, summary[:reserve_rate]
+  end
+
+  test "approved student exclusions are removed from counts and rosters" do
+    @campuse.update!(reserve_min_attendances: 0)
+    current = semester_klasses(:sk_math_2)
+    next_class = SemesterKlass.create!(
+      campuse: @campuse, subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      semester: semesters(:semester_next), grade: grades(:grade_7), genre: "TG", seq: 40, times: 1
+    )
+    excluded = students(:student_7_1)
+    kept = students(:student_7_2)
+    kept.join_klass(current)
+    [ excluded, kept ].each { |student| student.join_klass(next_class) }
+
+    StudentExclusion.create!(
+      campuse: @campuse, semester: semesters(:semester_current), student: excluded,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    row = StatementReport.new(SemesterKlass.where(id: current.id), campuse: @campuse).rows.first
+
+    assert_equal 1, row.active_count
+    assert_equal 1, row.reserve_count
+    assert_equal 0, row.unreserved_count
+    assert_equal [ kept.identity_label ], row.active_students.map(&:name)
+    assert_equal [ kept.identity_label ], row.reserve_students.map(&:name)
+  end
+
+  test "approved exclusions only affect their own semester" do
+    student = students(:student_7_1)
+    StudentExclusion.create!(
+      campuse: @campuse, semester: semesters(:semester_previous), student: student,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    current_row = StatementReport.new(
+      SemesterKlass.where(id: semester_klasses(:sk_math_2).id), campuse: @campuse
+    ).rows.first
+    previous_row = StatementReport.new(
+      SemesterKlass.where(id: semester_klasses(:sk_math_1).id), campuse: @campuse
+    ).rows.first
+
+    assert_includes current_row.active_students.map(&:name), student.identity_label
+    assert_not_includes previous_row.active_students.map(&:name), student.identity_label
   end
 
   test "grade_director_id scopes next semester classes" do

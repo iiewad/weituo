@@ -8,7 +8,7 @@
   content_locals = { item: item }.merge(local_assigns[:drawer_locals] || {})
 %>
 <div class="drawer drawer-end w-auto shrink-0">
-  <input id="<%= drawer_id %>" type="checkbox" class="drawer-toggle" />
+  <input id="<%= drawer_id %>" type="checkbox" class="drawer-toggle" <%= "checked" if local_assigns[:open] %> />
   <div class="drawer-content">
     <% if icon %>
       <label for="<%= drawer_id %>" class="drawer-button btn btn-xs btn-square btn-primary" title="<%= label %>" aria-label="<%= label %>"><%= icon %></label>

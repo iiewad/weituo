@@ -27,9 +27,11 @@ class GradeReport
 
   TAG_ORDER = { "新增" => 0, "回流" => 1, "拓科" => 2, "延续" => 3 }.freeze
 
-  def initialize(campuse:, grade_ids:, semester_id: nil)
+  def initialize(campuse:, grade_ids:, semester_id: nil, apply_exclusions: true, exclusion_semester_id: nil)
     @campuse = campuse
     @grade_ids = grade_ids
+    @apply_exclusions = apply_exclusions
+    @exclusion_semester_id = exclusion_semester_id&.to_i
     @semester_filter = semester_id&.to_i
     @semesters = campuse.semesters.to_a.sort_by(&:seq)
     @semesters_by_id = @semesters.index_by(&:id)
@@ -74,6 +76,9 @@ class GradeReport
 
     # 一次取回本校区所有在班报名：历史判定需要跨年级数据，行展示再按授权年级过滤
     def load_student_data
+      @excluded_student_ids_by_semester = @apply_exclusions ? StudentExclusion.approved_student_ids_by_semester(@campuse.id) : {}
+      # 概览按统计学期剔除：分类学期的数据也用统计学期的排除名单
+      @excluded_override = @excluded_student_ids_by_semester[@exclusion_semester_id] || Set.new if @exclusion_semester_id
       @semester_grade_students = Hash.new { |hash, key| hash[key] = [] }
       @semester_students = Hash.new { |hash, key| hash[key] = Set.new }
       @student_semester_subjects = Hash.new { |hash, key| hash[key] = Set.new }
@@ -113,7 +118,9 @@ class GradeReport
     end
 
     def build_row(semester, grade)
+      excluded_ids = @excluded_override || @excluded_student_ids_by_semester[semester.id] || Set.new
       cohort_ids = @semester_grade_students[[ semester.id, grade.id ]].uniq
+        .reject { |student_id| excluded_ids.include?(student_id) }
       history_ids = @history_semester_ids[semester.id].reduce(Set.new) { |acc, id|
         acc.merge(@semester_students[id])
       }

@@ -8,6 +8,58 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "index marks approved and pending exclusions" do
+    approved = students(:student_7_1)
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: approved,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{approved.id} .badge", text: "已排除"
+    assert_select "tr#student-row-#{students(:student_7_10).id} .badge", text: "排除审批中"
+  end
+
+  test "index links to the exclusion request for eligible students" do
+    student = students(:student_7_1)
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id} a[href='#{admin_student_exclusions_path(student_id: student.id)}']",
+      text: "申请排除"
+  end
+
+  test "index hides the exclusion request link for approved students" do
+    approved = students(:student_7_1)
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: approved,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{approved.id} a", text: "申请排除", count: 0
+  end
+
+  test "index ignores exclusions from other semesters" do
+    student = students(:student_7_3)
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_previous), student: student,
+      status: "approved", reason: "历史排除",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id} .badge", text: "已排除", count: 0
+  end
+
   test "index supports changing page size and keeps filters" do
     get admin_students_path(q: { name_cont: "7_学生1" }, filter: "in_class", per_page: 50)
 
@@ -105,6 +157,32 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.text, "考勤 1 次 · 出勤 1"
     assert_includes drawer.text, "家长要求每节课反馈"
     assert_includes drawer.to_html, "9_学生1"
+  end
+
+  test "detail drawer shows exclusion history for every semester" do
+    student = students(:student_7_1)
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: student,
+      status: "approved", reason: "<div>本学期排除原因</div>",
+      requested_by: users(:one), reviewed_by: users(:two), reviewed_at: Time.current
+    )
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_previous), student: student,
+      status: "revoked", reason: "<div>上学期排除原因</div>",
+      requested_by: users(:one), revoked_by: users(:two), revoked_at: Time.current
+    )
+
+    get admin_students_path
+
+    assert_response :success
+    drawer = Nokogiri::HTML(response.body).at_css("#drawer-student-detail-#{student.id}").parent
+    assert_includes drawer.text, "排除记录"
+    assert_includes drawer.text, semesters(:semester_current).name
+    assert_includes drawer.text, semesters(:semester_previous).name
+    assert_includes drawer.text, "本学期排除原因"
+    assert_includes drawer.text, "上学期排除原因"
+    assert_includes drawer.text, "已通过"
+    assert_includes drawer.text, "已撤销"
   end
 
   test "detail drawer shows every semester's classes" do

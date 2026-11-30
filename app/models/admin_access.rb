@@ -7,16 +7,19 @@ class AdminAccess
       view_reports export_reports manage_reserve_setting view_reservations
       generate_reservation_classes manage_klasses create_klass copy_klass
       manage_students import_students promote_students search_all_students
+      view_student_exclusions request_student_exclusion review_student_exclusion
     ].freeze,
     "manager" => %i[
       manage_teachers manage_referrals view_reports export_reports
       manage_reserve_setting view_reservations generate_reservation_classes
       manage_klasses create_klass copy_klass manage_students
       import_students promote_students
+      view_student_exclusions request_student_exclusion review_student_exclusion
     ].freeze,
     "grade_director" => %i[
       view_reports view_reservations generate_reservation_classes
       manage_klasses create_klass manage_students
+      view_student_exclusions request_student_exclusion
     ].freeze
   }.freeze
 
@@ -41,7 +44,10 @@ class AdminAccess
     manage_students: "学员管理",
     import_students: "批量导入",
     promote_students: "升年级",
-    search_all_students: "全校区搜索学员"
+    search_all_students: "全校区搜索学员",
+    view_student_exclusions: "排除名单",
+    request_student_exclusion: "发起排除申请",
+    review_student_exclusion: "排除审批"
   }.freeze
 
   def self.module_labels_for(role)

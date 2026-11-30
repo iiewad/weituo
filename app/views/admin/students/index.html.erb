@@ -88,6 +88,7 @@
     </thead>
     <tbody>
       <% @students.each.with_index(1) do |student, index| %>
+        <% exclusion = @exclusions_by_student[student.id] %>
         <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
           <% if access.can?(:promote_students) %>
           <td>
@@ -108,6 +109,11 @@
               <span class="font-medium <%= "text-base-content/50" if student.deleted? %>"><%= student.name %></span>
               <% if student.deleted? %>
                 <span class="badge badge-error badge-xs">已删除</span>
+              <% end %>
+              <% if exclusion&.approved? %>
+                <span class="badge badge-warning badge-xs" title="<%= exclusion.reason&.to_plain_text %>">已排除</span>
+              <% elsif exclusion %>
+                <span class="badge badge-ghost badge-xs">排除审批中</span>
               <% end %>
               <% if student.name_seq.to_i > 1 %>
                 <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= student.name_seq %></span>
@@ -145,8 +151,14 @@
                     drawer_content: student.deleted? ? "admin/students/detail" : "admin/students/form",
                     drawer_locals: {
                       history: @history_by_student[student.id] || [],
-                      attendance_stats: @attendance_stats
+                      attendance_stats: @attendance_stats,
+                      exclusions: @exclusion_history_by_student[student.id] || []
                     } %>
+              <% if access.can?(:request_student_exclusion) && !student.deleted? && exclusion.nil? &&
+                    (access.admin? || access.manager? || @grade_directors_by_student[student.id] == Current.user) %>
+                <%= link_to "申请排除", admin_student_exclusions_path(student_id: student.id),
+                      class: "btn btn-xs btn-ghost text-warning" %>
+              <% end %>
               <% unless student.deleted? %>
                 <%= button_to "删除", admin_student_path(student), method: :delete,
                       params: list_state,

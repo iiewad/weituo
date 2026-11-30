@@ -1,0 +1,125 @@
+<% content_for :page_title, "排除审核" %>
+<% content_for :page_subtitle, "特殊学员排除申请与审批 · #{Current.campuse&.name}" %>
+
+<% content_for :page_actions do %>
+  <% if @can_request %>
+    <%= render "admin/shared/drawer", item: Student.new,
+          drawer_id: "drawer-exclusion-new",
+          button_name: "发起申请",
+          drawer_width: "220",
+          drawer_content: "admin/student_exclusions/request_form",
+          drawer_locals: { drawer_id: "drawer-exclusion-new" },
+          open: params[:student_id].present? %>
+  <% end %>
+<% end %>
+
+<%
+  status_tabs = { "all" => "全部" }.merge(StudentExclusion::STATUSES)
+  active_status = @status_param
+%>
+<div class="mb-4 flex flex-wrap items-center gap-2">
+  <% status_tabs.each do |key, label| %>
+    <% count = key == "all" ? @status_counts.values.sum : @status_counts[key].to_i %>
+    <% active = active_status == key %>
+    <%= link_to admin_student_exclusions_path(status: key, grade_id: @grade_id.presence, semester_id: @semester_id.presence, name: @name.presence),
+          class: "btn btn-sm #{active ? "btn-primary" : "btn-ghost"}" do %>
+      <%= label %>
+      <span class="badge badge-xs <%= active ? "badge-primary-content" : "badge-ghost" %>"><%= count %></span>
+    <% end %>
+  <% end %>
+</div>
+
+<div class="wt-surface mb-4 p-3">
+  <%= form_with url: admin_student_exclusions_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
+    <%= hidden_field_tag :status, @status_param %>
+    <label class="input input-sm flex items-center gap-2 rounded-field">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 shrink-0 opacity-60"><path fill-rule="evenodd" d="M9.965 11.026a5 5 0 1 1 1.06-1.06l2.755 2.754a.75.75 0 1 1-1.06 1.06l-2.755-2.754ZM10.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z" clip-rule="evenodd" /></svg>
+      <%= text_field_tag :name, @name, placeholder: "学员姓名", class: "grow" %>
+    </label>
+    <%= select_tag :semester_id,
+          options_for_select([ [ "全部学期", "" ] ] + @semesters.map { |semester| [ semester.name, semester.id ] }, @semester_id),
+          class: "select select-sm rounded-field", aria: { label: "学期" } %>
+    <%= select_tag :grade_id,
+          options_for_select([ [ "全部年级", "" ] ] + @grade_options.map { |grade| [ grade.name, grade.id ] }, @grade_id),
+          class: "select select-sm rounded-field", aria: { label: "年级" } %>
+    <%= submit_tag "查找", class: "btn btn-sm btn-primary" %>
+    <% if @name.present? || @grade_id.present? || @semester_id.present? %>
+      <%= link_to "重置", admin_student_exclusions_path(status: @status_param), class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  <% end %>
+</div>
+
+<%
+  status_badges = {
+    "pending" => "badge-warning",
+    "approved" => "badge-success",
+    "rejected" => "badge-error",
+    "revoked" => "badge-ghost"
+  }
+%>
+<div class="wt-surface overflow-x-auto">
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th>学员</th>
+        <th>学期</th>
+        <th>原因</th>
+        <th>状态</th>
+        <th>发起</th>
+        <th>审批</th>
+        <th class="text-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @exclusions.each do |exclusion| %>
+        <% student = exclusion.student %>
+        <tr id="exclusion-row-<%= exclusion.id %>" class="hover:bg-base-200/40">
+          <td>
+            <div class="flex items-center gap-2">
+              <span class="font-medium"><%= student.identity_label %></span>
+              <span class="badge badge-ghost badge-sm"><%= student.grade&.name || "—" %></span>
+            </div>
+          </td>
+          <td class="whitespace-nowrap">
+            <span class="badge badge-ghost badge-sm"><%= exclusion.semester&.name || "—" %></span>
+          </td>
+          <% reason_text = exclusion.reason&.to_plain_text.to_s %>
+          <td class="max-w-xs">
+            <p class="truncate" title="<%= reason_text %>"><%= truncate(reason_text, length: 40) %></p>
+          </td>
+          <td>
+            <span class="badge <%= status_badges.fetch(exclusion.status, "badge-ghost") %> badge-sm"><%= exclusion.status_label %></span>
+          </td>
+          <td class="whitespace-nowrap text-xs text-base-content/70">
+            <div><%= exclusion.requested_by&.name || "—" %></div>
+            <div class="text-[11px] text-base-content/40"><%= exclusion.created_at.strftime("%Y-%m-%d %H:%M") %></div>
+          </td>
+          <td class="whitespace-nowrap text-xs text-base-content/70">
+            <% if exclusion.reviewed_at %>
+              <div><%= exclusion.reviewed_by&.name || "—" %></div>
+              <div class="text-[11px] text-base-content/40"><%= exclusion.reviewed_at.strftime("%Y-%m-%d %H:%M") %></div>
+            <% else %>
+              <span class="text-base-content/40">—</span>
+            <% end %>
+          </td>
+          <td class="text-right">
+            <%= render "admin/shared/drawer", item: exclusion,
+                  drawer_id: "exclusion-detail-#{exclusion.id}",
+                  button_name: "详情",
+                  button_class: "btn btn-xs btn-ghost",
+                  drawer_width: "220",
+                  drawer_content: "admin/student_exclusions/detail" %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <% if @exclusions.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">暂无符合条件的排除记录</div>
+  <% end %>
+</div>
+
+<%= render "admin/shared/pagination",
+      collection: @exclusions,
+      page_url: ->(page) { admin_student_exclusions_path(status: @status_param, grade_id: @grade_id.presence, semester_id: @semester_id.presence, name: @name.presence, page: page) },
+      aria_label: "排除审核分页" %>

@@ -28,6 +28,34 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
 
+  test "shows approved exclusions in the page header" do
+    student = students(:student_7_1)
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student:,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    get admin_statistics_reports_path
+
+    assert_response :success
+    assert_select "label.drawer-button", text: "已排除 1 人"
+    assert_select "div", text: /#{Regexp.escape(student.identity_label)}/
+  end
+
+  test "ignores exclusions from other semesters in the page header" do
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_previous), student: students(:student_7_1),
+      status: "approved", reason: "历史排除",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    get admin_statistics_reports_path
+
+    assert_response :success
+    assert_select "span.badge", text: "已排除 0 人"
+  end
+
   test "class tab renders class report filters" do
     get admin_statistics_reports_path(tab: "class")
 

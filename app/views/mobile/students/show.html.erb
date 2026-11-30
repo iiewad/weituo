@@ -94,6 +94,36 @@
   </div>
 <% end %>
 
+<div class="m-section-title">排除记录</div>
+<% if @exclusions.empty? %>
+  <div class="weui-cells">
+    <div class="weui-cell"><div class="weui-cell__bd">暂无排除记录</div></div>
+  </div>
+<% else %>
+  <div class="weui-cells">
+    <% @exclusions.each do |exclusion| %>
+      <div class="weui-cell">
+        <div class="weui-cell__bd">
+          <div>
+            <%= exclusion.semester.name %> ·
+            <%= exclusion.status_label %>
+          </div>
+          <div class="m-student-row__meta" style="white-space: pre-line;"><%= exclusion.reason&.to_plain_text %></div>
+          <div class="m-student-row__meta">
+            发起：<%= exclusion.requested_by&.name || "—" %>
+            <% if exclusion.reviewed_at %>
+              · 审批：<%= exclusion.reviewed_by&.name || "—" %> <%= exclusion.reviewed_at.strftime("%Y-%m-%d") %>
+            <% end %>
+            <% if exclusion.revoked_at %>
+              · 撤销：<%= exclusion.revoked_by&.name || "—" %> <%= exclusion.revoked_at.strftime("%Y-%m-%d") %>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+
 <div class="m-section-title">班级记录</div>
 <% if @klass_students.empty? %>
   <div class="weui-cells">

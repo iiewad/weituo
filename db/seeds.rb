@@ -9,7 +9,7 @@ rng = Random.new(20261117)
 puts "清空现有数据…"
 [
   Attendance, Reservation, KlassStudent, Course, SemesterKlass,
-  StudentReferral, Guardian, Student, Teacher, GradeSubject,
+  StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
   DaySchool, Semester,
   UserCampuse, Session, User,
   Campuse, School,

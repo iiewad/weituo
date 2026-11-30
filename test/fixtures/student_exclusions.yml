@@ -1,0 +1,21 @@
+# 只放 pending / rejected，approved 由用例按需创建，避免影响既有报表断言。
+# 使用显式 id 与 *_id：fixture 按文件名顺序加载，student_exclusions 会先于 students 加载，
+# 写关联标签会被解析成哈希 id；富文本在 action_text_rich_texts.yml 中按 record_id 关联。
+student_exclusion_pending:
+  id: 1001
+  campuse_id: 1
+  semester_id: 2
+  student_id: 10
+  status: pending
+  requested_by_id: 1
+
+student_exclusion_rejected:
+  id: 1002
+  campuse_id: 1
+  semester_id: 2
+  student_id: 2
+  status: rejected
+  requested_by_id: 1
+  reviewed_by_id: 2
+  reviewed_at: 2026-11-01 10:00:00
+  review_note: 不符合排除条件

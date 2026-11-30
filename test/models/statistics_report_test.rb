@@ -120,6 +120,63 @@ class StatisticsReportTest < ActiveSupport::TestCase
     assert_equal 2, genre_row.base_count
   end
 
+  test "approved student exclusions reduce base reserve and active counts" do
+    target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
+    excluded = students(:student_7_1)
+    excluded.join_klass(target_math)
+
+    before = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]).summary
+
+    StudentExclusion.create!(
+      campuse: @campuse, semester: @source, student: excluded,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    after = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]).summary
+
+    assert_equal before[:base_count] - 1, after[:base_count]
+    assert_equal before[:reserve_count] - 1, after[:reserve_count]
+    assert_equal before[:semester_active_count] - 1, after[:semester_active_count]
+  end
+
+  test "approved exclusions only affect the statistical semester" do
+    target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
+    student = students(:student_7_1)
+    student.join_klass(target_math)
+
+    before = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]).summary
+    StudentExclusion.create!(
+      campuse: @campuse, semester: semesters(:semester_previous), student: student,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+    after = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]).summary
+
+    assert_equal before[:base_count], after[:base_count]
+    assert_equal before[:reserve_count], after[:reserve_count]
+    assert_equal before[:semester_active_count], after[:semester_active_count]
+  end
+
+  test "overview applies statistical semester exclusions to classification counts" do
+    target_math = create_klass(@target, subjects(:math), teachers(:math_teacher_1), seq: 10)
+    student = students(:student_7_2)
+    student.join_klass(target_math)
+
+    before = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]).summary
+    assert_equal 1, before[:new_total_count]
+
+    StudentExclusion.create!(
+      campuse: @campuse, semester: @source, student: student,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+    after = StatisticsReport.new(campuse: @campuse, semester: @source, grade_ids: [ @grade.id ]).summary
+
+    assert_equal 0, after[:new_total_count]
+    assert_equal before[:semester_active_count] - 1, after[:semester_active_count]
+  end
+
   private
     def create_klass(semester, subject, teacher, seq:)
       SemesterKlass.create!(
