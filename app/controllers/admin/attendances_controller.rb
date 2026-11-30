@@ -2,13 +2,12 @@ class Admin::AttendancesController < AdminController
   include KlassDetailContext
 
   # 可直接从考勤格切换的状态；转出必须走 #transfer 并选择目标班级。
-  # transfer_in / transfer_out 是手动标记的转入 / 转出（只改当前考勤行，不改报名），
-  # 自动生成的转入行与真实转出行由模型守卫拒绝改写。
-  MARKABLE_STATUSES = %w[normal absent personal_leave sick_leave filled quit rejoin transfer_in transfer_out].freeze
+  # 转入 / 转出考勤行由真实转班生成，这里不允许直接改写。
+  MARKABLE_STATUSES = %w[normal absent personal_leave sick_leave filled quit rejoin].freeze
   # 只改当前考勤行的状态走行级流式替换；退课 / 重新加入会级联报名与花名册，仍整体刷新
   STREAMABLE_STATUSES = (MARKABLE_STATUSES - %w[quit rejoin]).freeze
   STATUS_LABELS = Attendance::STATUS_META.transform_values { |meta| meta[:name] }
-    .merge("rejoin" => "重新加入", "transfer_out" => "标记为转出").freeze
+    .merge("rejoin" => "重新加入").freeze
 
   def mark
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
@@ -120,7 +119,7 @@ class Admin::AttendancesController < AdminController
     # 入班课次按源班转出课次对齐，之前课次不补缺课，统一标记「转入」（源班考勤保留在源班）
     entry_seq = join_course_seq_for(target)
     if entry_seq.nil?
-      redirect_to attendance_page_path, alert: "#{target.name} 课程已全部开始，无法转入"
+      redirect_to attendance_page_path, alert: "#{target.name} 没有课次，无法转入"
       return
     end
 
@@ -167,12 +166,15 @@ class Admin::AttendancesController < AdminController
 
     # 入班课次按源班转出课次对齐：取「源班转出课次 + 1」与「目标班首个未开课课次」的较大者，
     # 目标班后补开课的入班前课次由 Course#start! 标记「转入」；对齐课次不存在（目标班课次更少）
-    # 时退回首个未开课课次；没有未开课课次（已结课）时返回 nil，不允许转入
+    # 时退回首个未开课课次；目标班已结课时按对齐课次或最后一课入班，真实转班不受结课限制
     def join_course_seq_for(target)
-      first_unstarted = target.courses.where(start_date: nil).minimum(:seq)
-      return nil if first_unstarted.nil?
+      last_seq = target.courses.maximum(:seq)
+      return nil if last_seq.nil?
 
+      first_unstarted = target.courses.where(start_date: nil).minimum(:seq)
       aligned = @course.seq + 1
-      aligned > first_unstarted && target.courses.exists?(seq: aligned) ? aligned : first_unstarted
+      return aligned if target.courses.exists?(seq: aligned) && (first_unstarted.nil? || aligned >= first_unstarted)
+
+      first_unstarted || last_seq
     end
 end
