@@ -82,8 +82,7 @@ class Admin::ReservationsController < AdminController
   def update
     reservation = visible_reservations.find(params[:id])
     if reservation.generated?
-      redirect_back_or_to admin_reservations_path, alert: "已生成班级的预留不能修改，请在对应班级中调整"
-      return
+      return respond_to_update(reservation, alert: "已生成班级的预留不能修改，请在对应班级中调整")
     end
 
     grade = Grade.find_by(id: params[:grade_id])
@@ -92,18 +91,16 @@ class Admin::ReservationsController < AdminController
 
     if grade.blank? || !reservation.editable_grades.exists?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre) ||
        !klass_genre_allowed?(genre) || (grade_director? && !allowed_grade_ids.include?(grade.id))
-      redirect_back_or_to admin_reservations_path, alert: "请选择目标年级和班型"
-      return
+      return respond_to_update(reservation, alert: "请选择目标年级和班型")
     end
     if params[:teacher_id].present? && teacher.blank?
-      redirect_back_or_to admin_reservations_path, alert: "所选教师不是本科目的在任教师"
-      return
+      return respond_to_update(reservation, alert: "所选教师不是本科目的在任教师")
     end
 
     reservation.update!(grade: grade, genre: genre, teacher: teacher)
-    redirect_back_or_to admin_reservations_path, notice: "已更新 #{reservation.student.name} 的预留"
+    respond_to_update(reservation, notice: "已更新 #{reservation.student.name} 的预留")
   rescue ActiveRecord::RecordInvalid => e
-    redirect_back_or_to admin_reservations_path, alert: "更新预留失败：#{e.record.errors.full_messages.join("；")}"
+    respond_to_update(reservation, alert: "更新预留失败：#{e.record.errors.full_messages.join("；")}")
   end
 
   # 取消预留；已生成班级的预留不可取消
@@ -119,6 +116,40 @@ class Admin::ReservationsController < AdminController
   end
 
   private
+    # 班级详情里的预留浮卡走 Turbo Stream：只替换该卡与 flash，不整页回跳丢失考勤筛选/勾选
+    def respond_to_update(reservation, notice: nil, alert: nil)
+      respond_to do |format|
+        format.html do
+          if notice
+            redirect_back_or_to admin_reservations_path, notice: notice
+          else
+            redirect_back_or_to admin_reservations_path, alert: alert
+          end
+        end
+        format.turbo_stream do
+          flash.now[alert ? :alert : :notice] = alert || notice
+          streams = [ turbo_stream.update("flash", partial: "admin/shared/alert") ]
+          if notice
+            streams << turbo_stream.replace(
+              "reservation_card_#{reservation.id}",
+              partial: "admin/semester_klasses/reservation_card",
+              locals: {
+                student: reservation.student,
+                reservation: reservation,
+                reserve_teachers: reserve_teachers_for(reservation)
+              }
+            )
+          end
+          render turbo_stream: streams
+        end
+      end
+    end
+
+    def reserve_teachers_for(reservation)
+      reservation.student.campuse.teachers.active
+        .where(subject_id: reservation.subject_id).order(:name).to_a
+    end
+
     # 授权范围由 AdminAccess 统一维护；年级主任只看来源班属于自己的预留
     def visible_reservations
       access.visible_reservations

@@ -13,7 +13,9 @@ class Admin::AttendancesController < AdminController
   def mark
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     @course = @sk.courses.find(params[:course_id])
-    @attendance = @course.attendances.find(params[:id])
+    @attendance = @course.attendances
+      .includes(:course, :marked_by, klass_student: [ :student, :transfer_source_klass ])
+      .find(params[:id])
     status = params[:status].to_s
 
     unless MARKABLE_STATUSES.include?(status)
@@ -47,16 +49,33 @@ class Admin::AttendancesController < AdminController
       format.html { redirect_to attendance_page_path, notice: "考勤已更新" }
 
       format.turbo_stream do
-        if STREAMABLE_STATUSES.include?(status)
-          set_klass_row_context
-          ks = @klass_students.find { |klass_student| klass_student.id == @attendance.klass_student_id }
-        end
-
-        if ks
+        if STREAMABLE_STATUSES.include?(status) && attendance_cell_partial
+          # 桌面端只替换当前格子，按单个学员加载转出上下文，避免重算整张考勤矩阵
+          set_transfer_context(student_ids: [ @attendance.klass_student.student_id ])
           render turbo_stream: [
-            turbo_stream.replace(ks, partial: attendance_row_partial, locals: { ks: ks }),
+            turbo_stream.replace(
+              "attendance_cell_#{@attendance.klass_student_id}_#{@course.id}",
+              partial: attendance_cell_partial,
+              locals: {
+                student: @attendance.klass_student.student,
+                course: @course,
+                semester_klass_student: @attendance.klass_student,
+                attendance: @attendance
+              }
+            ),
             turbo_stream.update("flash", partial: attendance_flash_partial)
           ]
+        elsif STREAMABLE_STATUSES.include?(status)
+          set_klass_row_context
+          ks = @klass_students.find { |klass_student| klass_student.id == @attendance.klass_student_id }
+          if ks
+            render turbo_stream: [
+              turbo_stream.replace(ks, partial: attendance_row_partial, locals: { ks: ks }),
+              turbo_stream.update("flash", partial: attendance_flash_partial)
+            ]
+          else
+            redirect_to attendance_page_path, notice: "考勤已更新"
+          end
         else
           redirect_to attendance_page_path, notice: "考勤已更新"
         end
@@ -126,6 +145,11 @@ class Admin::AttendancesController < AdminController
 
     def attendance_row_partial
       "admin/semester_klasses/attendance_row"
+    end
+
+    # 桌面端按格替换；手机端一行就是一个课次，仍走整行替换
+    def attendance_cell_partial
+      "admin/semester_klasses/attendance_dropdown"
     end
 
     def attendance_flash_partial

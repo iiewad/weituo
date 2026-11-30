@@ -116,6 +116,20 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal teachers(:math_teacher_2), reservation.teacher
   end
 
+  test "update streams the reservation card instead of redirecting" do
+    reservation = reserve(@student, genre: "JY")
+
+    patch admin_reservation_path(reservation), params: {
+      grade_id: grades(:grade_7).id, genre: "TG"
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_select "turbo-stream[action='replace'][target='reservation_card_#{reservation.id}']"
+    assert_select "turbo-stream[action='update'][target='flash']"
+    assert_equal "TG", reservation.reload.genre
+  end
+
   test "update can clear the teacher" do
     reservation = reserve(@student, genre: "JY")
 

@@ -210,4 +210,43 @@ class SemesterKlassTest < ActiveSupport::TestCase
     assert_includes SemesterKlass.ransackable_associations, "courses"
     assert_includes SemesterKlass.ransackable_associations, "campuse"
   end
+
+  test "next semester placed students count only active in-class enrollments" do
+    sk = semester_klasses(:sk_math_2)
+    next_semester = semesters(:semester_next)
+    target = SemesterKlass.create!(
+      campuse: sk.campuse, semester: next_semester, grade: sk.grade, subject: sk.subject,
+      teacher: sk.teacher, genre: "TG", seq: 1, times: 1
+    )
+    in_student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: target, student: in_student, status: "in")
+    KlassStudent.create!(semester_klass: target, student: students(:student_7_3), status: "out")
+    KlassStudent.create!(
+      semester_klass: target, student: students(:student_7_4), status: "in", archived_at: Time.current
+    )
+
+    assert_equal [ in_student.id ], sk.next_semester_placed_student_ids(next_semester: next_semester)
+    assert_equal sk.next_semester_placed_student_ids, sk.next_semester_placed_student_ids(next_semester: next_semester)
+  end
+
+  test "reserve students accepts precomputed placed ids" do
+    sk = semester_klasses(:sk_math_2)
+    next_semester = semesters(:semester_next)
+    placed_student = students(:student_7_1)
+    reserved_student = students(:student_7_3)
+    KlassStudent.create!(semester_klass: sk, student: reserved_student, status: "in")
+    target = SemesterKlass.create!(
+      campuse: sk.campuse, semester: next_semester, grade: sk.grade, subject: sk.subject,
+      teacher: sk.teacher, genre: "TG", seq: 1, times: 1
+    )
+    KlassStudent.create!(semester_klass: target, student: placed_student, status: "in")
+    Reservation.create!(
+      student: reserved_student, semester: next_semester, subject: sk.subject, grade: grades(:grade_8),
+      genre: "JY", source_semester: sk.semester, source_semester_klass: sk
+    )
+
+    assert_equal [ placed_student.id, reserved_student.id ].sort, sk.reserve_students.map(&:id).sort
+    assert_equal sk.reserve_students.map(&:id).sort,
+      sk.reserve_students(next_semester: next_semester, placed_student_ids: [ placed_student.id ]).map(&:id).sort
+  end
 end

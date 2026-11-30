@@ -213,7 +213,7 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def export_attendance
-    @sk = campuse_klasses.find(params[:id])
+    @sk = campuse_klasses.includes(:semester, :campuse, :teacher).find(params[:id])
     send_data AttendanceSheet.new(@sk).to_xlsx,
       filename: "#{@sk.name}-#{@sk.semester.name}-考勤表.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -291,6 +291,35 @@ class Admin::SemesterKlassesController < AdminController
     set_klass_context
   end
 
+  # 班级详情的开班 / 编辑 / 复制抽屉按需加载：只查当前班级，避免首屏渲染含全量学员的表单
+  def drawer
+    @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
+    if @drawer_kind == "new"
+      @sk = SemesterKlass.new
+    else
+      @sk = campuse_klasses
+        .includes(:semester, :grade, :subject, :teacher, :grade_director)
+        .find(params[:id])
+    end
+    @drawer_frame_id = helpers.klass_drawer_frame_id(@drawer_kind, @sk.persisted? ? @sk : nil)
+
+    set_teacher_groups
+    set_grade_subject_times_defaults
+    set_grade_director_options
+    @new_class_candidates = new_class_candidates
+
+    if @drawer_kind == "copy"
+      @target_semester = @sk.semester.related_next_semester
+      return head :not_found if @target_semester.blank?
+
+      @active_counts = { @sk.id => @sk.klass_students.where(status: "in").count }
+      @students_by_grade = Student.where(campuse_id: @sk.campuse_id, grade_id: @sk.grade_id)
+        .includes(:grade).order(:name).group_by(&:grade_id)
+    end
+
+    render layout: false
+  end
+
   private
   # 学期由 selected_semester 单独解析，避免失效 / 跨校区的 semester_id_eq 继续参与 ransack 导致空列表
   def klass_search_params
@@ -357,9 +386,13 @@ class Admin::SemesterKlassesController < AdminController
 
   def set_grade_director_options
     grants = UserCampuse.grade_directors.where(campuse_id: Current.campuse.id)
-      .joins(:user).where(users: { archived_at: nil }).includes(:user)
+      .joins(:user).where(users: { archived_at: nil }).includes(:user).to_a
+    grade_ids = grants.flat_map { |grant| Array(grant.grade_ids) }.map(&:to_i).uniq
+    grades_by_level = grade_ids.empty? ? [] : Grade.where(id: grade_ids).order(:level).to_a
+
     @grade_director_options = grants.map do |grant|
-      grades = Grade.where(id: grant.grade_ids).order(:level).pluck(:name)
+      owned_ids = Array(grant.grade_ids).map(&:to_i)
+      grades = grades_by_level.select { |grade| owned_ids.include?(grade.id) }.map(&:name)
       genres = Array(grant.genre_ids).map { |code| SemesterKlass::GENRE_MAP_REVERSE[code] }.compact
       [ "#{grant.user.name}（#{grades.join("、")} · #{genres.join("、")}）", grant.user_id ]
     end

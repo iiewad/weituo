@@ -10,6 +10,7 @@ Rails.application.routes.draw do
         post :reserve
       end
       collection do
+        get :drawer
         get :copy
         post :copy_create
         get :export_attendances

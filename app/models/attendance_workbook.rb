@@ -8,7 +8,7 @@ class AttendanceWorkbook
       scope = scope.where(id: SemesterKlass.owned_by_grade_director(grade_director_id).select(:id))
     end
     @semester_klasses = scope
-      .includes(:grade, :subject, :teacher, :courses, klass_students: :student)
+      .includes(:grade, :subject, :teacher, :semester, :campuse, :courses, klass_students: :student)
       .to_a
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, sk.genre.to_s, sk.seq.to_i ] }
 

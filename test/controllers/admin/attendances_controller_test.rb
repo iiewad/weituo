@@ -92,9 +92,9 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal "text/vnd.turbo-stream.html", response.media_type
-    assert_select "turbo-stream[action='replace'][target='klass_student_#{ks.id}']"
+    assert_select "turbo-stream[action='replace'][target='attendance_cell_#{ks.id}_#{attendance.course_id}']"
     assert_select "turbo-stream[action='update'][target='flash']"
-    assert_includes response.body, "tr id=\"klass_student_#{ks.id}\""
+    assert_includes response.body, "id=\"attendance_cell_#{ks.id}_#{attendance.course_id}\""
     assert_equal "absent", attendance.reload.status
     assert_equal users(:one), attendance.marked_by
   end
@@ -109,7 +109,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     ), params: { status: "filled" }, as: :turbo_stream
 
     assert_response :success
-    assert_select "turbo-stream[action='replace'][target='klass_student_#{ks.id}']"
+    assert_select "turbo-stream[action='replace'][target='attendance_cell_#{ks.id}_#{attendance.course_id}']"
     assert_equal "filled", attendance.reload.status
   end
 
@@ -122,7 +122,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     ), params: { status: "transfer_in" }, as: :turbo_stream
 
     assert_response :success
-    assert_select "turbo-stream[action='replace'][target='klass_student_#{ks.id}']"
+    assert_select "turbo-stream[action='replace'][target='attendance_cell_#{ks.id}_#{attendance.course_id}']"
     assert_equal "transfer_in", attendance.reload.status
     assert_equal users(:one), attendance.marked_by
     assert_equal "in", ks.reload.status
@@ -141,7 +141,7 @@ test "mark transfer_out streams a row replacement and leaves the enrollment unto
     ), params: { status: "transfer_out" }, as: :turbo_stream
 
     assert_response :success
-    assert_select "turbo-stream[action='replace'][target='klass_student_#{ks.id}']"
+    assert_select "turbo-stream[action='replace'][target='attendance_cell_#{ks.id}_#{attendance.course_id}']"
     assert_equal "transfer", attendance.reload.status
     assert attendance.manual_transfer_out?
     assert_equal users(:one), attendance.marked_by

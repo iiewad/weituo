@@ -6,13 +6,14 @@
   <span><%= @sk.name %></span>
 <% end %>
 <% content_for :page_actions do %>
-  <%= render "admin/shared/drawer", item: SemesterKlass.new, drawer_id: "drawer-klass-new", button_name: "开班", drawer_width: "240", drawer_content: "admin/semester_klasses/form" %>
-  <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "班级详情", drawer_width: "180", drawer_content: "admin/semester_klasses/form" %>
+  <%= render "admin/shared/drawer", item: SemesterKlass.new, drawer_id: "drawer-klass-new", button_name: "开班", drawer_width: "240",
+        drawer_src: klass_drawer_src("new"), drawer_frame_id: klass_drawer_frame_id("new") %>
+  <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "班级详情", drawer_width: "180",
+        drawer_src: klass_drawer_src("edit", @sk), drawer_frame_id: klass_drawer_frame_id("edit", @sk) %>
   <% if @next_semester %>
     <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-copy", button_name: "复制",
           button_class: "btn btn-xs btn-outline btn-primary", drawer_width: "240",
-          drawer_content: "admin/semester_klasses/copy_form",
-          drawer_locals: { return_klass_id: @sk.id } %>
+          drawer_src: klass_drawer_src("copy", @sk), drawer_frame_id: klass_drawer_frame_id("copy", @sk) %>
   <% else %>
     <span class="btn btn-xs btn-outline btn-primary btn-disabled" title="下学期尚未创建">复制</span>
   <% end %>
@@ -29,8 +30,7 @@
   <% end %>
 <% end %>
 
-<%= turbo_frame_tag "klass_detail" do %>
-<div id="flash"><%= render "admin/shared/alert" if turbo_frame_request? %></div>
+<div id="flash"></div>
 <div class="mb-4 flex flex-wrap gap-2">
   <span class="badge badge-primary badge-sm gap-1">
     <span class="h-1.5 w-1.5 rounded-full bg-primary-content"></span>
@@ -43,7 +43,7 @@
   <span class="badge badge-outline <%= @sk.genre_badge_class %> badge-sm"><%= SemesterKlass::GENRE_MAP_REVERSE[@sk.genre] %></span>
 </div>
 
-<div data-controller="transfer-drawer attendance-select course-date">
+<div data-controller="transfer-drawer attendance-select course-date floating-card">
 <div class="flex flex-col gap-4 lg:flex-row">
   <div class="wt-surface shrink-0 p-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-56 lg:self-start lg:overflow-y-auto">
     <p class="px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-base-content/40">班级切换</p>
@@ -73,7 +73,6 @@
         <% if @next_course %>
           <% unstarted_courses = @courses.reject(&:started?) %>
           <%= form_with url: start_through_admin_semester_klass_courses_path(@sk), method: :put,
-                data: { turbo_frame: "_top" },
                 class: "flex items-center gap-1" do |form| %>
             <label for="start_date" class="whitespace-nowrap text-xs text-base-content/60">开课日期</label>
             <%= date_field_tag :start_date, Date.today, id: "start_date", class: "input input-sm w-34" %>
@@ -212,5 +211,4 @@
       </ul>
     </details>
   </div>
-<% end %>
 <% end %>

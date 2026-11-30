@@ -11,6 +11,10 @@ class Mobile::AttendancesController < Admin::AttendancesController
       "mobile/attendances/attendance_row"
     end
 
+    def attendance_cell_partial
+      nil
+    end
+
     def attendance_flash_partial
       "mobile/shared/flash"
     end

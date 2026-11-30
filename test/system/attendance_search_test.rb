@@ -40,11 +40,11 @@ class AttendanceSearchTest < ApplicationSystemTestCase
     within(row) { find("[data-floating-card-target='trigger']").click }
     within(row) { click_button "缺课" }
 
-    # 只替换该行；替换后的行重新应用搜索过滤，勾选计数按新行重算
+    # 只替换该考勤格：搜索过滤重新应用，勾选状态随行保留
     assert_selector "tr#klass_student_#{klass_students(:ks_2).id} [data-floating-card-target='trigger']", text: "缺"
     assert_selector "tr[data-attendance-search-target='row']", count: 1
     assert_text "匹配 1 人"
-    assert_no_text "已选 1 人"
+    assert_text "已选 1 人"
     assert_equal "absent", course.attendances.find_by!(klass_student_id: klass_students(:ks_2).id).reload.status
   end
 end

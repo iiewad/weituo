@@ -6,6 +6,7 @@
       class: "space-y-4",
       data: {
         controller: "klass-times",
+        turbo_frame: "_top",
         klass_times_times_value: (@grade_subject_times || {}).to_json,
         klass_times_subjects_value: (@teacher_subjects || {}).to_json
       } do |form| %>

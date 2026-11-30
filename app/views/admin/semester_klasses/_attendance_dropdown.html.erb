@@ -1,4 +1,5 @@
-<div class="relative inline-block" data-controller="floating-card">
+<div id="attendance_cell_<%= semester_klass_student.id %>_<%= course.id %>">
+<div class="relative inline-block" data-floating-card-target="wrapper">
   <div tabindex="0" role="button" data-floating-card-target="trigger"
        data-action="click->floating-card#toggle keydown->floating-card#handleTriggerKey"
        class="badge badge-soft badge-<%= attendance&.badge_class || "ghost" %> badge-sm min-w-6 cursor-pointer justify-center font-semibold"
@@ -151,4 +152,5 @@
       <p class="text-xs text-error">考勤记录异常，请联系管理员</p>
     <% end %>
   </div>
+</div>
 </div>

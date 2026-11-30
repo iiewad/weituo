@@ -163,6 +163,67 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_operator expanded - baseline, :<=, 4, "新增学员或课次不应带来按行查询"
   end
 
+  test "show queries do not scale with next semester classes" do
+    sk = semester_klasses(:sk_math_2)
+
+    baseline = count_queries { get admin_semester_klass_path(sk) }
+    assert_response :success
+
+    [ 1, 2, 3, 5 ].each do |seq|
+      SemesterKlass.create!(
+        campuse: sk.campuse, semester: semesters(:semester_next), grade: sk.grade,
+        subject: sk.subject, teacher: sk.teacher, genre: "TG", seq:, times: 2
+      )
+    end
+
+    expanded = count_queries { get admin_semester_klass_path(sk) }
+    assert_response :success
+    assert_operator expanded - baseline, :<=, 4, "下学期班级数量不应带来按班级查询"
+  end
+
+  test "show queries do not scale with reservations from other source classes" do
+    sk = semester_klasses(:sk_math_2)
+    enrolled_students = (2..6).map { |index| students(:"student_7_#{index}") }
+    enrolled_students.each { |student| KlassStudent.create!(semester_klass: sk, student:, status: "in") }
+    reservation_attrs = {
+      semester: semesters(:semester_next), subject: sk.subject, grade: grades(:grade_8),
+      genre: "JY", source_semester: semesters(:semester_current), source_semester_klass: semester_klasses(:sk_math_1)
+    }
+    # 先放一条，让预加载查询在基线里就存在，只比较「新增预留行数」带来的查询
+    Reservation.create!(student: enrolled_students.first, **reservation_attrs)
+
+    baseline = count_queries { get admin_semester_klass_path(sk) }
+    assert_response :success
+
+    enrolled_students.drop(1).each do |student|
+      Reservation.create!(student:, **reservation_attrs)
+    end
+
+    expanded = count_queries { get admin_semester_klass_path(sk) }
+    assert_response :success
+    assert_operator expanded - baseline, :<=, 4, "预留数量不应带来按行查询"
+  end
+
+  test "index queries do not scale with grade director grants" do
+    baseline = count_queries { get admin_semester_klasses_path }
+    assert_response :success
+
+    [
+      [ grades(:grade_7), "TG" ], [ grades(:grade_8), "JY" ], [ grades(:grade_9), "XZ" ],
+      [ grades(:grade_7), "XQ" ], [ grades(:grade_8), "CC" ], [ grades(:grade_9), "TG" ]
+    ].each do |grade, genre|
+      user = User.create!(name: "主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), school: schools(:school_1), role: "grade_director",
+        grade_ids: [ grade.id ], genre_ids: [ genre ]
+      )
+    end
+
+    expanded = count_queries { get admin_semester_klasses_path }
+    assert_response :success
+    assert_operator expanded - baseline, :<=, 4, "年级主任数量不应带来按授权查询"
+  end
+
   test "show renders the attendance status actions in a single row" do
     sk = semester_klasses(:sk_math_2)
     course = sk.courses.find_by!(seq: 1)
@@ -186,26 +247,26 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-action='transfer-drawer#open']", text: "转出"
     assert_select "#drawer-transfer"
     assert_select "input[type='radio'][name='target_semester_klass_id'][value='#{semester_klasses(:sk_math_3).id}']"
-    assert_select "[data-controller='student-multiselect'] input[data-student-multiselect-target='input']", minimum: 1
     assert_select "[data-controller~='attendance-search'] input[data-attendance-search-target='input'][placeholder='搜索学员姓名']"
     assert_select "tr[data-attendance-search-target='row'][data-search-text*='#{students(:student_7_1).name}']"
     assert_select "select#through_seq"
     assert_select "input[type='submit'][value='批量开课']"
   end
 
-  test "show renders the attendance content inside the klass_detail frame" do
+  test "show renders attendance content without a wrapping frame" do
     sk = semester_klasses(:sk_math_2)
 
-    get admin_semester_klass_path(sk), headers: { "Turbo-Frame" => "klass_detail" }
+    get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "body > turbo-frame#klass_detail", count: 1
-    assert_select "turbo-frame#klass_detail #flash"
-    assert_select "turbo-frame#klass_detail table"
+    assert_select "turbo-frame#klass_detail", count: 0
+    # #flash 是考勤流式替换的落点，页面本身不重复渲染提示（布局已有一份）
+    assert_select "#flash"
+    assert_select "table"
     assert_select "tr#klass_student_#{klass_students(:ks_2).id}[data-attendance-search-target='row']"
-    # 切换班级要整页导航，标题 / 面包屑 / 操作按钮才会跟着换
-    assert_select "turbo-frame#klass_detail a[data-turbo-frame='_top']", minimum: 1
-    assert_select "turbo-frame#klass_detail form[action='#{start_through_admin_semester_klass_courses_path(sk)}'][data-turbo-frame='_top']"
+    # 切班 / 批量开课 / 改课次日期都走整页导航，不需要 _top 绕行
+    assert_select "a[data-turbo-frame='_top']", count: 0
+    assert_select "form[action='#{start_through_admin_semester_klass_courses_path(sk)}']"
   end
 
   test "show renders the transfer-in cell detail for a transferred student" do
@@ -227,16 +288,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     # 转入格详情含来源班与入班课次
     assert_match "由 #{source.name} 转入", response.body
     assert_match "第 2 课起在本班上课", response.body
-  end
-
-  test "show renders the frame on full page loads" do
-    sk = semester_klasses(:sk_math_2)
-
-    get admin_semester_klass_path(sk)
-
-    assert_response :success
-    assert_select "turbo-frame#klass_detail table"
-    assert_select "turbo-frame#klass_detail #flash", count: 1
   end
 
   test "reserve writes a reservation without enrolling the student in a next semester class" do
@@ -377,6 +428,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input#drawer-copy"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)}']"
+    assert_select "turbo-frame#klass-drawer-frame-copy-#{sk.id}"
+    # 表单不再首屏预渲染，打开抽屉时才由上面的 frame 端点返回
+    assert_select "form[action='#{copy_create_admin_semester_klasses_path}']", count: 0
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
+    assert_response :success
+    assert_select "turbo-frame#klass-drawer-frame-copy-#{sk.id}"
     assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='target_semester_id'][value='#{next_semester.id}']"
     assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='return_klass_id'][value='#{sk.id}']"
     assert_select "select[name='semester_klass[genre]'] option[selected][value='#{sk.genre}']"
@@ -427,8 +486,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     sk = semester_klasses(:sk_math_2)
     sk.teacher.archive!
 
-    get admin_semester_klass_path(sk)
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
 
+    assert_response :success
+    assert_select "turbo-frame#klass-drawer-frame-edit-#{sk.id}"
     assert_select "select[name='semester_klass[teacher_id]'] option[value='#{sk.teacher_id}'][selected]", minimum: 1
   end
 
@@ -651,7 +712,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "label[for='drawer-klass-new'].drawer-button", text: "开班"
     assert_select "#drawer-klass-new"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
+    assert_select "form[action='#{admin_semester_klasses_path}']", count: 0
+
+    get drawer_admin_semester_klasses_path(kind: "new")
+    assert_response :success
     assert_select "form[action='#{admin_semester_klasses_path}'][method='post'] input[type='radio'][name='semester_klass[phase]']"
+    assert_select "form[data-turbo-frame='_top']"
+    assert_select "[data-controller='student-multiselect'] input[data-student-multiselect-target='input']", minimum: 1
   end
 
   test "show offers a delete button until the class starts courses" do

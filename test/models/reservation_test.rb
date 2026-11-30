@@ -70,4 +70,39 @@ class ReservationTest < ActiveSupport::TestCase
       semesters(:semester_next).destroy!
     end
   end
+
+  test "editable_grade_list matches editable_grades on the preloaded path" do
+    with_source = build(
+      student: students(:student_7_2), source_semester: semesters(:semester_previous),
+      source_semester_klass: semester_klasses(:sk_math_1)
+    )
+    with_source.save!
+    loaded = Reservation.includes(student: { campuse: :grades }, source_semester_klass: :grade).find(with_source.id)
+
+    assert_kind_of ActiveRecord::Relation, with_source.editable_grades
+    assert_equal with_source.editable_grades.map(&:id), loaded.editable_grade_list.map(&:id)
+    assert_equal [ grades(:grade_7).id, grades(:grade_8).id ].sort, loaded.editable_grade_list.map(&:id).sort
+
+    without_source = build(student: students(:student_7_3))
+    without_source.save!
+    loaded_without_source = Reservation.includes(student: { campuse: :grades }, source_semester_klass: :grade)
+      .find(without_source.id)
+    assert_equal without_source.editable_grades.map(&:id), loaded_without_source.editable_grade_list.map(&:id)
+    assert_equal 3, loaded_without_source.editable_grade_list.size
+  end
+
+  test "editable_grade_list has no next grade for a top grade source" do
+    top_source = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      semester: semesters(:semester_previous), grade: grades(:grade_9), genre: "TG", seq: 1, times: 1
+    )
+    reservation = build(
+      student: students(:student_7_4), source_semester: semesters(:semester_previous),
+      source_semester_klass: top_source
+    )
+    reservation.save!
+    loaded = Reservation.includes(student: { campuse: :grades }, source_semester_klass: :grade).find(reservation.id)
+
+    assert_equal [ grades(:grade_9).id ], loaded.editable_grade_list.map(&:id)
+  end
 end

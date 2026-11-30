@@ -124,22 +124,24 @@ class SemesterKlass < ApplicationRecord
     students.where(klass_students: { status: "in" })
   end
 
-  # 已在下学期同科目班级就读的学员 ids
-  def next_semester_placed_student_ids
-    next_semester = semester.related_next_semester
+  # 已在下学期同科目班级就读的学员 ids（单条查询，按学员去重）
+  def next_semester_placed_student_ids(next_semester: semester.related_next_semester)
     return [] if next_semester.blank?
 
-    next_semester.semester_klasses.where(subject_id: subject_id, campuse_id: campuse_id)
-      .flat_map { |klass| klass.current_active_students.ids }
+    KlassStudent.active
+      .joins(:semester_klass)
+      .where(
+        semester_klasses: { semester_id: next_semester.id, subject_id: subject_id, campuse_id: campuse_id },
+        status: "in"
+      )
+      .distinct
+      .pluck(:student_id)
   end
 
   # 保留学生：下学期已登记预留，或已在下学期同科目班级就读的学员
-  def reserve_students
+  def reserve_students(next_semester: semester.related_next_semester, placed_student_ids: nil)
     current_students = current_active_students
     return [] if current_students.empty?
-
-    # 下学期
-    next_semester = semester.related_next_semester
     return [] if next_semester.blank?
 
     reserved_ids = Reservation.where(
@@ -147,7 +149,8 @@ class SemesterKlass < ApplicationRecord
       student_id: current_students.select(:id)
     ).pluck(:student_id)
 
-    current_students.where(id: reserved_ids | next_semester_placed_student_ids).to_a
+    placed_student_ids ||= next_semester_placed_student_ids(next_semester: next_semester)
+    current_students.where(id: reserved_ids | placed_student_ids).to_a
   end
 
   private

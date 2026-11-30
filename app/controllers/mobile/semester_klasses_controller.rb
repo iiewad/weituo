@@ -21,7 +21,7 @@ class Mobile::SemesterKlassesController < MobileController
 
   # 一次只操作一个课次：默认最近开课的课次，?course_id= 指向未开课课次时静默回退
   def attendance
-    @sk = campuse_semester_klasses.find(params[:id])
+    @sk = campuse_semester_klasses.includes(:semester, :grade, :subject, :campuse).find(params[:id])
     set_klass_row_context
     @started_courses = @courses.select(&:started?)
     @course = @started_courses.find { |course| course.id == params[:course_id].to_i } ||

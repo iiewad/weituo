@@ -46,6 +46,22 @@ class Reservation < ApplicationRecord
     grades.where(id: ids).order(:level)
   end
 
+  # 班级管理页专用：student.campuse.grades 与 source_semester_klass.grade 已预加载时，
+  # 纯内存算出可改年级，避免浮卡逐格查询。需要 Relation 的调用方继续用 editable_grades。
+  def editable_grade_list
+    grades = student&.campuse&.grades
+    return [] if grades.blank?
+
+    ordered = grades.sort_by(&:level)
+    source = source_semester_klass
+    return ordered if source.blank?
+
+    ids = [ source.grade_id ]
+    next_grade = ordered.find { |grade| grade.level == source.grade.level + 1 }
+    ids << next_grade.id if next_grade
+    ordered.select { |grade| ids.include?(grade.id) }
+  end
+
   # 生成的班级沿用来源班级的阶段
   def phase
     source_semester_klass&.phase || SemesterKlass::PHASE_PREFIX.keys.first

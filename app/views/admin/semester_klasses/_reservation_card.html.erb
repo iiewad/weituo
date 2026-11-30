@@ -7,7 +7,8 @@
   <% icon_color = "text-base-content/40" %>
 <% end %>
 
-<div class="relative inline-block" data-controller="floating-card">
+<div <% if reservation %>id="reservation_card_<%= reservation.id %>"<% end %> class="relative inline-block" data-floating-card-target="wrapper">
+<% reserve_teachers = local_assigns[:reserve_teachers] || @reserve_teachers || [] %>
   <button type="button" tabindex="0" data-floating-card-target="trigger"
           data-action="mouseenter->floating-card#hoverOpen mouseleave->floating-card#scheduleClose click->floating-card#hoverOpen keydown.enter->floating-card#hoverOpen keydown.space->floating-card#hoverOpen"
           class="<%= icon_color %> cursor-pointer" aria-label="预留信息">
@@ -41,7 +42,7 @@
       <% if reservation.generated? %>
         <p class="text-[11px] leading-snug text-base-content/50">已生成下学期班级，如需调整请到对应班级中操作。</p>
       <% else %>
-        <% grades = reservation.source_semester_klass_id == @sk.id ? @reserve_grades : reservation.editable_grades %>
+        <% grades = reservation.editable_grade_list %>
         <%= form_with url: admin_reservation_path(reservation), method: :patch,
               namespace: "card_#{reservation.id}", class: "space-y-2" do |form| %>
           <div>
@@ -56,7 +57,7 @@
           </div>
           <div>
             <%= form.label :teacher_id, "教师", class: "mb-0.5 block text-[10px] text-base-content/60" %>
-            <%= form.select :teacher_id, @reserve_teachers.map { |teacher| [ teacher.name, teacher.id ] },
+            <%= form.select :teacher_id, reserve_teachers.map { |teacher| [ teacher.name, teacher.id ] },
                   { include_blank: "暂不指定", selected: reservation.teacher_id }, { class: "select select-xs w-full" } %>
           </div>
           <%= form.submit "保存", class: "btn btn-xs btn-primary w-full" %>

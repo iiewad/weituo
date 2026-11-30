@@ -1,17 +1,17 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Connects to data-controller="floating-card"
-// 点击考勤徽章展开操作卡；再次点击、点击外部或按 Esc 关闭。用 fixed 定位挂到视口坐标，避免被表格容器裁切。
-// 也支持 hover 触发（hoverOpen/scheduleClose）：移入展开、移出延迟关闭；卡片内一旦点击或聚焦则钉住，
-// 避免操作下拉框时鼠标移出导致卡片消失，钉住后仅点击外部 / Esc / 滚动关闭。
+// 考勤矩阵整表共用一个实例：每个格子 / 预留浮卡只声明 wrapper 与 action。
+// 之前每个格子各建一个实例，各自注册 document/window 监听，满班可达数百个实例。
 export default class extends Controller {
-  static targets = [ "trigger", "card" ]
+  static targets = [ "wrapper" ]
 
   connect() {
+    this.activeWrapper = null
     this.pinned = false
     this.closeTimer = null
     this.handleDocumentClick = (event) => {
-      if (!this.element.contains(event.target)) this.close()
+      const wrapper = event.target.closest?.("[data-floating-card-target='wrapper']")
+      if (wrapper !== this.activeWrapper) this.close()
     }
     this.handleDocumentKeydown = (event) => {
       if (event.key === "Escape") this.close()
@@ -20,43 +20,49 @@ export default class extends Controller {
 
     document.addEventListener("click", this.handleDocumentClick)
     document.addEventListener("keydown", this.handleDocumentKeydown)
-    // capture 同时监听表格内部的横向/纵向滚动
+    // capture 同时监听表格内部的横向 / 纵向滚动
     window.addEventListener("scroll", this.handleViewportChange, true)
     window.addEventListener("resize", this.handleViewportChange)
   }
 
   disconnect() {
-    this.cancelClose()
+    this.close()
     document.removeEventListener("click", this.handleDocumentClick)
     document.removeEventListener("keydown", this.handleDocumentKeydown)
     window.removeEventListener("scroll", this.handleViewportChange, true)
     window.removeEventListener("resize", this.handleViewportChange)
   }
 
+  wrapperFrom(event) {
+    return event.currentTarget?.closest?.("[data-floating-card-target='wrapper']")
+  }
+
+  cardFor(wrapper) {
+    return wrapper?.querySelector("[data-floating-card-target='card']")
+  }
+
   toggle(event) {
     event.preventDefault()
-    if (this.cardTarget.classList.contains("hidden")) {
-      this.open()
-    } else {
-      this.close()
-    }
+    const wrapper = this.wrapperFrom(event)
+    if (this.activeWrapper === wrapper) this.close()
+    else this.open(wrapper)
   }
 
   handleTriggerKey(event) {
     if (event.key !== "Enter" && event.key !== " ") return
-
     event.preventDefault()
     this.toggle(event)
   }
 
+  // 预留浮卡走 hover：移入展开、点击也可展开；移出延迟关闭
   hoverOpen(event) {
-    event?.preventDefault()
-    this.cancelClose()
-    this.open()
+    event?.preventDefault?.()
+    this.open(this.wrapperFrom(event))
   }
 
-  scheduleClose() {
+  scheduleClose(event) {
     if (this.pinned) return
+    if (this.activeWrapper !== this.wrapperFrom(event)) return
     this.cancelClose()
     this.closeTimer = setTimeout(() => this.close(), 150)
   }
@@ -68,35 +74,51 @@ export default class extends Controller {
     }
   }
 
-  pin() {
+  pin(event) {
+    const wrapper = this.wrapperFrom(event)
+    if (this.activeWrapper && wrapper !== this.activeWrapper) return
     this.pinned = true
     this.cancelClose()
   }
 
-  open() {
-    this.cardTarget.classList.remove("hidden")
-    this.cardTarget.classList.add("flex")
-    this.position()
+  open(wrapper) {
+    if (!wrapper) return
+    if (this.activeWrapper && this.activeWrapper !== wrapper) this.close()
+    this.activeWrapper = wrapper
+    this.pinned = false
+    this.cancelClose()
+
+    const card = this.cardFor(wrapper)
+    card.classList.remove("hidden")
+    card.classList.add("flex")
+    this.position(wrapper)
   }
 
   close() {
     this.pinned = false
     this.cancelClose()
-    this.cardTarget.classList.add("hidden")
-    this.cardTarget.classList.remove("flex")
+    if (!this.activeWrapper) return
+
+    const card = this.cardFor(this.activeWrapper)
+    card?.classList.add("hidden")
+    card?.classList.remove("flex")
+    this.activeWrapper = null
   }
 
-  position() {
-    const trigger = this.triggerTarget.getBoundingClientRect()
-    const card = this.cardTarget
+  position(wrapper) {
+    const trigger = wrapper.querySelector("[data-floating-card-target='trigger']")
+    const card = this.cardFor(wrapper)
+    if (!trigger || !card) return
+
+    const rect = trigger.getBoundingClientRect()
     const margin = 8
     const gap = 6
     const width = card.offsetWidth
     const height = card.offsetHeight
 
-    const left = Math.max(margin, Math.min(trigger.right - width, window.innerWidth - width - margin))
-    let top = trigger.bottom + gap
-    if (top + height > window.innerHeight - margin) top = trigger.top - height - gap
+    const left = Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin))
+    let top = rect.bottom + gap
+    if (top + height > window.innerHeight - margin) top = rect.top - height - gap
 
     card.style.left = `${left}px`
     card.style.top = `${Math.max(margin, top)}px`

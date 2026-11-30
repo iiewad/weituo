@@ -120,4 +120,37 @@ class Mobile::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to mobile_root_path
     assert_match "请先在电脑端创建学期", flash[:alert]
   end
+
+  test "attendance queries do not scale with rows" do
+    sk = semester_klasses(:sk_math_2)
+    course = sk.courses.find_by!(seq: 1)
+    course.start!
+
+    baseline = count_queries { get attendance_mobile_semester_klass_path(sk) }
+    assert_response :success
+
+    (2..6).each do |index|
+      student = students(:"student_7_#{index}")
+      klass_student = KlassStudent.create!(semester_klass: sk, student:, status: "in")
+      Attendance.create!(course:, klass_student:, status: "normal")
+    end
+
+    expanded = count_queries { get attendance_mobile_semester_klass_path(sk) }
+    assert_response :success
+    assert_operator expanded - baseline, :<=, 4, "新增考勤行不应带来按行查询"
+  end
+
+  private
+    def count_queries
+      queries = 0
+      test_thread = Thread.current
+      callback = ->(_name, _start, _finish, _id, payload) {
+        if Thread.current == test_thread && !payload[:name].in?([ "SCHEMA", "TRANSACTION" ])
+          queries += 1
+        end
+      }
+
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { yield }
+      queries
+    end
 end

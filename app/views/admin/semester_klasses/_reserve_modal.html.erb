@@ -69,7 +69,7 @@
                     </span>
                   </summary>
                   <div class="mt-2 space-y-2">
-                    <% grades = reservation.source_semester_klass_id == @sk.id ? @reserve_grades : reservation.editable_grades %>
+                    <% grades = reservation.source_semester_klass_id == @sk.id ? @reserve_grades : reservation.editable_grade_list %>
                     <%= form_with url: admin_reservation_path(reservation), method: :patch,
                           namespace: "reservation_#{reservation.id}", local: true, class: "space-y-2" do |form| %>
                       <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">

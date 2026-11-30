@@ -6,7 +6,7 @@
     <label for="drawer-course-date" aria-label="close sidebar" class="drawer-overlay"></label>
     <div class="bg-base-200 min-h-full p-4 sm:p-6" style="width: min(calc(var(--spacing) * 220), 92vw)">
       <%= form_with url: "#", method: :patch, class: "flex flex-col gap-4",
-            data: { course_date_target: "form", turbo_frame: "_top" } do |form| %>
+            data: { course_date_target: "form" } do |form| %>
         <div>
           <h2 class="text-base font-semibold">修改开课日期 · <span data-course-date-target="title">第 1 课</span></h2>
           <p class="mt-1 text-xs text-base-content/60" data-course-date-target="current"></p>
