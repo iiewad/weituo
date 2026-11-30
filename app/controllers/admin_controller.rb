@@ -140,10 +140,10 @@ class AdminController < ApplicationController
       return if Current.semester || Current.campuse.nil?
       return if SEMESTER_OPTIONAL_CONTROLLERS.include?(controller_path)
 
-      if access.admin?
+      if access.can?(:manage_semesters)
         redirect_to admin_semesters_path, alert: "当前校区还没有学期，请先创建学期"
       else
-        redirect_to root_path, alert: "当前校区还没有学期，请联系超级管理员先创建学期"
+        redirect_to root_path, alert: "当前校区还没有学期，请联系管理员先创建学期"
       end
     end
 

@@ -87,12 +87,11 @@ class Admin::SemesterSetupsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to setup_url
   end
 
-  test "managers cannot open the wizard" do
+  test "managers can open the wizard" do
     sign_in_as users(:two)
 
     get admin_semester_setup_path
 
-    assert_redirected_to root_path
-    assert_match "超级管理员", flash[:alert]
+    assert_response :success
   end
 end

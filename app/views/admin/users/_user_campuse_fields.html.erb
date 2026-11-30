@@ -40,11 +40,19 @@
     </fieldset>
 
     <div>
+      <% existing_admin = !access.admin? && form.object.role == "admin" %>
+      <% role_options = if existing_admin
+          [ [ UserCampuse::ROLES["admin"], "admin" ] ]
+        elsif access.admin?
+          UserCampuse::ROLES.map { |key, label| [ label, key ] }
+        else
+          UserCampuse::ROLES.except("admin").map { |key, label| [ label, key ] }
+        end %>
       <%= form.label :role, "角色", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-      <%= form.select :role, UserCampuse::ROLES.map { |key, label| [ label, key ] }, { prompt: "选择角色" },
-            { class: "select select-sm w-full", required: true,
+      <%= form.select :role, role_options, { prompt: existing_admin ? nil : "选择角色" },
+            { class: "select select-sm w-full", required: !existing_admin, disabled: existing_admin,
               data: { action: "change->user-campuses#toggleGenres", user_campuses_target: "role" } } %>
-      <p class="mt-1 text-[11px] leading-tight text-base-content/40">超级管理员可进入系统设置；管理员管理被授权年级的数据；年级主任按授权班型开设并管理自己创建的班。</p>
+      <p class="mt-1 text-[11px] leading-tight text-base-content/40"><%= existing_admin ? "超级管理员授权仅超级管理员可修改。" : "超级管理员可进入系统设置；管理员可维护学期、年级科目、日校、用户与教师，但不能授予超级管理员；年级主任按授权班型开设并管理自己创建的班。" %></p>
     </div>
 
     <fieldset class="sm:col-span-2" data-user-campuses-target="genreSection">

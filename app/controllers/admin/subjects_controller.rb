@@ -1,5 +1,5 @@
 class Admin::SubjectsController < AdminController
-  before_action :require_admin
+  before_action -> { require_capability!(:manage_grade_subjects) }
 
   def create
     subject = Current.campuse.subjects.new(subject_params)

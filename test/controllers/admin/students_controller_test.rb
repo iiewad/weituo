@@ -700,14 +700,14 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog#quick-day-school-modal"
   end
 
-  test "managers do not see the quick day school entry" do
+  test "managers see the quick day school entry" do
     sign_in_as users(:two)
 
     get admin_students_path
 
     assert_response :success
-    assert_select "[data-controller='quick-day-school-trigger']", count: 0
-    assert_select "dialog#quick-day-school-modal", count: 0
+    assert_select "[data-controller='quick-day-school-trigger']"
+    assert_select "dialog#quick-day-school-modal"
   end
 
   test "quick_create returns the new student as json" do

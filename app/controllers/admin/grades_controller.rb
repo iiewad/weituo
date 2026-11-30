@@ -1,5 +1,5 @@
 class Admin::GradesController < AdminController
-  before_action :require_admin
+  before_action -> { require_capability!(:manage_grade_subjects) }
 
   def create
     grade = Current.campuse.grades.new(grade_params)
@@ -45,10 +45,10 @@ class Admin::GradesController < AdminController
       admin_grade_subjects_path(semester_id: params[:semester_id])
     end
 
-    # 新建年级自动追加进本校区所有超级管理员的授权年级，
+    # 新建年级自动追加进本校区所有管理员（超级管理员 + 管理员）的授权年级，
     # 否则新校区（授权 grade_ids 为空）建完年级后列表页仍然全空
     def grant_grade_to_campus_admins(grade)
-      UserCampuse.where(campuse_id: Current.campuse.id, role: "admin").find_each do |user_campuse|
+      UserCampuse.where(campuse_id: Current.campuse.id, role: [ "admin", "manager" ]).find_each do |user_campuse|
         next if Array(user_campuse.grade_ids).include?(grade.id)
 
         user_campuse.update!(grade_ids: Array(user_campuse.grade_ids) + [ grade.id ])

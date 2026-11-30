@@ -34,7 +34,7 @@
       <div>
         <div class="mb-1 flex items-center justify-between gap-2">
           <%= f.label :day_school_id, "日校", class: "block text-xs font-medium text-base-content/60" %>
-          <% if Current.user.has_role_by_campuse_id(Current.campuse&.id, "admin") %>
+          <% if access.can?(:manage_day_schools) %>
             <button type="button" class="text-[11px] text-primary hover:underline"
                     data-controller="quick-day-school-trigger"
                     data-quick-day-school-trigger-select-value="#student_<%= item.id || "new" %>_student_day_school_id"

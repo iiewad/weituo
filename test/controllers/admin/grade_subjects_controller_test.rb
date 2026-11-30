@@ -116,12 +116,11 @@ class Admin::GradeSubjectsControllerTest < ActionDispatch::IntegrationTest
     assert_match "不属于当前校区", flash[:alert]
   end
 
-  test "managers cannot access grade subject management" do
+  test "managers can access grade subject management" do
     sign_in_as users(:two)
 
     get admin_grade_subjects_path
 
-    assert_redirected_to root_path
-    assert_match "超级管理员", flash[:alert]
+    assert_response :success
   end
 end

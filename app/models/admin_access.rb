@@ -10,6 +10,7 @@ class AdminAccess
       view_student_exclusions request_student_exclusion review_student_exclusion
     ].freeze,
     "manager" => %i[
+      manage_semesters manage_grade_subjects manage_day_schools manage_users
       manage_teachers manage_referrals view_reports export_reports
       manage_reserve_setting view_reservations generate_reservation_classes
       manage_klasses create_klass copy_klass manage_students

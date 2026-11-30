@@ -51,9 +51,10 @@ class Admin::DashboardsController < AdminController
   end
 
   private
-    # 新手引导步骤：按当前数据判断完成状态，超级管理员多一步课程配置
+    # 新手引导步骤：按当前数据判断完成状态，配置类步骤按能力开放链接
     def guide_steps
-      admin = Current.user.has_role_by_campuse_id(Current.campuse.id, "admin")
+      can_manage_semesters = access.can?(:manage_semesters)
+      can_manage_grade_subjects = access.can?(:manage_grade_subjects)
       grade_subjects_ready = Current.semester.present? &&
         Current.campuse.grade_subjects.where(semester_id: Current.semester.id).exists?
 
@@ -62,20 +63,19 @@ class Admin::DashboardsController < AdminController
           title: "确认校区与学期",
           description: "用顶栏确认当前校区和学期。还没有新学期时，先到学期管理里创建学期并填写名称与序号。",
           done: Current.semester.present?,
-          link: admin ? admin_semesters_path : nil,
+          link: can_manage_semesters ? admin_semesters_path : nil,
           link_text: "学期管理"
         },
         {
           title: "配置年级科目与课次",
-          description: "在年级科目管理中勾选本学期开设的年级 × 科目，并为每个组合设置默认课次；开班时会自动带出。",
+          description: "在学期管理对应学期的「年级科目」中勾选该学期开设的年级 × 科目，并为每个组合设置默认课次；开班时会自动带出。",
           done: grade_subjects_ready,
-          link: admin ? admin_grade_subjects_path : nil,
-          link_text: "年级科目管理",
-          admin_only: true
+          link: can_manage_grade_subjects ? admin_grade_subjects_path : nil,
+          link_text: "年级科目管理"
         },
         {
           title: "准备教师与学员",
-          description: "在教师管理里维护授课教师（科目随教师），在学员管理里建档或批量导入；学员需要年级和日校（日校由超级管理员在「日校管理」维护）。",
+          description: "在教师管理里维护授课教师（科目随教师），在学员管理里建档或批量导入；学员需要年级和日校（日校由管理员在「日校管理」维护）。",
           done: @teacher_count.positive? && @student_count.positive?,
           link: admin_teachers_path,
           link_text: "教师管理"
@@ -102,7 +102,5 @@ class Admin::DashboardsController < AdminController
           link_text: "统计报表"
         }
       ]
-
-      steps.reject { |step| step[:admin_only] && !admin }
     end
 end

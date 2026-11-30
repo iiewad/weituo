@@ -258,6 +258,6 @@
   <% end %>
 </div>
 
-<% if Current.user.has_role_by_campuse_id(Current.campuse&.id, "admin") %>
+<% if access.can?(:manage_day_schools) %>
   <%= render "admin/shared/quick_day_school_modal" %>
 <% end %>

@@ -51,12 +51,14 @@ class Admin::SubjectsControllerTest < ActionDispatch::IntegrationTest
     assert_match "科目已删除", flash[:notice]
   end
 
-  test "managers cannot maintain subjects" do
+  test "managers can maintain subjects" do
     sign_in_as users(:two)
 
-    post admin_subjects_path, params: { subject: { code: "BIO", name: "生物" } }
+    assert_difference -> { Subject.count }, 1 do
+      post admin_subjects_path, params: { subject: { code: "BIO", name: "生物" } }
+    end
 
-    assert_redirected_to root_path
-    assert_match "超级管理员", flash[:alert]
+    assert_redirected_to admin_grade_subjects_path
+    assert_match "科目已添加", flash[:notice]
   end
 end

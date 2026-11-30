@@ -25,15 +25,19 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert access.can?(:search_all_students)
   end
 
-  test "manager can manage teachers and referrals but not system settings" do
+  test "manager can manage school affairs but not system settings" do
     access = access_for(users(:two))
 
     assert access.manager?
     assert access.can?(:manage_teachers)
     assert access.can?(:manage_referrals)
+    assert access.can?(:manage_semesters)
+    assert access.can?(:manage_grade_subjects)
+    assert access.can?(:manage_day_schools)
+    assert access.can?(:manage_users)
     assert access.can?(:export_reports)
     assert_not access.can?(:manage_system_settings)
-    assert_not access.can?(:manage_users)
+    assert_not access.can?(:manage_school)
     assert_not access.can?(:search_all_students)
   end
 

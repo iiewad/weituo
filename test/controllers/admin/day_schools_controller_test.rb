@@ -107,12 +107,11 @@ class Admin::DaySchoolsControllerTest < ActionDispatch::IntegrationTest
     assert_match "不能删除", flash[:alert]
   end
 
-  test "managers cannot manage day schools" do
+  test "managers can manage day schools" do
     sign_in_as users(:two)
 
     get admin_day_schools_path
 
-    assert_redirected_to root_path
-    assert_match "超级管理员", flash[:alert]
+    assert_response :success
   end
 end

@@ -1,5 +1,6 @@
 class Admin::SemesterSetupController < AdminController
-  before_action :require_admin
+  before_action -> { require_capability!(:manage_semesters) }
+  before_action -> { require_capability!(:manage_grade_subjects) }
   before_action :prepare_step, only: :show
   before_action :resolve_target_semester, only: :sync
 

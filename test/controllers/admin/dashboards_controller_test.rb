@@ -42,7 +42,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog#guide-wizard[data-guide-wizard-auto-open-value='true']"
   end
 
-  test "managers do not see the admin-only curriculum step" do
+  test "managers see the curriculum step" do
     sign_in_as users(:two)
     users(:two).update!(guide_completed_at: nil)
 
@@ -50,7 +50,8 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "dialog#guide-wizard", text: /准备教师与学员/
-    assert_select "dialog#guide-wizard", text: /配置年级科目与课次/, count: 0
+    assert_select "dialog#guide-wizard", text: /配置年级科目与课次/
+    assert_select "dialog#guide-wizard a[href='#{admin_grade_subjects_path}']", text: "年级科目管理"
   end
 
   test "recent classes link to the current semester class" do

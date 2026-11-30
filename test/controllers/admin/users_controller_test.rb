@@ -306,13 +306,42 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_match "其他学校", flash[:alert]
   end
 
-  test "managers cannot manage users" do
+  test "managers can manage users" do
     sign_in_as users(:two)
 
     get admin_users_path
 
-    assert_redirected_to root_path
-    assert_match "超级管理员", flash[:alert]
+    assert_response :success
+  end
+
+  test "managers cannot grant or modify the admin role" do
+    sign_in_as users(:two)
+
+    assert_no_difference -> { UserCampuse.where(role: "admin").count } do
+      post admin_users_path, params: {
+        user: {
+          name: "提权测试#{User.count}", password: "password",
+          user_campuses_attributes: { "0" => { campuse_id: campuses(:campuse_1).id, role: "admin" } }
+        }
+      }
+    end
+    assert_match "条超级管理员授权已忽略", flash[:notice]
+
+    admin_grant = users(:one).user_campuses.find_by!(campuse_id: campuses(:campuse_1).id, role: "admin")
+    patch admin_user_path(users(:one)), params: {
+      user: { user_campuses_attributes: { "0" => { id: admin_grant.id, role: "manager", _destroy: "1" } } }
+    }
+    assert admin_grant.reload.role == "admin"
+  end
+
+  test "managers cannot archive or restore super admins" do
+    sign_in_as users(:two)
+
+    patch archive_admin_user_path(users(:one))
+
+    assert_redirected_to admin_users_path
+    assert_match "不能存档超级管理员", flash[:alert]
+    assert_nil users(:one).reload.archived_at
   end
 
   test "users routes are limited to the actions the page uses" do

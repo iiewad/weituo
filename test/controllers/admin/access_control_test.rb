@@ -1,24 +1,33 @@
 require "test_helper"
 
 class Admin::AccessControlTest < ActionDispatch::IntegrationTest
-  test "manager can manage teachers and referrals but not system settings" do
+  test "manager can manage school affairs but not system settings" do
     sign_in_as users(:two)
 
-    get admin_teachers_path
-    assert_response :success
-    get admin_referrals_path
-    assert_response :success
+    [ admin_teachers_path, admin_referrals_path, admin_users_path, admin_semesters_path,
+      admin_grade_subjects_path, admin_day_schools_path, admin_semester_setup_path ].each do |path|
+      get path
+      assert_response :success
+    end
 
-    get admin_users_path
-    assert_redirected_to root_path
     get admin_schools_path
     assert_redirected_to root_path
-    get admin_semesters_path
+    get admin_audit_logs_path
     assert_redirected_to root_path
-    get admin_grade_subjects_path
-    assert_redirected_to root_path
-    get admin_day_schools_path
-    assert_redirected_to root_path
+  end
+
+  test "manager sees every school affairs menu but not system settings" do
+    sign_in_as users(:two)
+
+    get root_path
+
+    assert_response :success
+    [ "教师管理", "学期管理", "日校管理", "用户管理" ].each do |title|
+      assert_select "a[title='#{title}']"
+    end
+    [ "学校管理", "审计日志" ].each do |title|
+      assert_select "a[title='#{title}']", count: 0
+    end
   end
 
   test "grade director can use class/student/report pages but not teacher/referral/user pages" do

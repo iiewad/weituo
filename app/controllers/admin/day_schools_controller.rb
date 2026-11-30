@@ -1,5 +1,5 @@
 class Admin::DaySchoolsController < AdminController
-  before_action :require_admin
+  before_action -> { require_capability!(:manage_day_schools) }
 
   def index
     @day_schools = Current.campuse.day_schools.order(:name)

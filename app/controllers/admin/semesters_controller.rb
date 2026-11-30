@@ -1,5 +1,5 @@
 class Admin::SemestersController < AdminController
-  before_action :require_admin
+  before_action -> { require_capability!(:manage_semesters) }
 
   def index
     @semesters = Current.campuse.semesters.order(:seq)

@@ -100,13 +100,12 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert Semester.exists?(other_semester.id)
   end
 
-  test "managers cannot manage semesters" do
+  test "managers can manage semesters" do
     sign_in_as users(:two)
 
     get admin_semesters_path
 
-    assert_redirected_to root_path
-    assert_match "超级管理员", flash[:alert]
+    assert_response :success
   end
 
   test "setting the current semester changes the default semester of class list" do

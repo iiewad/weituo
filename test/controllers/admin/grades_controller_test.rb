@@ -70,12 +70,14 @@ class Admin::GradesControllerTest < ActionDispatch::IntegrationTest
     assert_match "年级已删除", flash[:notice]
   end
 
-  test "managers cannot maintain grades" do
+  test "managers can maintain grades" do
     sign_in_as users(:two)
 
-    post admin_grades_path, params: { grade: { level: 13, name: "十三年级" } }
+    assert_difference -> { Grade.count }, 1 do
+      post admin_grades_path, params: { grade: { level: 13, name: "十三年级" } }
+    end
 
-    assert_redirected_to root_path
-    assert_match "超级管理员", flash[:alert]
+    assert_redirected_to admin_grade_subjects_path
+    assert_match "年级已添加", flash[:notice]
   end
 end

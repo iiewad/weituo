@@ -1,5 +1,5 @@
 class Admin::GradeSubjectsController < AdminController
-  before_action :require_admin
+  before_action -> { require_capability!(:manage_grade_subjects) }
   before_action :resolve_semester
 
   def index

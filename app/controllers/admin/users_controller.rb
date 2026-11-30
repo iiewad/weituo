@@ -1,7 +1,8 @@
 class Admin::UsersController < AdminController
   USER_STATUSES = %w[active archived all].freeze
 
-  before_action :require_admin
+  before_action -> { require_capability!(:manage_users) }
+  before_action :sanitize_admin_grants!, only: [ :create, :update ]
 
   def index
     @status = params[:status].presence_in(USER_STATUSES) || "active"
@@ -35,6 +36,7 @@ class Admin::UsersController < AdminController
     @user = User.new(user_params)
     if @user.save
       notice = "用户创建成功"
+      notice += "，#{@ignored_admin_grants} 条超级管理员授权已忽略" if @ignored_admin_grants.to_i.positive?
       notice += "，正在后台自动分配当前学期班级" if enqueue_grade_director_class_assignment(@user)
       redirect_to admin_users_path, notice: notice
     else
@@ -68,6 +70,7 @@ class Admin::UsersController < AdminController
       background = true if enqueue_grade_director_class_cleanup(@user, removed_pairs)
 
       notice = "用户更新成功"
+      notice += "，#{@ignored_admin_grants} 条超级管理员授权已忽略" if @ignored_admin_grants.to_i.positive?
       notice += "，正在后台更新班级归属" if background
       redirect_to admin_users_path, notice: notice
     else
@@ -82,6 +85,10 @@ class Admin::UsersController < AdminController
       redirect_to admin_users_path(status: status_param), alert: "不能存档当前登录的账号"
       return
     end
+    if !access.admin? && @user.super_admin?
+      redirect_to admin_users_path(status: status_param), alert: "不能存档超级管理员"
+      return
+    end
 
     removed_pairs = UserCampuse.grade_director_pairs(@user.id)
     @user.archive!
@@ -93,6 +100,11 @@ class Admin::UsersController < AdminController
 
   def restore
     @user = users_in_current_school.archived.find(params[:id])
+    if !access.admin? && @user.super_admin?
+      redirect_to admin_users_path(status: status_param), alert: "不能恢复超级管理员"
+      return
+    end
+
     @user.restore!
     redirect_to admin_users_path(status: status_param), notice: "#{@user.name} 已恢复"
   end
@@ -165,6 +177,35 @@ class Admin::UsersController < AdminController
         .for_students(student_ids, campuse: Current.campuse, semester: Current.semester)
         .values
         .each_with_object(Hash.new(0)) { |director, counts| counts[director.id] += 1 }
+    end
+
+    # 管理员不能授予/修改/删除超级管理员授权：直接丢弃这些行，
+    # 避免降级已有超管（`role` 下拉无 admin 时浏览器会提交默认值）或越权提权。
+    def sanitize_admin_grants!
+      @ignored_admin_grants = 0
+      return if access.admin?
+
+      rows = params.dig(:user, :user_campuses_attributes)
+      return if rows.blank?
+
+      rows = rows.to_unsafe_h if rows.respond_to?(:to_unsafe_h)
+      rows.keys.each do |key|
+        next unless admin_grant?(rows[key])
+
+        rows.delete(key)
+        @ignored_admin_grants += 1
+      end
+      params[:user][:user_campuses_attributes] = rows
+    end
+
+    def admin_grant?(row)
+      return false unless row.is_a?(Hash)
+      return true if row["role"].to_s == "admin"
+
+      id = row["id"].presence
+      return false if id.blank?
+
+      UserCampuse.find_by(id: id)&.role == "admin"
     end
 
     # 年级按校区隔离：前端 chip 过滤可被绕过，服务端再按行所属校区剔除越界的年级 id
