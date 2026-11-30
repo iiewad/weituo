@@ -202,13 +202,11 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       klass_student:,
       status: "normal"
     )
-    get admin_students_path
+    get drawer_admin_student_path(student)
 
     assert_response :success
-    assert_select "tr#student-row-#{student.id}"
-    assert_select "label.btn", text: "详情", minimum: 1
-
-    drawer = Nokogiri::HTML(response.body).at_css("#drawer-student-detail-#{student.id}").parent
+    assert_select "turbo-frame#student-drawer-frame-#{student.id}"
+    drawer = Nokogiri::HTML(response.body)
     assert_includes drawer.text, "班级信息"
     assert_includes drawer.text, semester_klasses(:sk_math_1).name
     assert_includes drawer.text, semester_klasses(:sk_math_2).name
@@ -232,10 +230,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       requested_by: users(:one), revoked_by: users(:two), revoked_at: Time.current
     )
 
-    get admin_students_path
+    get drawer_admin_student_path(student)
 
     assert_response :success
-    drawer = Nokogiri::HTML(response.body).at_css("#drawer-student-detail-#{student.id}").parent
+    drawer = Nokogiri::HTML(response.body)
     assert_includes drawer.text, "排除记录"
     assert_includes drawer.text, semesters(:semester_current).name
     assert_includes drawer.text, semesters(:semester_previous).name
@@ -249,10 +247,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     student = students(:student_7_1)
 
     # 学员班级历史不随当前学期过滤，更早 / 更晚学期都要看到
-    get admin_students_path
+    get drawer_admin_student_path(student)
 
     assert_response :success
-    drawer = Nokogiri::HTML(response.body).at_css("#drawer-student-detail-#{student.id}").parent
+    drawer = Nokogiri::HTML(response.body)
     assert_includes drawer.text, semester_klasses(:sk_math_1).name
     assert_includes drawer.text, semester_klasses(:sk_math_2).name
   end
@@ -267,10 +265,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     KlassStudent.create!(semester_klass: next_klass, student: student, status: "in")
 
     # 班级比 current 标记（semester_current, seq=2）更新（semester_next, seq=3）也要展示
-    get admin_students_path
+    get drawer_admin_student_path(student)
 
     assert_response :success
-    drawer = Nokogiri::HTML(response.body).at_css("#drawer-student-detail-#{student.id}").parent
+    drawer = Nokogiri::HTML(response.body)
     assert_includes drawer.text, next_klass.name
     assert_includes drawer.text, "当前学期"
   end
@@ -670,12 +668,13 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     get admin_students_path
 
     assert_response :success
-    # 新建表单不出现序号输入框；每个已有学员的编辑表单都有，且带当前序号
+    # 新建表单不出现序号输入框
     assert_select "form[action='/admin/students'][method='post'] input[name='student[name_seq]']", count: 0
-    assert_select "form input[type='number'][name='student[name_seq]']" do
-      assert_select "[value]", minimum: 1
-    end
-    assert_select "form input[type='number'][name='student[name_seq]'][value='#{students(:student_7_1).name_seq}']"
+
+    student = students(:student_7_1)
+    get drawer_admin_student_path(student)
+    assert_response :success
+    assert_select "form input[type='number'][name='student[name_seq]'][value='#{student.name_seq}']"
   end
 
   test "update saves the address and a guardian without a name" do
@@ -702,10 +701,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     student.update!(address: "幸福路 1 号")
     student.guardians.create!(phone: "13900000000", relationship: "母亲", occupation: "医生")
 
-    get admin_students_path
+    get drawer_admin_student_path(student)
 
     assert_response :success
-    drawer = Nokogiri::HTML(response.body).at_css("#drawer-student-detail-#{student.id}").parent
+    drawer = Nokogiri::HTML(response.body)
     assert_equal "幸福路 1 号", drawer.at_css("input[name='student[address]']")["value"]
     assert_includes drawer.to_html, "母亲"
     assert_includes drawer.to_html, "医生"
@@ -828,7 +827,80 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name='turbo-cache-control'][content='no-cache']"
   end
 
+  test "grade director cannot open a drawer for a student outside their grades" do
+    director = create_grade_director
+    sign_in_as director
+
+    get drawer_admin_student_path(students(:student_8_1))
+
+    assert_response :not_found
+  end
+
+  test "drawer renders the detail partial for a deleted student" do
+    student = students(:student_7_1)
+    student.soft_delete!
+
+    get drawer_admin_student_path(student)
+
+    assert_response :success
+    assert_select "turbo-frame#student-drawer-frame-#{student.id}"
+    assert_includes response.body, "入学"
+  end
+
+  test "status counts include a student with both in and out enrollments in both buckets" do
+    get admin_students_path
+    baseline = stat_counts
+
+    student = students(:student_8_1)
+    extra = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 99, times: 1
+    )
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_2), student: student, status: "in")
+    KlassStudent.create!(semester_klass: extra, student: student, status: "out")
+
+    get admin_students_path
+    counts = stat_counts
+
+    assert_equal baseline["在班学员"] + 1, counts["在班学员"]
+    assert_equal baseline["有退课"] + 1, counts["有退课"]
+    assert_equal baseline["未入班"] - 1, counts["未入班"]
+  end
+
+  test "index query count does not grow with the number of students" do
+    baseline = count_queries { get admin_students_path(per_page: 100) }
+    assert_response :success
+
+    80.times { |i| Student.create!(name: "压测#{i}", campuse: campuses(:campuse_1), grade: grades(:grade_7)) }
+
+    expanded = count_queries { get admin_students_path(per_page: 100) }
+    assert_response :success
+    assert_operator expanded - baseline, :<=, 2
+  end
+
   private
+    def stat_counts
+      doc = Nokogiri::HTML(response.body)
+      %w[在班学员 有退课 未入班].to_h do |label|
+        card = doc.at_xpath("//p[normalize-space(text())='#{label}']/..")
+        [ label, card.at_css("p.mt-1").text.to_i ]
+      end
+    end
+
+    def count_queries
+      queries = 0
+      test_thread = Thread.current
+      callback = ->(_name, _start, _finish, _id, payload) {
+        if Thread.current == test_thread && !payload[:name].in?([ "SCHEMA", "TRANSACTION" ])
+          queries += 1
+        end
+      }
+
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { yield }
+      queries
+    end
+
     def create_grade_director(genres: [ "TG" ])
       user = User.create!(name: "年级主任#{User.count}", password: "password")
       UserCampuse.create!(

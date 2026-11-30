@@ -1,14 +1,17 @@
 <%
   label = button_name || "操作"
   icon = local_assigns[:button_icon]
+  # drawer_src 传入时改为按需加载：只有打开抽屉才请求 turbo-frame，避免列表逐行预渲染。
+  drawer_src = local_assigns[:drawer_src]
+  drawer_frame_id = local_assigns[:drawer_frame_id]
   # drawer_width 为 Tailwind spacing 单位（w-180 => 45rem）。用 inline style 计算，
   # 避免动态拼接 class 无法被 Tailwind 扫描生成；max-width 保证窄屏不溢出。
   width = (local_assigns[:drawer_width] || 180).to_i
   panel_style = "width: min(calc(var(--spacing) * #{width}), 92vw)"
   content_locals = { item: item }.merge(local_assigns[:drawer_locals] || {})
 %>
-<div class="drawer drawer-end w-auto shrink-0">
-  <input id="<%= drawer_id %>" type="checkbox" class="drawer-toggle" <%= "checked" if local_assigns[:open] %> />
+<div class="drawer drawer-end w-auto shrink-0"<% if drawer_src %> data-controller="drawer-lazy" data-drawer-lazy-src-value="<%= drawer_src %>"<% end %>>
+  <input id="<%= drawer_id %>" type="checkbox" class="drawer-toggle" <%= "checked" if local_assigns[:open] %><% if drawer_src %> data-drawer-lazy-target="toggle" data-action="change->drawer-lazy#load"<% end %> />
   <div class="drawer-content">
     <% if icon %>
       <label for="<%= drawer_id %>" class="drawer-button btn btn-xs btn-square btn-primary" title="<%= label %>" aria-label="<%= label %>"><%= icon %></label>
@@ -20,7 +23,13 @@
   <div class="drawer-side z-50">
     <label for="<%= drawer_id %>" aria-label="close sidebar" class="drawer-overlay"></label>
     <div class="bg-base-200 min-h-full p-4 sm:p-6" style="<%= panel_style %>">
-      <%= render drawer_content, content_locals %>
+      <% if drawer_src %>
+        <turbo-frame id="<%= drawer_frame_id %>" data-drawer-lazy-target="frame">
+          <p class="text-xs text-base-content/50">加载中…</p>
+        </turbo-frame>
+      <% else %>
+        <%= render drawer_content, content_locals %>
+      <% end %>
     </div>
   </div>
 </div>

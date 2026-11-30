@@ -14,6 +14,7 @@ class Admin::StudentsController < AdminController
     @q = Student.ransack(params[:q])
     @grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
     @day_schools = DaySchool.where(campuse_id: Current.campuse.id).order(:name)
+    @semesters = Current.campuse.semesters.order(seq: :desc)
     scoped = @q.result.where(
       campuse_id: Current.campuse.id,
       grade_id: @grades.ids
@@ -29,7 +30,7 @@ class Admin::StudentsController < AdminController
     @per_page = PER_PAGE_OPTIONS.include?(params[:per_page].to_i) ? params[:per_page].to_i : DEFAULT_PER_PAGE
     @per_page_options = PER_PAGE_OPTIONS
 
-    @students = base.includes(:grade, :day_school, :guardians, received_referral: :referrer)
+    @students = base.includes(:grade, :day_school, :guardians)
     @students = apply_filter(@students, params[:filter]) if params[:filter].present?
     @students = @students.page(params[:page]).per(@per_page)
 
@@ -39,17 +40,34 @@ class Admin::StudentsController < AdminController
       .where(campuse_id: Current.campuse.id, student_id: student_ids, semester_id: Current.semester&.id)
       .includes(:rich_text_reason)
       .index_by(&:student_id)
-    @exclusion_history_by_student = StudentExclusion
-      .where(campuse_id: Current.campuse.id, student_id: student_ids)
+    # 管理人筛选已经算过一遍全量归属，这里直接复用，避免重复 pluck 与 Ruby 排序。
+    @grade_directors_by_student =
+      if @manager_assignments
+        @manager_assignments.slice(*student_ids)
+      else
+        GradeDirectorAssignment.for_students(student_ids, campuse: Current.campuse, semester: Current.semester)
+      end
+  end
+
+  # 列表行的详情抽屉按需加载：只查当前学员，避免首屏逐行渲染表单与历史。
+  def drawer
+    @student = editable_student_scope
+      .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
+      .find(params[:id])
+    @grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
+    @day_schools = DaySchool.where(campuse_id: Current.campuse.id).order(:name)
+    @semesters = Current.campuse.semesters.order(seq: :desc)
+    @drawer_frame_id = helpers.student_drawer_frame_id(@student)
+
+    @history = klass_student_history([ @student.id ])[@student.id] || []
+    @attendance_stats = attendance_stats_for(@history)
+    @exclusions = StudentExclusion
+      .where(campuse_id: Current.campuse.id, student_id: @student.id)
       .joins(:semester)
       .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
-      .group_by(&:student_id)
-    @grade_directors_by_student = GradeDirectorAssignment.for_students(
-      student_ids, campuse: Current.campuse, semester: Current.semester
-    )
-    @history_by_student = klass_student_history(student_ids)
-    @attendance_stats = attendance_stats_for(@history_by_student.values.flatten)
+
+    render layout: false
   end
 
   def create
@@ -271,18 +289,18 @@ class Admin::StudentsController < AdminController
 
     def apply_manager_filter(scope)
       ids = scope.pluck(:id)
-      assignments = GradeDirectorAssignment.for_students(
+      @manager_assignments = GradeDirectorAssignment.for_students(
         ids, campuse: Current.campuse, semester: Current.semester
       )
 
       matched_ids = @manager_filter.flat_map do |filter|
         case filter
         when "mine"
-          assignments.select { |_student_id, director| director == Current.user }.keys
+          @manager_assignments.select { |_student_id, director| director == Current.user }.keys
         when "unassigned"
-          ids - assignments.keys
+          ids - @manager_assignments.keys
         else
-          assignments.select { |_student_id, director| director.id == filter.to_i }.keys
+          @manager_assignments.select { |_student_id, director| director.id == filter.to_i }.keys
         end
       end
 
@@ -314,15 +332,28 @@ class Admin::StudentsController < AdminController
         end
     end
 
+    # 五个统计卡合并为一条聚合查询。status 是整数 enum，SQL 里必须用整数值。
     def filter_counts(scoped)
-      active = scoped.active
-      ks = klass_students_in_current_semester
-      {
-        all: active.count,
-        in_class: active.where(id: ks.where(status: "in").select(:student_id)).count,
-        out_class: active.where(id: ks.where(status: "out").select(:student_id)).count,
-        not_in_class: active.where.not(id: ks.where(status: %w[in out]).select(:student_id)).count,
-        deleted: scoped.deleted.count
-      }
+      in_status = KlassStudent.statuses.fetch("in")
+      out_status = KlassStudent.statuses.fetch("out")
+      flags = klass_students_in_current_semester
+        .select(
+          "klass_students.student_id AS student_id",
+          "MAX(CASE WHEN klass_students.status = #{in_status} THEN 1 ELSE 0 END) AS has_in",
+          "MAX(CASE WHEN klass_students.status = #{out_status} THEN 1 ELSE 0 END) AS has_out"
+        )
+        .group("klass_students.student_id")
+
+      row = scoped
+        .joins("LEFT JOIN (#{flags.to_sql}) semester_flags ON semester_flags.student_id = students.id")
+        .pick(
+          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL THEN 1 ELSE 0 END)"),
+          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND COALESCE(semester_flags.has_in, 0) = 1 THEN 1 ELSE 0 END)"),
+          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND COALESCE(semester_flags.has_out, 0) = 1 THEN 1 ELSE 0 END)"),
+          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND COALESCE(semester_flags.has_in, 0) = 0 AND COALESCE(semester_flags.has_out, 0) = 0 THEN 1 ELSE 0 END)"),
+          Arel.sql("SUM(CASE WHEN students.deleted_at IS NOT NULL THEN 1 ELSE 0 END)")
+        )
+      all, in_class, out_class, not_in_class, deleted = row.map(&:to_i)
+      { all:, in_class:, out_class:, not_in_class:, deleted: }
     end
 end

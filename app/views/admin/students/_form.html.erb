@@ -2,7 +2,7 @@
   model: item,
   url: item.new_record? ? admin_students_path : admin_student_path(id: item.id),
   namespace: "student_#{item.id || 'new'}",
-  local: true, data: { controller: "guardians" }) do |f| %>
+  local: true, data: { controller: "guardians", turbo_frame: "_top" }) do |f| %>
   <div class="wt-surface space-y-3 p-4">
     <h3 class="text-sm font-semibold"><%= item.new_record? ? "添加学员" : "学员档案 · #{item.name}" %></h3>
 

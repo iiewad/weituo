@@ -68,6 +68,7 @@ Rails.application.routes.draw do
     end
     resources :students, only: [ :index, :create, :update ] do
       member do
+        get :drawer
         delete :destroy
         patch :restore
       end

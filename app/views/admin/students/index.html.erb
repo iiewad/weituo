@@ -149,12 +149,8 @@
                     button_name: "详情",
                     button_class: "btn btn-xs btn-ghost",
                     drawer_width: "260",
-                    drawer_content: student.deleted? ? "admin/students/detail" : "admin/students/form",
-                    drawer_locals: {
-                      history: @history_by_student[student.id] || [],
-                      attendance_stats: @attendance_stats,
-                      exclusions: @exclusion_history_by_student[student.id] || []
-                    } %>
+                    drawer_src: drawer_admin_student_path(student),
+                    drawer_frame_id: student_drawer_frame_id(student) %>
               <% if access.can?(:request_student_exclusion) && !student.deleted? && exclusion.nil? &&
                     (access.admin? || access.manager? || @grade_directors_by_student[student.id] == Current.user) %>
                 <%= link_to "申请排除", admin_student_exclusions_path(student_id: student.id),
