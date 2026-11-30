@@ -676,7 +676,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
-    assert_includes card.text, "重新加入"
+    assert_includes card.text, "请在班级底部"
+    assert_select "form[action*='status=rejoin']", count: 0
     assert_not_includes card.text, "补课销假"
   end
 

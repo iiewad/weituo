@@ -47,8 +47,8 @@ class ClassLifecycleTest < ActionDispatch::IntegrationTest
       assert_nil course.attendances.find_by(klass_student_id: ks.id)
     end
 
-    # 5. 重新加入：恢复在班，未开课课次等开课时再生成
-    put mark_admin_semester_klass_course_attendance_path(sk, first, attendance, status: "rejoin")
+    # 5. 班级底部撤销退课：恢复在班，未开课课次等开课时再生成
+    put reinstate_admin_semester_klass_klass_student_path(sk, ks)
     assert_equal "normal", attendance.reload.status
     assert_equal "in", ks.reload.status
     later_courses.each do |course|

@@ -35,9 +35,8 @@ class KlassStudent < ApplicationRecord
   end
 
   # 撤销退课：恢复最近一段连续退课的考勤，并把报名状态改回在班。
-  # 转出不可撤销（需在转入班反向转出回原班），所以只处理 quit 行，保留 transfer 历史。
-  # 从考勤入口的「重新加入」调用时，该行已被状态机写回正常，所以只恢复它之后的连续退课，
-  # 之前缺的课保留退/转历史；从班级页「撤销」调用时则回滚整段。
+  # 这是学员回班的唯一入口（考勤卡不再提供「重新加入」）；转出不可撤销，需在转入班反向转出。
+  # 只处理 quit 行，保留 transfer 历史与更早的缺课记录。
   def reinstate!
     transaction do
       ordered = attendances.joins(:course).order("courses.seq").to_a
@@ -50,7 +49,7 @@ class KlassStudent < ApplicationRecord
         row.update!(status: "normal")
       end
 
-      # 从考勤入口调用时，关联实例可能早于状态级联加载；reload 后写入，避免脏检查跳过更新
+      # reload 后写入，避免关联实例过期导致脏检查跳过更新
       reload.update!(status: :in)
     end
   end

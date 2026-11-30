@@ -1,14 +1,13 @@
 module MobileHelper
-  # 手机考勤面板里可选的状态（不含转出 / 手动转入，首版不做）
-  MARKABLE_STATUSES = %w[normal absent personal_leave sick_leave filled quit rejoin].freeze
+  # 手机考勤面板里可选的状态（不含转出 / 转入 / 重新加入，恢复在班请在电脑端班级底部撤销）
+  MARKABLE_STATUSES = %w[normal absent personal_leave sick_leave filled quit].freeze
   STATUS_LABELS = {
     "normal" => "正常",
     "absent" => "缺课",
     "personal_leave" => "事假",
     "sick_leave" => "病假",
     "filled" => "补课",
-    "quit" => "退课",
-    "rejoin" => "重新加入"
+    "quit" => "退课"
   }.freeze
   STATUS_STYLES = {
     "normal" => "success",
@@ -38,7 +37,6 @@ module MobileHelper
   def mobile_status_confirm(status)
     case status
     when "quit" then "退课会同时更新报名状态和后续已开课课次，确定退课？"
-    when "rejoin" then "重新加入会恢复该学员之后的退课记录，确定恢复？"
     end
   end
 

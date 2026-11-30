@@ -29,6 +29,19 @@ class KlassStudentTest < ActiveSupport::TestCase
     assert_equal "normal", attendance.reload.status
   end
 
+  test "reinstate restores the whole trailing quit streak" do
+    ks = klass_students(:ks_1)
+    courses = [ courses(:sk_1_course_1), courses(:sk_1_course_2), courses(:sk_1_course_3) ]
+    courses.each(&:start!)
+    courses.first.attendances.find_by!(klass_student_id: ks.id).mark_quit!
+    assert_equal %w[quit quit quit], courses.map { |course| course.attendances.find_by!(klass_student_id: ks.id).status }
+
+    ks.reinstate!
+
+    assert_equal "in", ks.reload.status
+    assert_equal %w[normal normal normal], courses.map { |course| course.attendances.find_by!(klass_student_id: ks.id).status }
+  end
+
   test "archived enrollments are excluded from active scopes and associations" do
     ks = klass_students(:ks_2)
     sk = ks.semester_klass

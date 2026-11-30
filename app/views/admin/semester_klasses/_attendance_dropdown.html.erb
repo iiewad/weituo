@@ -34,6 +34,10 @@
         <p class="text-[11px] leading-snug text-base-content/50">
           由 <%= semester_klass_student.transfer_source_klass&.name || "其他班级" %> 转入<% if semester_klass_student.transfer_in_seq %>，第 <%= semester_klass_student.transfer_in_seq %> 课起在本班上课<% end %>；本课次在转入前，学员未在本班就读。
         </p>
+      <% elsif attendance.quit? %>
+        <p class="text-[11px] leading-snug text-base-content/50">
+          已退课；如需恢复在班，请在班级底部「转出 / 退课学员」中点「撤销」。
+        </p>
       <% else %>
         <%
         action_groups =
@@ -86,7 +90,7 @@
               ]
             ]
           else
-            [ [ [ "重新加入", "rejoin", "btn-primary" ] ] ]
+            []
           end
       %>
 

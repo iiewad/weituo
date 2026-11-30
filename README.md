@@ -117,7 +117,6 @@ flowchart LR
 | `mark_filled` | `absent` / `personal_leave` / `sick_leave` / `quit` / `transfer` | `filled` | 清空各类请假/退课时间戳 |
 | `mark_quit` | `absent` / `normal` / `personal_leave` / `sick_leave` / `filled` | `quit` | 级联后续课次 + 报名转 `out` |
 | `mark_transfer` | `absent` / `normal` / `personal_leave` / `sick_leave` / `quit` / `filled` | `transfer` | 级联后续课次 + 报名转 `transfer` |
-| `mark_rejoin` | `quit` | `normal` | 当前及后续退课课次恢复 `normal` |
 
 打标入口是 `PUT /admin/semester_klasses/:sk_id/courses/:course_id/attendances/:id/mark?status=...`，控制器按白名单分派 `mark_*!`，未知 status 会被忽略。
 
@@ -134,7 +133,6 @@ stateDiagram-v2
     sick_leave --> filled: mark_filled
     quit --> filled: mark_filled
     transfer --> filled: mark_filled
-    quit --> normal: mark_rejoin
 ```
 
 `transfer` 是终态，不可撤销；要回原班，需在转入班的考勤格再次 `transfer` 到原班（控制器允许目标班存在 `transfer` 状态的报名，并以 `join_klass(..., reinstate: true)` 恢复在班）。
@@ -147,7 +145,7 @@ stateDiagram-v2
 
 - **后续所有课次**（`seq > 当前课次`）自动生成/更新考勤为 `quit` 或 `transfer`
 - 对应的 `KlassStudent` 转为 `out`（退班）或 `transfer`（转出）
-- 之后对退课学员执行 `mark_rejoin`，当前及后续退课课次恢复 `normal`；转出不可撤销
+- 退课学员回班只能走班级底部 `KlassStudentsController#reinstate`，最近一整段连续退课的考勤恢复 `normal`；考勤卡不再提供 `mark_rejoin`，转出不可撤销
 - 转出到目标班时，入班课次按源班转出课次对齐（取「转出课次 + 1」与「目标班首个未开课课次」的较大者；目标班已结课时按对齐课次或最后一课）；入班课次之前的课次统一标记为只读的 `transfer_in`（转入）——已开课的由转出动作标记，转入后才开课的由 `Course#start!` 标记——不再沿用源班考勤，源班真实考勤原样保留在源班；反向转回时同样保留原班真实考勤，只把缺失 / 退课 / 转出的课次改为 `transfer_in`
 
 `KlassStudent` 自身状态机：`in`（初始）→ `out` / `transfer`，`transfer` 与 `out` 之间可互相转换（班级页不再提供转出撤销）。

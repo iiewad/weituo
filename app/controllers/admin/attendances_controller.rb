@@ -3,11 +3,10 @@ class Admin::AttendancesController < AdminController
 
   # 可直接从考勤格切换的状态；转出必须走 #transfer 并选择目标班级。
   # 转入 / 转出考勤行由真实转班生成，这里不允许直接改写。
-  MARKABLE_STATUSES = %w[normal absent personal_leave sick_leave filled quit rejoin].freeze
-  # 只改当前考勤行的状态走行级流式替换；退课 / 重新加入会级联报名与花名册，仍整体刷新
-  STREAMABLE_STATUSES = (MARKABLE_STATUSES - %w[quit rejoin]).freeze
-  STATUS_LABELS = Attendance::STATUS_META.transform_values { |meta| meta[:name] }
-    .merge("rejoin" => "重新加入").freeze
+  MARKABLE_STATUSES = %w[normal absent personal_leave sick_leave filled quit].freeze
+  # 只改当前考勤行的状态走行级流式替换；退课会级联报名与花名册，仍整体刷新
+  STREAMABLE_STATUSES = (MARKABLE_STATUSES - %w[quit]).freeze
+  STATUS_LABELS = Attendance::STATUS_META.transform_values { |meta| meta[:name] }.freeze
 
   def mark
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
@@ -108,7 +107,7 @@ class Admin::AttendancesController < AdminController
     end
     if existing_enrollment&.out?
       redirect_to attendance_page_path,
-        alert: "#{@student.identity_label} 曾在 #{target.name} 退课，请到该班点「重新加入」"
+        alert: "#{@student.identity_label} 曾在 #{target.name} 退课，请到该班底部点「撤销」恢复在班"
       return
     end
     unless @attendance.may_mark_transfer?

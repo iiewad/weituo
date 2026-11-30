@@ -6,13 +6,11 @@ const STATUS_LABELS = {
   personal_leave: "事假",
   sick_leave: "病假",
   filled: "补课",
-  quit: "退课",
-  rejoin: "重新加入"
+  quit: "退课"
 }
 
 const CONFIRM_MESSAGES = {
-  quit: "退课会同时更新报名状态和后续已开课课次，确定退课？",
-  rejoin: "重新加入会恢复该学员之后的退课记录，确定恢复？"
+  quit: "退课会同时更新报名状态和后续已开课课次，确定退课？"
 }
 
 // 考勤行的状态面板：用 weui.js 的 actionSheet 展示，提交到现有 mark 接口
@@ -50,7 +48,7 @@ export default class extends Controller {
   }
 
   // 用一个临时表单提交，交给 Turbo 处理：普通状态只替换这一行（turbo_stream），
-  // 退课 / 重新加入走 302 整页刷新，flash 提示正常显示
+  // 退课走 302 整页刷新，flash 提示正常显示
   submit(markUrl, status) {
     const token = document.querySelector("meta[name='csrf-token']")?.content
     const form = document.createElement("form")

@@ -113,10 +113,10 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "filled", attendance.reload.status
   end
 
-  test "mark refuses manual transfer statuses" do
+  test "mark refuses removed statuses" do
     attendance = prepared_attendance
 
-    %w[transfer_in transfer_out].each do |status|
+    %w[transfer_in transfer_out rejoin].each do |status|
       put mark_admin_semester_klass_course_attendance_path(
         attendance.course.semester_klass, attendance.course, attendance
       ), params: { status: status }, as: :turbo_stream
@@ -197,15 +197,6 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "normal", attendance.reload.status
   end
 
-  test "mark rejoin after quitting" do
-    attendance = prepared_attendance
-    attendance.mark_quit!
-
-    mark(attendance, "rejoin")
-
-    assert_equal "normal", attendance.reload.status
-  end
-
   test "mark quit cascades to later started courses and the enrollment" do
     attendance = prepared_attendance
     later = semester_klasses(:sk_math_2).courses.find_by!(seq: 2)
@@ -277,10 +268,10 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
   test "mark reports an invalid transition instead of raising" do
     attendance = prepared_attendance
 
-    mark(attendance, "rejoin")
+    mark(attendance, "filled")
 
     assert_redirected_to admin_semester_klass_path(attendance.course.semester_klass)
-    assert_match "无法改为「重新加入」", flash[:alert]
+    assert_match "无法改为「补课」", flash[:alert]
     assert_equal "normal", attendance.reload.status
     assert_nil attendance.reload.marked_by
   end
@@ -518,19 +509,6 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "in", ks.reload.status
     assert_equal class_b, ks.reload.transfer_source_klass
     assert_equal 4, ks.transfer_in_seq
-  end
-
-  test "mark refuses rejoin for a transferred attendance" do
-    attendance = prepared_attendance
-    transfer_to(attendance, semester_klasses(:sk_math_3))
-    assert_equal "transfer", attendance.reload.status
-
-    mark(attendance, "rejoin")
-
-    assert_redirected_to admin_semester_klass_path(attendance.course.semester_klass)
-    assert_match "无法改为「重新加入」", flash[:alert]
-    assert_equal "transfer", attendance.reload.status
-    assert_equal "transfer", klass_students(:ks_2).reload.status
   end
 
   test "transfer rejects a class where the student already quit" do

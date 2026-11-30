@@ -22,7 +22,7 @@ class Attendance < ApplicationRecord
     # 只读——不声明任何进出它的迁移，所有 mark_* 的 from 都不含它。
     state :transfer_in
 
-    # 恢复正常：纠正误点的缺课 / 请假 / 补课；退课走「重新加入」，转入 / 转出不可撤销
+    # 恢复正常：纠正误点的缺课 / 请假 / 补课；退课须走班级底部「撤销」，转入 / 转出不可撤销
     event :mark_normal do
       transitions from: [ :absent, :personal_leave, :sick_leave, :filled ], to: :normal, guard: STARTED_GUARD
     end
@@ -39,15 +39,7 @@ class Attendance < ApplicationRecord
       transitions from: [ :absent, :normal, :filled ], to: :sick_leave, guard: STARTED_GUARD
     end
 
-    event :mark_rejoin do
-      after do
-        # 从当前课次起恢复在班，之前缺的课保留退课历史
-        klass_student.reinstate!
-      end
-      transitions from: [ :quit ], to: :normal, guard: STARTED_GUARD
-    end
-
-    # 补课销假：只针对缺课/请假后补课。退课/转出学员回来上课应走「重新加入」，
+    # 补课销假：只针对缺课/请假后补课。退课学员回班应走班级底部「撤销」，转出需到转入班反向转出，
     # 否则考勤记为补课但报名仍是 out/transfer，后续课次继续生成退/转状态。
     event :mark_filled do
       transitions from: [ :absent, :personal_leave, :sick_leave ], to: :filled, guard: STARTED_GUARD

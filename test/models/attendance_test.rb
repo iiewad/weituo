@@ -75,22 +75,6 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_nil courses(:sk_1_course_3).attendances.find_by(klass_student: klass_students(:ks_1))
   end
 
-  test "mark rejoin restores the enrollment and started course attendances" do
-    course = courses(:sk_1_course_1)
-    later = courses(:sk_1_course_2)
-    course.start!
-    later.start!
-    attendance = attendance_for(course)
-    attendance.mark_quit!
-    assert_equal "quit", attendance_for(later).status
-
-    attendance.mark_rejoin!
-
-    assert_equal "normal", attendance.status
-    assert_equal "in", klass_students(:ks_1).reload.status
-    assert_equal "normal", attendance_for(later).status
-  end
-
   test "a cascade failure rolls back the quit status and enrollment" do
     course = courses(:sk_1_course_1)
     later = courses(:sk_1_course_2)
@@ -109,27 +93,6 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_equal "normal", attendance.reload.status
     assert_equal "normal", attendance_for(later).status
     assert_equal "in", klass_students(:ks_1).reload.status
-  end
-
-  test "mark rejoin is not allowed on a transferred row" do
-    source = klass_students(:ks_1)
-    target_sk = semester_klasses(:sk_eng_1)
-    target = KlassStudent.create!(semester_klass: target_sk, student: students(:student_7_1), status: "in")
-    course = courses(:sk_1_course_1)
-    course.start!
-    attendance = attendance_for(course)
-    attendance.update!(
-      status: "transfer",
-      transfer_target_klass_id: target_sk.id
-    )
-    source.update!(status: :transfer)
-
-    assert_raises(AASM::InvalidTransition) { attendance.mark_rejoin! }
-
-    assert_equal "transfer", attendance.reload.status
-    assert_equal "transfer", source.reload.status
-    assert_equal target_sk.id, attendance.transfer_target_klass_id
-    assert_nil target.reload.archived_at
   end
 
   test "all transitions require a started course" do
@@ -169,21 +132,6 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_equal "quit", attendance.reload.status
   end
 
-  test "mark rejoin only restores the trailing leave block" do
-    first = courses(:sk_1_course_1)
-    second = courses(:sk_1_course_2)
-    third = courses(:sk_1_course_3)
-    [ first, second, third ].each(&:start!)
-    attendance_for(first).mark_quit!
-
-    attendance_for(third).mark_rejoin!
-
-    assert_equal "normal", attendance_for(third).status
-    assert_equal "quit", attendance_for(first).status
-    assert_equal "quit", attendance_for(second).status
-    assert_equal "in", klass_students(:ks_1).reload.status
-  end
-
   test "transfer is terminal and cannot be marked quit" do
     course = courses(:sk_1_course_1)
     course.start!
@@ -204,7 +152,7 @@ class AttendanceTest < ActiveSupport::TestCase
     klass_students(:ks_1).update!(transfer_source_klass: semester_klasses(:sk_math_2), transfer_in_seq: 2)
     attendance.update!(status: "transfer_in")
 
-    %w[normal absent personal_leave sick_leave filled quit transfer rejoin].each do |status|
+    %w[normal absent personal_leave sick_leave filled quit transfer].each do |status|
       assert_raises(AASM::InvalidTransition) { attendance.public_send("mark_#{status}!") }
     end
     assert_equal "transfer_in", attendance.reload.status
@@ -230,7 +178,7 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_raises(AASM::InvalidTransition) { attendance.mark_filled! }
     assert_equal "quit", attendance.reload.status
 
-    attendance.mark_rejoin!
+    klass_students(:ks_1).reinstate!
     later_attendance = attendance_for(later)
     later_attendance.mark_transfer!
     assert_raises(AASM::InvalidTransition) { later_attendance.mark_filled! }
