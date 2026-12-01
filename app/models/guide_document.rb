@@ -85,7 +85,7 @@ class GuideDocument
     def visible_lines
       @visible_lines ||= begin
         flags = Array.new(@lines.length, true)
-        @blocks.each { |block| flags[block[:start]...block[:finish]] = block[:visible] }
+        @blocks.each { |block| flags.fill(block[:visible], block[:start]...block[:finish]) }
         flags
       end
     end

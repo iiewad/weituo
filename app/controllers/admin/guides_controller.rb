@@ -28,6 +28,10 @@ class Admin::GuidesController < AdminController
       heading["id"] = id
       [ heading.text, id ]
     end
-    @guide_html = fragment.to_html.html_safe
+    @guide_html = ActionController::Base.helpers.sanitize(
+      fragment.to_html,
+      tags: %w[h2 h3 h4 p ul ol li table thead tbody tr th td blockquote pre code a strong em hr br del],
+      attributes: %w[href id title]
+    )
   end
 end

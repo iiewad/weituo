@@ -68,7 +68,7 @@ class GradeDirectorAssignment
         "semesters.seq",
         "semester_klasses.grade_id",
         "semester_klasses.genre",
-        Arel.sql("klass_students.status = #{in_status}"),
+        KlassStudent.arel_table[:status].eq(in_status),
         "semester_klasses.id"
       )
   end

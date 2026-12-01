@@ -28,6 +28,8 @@ class Admin::GuidesControllerTest < ActionDispatch::IntegrationTest
     assert_select "article h2", text: /教师管理/
     assert_select "article h2", text: /用户管理/
     assert_select "article h3", text: /审计日志/
+    assert_select "article", text: /只列出当前学期实际有班级的年级和科目/
+    assert_select "article", text: /手机浏览器打开/
     assert_select "article", text: /已按当前账号权限/, count: 0
   end
 
@@ -53,6 +55,8 @@ class Admin::GuidesControllerTest < ActionDispatch::IntegrationTest
     assert_select "article h2", text: /学校与基础配置/, count: 0
     assert_select "article h2", text: /班级详情与考勤/
     assert_select "article h3", text: /排除特殊学员/
+    assert_select "article", text: /只列出当前学期实际有班级的年级和科目/
+    assert_select "article", text: /手机浏览器打开/
     assert_select "article", text: /已按当前账号权限（年级主任）/
   end
 end

@@ -39,6 +39,8 @@ class GuideDocumentTest < ActiveSupport::TestCase
 
     assert_not_includes guide.markdown, "## 2. 管理章节"
     assert_not_includes guide.markdown, "### 2.1 管理小节"
+    assert_not_includes guide.markdown, "管理员可见。"
+    assert_not_includes guide.markdown, "继承父章节。"
     assert_not_includes guide.markdown, "仅超管可见"
     assert guide.filtered?
   end
@@ -48,7 +50,10 @@ class GuideDocumentTest < ActiveSupport::TestCase
 
     assert_includes guide.markdown, "## 2. 管理章节"
     assert_includes guide.markdown, "### 2.1 管理小节"
+    assert_includes guide.markdown, "管理员可见。"
+    assert_includes guide.markdown, "继承父章节。"
     assert_not_includes guide.markdown, "### 2.2 超管小节"
+    assert_not_includes guide.markdown, "仅超管可见。"
     assert guide.filtered?
   end
 
@@ -56,6 +61,8 @@ class GuideDocumentTest < ActiveSupport::TestCase
     guide = GuideDocument.new(MARKDOWN, role: "admin")
 
     assert_includes guide.markdown, "### 2.2 超管小节"
+    assert_includes guide.markdown, "仅超管可见。"
+    assert_includes guide.markdown, "所有人可见。"
     assert_not_includes guide.markdown, "guide:roles"
     assert_not guide.filtered?
   end
