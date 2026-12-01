@@ -20,7 +20,12 @@ class Admin::ReservationsController < AdminController
 
     @pending_count = scope.pending.count
     @reservations = scope
-      .includes(:student, :grade, :subject, :teacher, :semester_klass, :source_semester, :source_semester_klass)
+      .includes(
+        :semester, :grade, :subject, :teacher, :source_semester,
+        student: :grade,
+        semester_klass: [ :grade, :subject ],
+        source_semester_klass: [ :grade, :subject ]
+      )
       .page(params[:page])
     # 预留未指定教师（或教师已存档）的分组，批量进班时在这里选
     @teachers_by_subject = @teachers.reject(&:archived?).group_by(&:subject_id)
