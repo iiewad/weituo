@@ -22,18 +22,19 @@ bin/rails data:integrity  # 约束迁移前检查重复/孤儿数据
 
 本地 MySQL 通过 `/tmp/mysql.sock` 以 root 免密连接，库为 `weituo_development` / `weituo_test`；`db/seeds.rb` 会先清空业务数据，再生成覆盖学校/校区/学期、班级、课次、考勤与授权账号的演示数据（2 个校区，每校区各有 4 个学期、自己的年级/科目字典，共 180 名学员）。测试用 `fixtures :all`，认证用 `sign_in_as(users(:one))`。
 
-演示账号密码均为 `password`：`admin`（超级管理员，两个校区）、`user1`（城东校区管理员，七/八年级）、`user2`（城西校区管理员，全部年级）、`user3`（城东校区管理员，仅九年级）、`pending`（未分配校区）。
+演示账号密码均为 `password`：`admin`（超级管理员，两个校区）、`user1`（城东校区管理员，七/八年级）、`user2`（城西校区管理员，全部年级）、`user3`（城东校区管理员，仅九年级）、`director`（城东校区年级主任）、`pending`（未分配校区）。
 
 ## 角色与权限
 
 | 角色 | `UserCampuse.role` | 可见范围 |
 | --- | --- | --- |
-| 超级管理员 | `admin` | 全部菜单，含用户管理、学校管理、学期管理、年级科目管理 |
-| 管理员 | `manager` | 按 `grade_ids` 限定的年级与科目 |
+| 超级管理员 | `admin` | 全部菜单，含用户管理、学校管理、学期管理、年级科目管理与系统设置 |
+| 管理员 | `manager` | 按 `grade_ids` 限定的年级与科目；维护校务管理，但不能进入系统设置、不能授予超级管理员 |
+| 年级主任 | `grade_director` | 按 `grade_ids` + `genre_ids` 限定的年级与班型；班级只看到并管理归属于自己的班，学员仍可按授权年级查看/编辑 |
 
-用户通过 `UserCampuse` 关联到校区，一个用户可有多个校区授权，每个授权带一份 JSON `grade_ids`。`Current.user.grades_by_campuse` / `subjects_by_campuse` 决定筛选与表单里可选的年级、科目。
+用户通过 `UserCampuse` 关联到校区，一个用户可有多个校区授权，每个授权带一份 JSON `grade_ids`（年级）；管理员与年级主任还带 `genre_ids`（授权班型，用于学员「管理人」归属，年级主任同时据此限定可开的班型）。`Current.user.grades_by_campuse` / `subjects_by_campuse` / `genre_ids_by_campuse` 决定筛选、表单与归属里可用的年级、科目和班型。
 
-**当前上下文**：登录后 `AdminController#set_current_context` 把当前校区、学校、学期写入 `Current`（校区记在 session 里，手机端也只切换校区）。学期固定取当前校区标记的「当前学期」（`semesters.current`，每校区唯一，由模型回调保证），只能在「学期管理」里改动，顶栏不再提供学期切换。所有列表与详情默认按这三个上下文过滤；查看其它学期的数据在页面内筛选（班级管理、预留表、统计报表都有学期筛选，班级详情按 id 打开不限学期）。
+**当前上下文**：登录后 `AdminController#set_current_context` 把当前校区、学校、学期写入 `Current`（校区记在 session 里，手机端也只切换校区）。学期固定取当前校区标记的「当前学期」（`semesters.current`，每校区唯一，由模型回调保证），只能在「学期管理」里改动，顶栏不再提供学期切换。所有列表与详情默认按这三个上下文过滤；查看其它学期的数据在页面内筛选（班级管理、统计报表有学期筛选；预留表固定「当前学期续下学期」；班级详情按 id 打开不限学期）。
 
 账号以用户名 + 密码登录（`users` 表无邮箱字段）：登录后可在用户菜单「修改密码」自助改密；忘记密码由管理员在「用户管理」中重置。账号支持存档（`users.archived_at`，存档后清除登录态且无法再登录，可在「已存档」筛选中恢复）。
 
@@ -91,7 +92,7 @@ flowchart LR
 - 班级表单的学员名单改为搜索勾选同年级学员，并选择入班课次（默认第 1 课）
 - 班级详情的学员名单支持搜索勾选同年级且未入班的学员，也可切换为粘贴「姓名,入班课次」名单批量加入（没有档案的姓名会自动按本班年级建档）；保存后按各自入班课次插班，之前课次补记 `absent`
 
-学员支持软删除（`students.deleted_at`）：删除后从列表和选班名单隐藏，历史班级与考勤保留，可在「已删除」筛选中恢复。学员页「批量导入」抽屉支持下载导入模板（`StudentImportTemplate`）、上传 `.xlsx`（`Student.add_by_xlsx`，首行表头可有可无）或按 CSV 文本批量建档（`Student.add_by_text`）：`姓名,性别,生日,年级level,层级,入学学期,日校[,日校班级][,家庭住址][,监护人姓名,监护人电话,监护关系,监护人职业]…`（监护人按 4 列一组可重复，写多名）；日校班级、家庭住址与监护人各列可选，填写电话即建档（姓名、关系、职业可留空）；年级、日校不匹配或不在授权范围的行会跳过（提示里逐行列出未导入学员的行号、姓名与原因），只建学员档不自动入班。教师管理页提供「导入」抽屉，按「科目,姓名,电话」逐行粘贴建档；日校管理也支持粘贴名称批量导入，监护人另有 `add_by_text` 文本导入。学员档案可记录推荐人（`StudentReferral`，`referrer_id` / `referred_id` 均指向学员），新增/编辑时按姓名搜索本校区学员；被推荐学员只能有一位推荐人。侧栏「推荐统计」汇总推荐总数、推荐人排行、被推荐学员年级分布与推荐明细，可按推荐人年级筛选。同名学员按校区和姓名自动编号（`students.name_seq`，从 1 累加；改名时原序号未被占用则保持不变；新增/编辑/导入时姓名尾部数字直接作为序号，「张三2」存为姓名「张三」、`name_seq` 2，冲突时顺延；编辑已有学员时可直接修改「重名序号」，须为正整数且不能与同校区同名的其他学员重复，冲突提示保存失败），选择器与考勤/报表展示会带「序号 N」；学员列表默认 30 条/页，可在底部切换 20 / 30 / 50 / 100；可按姓名、年级筛选，并按「在班 / 未入班 / 有退课」分栏。学员年级不再提供手动批量升级，改由 `StudentGradePromotionJob` 每年 7 月 1 日 00:00（北京时间，见 `config/recurring.yml`）自动把在册学员升入下一年级（只更新年级，不调整班级报名）。
+学员支持软删除（`students.deleted_at`）：删除后从列表和选班名单隐藏，历史班级与考勤保留，可在「已删除」筛选中恢复。学员页「批量导入」抽屉支持下载导入模板（`StudentImportTemplate`）、上传 `.xlsx`（`Student.add_by_xlsx`，首行表头可有可无）或按 CSV 文本批量建档（`Student.add_by_text`）：`姓名,性别,生日,年级level,层级,入学学期,日校[,日校班级][,家庭住址][,监护人姓名,监护人电话,监护关系,监护人职业]…`（监护人按 4 列一组可重复，写多名）；日校班级、家庭住址与监护人各列可选，填写电话即建档（姓名、关系、职业可留空）；年级、日校不匹配或不在授权范围的行会跳过（提示里逐行列出未导入学员的行号、姓名与原因），只建学员档不自动入班。教师管理页提供「导入」抽屉，按「科目,姓名,电话」逐行粘贴建档；日校管理也支持粘贴名称批量导入，监护人另有 `add_by_text` 文本导入。学员档案可记录推荐人（`StudentReferral`，`referrer_id` / `referred_id` 均指向学员），新增/编辑时按姓名搜索本校区学员；被推荐学员只能有一位推荐人。侧栏「推荐看板」汇总推荐总数、推荐人排行、被推荐学员年级分布与推荐明细，可按推荐人年级和时间范围（本月 / 近3个月 / 近12个月）筛选，明细另支持姓名搜索。同名学员按校区和姓名自动编号（`students.name_seq`，从 1 累加；改名时原序号未被占用则保持不变；新增/编辑/导入时姓名尾部数字直接作为序号，「张三2」存为姓名「张三」、`name_seq` 2，冲突时顺延；编辑已有学员时可直接修改「重名序号」，须为正整数且不能与同校区同名的其他学员重复，冲突提示保存失败），选择器与考勤/报表展示会带「序号 N」；学员列表默认 30 条/页，可在底部切换 20 / 30 / 50 / 100；可按姓名、年级、管理人筛选，另有「重名检查」，并按「全部 / 在班 / 有退课 / 未入班 / 已删除」分栏。学员年级不再提供手动批量升级，改由 `StudentGradePromotionJob` 每年 7 月 1 日 00:00（北京时间，见 `config/recurring.yml`）自动把在册学员升入下一年级（只更新年级，不调整班级报名）。
 
 ### 3. 开课与考勤生成
 
@@ -114,7 +115,7 @@ flowchart LR
 | `mark_absent` | `normal` / `filled` | `absent` | 记 `absent_at` |
 | `mark_personal_leave` | `absent` / `normal` / `filled` | `personal_leave` | 记 `personal_leave_at`，**要求课次已开课** |
 | `mark_sick_leave` | `absent` / `normal` / `filled` | `sick_leave` | 记 `sick_leave_at` |
-| `mark_filled` | `absent` / `personal_leave` / `sick_leave` / `quit` / `transfer` | `filled` | 清空各类请假/退课时间戳 |
+| `mark_filled` | `absent` / `personal_leave` / `sick_leave` | `filled` | 只改当前课次状态 |
 | `mark_quit` | `absent` / `normal` / `personal_leave` / `sick_leave` / `filled` | `quit` | 级联后续课次 + 报名转 `out` |
 | `mark_transfer` | `absent` / `normal` / `personal_leave` / `sick_leave` / `quit` / `filled` | `transfer` | 级联后续课次 + 报名转 `transfer` |
 
@@ -131,11 +132,9 @@ stateDiagram-v2
     absent --> filled: mark_filled
     personal_leave --> filled: mark_filled
     sick_leave --> filled: mark_filled
-    quit --> filled: mark_filled
-    transfer --> filled: mark_filled
 ```
 
-`transfer` 是终态，不可撤销；要回原班，需在转入班的考勤格再次 `transfer` 到原班（控制器允许目标班存在 `transfer` 状态的报名，并以 `join_klass(..., reinstate: true)` 恢复在班）。
+`transfer` 是终态，不可撤销；要回原班，需在转入班勾选学员后点工具栏「转出」并选择原班（控制器允许目标班存在 `transfer` 状态的报名，并以 `join_klass(..., reinstate: true)` 恢复在班）。
 
 `transfer_in`（转入）不在上表/图中，因为它没有 `mark_*` 事件——它由转出动作对目标班入班课次之前的已开课次直接 `update!(status:)` 生成，入班前课次在转入后才补开课时由 `Course#start!` 同样生成，是只读状态：对这类行调用任何 `mark_*!` 都会触发 `AASM::InvalidTransition`，控制器回退提示，天然不可改。考勤卡不再提供手动标记转入 / 转出（只改单格而不改报名会扭曲统计报表）；转入转出必须走转出抽屉的真实转班。
 
@@ -175,7 +174,7 @@ stateDiagram-v2
 
 ### 8. 校区切换与学期筛选
 
-当前学期由「学期管理」的 `current` 标记决定，全站默认按它取数，顶栏和手机端都不再提供学期切换。校区仍可在顶栏下拉切换（写入 session 与 `Current`），班级列表、报表等随之切换作用域。查看其它学期的数据不在全局切换，而在页面内筛选：班级管理（`q[semester_id_eq]`）、预留表（`semester_id`）、统计报表（`semester_id`）都带学期筛选，默认当前学期；班级详情、课次、考勤、报名等按 id 打开的页面使用不限学期的校区范围（`AdminController#campuse_klasses`），可直接查看历史学期的班级；写操作走 `campuse_writable_klasses`，只允许当前及历史学期，未来学期的班级在设为当前学期前只读。
+当前学期由「学期管理」的 `current` 标记决定，全站默认按它取数，顶栏和手机端都不再提供学期切换。校区仍可在顶栏下拉切换（写入 session 与 `Current`），班级列表、报表等随之切换作用域。查看其它学期的数据不在全局切换，而在页面内筛选：班级管理（`q[semester_id_eq]`）、统计报表（`semester_id`）带学期筛选，默认当前学期；预留表固定展示当前学期续下学期的数据，不提供学期筛选；班级详情、课次、考勤、报名等按 id 打开的页面使用不限学期的校区范围（`AdminController#campuse_klasses`），可直接查看历史学期的班级；写操作走 `campuse_writable_klasses`，只允许当前及历史学期，未来学期的班级在设为当前学期前只读。
 
 ## 页面入口
 
@@ -185,13 +184,19 @@ stateDiagram-v2
 | `/admin/semester_klasses` | 班级管理 |
 | `/admin/statistics_reports` | 统计报表（统计总表六子页签 / 班级预留两个页签，共用学期筛选，可导出总表） |
 | `/admin/semester_klasses/copy` | 复制班级（可选目标学期） |
-| `/admin/reservations` | 预留表（所有预留学员名单，按学期 / 年级 / 科目 / 班型 / 教师 / 状态筛选，一键生成分班） |
+| `/admin/reservations` | 预留表（当前学期续下学期的预留名单，按年级 / 科目 / 班型 / 教师 / 状态筛选，一键生成分班） |
 | `/admin/teachers` | 教师管理 |
 | `/admin/users` | 用户管理 |
 | `/admin/schools` | 学校管理（学校名称与校区） |
-| `/admin/semesters` | 学期管理（按校区维护学期与「当前学期」标记，校区超管专属） |
+| `/admin/semesters` | 学期管理（按校区维护学期与「当前学期」标记，超级管理员与管理员可用） |
 | `/admin/grade_subjects` | 年级科目管理（按学期启用/取消组合并设置课次） |
 | `/admin/day_schools` | 日校管理（按校区维护日校名单） |
+| `/admin/student_exclusions` | 排除审核（按学期发起 / 审批 / 撤销特殊学员排除） |
+| `/admin/referrals` | 推荐看板（推荐汇总、排行、年级分布与明细导出） |
+| `/admin/analytics` | 访问统计（超级管理员专属） |
+| `/admin/audit_logs` | 审计日志（超级管理员专属） |
+| `/jobs` | 后台任务面板（Mission Control Jobs，超级管理员专属） |
+| `/m` | 手机端（工作台、班级考勤、学员查询） |
 | `/session/new` | 登录 |
 
 除登录、密码相关页面与 `/up` 健康检查外，所有页面都要求登录。
