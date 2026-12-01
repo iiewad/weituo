@@ -1,5 +1,9 @@
 Rails.application.routes.draw do
   root "admin/dashboards#index"
+
+  # 后台任务面板（Mission Control Jobs）：仅超级管理员可访问
+  mount MissionControl::Jobs::Engine, at: "/jobs"
+
   namespace :admin do
     get "guide", to: "guides#show", as: :guide
     post "guide/complete", to: "guides#complete", as: :complete_guide

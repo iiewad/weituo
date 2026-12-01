@@ -77,3 +77,5 @@ gem "roo", "~> 4.0"
 
 gem "sentry-rails", "~> 7.3"
 gem "ahoy_matey"
+
+gem "mission_control-jobs", "~> 1.3"

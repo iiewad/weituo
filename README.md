@@ -208,6 +208,8 @@ stateDiagram-v2
 
 Kamal，配置见 `config/deploy.yml`；生产使用 4 个 MySQL 库（主库 + cache / queue / cable），连接串由 `*_DATABASE_URL` secrets 提供，后三者通过 `config/database.yml` 的 `migrations_paths` 各自管理迁移（这些目录当前尚未在仓库中创建）。Solid Queue 跑在 Puma 进程内（`SOLID_QUEUE_IN_PUMA`）。
 
+后台任务面板：接入 [Mission Control Jobs](https://github.com/basecamp/mission_control-jobs)，挂在 `/jobs`（只对超级管理员开放，复用应用登录，不走引擎自带的 HTTP Basic 认证），可查看队列、worker、失败/定时任务并重试或丢弃；生产读 solid_queue 的 queue 库，开发与测试环境的 Active Job 适配器是 async，面板里会是空的。
+
 错误上报：接入了 Sentry（`sentry-rails`），只在 production 生效；错误全量上报，性能只采 10% 的事务（`traces_sample_rate = 0.1`，不做 CPU profiling，嫌多就调低或设 0）。DSN 放在 Rails credentials 的 `sentry.dsn`：
 
 ```

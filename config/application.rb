@@ -23,5 +23,10 @@ module Weituo
     #
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
+
+    # 后台任务面板（Mission Control Jobs，挂在 /jobs）：复用应用登录会话，
+    # 由 JobsController 校验超级管理员，关闭引擎自带的 HTTP Basic 认证。
+    config.mission_control.jobs.base_controller_class = "JobsController"
+    config.mission_control.jobs.http_basic_auth_enabled = false
   end
 end
