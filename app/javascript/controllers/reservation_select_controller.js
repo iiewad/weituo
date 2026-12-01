@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
 // 预留表勾选学员后，工具栏「批量进班」把勾选学员带入抽屉，按分组生成新班级或加入已有班级。
 export default class extends Controller {
   static targets = [
-    "rowCheckbox", "selectAll", "count", "batchButton", "drawerToggle",
+    "rowCheckbox", "selectAll", "groupSelectAll", "count", "batchButton", "drawerToggle",
     "idList", "modalCount", "groupRow", "groupCount", "groupNames", "generatePane", "joinPane", "generateEmpty"
   ]
 
@@ -25,11 +25,31 @@ export default class extends Controller {
       this.selectAllTarget.checked = this.rowCheckboxTargets.length > 0 &&
         this.rowCheckboxTargets.every((checkbox) => checkbox.checked)
     }
+    this.syncGroupCheckboxes()
+  }
+
+  // 分组表头的勾选框反映本组状态：全选用 checked，部分选中用 indeterminate（待分班与已生成都适用）
+  syncGroupCheckboxes() {
+    this.groupSelectAllTargets.forEach((groupCheckbox) => {
+      const rows = this.rowCheckboxTargets.filter((checkbox) => checkbox.dataset.groupKey === groupCheckbox.dataset.groupKey)
+      const checked = rows.filter((checkbox) => checkbox.checked).length
+      groupCheckbox.checked = rows.length > 0 && checked === rows.length
+      groupCheckbox.indeterminate = checked > 0 && checked < rows.length
+    })
   }
 
   toggleAll() {
     const checked = this.selectAllTarget.checked
     this.rowCheckboxTargets.forEach((checkbox) => { checkbox.checked = checked })
+    this.refresh()
+  }
+
+  // 分组表头全选只作用于本组待分班的行
+  toggleGroup(event) {
+    const groupKey = event.target.dataset.groupKey
+    this.rowCheckboxTargets
+      .filter((checkbox) => checkbox.dataset.groupKey === groupKey)
+      .forEach((checkbox) => { checkbox.checked = event.target.checked })
     this.refresh()
   }
 

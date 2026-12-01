@@ -1,17 +1,31 @@
 <% content_for :page_title, "预留表" %>
-<% content_for :page_subtitle, [ @semester_label || @semester&.name, Current.campuse&.name ].compact.join(" · ") %>
+<% content_for :page_subtitle, [ @semester_label, Current.campuse&.name ].compact.join(" · ") %>
 
 <%= turbo_frame_tag "reservations_content" do %>
   <%= render "admin/shared/alert" if turbo_frame_request? %>
 
   <div data-controller="reservation-select">
-    <div class="mb-4">
-      <%= render "filter_form" %>
+    <%
+      status_cards = [
+        [ "全部", "all", @status_counts[:all] ],
+        [ "待分班", "pending", @status_counts[:pending] ],
+        [ "已生成", "generated", @status_counts[:generated] ]
+      ]
+    %>
+    <div class="mb-4 grid gap-3 sm:grid-cols-3">
+      <% status_cards.each do |label, value, count| %>
+        <% active = @status == value %>
+        <%= link_to admin_reservations_path(status: (value == "all" ? nil : value), q: params[:q]&.to_unsafe_h),
+              class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }",
+              data: { status_card: value } do %>
+          <p class="text-xs text-base-content/50"><%= label %></p>
+          <p class="mt-1 text-2xl font-semibold"><%= count %><span class="ml-1 text-sm font-normal text-base-content/50">条</span></p>
+        <% end %>
+      <% end %>
     </div>
 
-    <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-base-content/60">
-      <span>共 <span class="font-semibold text-base-content"><%= @reservations.total_count %></span> 条预留</span>
-      <span>待分班 <span class="font-semibold text-base-content"><%= @pending_count %></span> 人</span>
+    <div class="mb-4">
+      <%= render "filter_form" %>
     </div>
 
     <% if @batch_groups.any? %>
@@ -32,71 +46,108 @@
                      data-reservation-select-target="selectAll" data-action="change->reservation-select#toggleAll">
             </th>
             <th>学员</th>
-            <th>源学期</th>
-            <th>源班级</th>
-            <th>目标年级</th>
-            <th>科目</th>
-            <th>班型</th>
+            <th>来源</th>
             <th>教师</th>
-            <th>状态</th>
-            <th>操作</th>
+            <th>进班</th>
+            <th class="text-right">操作</th>
           </tr>
         </thead>
         <tbody>
-          <% @reservations.each do |reservation| %>
-            <tr class="hover:bg-base-200/40">
+          <%# 待分班按批量进班的分组聚合，已生成的按目标班级聚合；表头行承载年级/科目/班型/阶段或班级名 %>
+          <% @sections.each do |section| %>
+            <tr class="bg-base-200/70" data-reservation-section="<%= section[:kind] %>">
               <td class="text-center">
-                <% unless reservation.generated? %>
-                  <input type="checkbox" class="checkbox checkbox-xs"
-                         value="<%= reservation.id %>"
-                         aria-label="选择 <%= reservation.student.identity_label %>"
-                         data-reservation-select-target="rowCheckbox"
-                         data-group-key="<%= reservation.group_key_string %>"
-                         data-student-name="<%= reservation.student.identity_label %>"
-                         data-action="change->reservation-select#refresh">
+                <% if section[:kind] == :pending %>
+                  <input type="checkbox" class="checkbox checkbox-xs" aria-label="全选本组"
+                         data-reservation-select-target="groupSelectAll"
+                         data-group-key="<%= section[:group_key] %>"
+                         data-action="change->reservation-select#toggleGroup">
                 <% end %>
               </td>
-              <td>
-                <div class="font-medium"><%= reservation.student.identity_label %></div>
-                <div class="text-xs text-base-content/50"><%= reservation.student.identity_detail %></div>
-              </td>
-              <td class="text-base-content/70"><%= reservation.source_semester&.name || "—" %></td>
-              <td class="text-base-content/70"><%= reservation.source_semester_klass&.name || "—" %></td>
-              <td><span class="badge badge-outline badge-primary badge-sm"><%= reservation.grade.name %></span></td>
-              <td class="font-medium"><%= reservation.subject.name %></td>
-              <td>
-                <span class="badge badge-outline <%= SemesterKlass::GENRE_BADGE.fetch(reservation.genre, "badge-ghost") %> badge-sm">
-                  <%= SemesterKlass::GENRE_MAP_REVERSE[reservation.genre] %>
-                </span>
-                <span class="ml-1 text-xs text-base-content/50"><%= SemesterKlass::PHASE_PREFIX[reservation.phase] %></span>
-              </td>
-              <td class="text-base-content/70"><%= reservation.teacher&.name || "待定" %></td>
-              <td>
-                <% if reservation.generated? %>
-                  <span class="badge badge-soft badge-success badge-sm">已生成 · <%= reservation.semester_klass.name %></span>
-                <% else %>
-                  <span class="badge badge-soft badge-warning badge-sm">待分班</span>
-                <% end %>
-              </td>
-              <td class="whitespace-nowrap">
-                <% if reservation.generated? %>
-                  <span class="text-xs text-base-content/30">—</span>
-                <% else %>
-                  <div class="flex items-center gap-1">
-                    <label for="drawer-reservation-<%= reservation.id %>" class="btn btn-xs btn-ghost text-primary">修改</label>
-                    <%= button_to "取消", admin_reservation_path(reservation), method: :delete,
-                          class: "btn btn-xs btn-ghost text-error",
-                          data: { turbo_confirm: "确定取消 #{reservation.student.identity_label} 的下学期预留吗？" } %>
-                  </div>
-                <% end %>
+              <td colspan="5">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <% if section[:kind] == :pending %>
+                    <span class="badge badge-soft badge-warning badge-sm">待分班</span>
+                    <span class="text-xs font-medium"><%= section[:label] %></span>
+                  <% else %>
+                    <span class="badge badge-soft badge-success badge-sm">已生成</span>
+                    <span class="text-xs font-medium"><%= section[:label] %></span>
+                    <% klass = section[:klass] %>
+                    <% if klass %>
+                      <span class="text-xs text-base-content/50">
+                        <%= klass.grade.name %> · <%= klass.subject.name %> ·
+                        <%= SemesterKlass::GENRE_MAP_REVERSE[klass.genre] %> <%= SemesterKlass::PHASE_PREFIX[klass.phase] %><%= " · #{klass.teacher.name} 老师" if klass.teacher %>
+                      </span>
+                    <% end %>
+                  <% end %>
+                  <span class="text-xs text-base-content/50"><%= section[:records].size %> 人</span>
+                </div>
               </td>
             </tr>
+            <% section[:records].each do |reservation| %>
+              <tr data-reservation-row class="hover:bg-base-200/40">
+                <td class="text-center">
+                  <% unless reservation.generated? %>
+                    <input type="checkbox" class="checkbox checkbox-xs"
+                           value="<%= reservation.id %>"
+                           aria-label="选择 <%= reservation.student.identity_label %>"
+                           data-reservation-select-target="rowCheckbox"
+                           data-group-key="<%= reservation.group_key_string %>"
+                           data-student-name="<%= reservation.student.identity_label %>"
+                           data-action="change->reservation-select#refresh">
+                  <% end %>
+                </td>
+                <td>
+                  <div class="font-medium"><%= reservation.student.identity_label %></div>
+                  <div class="text-xs text-base-content/50"><%= reservation.student.identity_detail %></div>
+                </td>
+                <td>
+                  <div class="text-base-content/70"><%= reservation.source_semester&.name || "—" %></div>
+                  <div class="text-xs text-base-content/50"><%= reservation.source_semester_klass&.name || "—" %></div>
+                </td>
+                <td class="text-base-content/70">
+                  <% if reservation.generated? %>
+                    <%= reservation.semester_klass&.teacher&.name || reservation.teacher&.name || "待定" %>
+                  <% else %>
+                    <%= reservation.teacher&.name || "待定" %>
+                  <% end %>
+                </td>
+                <td>
+                  <% if reservation.generated? %>
+                    <% enrollment = @enrollments_by_reservation[[ reservation.semester_klass_id, reservation.student_id ]] %>
+                    <% status_label, status_badge = klass_student_status_meta(enrollment) %>
+                    <div class="text-xs text-base-content/70"><%= reservation.semester_klass&.name || "班级已删除" %></div>
+                    <span class="badge <%= status_badge %> badge-xs"><%= status_label %></span>
+                  <% else %>
+                    <span class="text-xs text-base-content/30">—</span>
+                  <% end %>
+                </td>
+                <td class="whitespace-nowrap text-right">
+                  <% if reservation.generated? %>
+                    <span class="text-xs text-base-content/30">—</span>
+                  <% else %>
+                    <div class="flex items-center justify-end gap-1">
+                      <label for="drawer-reservation-<%= reservation.id %>" class="btn btn-xs btn-ghost text-primary">修改</label>
+                      <%= button_to "取消", admin_reservation_path(reservation), method: :delete,
+                            class: "btn btn-xs btn-ghost text-error",
+                            data: { turbo_confirm: "确定取消 #{reservation.student.identity_label} 的下学期预留吗？" } %>
+                    </div>
+                  <% end %>
+                </td>
+              </tr>
+            <% end %>
           <% end %>
         </tbody>
       </table>
 
       <% if @reservations.empty? %>
-        <div class="p-10 text-center text-sm text-base-content/50">没有符合条件的预留记录，可在班级详情页的「预留」中登记。</div>
+        <div class="p-10 text-center text-sm text-base-content/50">
+          <% if @semester %>
+            没有符合条件的预留记录，可在班级详情页的「预留」中登记。
+          <% else %>
+            当前学期还没有下学期，预留表暂不可用；请先在「学期管理」创建下学期。
+          <% end %>
+        </div>
       <% end %>
     </div>
 

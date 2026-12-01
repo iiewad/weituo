@@ -1,37 +1,68 @@
 class Admin::ReservationsController < AdminController
   before_action -> { require_capability!(:view_reservations, message: "无权限访问该页面") }
 
-  # 预留表：列出目标学期为页头所选学期（默认当前学期）的预留，可按学员姓名 / 年级 / 科目 / 班型 / 教师 / 状态筛选
+  # 预留表：固定列出目标学期为下学期（当前学期续下学期）的预留，可按学员姓名 / 年级 / 科目 / 班型 / 教师 / 状态筛选
   def index
-    @semester = selected_semester
-    @semester_options = semester_filter_options(@semester)
-    @semester_label = @semester_options.find { |_, id| id == @semester&.id }&.first
+    # 预留表固定展示「当前学期续下学期」的预留，不再提供目标学期筛选
+    @source_semester = Current.semester
+    @semester = @source_semester&.related_next_semester
+    @semester_label = "#{@source_semester.name}续#{@semester.name}" if @source_semester && @semester
     @grades = Current.campuse.grades.order(:level)
     @subjects = Current.campuse.subjects.order(:id)
     @teachers = Current.campuse.teachers.includes(:subject).order(:name)
     @status = params[:status].presence_in(%w[pending generated all]) || "all"
 
     @q = Reservation.ransack(params[:q])
-    scope = visible_reservations.merge(@q.result).ordered_by_target
-    # 只列出目标学期为页头所选学期的预留；看其它学期直接在页头切换
-    scope = scope.where(semester_id: @semester.id) if @semester
+    # 状态卡的数量只受其它筛选影响，不随状态切换变化
+    base = visible_reservations.merge(@q.result)
+    # 只列出目标学期为下学期的预留；没有下学期时为空
+    base = @semester ? base.where(semester_id: @semester.id) : base.none
+    @status_counts = {
+      all: base.count,
+      pending: base.pending.count,
+      generated: base.generated.count
+    }
+
+    # 筛选项只列当前用户可见数据里实际出现的取值：未授权的年级 / 班型 / 教师不会出现在筛选栏
+    option_scope = visible_reservations
+    option_scope = @semester ? option_scope.where(semester_id: @semester.id) : option_scope.none
+    present_genres = option_scope.distinct.pluck(:genre)
+    @filter_grades = Current.campuse.grades.where(id: option_scope.select(:grade_id)).order(:level)
+    @filter_subjects = Current.campuse.subjects.where(id: option_scope.select(:subject_id)).order(:id)
+    @filter_genres = SemesterKlass::GENRE_MAP.select { |_, code| present_genres.include?(code) }
+    @filter_teachers = Current.campuse.teachers
+      .where(id: option_scope.where.not(teacher_id: nil).select(:teacher_id))
+      .includes(:subject).order(:name)
+
+    scope = base.ordered_by_target
     scope = scope.pending if @status == "pending"
     scope = scope.generated if @status == "generated"
 
-    @pending_count = scope.pending.count
+    # 源班级筛选来自班级页跳转；只在本校区可见班级里取名，避免跨校区或越权泄漏班级名
+    @source_klass_id = reservation_source_klass_id
+    @source_klass = @source_klass_id.present? ? campuse_klasses.find_by(id: @source_klass_id) : nil
+
+    @selected_grade_ids = selected_filter_values(:grade_id_in)
+    @selected_subject_ids = selected_filter_values(:subject_id_in)
+    @selected_genres = selected_filter_values(:genre_in)
+    @filter_active = params[:q].present? || params[:status].present?
+
     @reservations = scope
       .includes(
         :semester, :grade, :subject, :teacher, :source_semester,
         student: :grade,
-        semester_klass: [ :grade, :subject ],
+        semester_klass: [ :grade, :subject, :teacher ],
         source_semester_klass: [ :grade, :subject ]
       )
       .page(params[:page])
+    @sections = reservation_sections(@reservations)
+    # 已生成预留对应的报名记录，用来展示每个学员进了哪个班、当前是否还在班
+    @enrollments_by_reservation = generated_enrollments(@sections)
     # 预留未指定教师（或教师已存档）的分组，批量进班时在这里选
     @teachers_by_subject = @teachers.reject(&:archived?).group_by(&:subject_id)
 
     # 批量进班：当前页待分班预留的分组（含可调整的班级信息）与可加入的已有班级
-    page_pending = @reservations.reject(&:generated?)
+    page_pending = @sections.select { |section| section[:kind] == :pending }.flat_map { |section| section[:records] }
     group_grades = page_pending.map(&:grade)
     # 保留分组自身的年级，避免年级主任打开批量进班时下拉静默落到第一个授权年级；
     # 越权年级由 batch_generate_klasses 的服务端校验拒绝
@@ -135,19 +166,7 @@ class Admin::ReservationsController < AdminController
     end
 
     def index_params
-      { q: params[:q]&.to_unsafe_h, status: params[:status], semester_id: params[:semester_id] }.compact
-    end
-
-    # 预留按「源学期 → 目标学期」成对发生，筛选项用「A续B」展示（如 26暑续26寒）；
-    # 最早一个学期没有前序学期，不可能是目标学期，因此不出现在选项里。
-    def semester_filter_options(semester)
-      semesters = Current.campuse.semesters.order(:seq).to_a
-      options = semesters.each_cons(2).map do |previous, target|
-        [ "#{previous.name}续#{target.name}", target.id ]
-      end
-      # 当前学期没有前序学期时仍要能显示当前页，补一个普通名称选项
-      options.unshift([ semester.name, semester.id ]) if semester && options.none? { |_, id| id == semester.id }
-      options
+      { q: params[:q]&.to_unsafe_h, status: params[:status] }.compact
     end
 
     # 超级管理员不受年级限制；管理员限授权年级；年级主任再限授权班型。
@@ -313,6 +332,61 @@ class Admin::ReservationsController < AdminController
     def batch_group_label(reservation)
       "#{reservation.grade.name} · #{reservation.subject.name} · " \
         "#{SemesterKlass::GENRE_MAP_REVERSE[reservation.genre]} #{SemesterKlass::PHASE_PREFIX[reservation.phase]}"
+    end
+
+    # 班级页跳转带来的源班级筛选 id
+    def reservation_source_klass_id
+      q = params[:q]
+      q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
+      q.is_a?(Hash) ? q["source_semester_klass_id_eq"].presence : nil
+    end
+
+    # 筛选栏复选按钮组的选中值（q[grade_id_in][] 等）
+    def selected_filter_values(key)
+      q = params[:q]
+      q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
+      return [] unless q.is_a?(Hash)
+
+      Array(q[key.to_s]).map(&:to_s)
+    end
+
+    # 当前页按「待分班分组 / 已生成班级」聚合，视图据此渲染分组表头
+    def reservation_sections(reservations)
+      pending = reservations.reject(&:generated?)
+        .sort_by do |reservation|
+          [ reservation.semester_id, reservation.grade_id, reservation.subject_id, reservation.genre.to_s,
+            reservation.teacher_id.to_i, reservation.phase, reservation.student.name.to_s, reservation.id ]
+        end
+      generated = reservations.select(&:generated?)
+        .sort_by { |reservation| [ reservation.semester_klass&.name.to_s, reservation.student.name.to_s, reservation.id ] }
+
+      pending.group_by(&:group_key).map do |_key, records|
+        {
+          kind: :pending,
+          label: batch_group_label(records.first),
+          group_key: records.first.group_key_string,
+          records: records
+        }
+      end + generated.group_by(&:semester_klass_id).map do |_id, records|
+        klass = records.first.semester_klass
+        {
+          kind: :generated,
+          label: klass&.name.to_s,
+          klass: klass,
+          group_key: nil,
+          records: records
+        }
+      end
+    end
+
+    # 已生成预留的报名记录（含已移出），按 [班级, 学员] 索引
+    def generated_enrollments(sections)
+      generated = sections.select { |section| section[:kind] == :generated }.flat_map { |section| section[:records] }
+      return {} if generated.empty?
+
+      KlassStudent
+        .where(student_id: generated.map(&:student_id), semester_klass_id: generated.map(&:semester_klass_id))
+        .index_by { |enrollment| [ enrollment.semester_klass_id, enrollment.student_id ] }
     end
 
     def configured_times(semester, grade, subject)

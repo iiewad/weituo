@@ -20,18 +20,18 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     reserve(@student, genre: "JY")
     reserve(@other, genre: "TG", source: semester_klasses(:sk_math_1))
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+    get admin_reservations_path
 
     assert_response :success
-    assert_select "th", text: "源学期"
+    assert_select "th", text: "来源"
     assert_select "th", text: "预留目标学期", count: 0
-    assert_select "tbody tr", count: 2
+    assert_select "tbody tr[data-reservation-row]", count: 2
     assert_select "td", text: /#{@student.identity_label}/
     assert_select "td", text: /#{@other.identity_label}/
-    assert_select "td", text: "精英班 一期"
-    assert_select "td", text: "八年级"
-    # 首列为勾选框：第 2 列学员，第 3 列源学期
-    assert_select "tbody tr td:nth-child(3)", text: semesters(:semester_previous).name
+    # 年级 / 科目 / 班型 / 阶段移到分组表头
+    assert_select "tr[data-reservation-section='pending'] td", text: /八年级.*数学.*精英班 一期/
+    # 首列为勾选框：第 2 列学员，第 3 列来源（源学期 + 源班级）
+    assert_select "tbody tr[data-reservation-row] td:nth-child(3)", text: /#{Regexp.escape(semesters(:semester_previous).name)}/
     assert_select "td", text: /待分班/, count: 2
     # 单行只提供修改 / 取消，不再提供「生成班级」，生成统一走批量进班
     assert_select "th", text: "操作"
@@ -41,7 +41,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
   test "index offers edit and cancel for pending reservations" do
     reservation = reserve(@student, genre: "JY")
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+    get admin_reservations_path
 
     assert_select "label[for='drawer-reservation-#{reservation.id}']", text: "修改"
     assert_select "form[action='#{admin_reservation_path(reservation)}']" do
@@ -56,64 +56,76 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     reserve(@student, genre: "JY")
     reserve(@other, genre: "TG", source: semester_klasses(:sk_math_1))
 
-    get admin_reservations_path(
-      semester_id: semesters(:semester_next).id,
-      q: { source_semester_klass_id_eq: @sk.id }
-    )
+    get admin_reservations_path(q: { source_semester_klass_id_eq: @sk.id })
 
     assert_response :success
-    assert_select "th", text: "源班级"
-    assert_select "tbody tr", count: 1
+    assert_select "tbody tr[data-reservation-row]", count: 1
     assert_select "td", text: /#{@student.identity_label}/
     assert_select "td", text: /#{@other.identity_label}/, count: 0
-    assert_select "td", text: @sk.name
+    assert_select "td", text: /#{Regexp.escape(@sk.name)}/
     assert_select "span.badge", text: /源班级：#{Regexp.escape(@sk.name)}/
   end
 
-  test "index only shows reservations targeting the current semester" do
-    reserve(@student, genre: "JY")
+  test "index only shows reservations targeting the next semester" do
+    reserve(@student, genre: "JY") # 目标下学期，应显示
     reserve(@other, genre: "TG", semester: semesters(:semester_current), source: semester_klasses(:sk_math_1))
 
     get admin_reservations_path
 
-    assert_select "tbody tr", count: 1
-    assert_select "td", text: /#{@other.identity_label}/
-    assert_select "td", text: /#{@student.identity_label}/, count: 0
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "td", text: /#{@other.identity_label}/, count: 0
+  end
+
+  test "index fixes the target semester to the next one without a semester selector" do
+    reserve(@student, genre: "JY")
+
+    get admin_reservations_path(semester_id: semesters(:semester_previous).id)
+
+    assert_response :success
+    assert_select "input[name='semester_id']", count: 0
+    assert_match "#{semesters(:semester_current).name}续#{semesters(:semester_next).name}", response.body
+    assert_select "tbody tr[data-reservation-row]", count: 1
   end
 
   test "index filters by reservation content" do
     reserve(@student, genre: "JY")
     reserve(@other, genre: "TG")
-    semester_id = semesters(:semester_next).id
 
-    get admin_reservations_path(semester_id: semester_id, q: { genre_eq: "JY" })
+    get admin_reservations_path(q: { genre_in: [ "JY" ] })
 
-    assert_select "tbody tr", count: 1
+    assert_select "tbody tr[data-reservation-row]", count: 1
     assert_select "td", text: /#{@student.identity_label}/
 
-    get admin_reservations_path(semester_id: semester_id, q: { genre_eq: "XQ" })
+    get admin_reservations_path(q: { genre_in: [ "XQ" ] })
 
-    assert_select "tbody tr", count: 0
+    assert_select "tbody tr[data-reservation-row]", count: 0
 
-    get admin_reservations_path(semester_id: semester_id, q: { student_name_cont: @other.name.last(2) }, status: "pending")
+    # 年级 + 科目组合筛选
+    get admin_reservations_path(
+      q: { grade_id_in: [ grades(:grade_8).id ], subject_id_in: [ subjects(:math).id ] }
+    )
 
-    assert_select "tbody tr", count: 1
+    assert_select "tbody tr[data-reservation-row]", count: 2
+
+    get admin_reservations_path(q: { student_name_cont: @other.name.last(2) }, status: "pending")
+
+    assert_select "tbody tr[data-reservation-row]", count: 1
     assert_select "td", text: /#{@other.identity_label}/
   end
 
   test "index filters out generated reservations unless asked" do
     reserve(@student, genre: "JY")
     Reservation.last.update!(semester_klass: semester_klasses(:sk_math_1))
-    semester_id = semesters(:semester_next).id
 
-    get admin_reservations_path(semester_id: semester_id, status: "pending")
+    get admin_reservations_path(status: "pending")
 
-    assert_select "tbody tr", count: 0
+    assert_select "tbody tr[data-reservation-row]", count: 0
 
-    get admin_reservations_path(semester_id: semester_id, status: "generated")
+    get admin_reservations_path(status: "generated")
 
-    assert_select "tbody tr", count: 1
-    assert_select "td", text: /已生成 · #{semester_klasses(:sk_math_1).name}/
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "tr[data-reservation-section='generated'] td", text: /已生成.*#{Regexp.escape(semester_klasses(:sk_math_1).name)}/
   end
 
   test "manager sees reservations from their own grade into the grade above" do
@@ -129,9 +141,9 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
       teacher: teachers(:math_teacher_1), genre: "JY", source_semester: hidden.semester, source_semester_klass: hidden
     )
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+    get admin_reservations_path
 
-    assert_select "tbody tr", count: 1
+    assert_select "tbody tr[data-reservation-row]", count: 1
     assert_select "td", text: /#{@student.identity_label}/
   end
 
@@ -217,18 +229,151 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     generated = reserve(@other, genre: "TG")
     generated.update!(semester_klass: semester_klasses(:sk_math_1))
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+    get admin_reservations_path
 
     assert_select "input[data-reservation-select-target='rowCheckbox'][value='#{pending.id}'][data-group-key]"
     assert_select "input[data-reservation-select-target='rowCheckbox'][value='#{generated.id}']", count: 0
     assert_select "#batch-enroll-drawer form[action='#{batch_enroll_admin_reservations_path}']"
     assert_select "#batch-enroll-drawer [data-reservation-select-target='groupNames']"
     assert_select "form details", count: 0
-    assert_select "form select[name='q[grade_id_eq]']"
-    assert_select "form select[name='q[subject_id_eq]']"
-    assert_select "form select[name='q[genre_eq]']"
+    assert_select "form input[name='q[grade_id_in][]']", minimum: 1
+    assert_select "form input[name='q[subject_id_in][]']", minimum: 1
+    assert_select "form input[name='q[genre_in][]']", minimum: 1
+    # 目标学期固定在页头展示，不再提供学期筛选
+    assert_select "form input[name='semester_id']", count: 0
     assert_select "form select[name='q[teacher_id_eq]']"
     assert_select "form select[name='q[source_semester_id_eq]']", count: 0
+  end
+
+  test "index shows status cards with counts that ignore the active status" do
+    reserve(@student, genre: "JY")
+    generated = reserve(@other, genre: "TG")
+    generated.update!(semester_klass: semester_klasses(:sk_math_1))
+
+    get admin_reservations_path
+
+    assert_select "a[data-status-card='all']", text: /全部\s*2/
+    assert_select "a[data-status-card='pending']", text: /待分班\s*1/
+    assert_select "a[data-status-card='generated']", text: /已生成\s*1/
+    assert_select "a[data-status-card='pending'][href*='status=pending']"
+
+    # 切到待分班后三张卡的数量保持不变，列表只剩待分班
+    get admin_reservations_path(status: "pending")
+
+    assert_select "a[data-status-card='all']", text: /全部\s*2/
+    assert_select "a[data-status-card='pending']", text: /待分班\s*1/
+    assert_select "tbody tr[data-reservation-row]", count: 1
+  end
+
+  test "index groups pending rows by batch group and generated rows by target class" do
+    @student.update!(grade: grades(:grade_8))
+    @other.update!(grade: grades(:grade_8))
+    first = reserve(@student, genre: "JY")
+    reserve(@other, genre: "JY")
+    generated = reserve(students(:student_7_3), genre: "TG")
+    generated.update!(semester_klass: semester_klasses(:sk_math_1))
+
+    get admin_reservations_path
+
+    assert_select "tbody tr[data-reservation-row]", count: 3
+    assert_select "tr[data-reservation-section='pending']", count: 1
+    assert_select "tr[data-reservation-section='pending'] td", text: /八年级.*数学.*精英班 一期/
+    assert_select "tr[data-reservation-section='pending'] td", text: /2 人/
+    assert_select "input[data-reservation-select-target='groupSelectAll'][data-group-key='#{first.group_key_string}']"
+    assert_select "tr[data-reservation-section='generated'] td", text: /已生成/
+    assert_select "tr[data-reservation-section='generated'] td", text: /#{Regexp.escape(semester_klasses(:sk_math_1).name)}/
+    assert_select "tr[data-reservation-section='generated'] input", count: 0
+  end
+
+  test "filter options only include values present in the user's visible reservations" do
+    sign_in_as users(:two)
+    reserve(@student, genre: "TG") # 目标八年级，在manager授权内
+    Reservation.create!(
+      student: @other, semester: semesters(:semester_next), subject: subjects(:eng), grade: grades(:grade_7),
+      teacher: teachers(:eng_teacher_1), genre: "JY",
+      source_semester: @sk.semester, source_semester_klass: @sk
+    )
+
+    get admin_reservations_path
+
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_8).id}']"
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_7).id}']", count: 0
+    assert_select "input[name='q[subject_id_in][]'][value='#{subjects(:math).id}']"
+    assert_select "input[name='q[subject_id_in][]'][value='#{subjects(:eng).id}']", count: 0
+    assert_select "input[name='q[genre_in][]'][value='TG']"
+    assert_select "input[name='q[genre_in][]'][value='JY']", count: 0
+    assert_select "select[name='q[teacher_id_eq]'] option", text: "张（数学）"
+    assert_select "select[name='q[teacher_id_eq]'] option", text: "王（英语）", count: 0
+  end
+
+  test "grade director sees no grade filter and only genres from own reservations" do
+    director = create_grade_director(genres: [ "TG", "JY" ])
+    @sk.update!(grade_director: director)
+    reserve(@student, genre: "TG")
+    sign_in_as director
+
+    get admin_reservations_path
+
+    assert_select "legend", text: "目标年级", count: 0
+    assert_select "input[name='q[grade_id_in][]']", count: 0
+    assert_select "input[name='q[genre_in][]'][value='TG']"
+    assert_select "input[name='q[genre_in][]'][value='JY']", count: 0
+  end
+
+  test "source class filter badge does not expose classes outside the user's scope" do
+    sign_in_as users(:two)
+    get admin_reservations_path(semester_id: semesters(:semester_next).id, q: { source_semester_klass_id_eq: @sk.id })
+
+    assert_select "span.badge", text: /源班级：已删除/
+    assert_select "span.badge", text: /#{Regexp.escape(@sk.name)}/, count: 0
+  end
+
+  test "teacher filter can be cleared without losing other filters" do
+    sign_in_as users(:two)
+    reserve(@student, genre: "TG")
+
+    get admin_reservations_path(
+      semester_id: semesters(:semester_next).id,
+      q: { teacher_id_eq: teachers(:math_teacher_1).id, grade_id_in: [ grades(:grade_8).id ] }
+    )
+
+    clear_link = css_select("a[aria-label='清除教师筛选']").first
+    assert clear_link
+    assert_includes clear_link["href"], "grade_id_in"
+    refute_includes clear_link["href"], "teacher_id_eq"
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_8).id}'][checked]"
+  end
+
+  test "generated rows show the class each student entered and the enrollment status" do
+    @student.update!(grade: grades(:grade_8))
+    reservation = reserve(@student, genre: "JY")
+    target = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next), grade: grades(:grade_8),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "JY", phase: 1, seq: 96, times: 1
+    )
+    post batch_enroll_admin_reservations_path, params: { mode: "join", reservation_ids: [ reservation.id ], klass_id: target.id }
+
+    get admin_reservations_path
+
+    assert_select "th", text: "进班"
+    assert_select "tr[data-reservation-section='generated'] td", text: /八年级.*数学/
+    assert_select "tr[data-reservation-section='generated'] td", text: /精英班 一期/
+    assert_select "tbody tr[data-reservation-row] td", text: /#{Regexp.escape(target.name)}/
+    assert_select "tbody tr[data-reservation-row] span.badge", text: "在班"
+
+    enrollment = KlassStudent.find_by(semester_klass: target, student: @student)
+    enrollment.update!(status: "out")
+
+    get admin_reservations_path
+
+    assert_select "tbody tr[data-reservation-row] span.badge", text: "退课"
+
+    enrollment.archive!
+
+    get admin_reservations_path
+
+    assert_select "tbody tr[data-reservation-row] span.badge", text: "已移出"
   end
 
   test "index paginates reservations and keeps filters in page links" do
@@ -237,26 +382,26 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
       reserve(student, genre: "JY")
     end
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+    get admin_reservations_path
 
     assert_select "nav[aria-label='预留分页']"
     assert_select "nav[aria-label='预留分页'] a[href*='page=2']"
-    assert_select "tbody tr", count: 25
+    assert_select "tbody tr[data-reservation-row]", count: 25
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id, page: 2)
+    get admin_reservations_path(page: 2)
 
-    assert_select "tbody tr", count: 1
+    assert_select "tbody tr[data-reservation-row]", count: 1
   end
 
   test "index renders into a turbo frame and keeps filters inside it" do
     reserve(@student, genre: "JY")
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id),
+    get admin_reservations_path,
       headers: { "Turbo-Frame" => "reservations_content" }
 
     assert_response :success
     assert_select "body > turbo-frame#reservations_content", count: 1
-    assert_select "turbo-frame#reservations_content form select[name='q[grade_id_eq]']"
+    assert_select "turbo-frame#reservations_content form input[name='q[grade_id_in][]']"
     assert_select "turbo-frame#reservations_content input[data-reservation-select-target='rowCheckbox']"
   end
 
@@ -435,7 +580,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     )
     sign_in_as director
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+    get admin_reservations_path
 
     assert_response :success
     assert_select "td", text: /#{@student.identity_label}/
@@ -481,7 +626,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     reserve(@student, genre: "JY", grade: grades(:grade_8))
     sign_in_as director
 
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+    get admin_reservations_path
 
     assert_response :success
     # 这两个值都超出年级主任授权，仍要原样选中，不能静默落到第一个授权项
@@ -532,14 +677,12 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_nil reservation.reload.semester_klass
   end
 
-  test "semester filter labels options as source续target" do
-    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+  test "index shows the source续target label in the page header" do
+    get admin_reservations_path
 
     assert_response :success
-    assert_select "select[name='semester_id'] option", count: 2
-    assert_select "select[name='semester_id'] option[selected][value='#{semesters(:semester_next).id}']",
-      text: "#{semesters(:semester_current).name}续#{semesters(:semester_next).name}"
-    assert_select "select[name='semester_id'] option", text: semesters(:semester_previous).name, count: 0
+    assert_select "input[name='semester_id']", count: 0
+    assert_match "#{semesters(:semester_current).name}续#{semesters(:semester_next).name}", response.body
   end
 
   private
