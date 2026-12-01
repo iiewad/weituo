@@ -6,7 +6,7 @@ class AdminAccess
       manage_grade_subjects manage_day_schools manage_teachers manage_referrals
       view_reports export_reports manage_reserve_setting view_reservations
       generate_reservation_classes manage_klasses create_klass copy_klass
-      manage_students import_students promote_students search_all_students
+      manage_students import_students search_all_students
       view_student_exclusions request_student_exclusion review_student_exclusion
     ].freeze,
     "manager" => %i[
@@ -14,7 +14,7 @@ class AdminAccess
       manage_teachers manage_referrals view_reports export_reports
       manage_reserve_setting view_reservations generate_reservation_classes
       manage_klasses create_klass copy_klass manage_students
-      import_students promote_students
+      import_students
       view_student_exclusions request_student_exclusion review_student_exclusion
     ].freeze,
     "grade_director" => %i[
@@ -44,7 +44,6 @@ class AdminAccess
     copy_klass: "复制班级",
     manage_students: "学员管理",
     import_students: "批量导入",
-    promote_students: "升年级",
     search_all_students: "全校区搜索学员",
     view_student_exclusions: "排除名单",
     request_student_exclusion: "发起排除申请",

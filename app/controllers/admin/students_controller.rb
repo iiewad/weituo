@@ -3,9 +3,8 @@ class Admin::StudentsController < AdminController
 
   before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
 
-  # 批量导入与升年级涉及跨年级/整批建档，仍由管理员操作
+  # 批量导入涉及整批建档，仍由管理员操作
   before_action -> { require_capability!(:import_students, message: "年级主任无权限访问该页面") }, only: :import
-  before_action -> { require_capability!(:promote_students, message: "年级主任无权限访问该页面") }, only: :promote
 
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
   DEFAULT_PER_PAGE = 30
@@ -173,49 +172,6 @@ class Admin::StudentsController < AdminController
     redirect_to admin_students_path, flash: flash_options
   rescue ActiveRecord::ActiveRecordError
     redirect_to admin_students_path, alert: "导入失败，本批数据已全部回滚，请检查数据后重试"
-  end
-
-  def promote
-    student_ids = Array(params[:student_ids]).reject(&:blank?)
-    if student_ids.empty?
-      redirect_back fallback_location: admin_students_path, alert: "请先勾选要升年级的学员"
-      return
-    end
-
-    allowed_grade_ids = Current.user.grades_by_campuse(Current.campuse.id).ids
-    students = Student.where(
-      id: student_ids,
-      campuse_id: Current.campuse.id,
-      grade_id: allowed_grade_ids
-    ).includes(:grade).to_a
-
-    promoted = 0
-    skipped = 0
-
-    Student.transaction do
-      students.group_by(&:grade).each do |grade, group|
-        next_grade = Current.campuse.grades.find_by(level: grade.level + 1)
-        unless next_grade && allowed_grade_ids.include?(next_grade.id)
-          skipped += group.size
-          next
-        end
-
-        Student.where(id: group.map(&:id)).update_all(grade_id: next_grade.id, updated_at: Time.current)
-        promoted += group.size
-      end
-    end
-
-    if promoted.zero?
-      message = skipped.positive? ? "#{skipped} 名学员没有可升的年级" : "没有找到可升年级的学员"
-      redirect_back fallback_location: admin_students_path, alert: message
-      return
-    end
-
-    ahoy.track "批量升年级", promoted_count: promoted, skipped_count: skipped, channel: analytics_channel
-
-    message = "已为 #{promoted} 名学员升年级"
-    message += "，#{skipped} 名学员没有可升的年级已跳过" if skipped.positive?
-    redirect_back fallback_location: admin_students_path, notice: message
   end
 
   def update

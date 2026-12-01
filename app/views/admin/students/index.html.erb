@@ -40,142 +40,99 @@
                   duplicate: ("1" if @duplicate_only),
                   q: params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : params[:q] }.compact %>
 
-<%= form_with url: promote_admin_students_path, method: :post, id: "bulk-promote-form", class: "hidden" do |form| %>
-<% end %>
-
-<div data-controller="bulk-select" data-action="change->bulk-select#update">
-  <% if access.can?(:promote_students) %>
-  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-    <p class="text-xs text-base-content/50">勾选学员后可批量升年级；只更新学员年级，不会调整已入班的班级记录。</p>
-    <div class="flex items-center gap-2">
-      <span class="text-xs text-base-content/50">
-        已选 <span class="font-semibold text-base-content" data-bulk-select-target="count">0</span> 人
-      </span>
-      <%= button_tag "批量升年级",
-            type: "submit",
-            form: "bulk-promote-form",
-            data: { bulk_select_target: "submit", turbo_confirm: "确定将选中的学员升入下一年级吗？只更新学员年级，不会调整已入班的班级记录。" },
-            class: "btn btn-sm btn-primary",
-            disabled: true %>
-    </div>
-  </div>
-  <% end %>
-
-  <div class="wt-surface overflow-x-auto">
-  <table class="table table-sm">
-    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
-      <tr>
-        <% if access.can?(:promote_students) %>
-        <th class="w-8">
-          <%= check_box_tag "bulk_all", "1", false,
-                id: "bulk-select-all",
-                class: "checkbox checkbox-xs",
-                aria: { label: "全选当前页学员" },
-                data: { bulk_select_target: "all", action: "change->bulk-select#toggleAll" } %>
-        </th>
-        <% end %>
-        <th class="w-12">#</th>
-        <th>学员</th>
-        <th>性别</th>
-        <th>年级</th>
-        <th>管理人</th>
-        <th>日校</th>
-        <th>日校班级</th>
-        <th>层级</th>
-        <th>监护人</th>
-        <th>备注</th>
-        <th class="text-right">操作</th>
-      </tr>
-    </thead>
-    <tbody>
-      <% @students.each.with_index(1) do |student, index| %>
-        <% exclusion = @exclusions_by_student[student.id] %>
-        <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
-          <% if access.can?(:promote_students) %>
-          <td>
-            <% unless student.deleted? %>
-              <%= check_box_tag "student_ids[]", student.id, false,
-                    form: "bulk-promote-form",
-                    id: "student-select-#{student.id}",
-                    class: "checkbox checkbox-xs",
-                    aria: { label: "选择 #{student.name}" },
-                    data: { bulk_select_target: "item" } %>
+<div class="wt-surface overflow-x-auto">
+<table class="table table-sm">
+  <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+    <tr>
+      <th class="w-12">#</th>
+      <th>学员</th>
+      <th>性别</th>
+      <th>年级</th>
+      <th>管理人</th>
+      <th>日校</th>
+      <th>日校班级</th>
+      <th>层级</th>
+      <th>监护人</th>
+      <th>备注</th>
+      <th class="text-right">操作</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% @students.each.with_index(1) do |student, index| %>
+      <% exclusion = @exclusions_by_student[student.id] %>
+      <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
+        <td class="text-base-content/40"><%= index %></td>
+        <td>
+          <div class="flex items-center gap-2.5">
+            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"><%= student.name.to_s.first %></span>
+            <span class="font-medium <%= "text-base-content/50" if student.deleted? %>"><%= student.name %></span>
+            <% if student.deleted? %>
+              <span class="badge badge-error badge-xs">已删除</span>
             <% end %>
-          </td>
+            <% if exclusion&.approved? %>
+              <span class="badge badge-warning badge-xs" title="<%= exclusion.reason&.to_plain_text %>">已排除</span>
+            <% elsif exclusion %>
+              <span class="badge badge-ghost badge-xs">排除审批中</span>
+            <% end %>
+            <% if student.name_seq.to_i > 1 %>
+              <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= student.name_seq %></span>
+            <% end %>
+          </div>
+        </td>
+        <td>
+          <% gender = { "male" => "男", "female" => "女" }[student.gender] || student.gender %>
+          <% if gender.present? %>
+            <span class="badge badge-ghost badge-sm"><%= gender %></span>
+          <% else %>
+            <span class="text-base-content/40">—</span>
           <% end %>
-          <td class="text-base-content/40"><%= index %></td>
-          <td>
-            <div class="flex items-center gap-2.5">
-              <span class="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"><%= student.name.to_s.first %></span>
-              <span class="font-medium <%= "text-base-content/50" if student.deleted? %>"><%= student.name %></span>
-              <% if student.deleted? %>
-                <span class="badge badge-error badge-xs">已删除</span>
-              <% end %>
-              <% if exclusion&.approved? %>
-                <span class="badge badge-warning badge-xs" title="<%= exclusion.reason&.to_plain_text %>">已排除</span>
-              <% elsif exclusion %>
-                <span class="badge badge-ghost badge-xs">排除审批中</span>
-              <% end %>
-              <% if student.name_seq.to_i > 1 %>
-                <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= student.name_seq %></span>
-              <% end %>
-            </div>
-          </td>
-          <td>
-            <% gender = { "male" => "男", "female" => "女" }[student.gender] || student.gender %>
-            <% if gender.present? %>
-              <span class="badge badge-ghost badge-sm"><%= gender %></span>
-            <% else %>
-              <span class="text-base-content/40">—</span>
+        </td>
+        <td><span class="badge badge-outline badge-primary badge-sm"><%= student.grade&.name || "—" %></span></td>
+        <td class="whitespace-nowrap text-xs text-base-content/70"><%= @managers_by_student[student.id]&.name || "—" %></td>
+        <td class="text-base-content/70"><%= student.day_school&.name || "—" %></td>
+        <td class="text-base-content/70"><%= student.day_school_class_name.presence || "—" %></td>
+        <td><span class="badge badge-ghost badge-sm"><%= student.layer.presence || "—" %></span></td>
+        <td class="text-base-content/70"><%= student.guardians.map { |g| [ g.relationship, g.phone ].compact.join(" ") }.join("、").presence || "—" %></td>
+        <td class="max-w-[12rem] text-base-content/70">
+          <% if student.remark.present? %>
+            <div class="truncate" title="<%= student.remark %>"><%= student.remark %></div>
+          <% else %>
+            <span class="text-base-content/40">—</span>
+          <% end %>
+        </td>
+        <td class="text-right whitespace-nowrap">
+          <div class="flex justify-end gap-1">
+            <%= render "admin/shared/drawer", item: student,
+                  drawer_id: "drawer-student-detail-#{student.id}",
+                  button_name: "详情",
+                  button_class: "btn btn-xs btn-ghost",
+                  drawer_width: "260",
+                  drawer_src: drawer_admin_student_path(student),
+                  drawer_frame_id: student_drawer_frame_id(student) %>
+            <% if access.can?(:request_student_exclusion) && !student.deleted? && exclusion.nil? &&
+                  (access.admin? || access.manager? || @managers_by_student[student.id] == Current.user) %>
+              <%= link_to "申请排除", admin_student_exclusions_path(student_id: student.id),
+                    class: "btn btn-xs btn-ghost text-warning" %>
             <% end %>
-          </td>
-          <td><span class="badge badge-outline badge-primary badge-sm"><%= student.grade&.name || "—" %></span></td>
-          <td class="whitespace-nowrap text-xs text-base-content/70"><%= @managers_by_student[student.id]&.name || "—" %></td>
-          <td class="text-base-content/70"><%= student.day_school&.name || "—" %></td>
-          <td class="text-base-content/70"><%= student.day_school_class_name.presence || "—" %></td>
-          <td><span class="badge badge-ghost badge-sm"><%= student.layer.presence || "—" %></span></td>
-          <td class="text-base-content/70"><%= student.guardians.map { |g| [ g.relationship, g.phone ].compact.join(" ") }.join("、").presence || "—" %></td>
-          <td class="max-w-[12rem] text-base-content/70">
-            <% if student.remark.present? %>
-              <div class="truncate" title="<%= student.remark %>"><%= student.remark %></div>
+            <% unless student.deleted? %>
+              <%= button_to "删除", admin_student_path(student), method: :delete,
+                    params: list_state,
+                    class: "btn btn-xs btn-ghost text-base-content/50 hover:text-error",
+                    data: { turbo_confirm: "确定删除学员「#{student.name}」吗？删除后不再出现在学员列表和选班名单中，历史班级与考勤保留，可在「已删除」中恢复。" } %>
             <% else %>
-              <span class="text-base-content/40">—</span>
+              <%= button_to "恢复", restore_admin_student_path(student), method: :patch,
+                    params: list_state,
+                    class: "btn btn-xs btn-ghost text-primary" %>
             <% end %>
-          </td>
-          <td class="text-right whitespace-nowrap">
-            <div class="flex justify-end gap-1">
-              <%= render "admin/shared/drawer", item: student,
-                    drawer_id: "drawer-student-detail-#{student.id}",
-                    button_name: "详情",
-                    button_class: "btn btn-xs btn-ghost",
-                    drawer_width: "260",
-                    drawer_src: drawer_admin_student_path(student),
-                    drawer_frame_id: student_drawer_frame_id(student) %>
-              <% if access.can?(:request_student_exclusion) && !student.deleted? && exclusion.nil? &&
-                    (access.admin? || access.manager? || @managers_by_student[student.id] == Current.user) %>
-                <%= link_to "申请排除", admin_student_exclusions_path(student_id: student.id),
-                      class: "btn btn-xs btn-ghost text-warning" %>
-              <% end %>
-              <% unless student.deleted? %>
-                <%= button_to "删除", admin_student_path(student), method: :delete,
-                      params: list_state,
-                      class: "btn btn-xs btn-ghost text-base-content/50 hover:text-error",
-                      data: { turbo_confirm: "确定删除学员「#{student.name}」吗？删除后不再出现在学员列表和选班名单中，历史班级与考勤保留，可在「已删除」中恢复。" } %>
-              <% else %>
-                <%= button_to "恢复", restore_admin_student_path(student), method: :patch,
-                      params: list_state,
-                      class: "btn btn-xs btn-ghost text-primary" %>
-              <% end %>
-            </div>
-          </td>
-        </tr>
-      <% end %>
-    </tbody>
-  </table>
-    <% if @students.empty? %>
-      <div class="p-12 text-center text-sm text-base-content/50">暂无符合条件的学员</div>
+          </div>
+        </td>
+      </tr>
     <% end %>
-  </div>
+  </tbody>
+</table>
+  <% if @students.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">暂无符合条件的学员</div>
+  <% end %>
 </div>
 
 <%

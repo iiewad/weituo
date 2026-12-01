@@ -646,33 +646,6 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "请上传 .xlsx", flash[:alert]
   end
 
-  test "promote moves selected students to the next grade" do
-    selected = [ students(:student_7_1), students(:student_7_2) ]
-
-    post promote_admin_students_path, params: { student_ids: selected.map(&:id) }
-
-    assert_redirected_to admin_students_path
-    selected.each { |student| assert_equal grades(:grade_8), student.reload.grade }
-    assert_match "已为 2 名学员升年级", flash[:notice]
-  end
-
-  test "promote skips students without an authorized next grade" do
-    student = students(:student_9_1)
-
-    post promote_admin_students_path, params: { student_ids: [ student.id ] }
-
-    assert_redirected_to admin_students_path
-    assert_equal grades(:grade_9), student.reload.grade
-    assert_match "没有可升的年级", flash[:alert]
-  end
-
-  test "promote requires a selection" do
-    post promote_admin_students_path, params: { student_ids: [ "" ] }
-
-    assert_redirected_to admin_students_path
-    assert_match "请先勾选", flash[:alert]
-  end
-
   test "destroy soft deletes the student and the deleted filter lists it" do
     student = students(:student_7_1)
 
@@ -881,13 +854,9 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal "越权改名", students(:student_8_1).reload.name
   end
 
-  test "grade director cannot import or promote students" do
+  test "grade director cannot import students" do
     director = create_grade_director
     sign_in_as director
-
-    post promote_admin_students_path, params: { student_ids: [ students(:student_7_1).id ] }
-    assert_redirected_to root_path
-    assert_match "年级主任无权限访问该页面", flash[:alert]
 
     post import_admin_students_path, params: { students_text: "张三" }
     assert_redirected_to root_path

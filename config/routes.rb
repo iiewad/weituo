@@ -76,7 +76,6 @@ Rails.application.routes.draw do
         patch :restore
       end
       collection do
-        post :promote
         post :import
         post :quick_create
         get :template
