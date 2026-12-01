@@ -4,6 +4,7 @@ class Admin::CoursesController < AdminController
     @course = @sk.courses.find(params[:id])
 
     if @course.start!
+      ahoy.track "开课", klass_id: @sk.id, course_id: @course.id, seq: @course.seq, channel: analytics_channel
       redirect_to course_page_path, notice: "第 #{@course.seq} 课考勤已开始"
     elsif @course.started?
       redirect_to course_page_path, alert: "第 #{@course.seq} 课已开课，无需重复操作"
@@ -33,6 +34,8 @@ class Admin::CoursesController < AdminController
     ActiveRecord::Base.transaction { courses.each_with_index { |course, i| course.start!(first_date + i * interval) } }
     last_date = first_date + (courses.size - 1) * interval
     first_seq = courses.first.seq
+    ahoy.track "批量开课", klass_id: @sk.id, from_seq: first_seq, to_seq: courses.last.seq,
+      count: courses.size, channel: analytics_channel
     notice = if first_seq == courses.last.seq
       "第 #{first_seq} 课考勤已开始（#{first_date.strftime("%m-%d")}）"
     else

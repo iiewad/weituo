@@ -44,6 +44,8 @@ class Admin::AttendancesController < AdminController
       return
     end
 
+    ahoy.track "点名考勤", klass_id: @sk.id, course_id: @course.id, status: status, channel: analytics_channel
+
     respond_to do |format|
       format.html { redirect_to attendance_page_path, notice: "考勤已更新" }
 

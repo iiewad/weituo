@@ -51,6 +51,8 @@ class Admin::StatisticsReportsController < AdminController
       return
     end
 
+    ahoy.track "导出报表", report: "统计报表", semester_id: semester&.id, channel: analytics_channel
+
     # 导出始终生成完整 10 Sheet，与当前 tab 无关
     send_data StatisticsSheet.new(
       report: summary_report,

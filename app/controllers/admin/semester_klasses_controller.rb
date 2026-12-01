@@ -16,6 +16,7 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
+    ahoy.track "导出报表", report: "班级考勤表", semester_id: semester.id, channel: analytics_channel
     send_data AttendanceWorkbook.new(
       campuse: Current.campuse,
       semester: semester,
@@ -101,6 +102,9 @@ class Admin::SemesterKlassesController < AdminController
 
     if @sk.save
       added, created, skipped, grade_mismatch, same_subject = apply_students(@sk)
+      ahoy.track "创建班级", klass_id: @sk.id, semester_id: @sk.semester_id, grade_id: @sk.grade_id,
+        subject_id: @sk.subject_id, genre: @sk.genre, phase: @sk.phase, added_count: added,
+        channel: analytics_channel
       redirect_to admin_semester_klass_path(@sk), notice: klass_saved_notice("班级创建成功", added, created, skipped, grade_mismatch, same_subject)
     else
       redirect_to admin_semester_klasses_path, alert: "班级创建失败，#{@sk.errors.full_messages.join("；")}"
@@ -198,6 +202,9 @@ class Admin::SemesterKlassesController < AdminController
       Student.where(id: student_ids, campuse_id: @sk.campuse_id, grade_id: @sk.grade_id).find_each do |student|
         student.join_klass(@sk, course_seq: 1)
       end
+      ahoy.track "复制班级", klass_id: @sk.id, target_semester_id: target_semester.id,
+        source_klass_id: params[:return_klass_id].presence, grade_id: @sk.grade_id,
+        subject_id: @sk.subject_id, channel: analytics_channel
 
       if target_semester == Current.semester
         redirect_to admin_semester_klass_path(@sk), notice: "复制成功，已生成 #{@sk.name}"
@@ -214,6 +221,7 @@ class Admin::SemesterKlassesController < AdminController
 
   def export_attendance
     @sk = campuse_klasses.includes(:semester, :campuse, :teacher).find(params[:id])
+    ahoy.track "导出报表", report: "单班考勤表", klass_id: @sk.id, channel: analytics_channel
     send_data AttendanceSheet.new(@sk).to_xlsx,
       filename: "#{@sk.name}-#{@sk.semester.name}-考勤表.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

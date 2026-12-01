@@ -228,6 +228,9 @@ class Admin::ReservationsController < AdminController
         return
       end
 
+      ahoy.track "预留生成班级", klass_count: klasses.size, enrolled_count: enrolled_total,
+        semester_id: klasses.first.semester_id, channel: analytics_channel
+
       notice = "已生成 #{klasses.size} 个班级，加入 #{enrolled_total} 名预留学员"
       notice += "（另有 #{grade_skipped_total} 名未升级，已跳过，升级后可再次生成）" if grade_skipped_total.positive?
       notice += "（另有 #{subject_skipped_total} 名已在同学期同科目其他班，已跳过）" if subject_skipped_total.positive?
@@ -272,6 +275,8 @@ class Admin::ReservationsController < AdminController
       grade_skipped = 0
       subject_skipped = 0
       ActiveRecord::Base.transaction { enrolled, grade_skipped, subject_skipped = enroll(klass, reservations) }
+
+      ahoy.track "预留加入班级", enrolled_count: enrolled, klass_id: klass.id, channel: analytics_channel
 
       notice = "已将 #{enrolled} 名学员加入班级 #{klass.name}"
       notice += "（另有 #{grade_skipped} 名年级与班级不符，已跳过）" if grade_skipped.positive?

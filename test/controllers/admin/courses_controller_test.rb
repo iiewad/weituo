@@ -8,10 +8,13 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
     course = sk.courses.find_by!(seq: 1)
 
     assert_difference -> { course.attendances.count }, 1 do
-      put start_admin_semester_klass_course_path(sk, course)
+      assert_difference -> { Ahoy::Event.where(name: "开课").count }, 1 do
+        put start_admin_semester_klass_course_path(sk, course)
+      end
     end
     assert_redirected_to admin_semester_klass_path(sk)
     assert course.reload.started?
+    assert_equal users(:one).id, Ahoy::Event.where(name: "开课").last.user_id
   end
 
   test "starting an already started course reports it instead of success" do

@@ -7,7 +7,9 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create with valid credentials" do
-    post session_path, params: { name: "user1", password: "password" }
+    assert_difference -> { Ahoy::Event.where(name: "登录").count }, 1 do
+      post session_path, params: { name: "user1", password: "password" }
+    end
 
     assert_redirected_to root_path
     assert cookies[:session_id]
@@ -23,7 +25,9 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   test "destroy" do
     sign_in_as users(:one)
 
-    delete session_path
+    assert_difference -> { Ahoy::Event.where(name: "退出登录").count }, 1 do
+      delete session_path
+    end
 
     assert_redirected_to new_session_path
     assert_empty cookies[:session_id].to_s

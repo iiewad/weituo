@@ -41,6 +41,7 @@ class Mobile::StudentsController < MobileController
     @student.require_guardian = true
 
     if @student.save
+      ahoy.track "新建学员", grade_id: @student.grade_id, channel: analytics_channel
       redirect_to mobile_student_path(@student), notice: "学员创建成功"
     else
       set_form_options

@@ -81,6 +81,7 @@ class Admin::StudentsController < AdminController
     @student.require_guardian = true
 
     if @student.save
+      ahoy.track "新建学员", grade_id: @student.grade_id, channel: analytics_channel
       redirect_to admin_students_path, notice: "学员创建成功"
     else
       redirect_to admin_students_path, alert: "学员创建失败，#{@student.errors.full_messages.join("；")}"
@@ -102,6 +103,7 @@ class Admin::StudentsController < AdminController
     )
 
     if student.save
+      ahoy.track "快速建档", grade_id: grade_id, channel: analytics_channel
       render json: {
         id: student.id,
         name: student.name,
@@ -129,6 +131,7 @@ class Admin::StudentsController < AdminController
   end
 
   def template
+    ahoy.track "导出报表", report: "学员导入模板", channel: analytics_channel
     send_data StudentImportTemplate.new.to_xlsx,
       filename: "学员导入模板.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -161,6 +164,8 @@ class Admin::StudentsController < AdminController
 
     message = "新增 #{created} 名学员"
     message += "，#{skipped} 行未导入" if skipped.positive?
+    ahoy.track "导入学员", created_count: created, skipped_count: skipped,
+      source: params[:students_file].present? ? "xlsx" : "text", channel: analytics_channel
 
     # 未导入的学员逐行列在提示下方；明细存缓存，flash 里只放令牌（cookie session 放不下长明细）
     flash_options = { (created.positive? ? :notice : :alert) => message }
@@ -205,6 +210,8 @@ class Admin::StudentsController < AdminController
       redirect_back fallback_location: admin_students_path, alert: message
       return
     end
+
+    ahoy.track "批量升年级", promoted_count: promoted, skipped_count: skipped, channel: analytics_channel
 
     message = "已为 #{promoted} 名学员升年级"
     message += "，#{skipped} 名学员没有可升的年级已跳过" if skipped.positive?

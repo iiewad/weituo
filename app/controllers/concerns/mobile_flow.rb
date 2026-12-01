@@ -8,6 +8,10 @@ module MobileFlow
   end
 
   private
+    def analytics_channel
+      "mobile"
+    end
+
     def request_authentication
       session[:return_to_after_authenticating] = request.url
       redirect_to mobile_login_path

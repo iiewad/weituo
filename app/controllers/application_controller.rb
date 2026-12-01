@@ -7,6 +7,7 @@ class ApplicationController < ActionController::Base
   stale_when_importmap_changes
 
   before_action :set_sentry_user, if: :authenticated?
+  before_action :authenticate_ahoy_user, if: :authenticated?
 
   helper_method :bootstrap_mode?
 
@@ -14,6 +15,12 @@ class ApplicationController < ActionController::Base
     # Sentry 只记录账号 id（姓名、ip 等由 SentryScrubber 去掉），方便按账号定位问题
     def set_sentry_user
       Sentry.set_user(id: Current.user&.id) if defined?(Sentry)
+    end
+
+    # ahoy 的 visit 追踪先于会话恢复运行，这里把当前账号回填到 visit，
+    # 并让后续 ahoy.track 的事件自动带上 user_id。
+    def authenticate_ahoy_user
+      ahoy.authenticate(Current.user)
     end
 
     # 系统尚无任何校区（初始部署或校区刚被全部删除）时为引导模式：

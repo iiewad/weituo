@@ -8,7 +8,7 @@ class AdminController < ApplicationController
   # 不依赖学期上下文的页面：新校区还没有学期时仍可访问（配置页与看板）
   SEMESTER_OPTIONAL_CONTROLLERS = %w[
     admin/dashboards admin/schools admin/campuses admin/semesters
-    admin/semester_setup admin/users admin/day_schools admin/teachers admin/accounts
+    admin/semester_setup admin/users admin/day_schools admin/teachers admin/accounts admin/analytics
   ].freeze
 
   def index;end
@@ -29,6 +29,11 @@ class AdminController < ApplicationController
 
     def access
       @access ||= AdminAccess.new(user: Current.user, campuse: Current.campuse, semester: Current.semester)
+    end
+
+    # 业务事件埋点区分桌面 / 手机；手机端各控制器覆写为 "mobile"
+    def analytics_channel
+      "desktop"
     end
 
     def allowed_grade_ids

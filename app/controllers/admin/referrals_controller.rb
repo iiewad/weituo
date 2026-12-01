@@ -23,6 +23,7 @@ class Admin::ReferralsController < AdminController
   def export
     load_referral_data
 
+    ahoy.track "导出报表", report: "推荐看板", channel: analytics_channel
     send_data ReferralSheet.new(
       campuse: Current.campuse,
       filter_summary: referral_filter_summary,

@@ -107,6 +107,7 @@ Rails.application.routes.draw do
       end
     end
     resources :audit_logs, only: [ :index ]
+    resources :analytics, only: [ :index ]
     resource :account, only: [ :edit, :update ], controller: "accounts"
     resources :semesters, only: [ :index, :create, :update, :destroy ]
     get "semester_setup", to: "semester_setup#show", as: :semester_setup
