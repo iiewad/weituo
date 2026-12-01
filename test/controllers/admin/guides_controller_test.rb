@@ -21,4 +21,38 @@ class Admin::GuidesControllerTest < ActionDispatch::IntegrationTest
     assert_select "article.guide-content h2", text: /登录与全局操作/
     assert_select "a[title='操作指南'][aria-current='page']"
   end
+
+  test "admin sees the full guide without the filtered notice" do
+    get admin_guide_path
+
+    assert_select "article h2", text: /教师管理/
+    assert_select "article h2", text: /用户管理/
+    assert_select "article h3", text: /审计日志/
+    assert_select "article", text: /已按当前账号权限/, count: 0
+  end
+
+  test "manager guide hides the super-admin-only audit section" do
+    sign_in_as users(:two)
+
+    get admin_guide_path
+
+    assert_select "article h2", text: /教师管理/
+    assert_select "article h3", text: /审计日志/, count: 0
+    assert_select "article", text: /已按当前账号权限（管理员）/
+  end
+
+  test "grade director guide only includes sections they can operate" do
+    user_campuses(:uc_2).update!(role: "grade_director", genre_ids: [ "TG" ])
+    sign_in_as users(:two)
+
+    get admin_guide_path
+
+    assert_select "article h2", text: /教师管理/, count: 0
+    assert_select "article h2", text: /用户管理/, count: 0
+    assert_select "article h2", text: /复制班级/, count: 0
+    assert_select "article h2", text: /学校与基础配置/, count: 0
+    assert_select "article h2", text: /班级详情与考勤/
+    assert_select "article h3", text: /排除特殊学员/
+    assert_select "article", text: /已按当前账号权限（年级主任）/
+  end
 end

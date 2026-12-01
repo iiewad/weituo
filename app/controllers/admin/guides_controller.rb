@@ -17,7 +17,8 @@ class Admin::GuidesController < AdminController
       fenced_code_blocks: true,
       strikethrough: true
     )
-    html = markdown.render(File.read(Rails.root.join("docs/user_guide.md")))
+    @guide = GuideDocument.new(File.read(Rails.root.join("docs/user_guide.md")), role: access.role)
+    html = markdown.render(@guide.markdown)
 
     fragment = Nokogiri::HTML::DocumentFragment.parse(html)
     fragment.at_css("h1")&.remove

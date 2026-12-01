@@ -12,6 +12,11 @@
   </aside>
 
   <article class="guide-content wt-surface min-w-0 flex-1 p-5 sm:p-7">
+    <% if @guide.filtered? %>
+      <div class="mb-5 rounded-box border border-base-300 bg-base-200/60 px-4 py-3 text-xs text-base-content/60">
+        已按当前账号权限（<%= @guide.role_label %>）筛选指南，未显示的内容当前账号无权访问。
+      </div>
+    <% end %>
     <%= @guide_html %>
   </article>
 </div>
