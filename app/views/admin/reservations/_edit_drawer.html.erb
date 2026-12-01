@@ -1,0 +1,45 @@
+<%# 修改单条预留的抽屉：从预留表每行的「修改」打开，只改目标年级 / 班型 / 教师 %>
+<% grades = reservation.editable_grade_list(grades: @grades) %>
+<% genres = if grade_director?
+     SemesterKlass::GENRE_MAP.select { |_, code| allowed_genre_codes.include?(code) || code == reservation.genre }
+   else
+     SemesterKlass::GENRE_MAP
+   end %>
+<div class="drawer drawer-end">
+  <input id="drawer-reservation-<%= reservation.id %>" type="checkbox" class="drawer-toggle" />
+  <div class="drawer-content"></div>
+  <div class="drawer-side z-50">
+    <label for="drawer-reservation-<%= reservation.id %>" aria-label="close sidebar" class="drawer-overlay"></label>
+    <div class="bg-base-200 min-h-full p-4 sm:p-6" style="width: min(calc(var(--spacing) * 180), 92vw)">
+      <div>
+        <h3 class="text-base font-semibold">修改预留</h3>
+        <p class="mt-1 text-xs text-base-content/50">
+          <%= reservation.student.identity_label %> · <%= reservation.semester.name %> · <%= reservation.subject.name %>
+        </p>
+      </div>
+
+      <%= form_with url: admin_reservation_path(reservation), method: :patch, local: true, class: "mt-4 flex flex-col gap-4" do |form| %>
+        <label class="block">
+          <span class="mb-1 block text-xs text-base-content/60">目标年级</span>
+          <%= form.select :grade_id, grades.map { |grade| [ grade.name, grade.id ] },
+                { selected: reservation.grade_id }, { class: "select select-sm w-full" } %>
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-xs text-base-content/60">班型</span>
+          <%= form.select :genre, genres.map { |name, code| [ name, code ] },
+                { selected: reservation.genre }, { class: "select select-sm w-full" } %>
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-xs text-base-content/60">教师</span>
+          <%= form.select :teacher_id, teachers.map { |teacher| [ teacher.name, teacher.id ] },
+                { include_blank: "暂不指定", selected: reservation.teacher_id }, { class: "select select-sm w-full" } %>
+        </label>
+
+        <div class="flex justify-end gap-2">
+          <label for="drawer-reservation-<%= reservation.id %>" class="btn btn-ghost">取消</label>
+          <%= form.submit "保存", class: "btn btn-primary" %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

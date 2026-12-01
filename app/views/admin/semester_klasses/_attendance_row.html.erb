@@ -1,4 +1,4 @@
-<%# 依赖 show / mark 流式响应提供：@sk @courses @attendance_by_cell @next_semester @reserved_student_ids @reservations_by_student_id @placed_student_ids @transfer_target_klasses @enrolled_target_ids_by_student @reserve_grades @reserve_teachers %>
+<%# 依赖 show / mark 流式响应提供：@sk @courses @attendance_by_cell @next_semester @reserved_student_ids @transfer_target_klasses @enrolled_target_ids_by_student @reserve_grades @reserve_teachers %>
 <tr id="<%= dom_id(ks) %>" class="hover:bg-base-200/40" data-attendance-search-target="row"
     data-search-text="<%= [ ks.student.name, ks.student.identity_suffix ].compact.join(" ") %>">
   <td class="text-center">
@@ -17,10 +17,28 @@
           <span class="block text-[11px] font-normal text-base-content/40"><%= ks.student.identity_suffix %></span>
         <% end %>
       </div>
-      <% if ks.status == "in" && @next_semester %>
-        <% reservation = @reservations_by_student_id[ks.student_id] %>
-        <% if reservation || @placed_student_ids.include?(ks.student_id) %>
-          <%= render "admin/semester_klasses/reservation_card", student: ks.student, reservation: reservation %>
+      <% if @next_semester.present? && ks.status == "in" %>
+        <% if @placed_student_ids.include?(ks.student_id) %>
+          <span class="shrink-0 text-success" role="img" aria-label="已进班"
+                title="已在下学期同科目班级就读（<%= @next_semester.name %>）">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </span>
+        <% elsif @reserved_student_ids.include?(ks.student_id) %>
+          <span class="shrink-0 text-primary" role="img" aria-label="已预留"
+                title="已登记 <%= @next_semester.name %> 预留，待分班">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
+            </svg>
+          </span>
+        <% else %>
+          <span class="shrink-0 text-warning" role="img" aria-label="未预留"
+                title="未预留：尚未登记 <%= @next_semester.name %> 预留">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </span>
         <% end %>
       <% end %>
     </div>

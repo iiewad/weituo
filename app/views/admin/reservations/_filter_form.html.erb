@@ -1,4 +1,8 @@
 <%= search_form_for @q, url: admin_reservations_path, class: "flex flex-wrap items-center gap-2" do |f| %>
+  <%# 从班级页跳转时带上源班级筛选；保留隐藏字段，改其它筛选条件时不丢失 %>
+  <% source_klass_id = params.dig(:q, :source_semester_klass_id_eq) %>
+  <% source_klass = source_klass_id.present? ? SemesterKlass.find_by(id: source_klass_id) : nil %>
+  <%= hidden_field_tag "q[source_semester_klass_id_eq]", source_klass_id if source_klass_id.present? %>
   <label class="input input-sm flex items-center gap-2 rounded-field">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 shrink-0 opacity-60"><path fill-rule="evenodd" d="M9.965 11.026a5 5 0 1 1 1.06-1.06l2.755 2.754a.75.75 0 1 1-1.06 1.06l-2.755-2.754ZM10.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z" clip-rule="evenodd" /></svg>
     <%= f.search_field :student_name_cont, placeholder: "学员姓名", class: "grow" %>
@@ -7,6 +11,18 @@
         options_for_select(@semester_options, @semester&.id),
         class: "select select-sm rounded-field", aria: { label: "源学期续目标学期" },
         onchange: "this.form.requestSubmit()" %>
+  <% if source_klass_id.present? %>
+    <span class="badge badge-outline badge-primary badge-sm gap-1">
+      源班级：<%= source_klass&.name || "已删除" %>
+      <%= link_to "×",
+            admin_reservations_path(
+              semester_id: params[:semester_id].presence,
+              status: params[:status].presence,
+              q: (params[:q]&.to_unsafe_h || {}).except("source_semester_klass_id_eq")
+            ),
+            class: "font-bold leading-none", aria: { label: "清除源班级筛选" } %>
+    </span>
+  <% end %>
   <%= f.select :grade_id_eq, @grades.map { |grade| [grade.name, grade.id] }, { prompt: "全部年级" }, class: "select select-sm rounded-field", aria: { label: "目标年级" } %>
   <%= f.select :subject_id_eq, @subjects.map { |subject| [subject.name, subject.id] }, { prompt: "全部科目" }, class: "select select-sm rounded-field", aria: { label: "科目" } %>
   <%= f.select :genre_eq, SemesterKlass::GENRE_MAP.map { |name, code| [name, code] }, { prompt: "全部班型" }, class: "select select-sm rounded-field", aria: { label: "班型" } %>

@@ -346,8 +346,6 @@ class Admin::SemesterKlassesController < AdminController
     # 开课需按顺序：工具栏只提供下一个未开课课次
     @next_course = @courses.find { |course| !course.started? }
     @active_student_count = @klass_students.count { |klass_student| klass_student.status == "in" }
-    @reserve_candidates = @sk.klass_students.where(status: "in").includes(:student)
-      .reject { |klass_student| @reserved_student_ids.include?(klass_student.student_id) }
     @target_semester = @next_semester
     @active_counts = { @sk.id => @active_student_count }
     @students_by_grade = if @next_semester

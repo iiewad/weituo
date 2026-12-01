@@ -21,16 +21,6 @@ module KlassDetailContext
       @reserved_student_ids = @sk.reserve_students(
         next_semester: @next_semester, placed_student_ids: @placed_student_ids
       ).map(&:id)
-      @reservations_by_student_id = if @next_semester
-        Reservation.where(semester_id: @next_semester.id, subject_id: @sk.subject_id, student_id: @klass_students.map(&:student_id))
-          .includes(
-            :grade, :teacher, :semester_klass,
-            source_semester_klass: :grade,
-            student: { campuse: :grades }
-          ).index_by(&:student_id)
-      else
-        {}
-      end
       @reserve_grade_ids = reserve_grade_ids
       @reserve_grades = Grade.where(id: @reserve_grade_ids).order(:level).to_a
       @reserve_default_grade = @reserve_grades.find { |grade| grade.level == @sk.grade.level + 1 } || @sk.grade

@@ -339,12 +339,36 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[data-attendance-select-target='rowCheckbox'][value='#{students(:student_7_2).id}'][data-reserve-eligible='true']"
     assert_select "input[data-attendance-select-target='rowCheckbox'][value='#{student.id}'][data-reserve-eligible='false']"
     assert_select "button[data-attendance-select-target='reserveButton'][data-action='attendance-select#openReserve']", text: "预留"
+    # 页头「已预留」可跳到预留表，并直接按本班筛选
+    assert_select "a[href='#{admin_reservations_path(semester_id: semesters(:semester_next).id, q: { source_semester_klass_id_eq: sk.id })}']", text: /已预留/
     assert_select "button[data-attendance-select-target='removeButton'][data-action='attendance-select#openRemove']", text: "移出"
     assert_select "tbody tr th form[action*='reserve']", count: 0
-    # 学员名旁信息图标 hover 弹卡，卡内展示 badge 并可修改 / 取消预留
-    assert_select "tbody tr th button[aria-label='预留信息'][data-floating-card-target='trigger']"
-    assert_select "tbody tr th [data-card-kind='reservation'] form[action='#{admin_reservation_path(reservation)}'] select[name='genre']"
-    assert_select "tbody tr th [data-card-kind='reservation'] form[action='#{admin_reservation_path(reservation)}'] button", text: "取消预留"
+    # 学员姓名列不再提供 hover 的预留卡片
+    assert_select "tbody tr th button[aria-label='预留信息']", count: 0
+    # 未预留的在班学员在姓名列直接标出，已预留的不标
+    reserved_ks = sk.klass_students.find_by!(student: student)
+    unreserved_ks = sk.klass_students.find_by!(student: students(:student_7_2))
+    assert_select "tr#klass_student_#{reserved_ks.id} span[aria-label='已预留']"
+    assert_select "tr#klass_student_#{reserved_ks.id} span[aria-label='未预留']", count: 0
+    assert_select "tr#klass_student_#{unreserved_ks.id} span[aria-label='未预留']"
+  end
+
+  test "show marks students already enrolled in a next semester same subject class" do
+    sk = semester_klasses(:sk_math_2)
+    student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: sk, student: student, status: "in")
+    target = SemesterKlass.create!(
+      campuse: sk.campuse, semester: semesters(:semester_next), grade: grades(:grade_8),
+      subject: sk.subject, teacher: sk.teacher, genre: "TG", phase: 1, seq: 1, times: 1
+    )
+    KlassStudent.create!(semester_klass: target, student: student, status: "in")
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    klass_student = sk.klass_students.find_by!(student: student)
+    assert_select "tr#klass_student_#{klass_student.id} span[aria-label='已进班']"
+    assert_select "tr#klass_student_#{klass_student.id} span[aria-label='未预留']", count: 0
   end
 
   test "reserve rejects a teacher from another subject" do
@@ -409,14 +433,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "dialog#reserve-modal" do
-      assert_select "form[action='#{reserve_admin_semester_klass_path(sk)}']" do
-        assert_select "select[name='new_grade_id']"
-        assert_select "select[name='new_genre']"
-        assert_select "select[name='new_teacher_id'] option", text: "暂不指定"
-        assert_select "input[name='new_times']", count: 0
-        assert_select "input[name='target_semester_klass_id']", count: 0
-      end
+    assert_select "dialog#reserve-modal"
+    assert_select "form[action='#{reserve_admin_semester_klass_path(sk)}']" do
+      assert_select "select[name='new_grade_id']"
+      assert_select "select[name='new_genre']"
+      assert_select "select[name='new_teacher_id'] option", text: "暂不指定"
+      assert_select "input[name='new_times']", count: 0
+      assert_select "input[name='target_semester_klass_id']", count: 0
       assert_select "[data-attendance-select-target='reserveList']"
     end
   end

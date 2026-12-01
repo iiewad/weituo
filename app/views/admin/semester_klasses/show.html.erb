@@ -31,7 +31,15 @@
   </span>
   <span class="badge badge-ghost badge-sm">共 <%= @courses.size %> 课次</span>
   <span class="badge badge-ghost badge-sm">已开 <%= @courses.count(&:started?) %> 课</span>
-  <span class="badge badge-ghost badge-sm">已预留 <%= @reserved_student_ids.size %> 人</span>
+  <% if @next_semester %>
+    <%= link_to admin_reservations_path(semester_id: @next_semester.id, q: { source_semester_klass_id_eq: @sk.id }),
+          class: "badge badge-ghost badge-sm hover:badge-primary",
+          title: "查看本班预留" do %>
+      已预留 <%= @reserved_student_ids.size %> 人
+    <% end %>
+  <% else %>
+    <span class="badge badge-ghost badge-sm">已预留 0 人</span>
+  <% end %>
   <span class="badge badge-ghost badge-sm">归属：<%= @sk.grade_director&.name || "未指定" %></span>
   <span class="badge badge-outline <%= @sk.genre_badge_class %> badge-sm"><%= SemesterKlass::GENRE_MAP_REVERSE[@sk.genre] %></span>
 </div>
@@ -56,11 +64,9 @@
         <span class="text-xs text-base-content/50" data-attendance-search-target="count"></span>
         <% if @klass_students.any? %>
           <span class="text-xs text-base-content/50" data-attendance-select-target="count"></span>
-          <% if @next_semester && @reserve_candidates.any? %>
-            <button type="button" class="btn btn-sm btn-outline btn-primary whitespace-nowrap"
-                    data-attendance-select-target="reserveButton" data-action="attendance-select#openReserve" disabled>预留</button>
-          <% end %>
           <div class="join">
+            <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
+                    data-attendance-select-target="reserveButton" data-action="attendance-select#openReserve" disabled>预留</button>
             <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
                     data-attendance-select-target="removeButton" data-action="attendance-select#openRemove" disabled>移出</button>
             <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"

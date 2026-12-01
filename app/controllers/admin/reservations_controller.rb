@@ -116,38 +116,12 @@ class Admin::ReservationsController < AdminController
   end
 
   private
-    # 班级详情里的预留浮卡走 Turbo Stream：只替换该卡与 flash，不整页回跳丢失考勤筛选/勾选
     def respond_to_update(reservation, notice: nil, alert: nil)
-      respond_to do |format|
-        format.html do
-          if notice
-            redirect_back_or_to admin_reservations_path, notice: notice
-          else
-            redirect_back_or_to admin_reservations_path, alert: alert
-          end
-        end
-        format.turbo_stream do
-          flash.now[alert ? :alert : :notice] = alert || notice
-          streams = [ turbo_stream.update("flash", partial: "admin/shared/alert") ]
-          if notice
-            streams << turbo_stream.replace(
-              "reservation_card_#{reservation.id}",
-              partial: "admin/semester_klasses/reservation_card",
-              locals: {
-                student: reservation.student,
-                reservation: reservation,
-                reserve_teachers: reserve_teachers_for(reservation)
-              }
-            )
-          end
-          render turbo_stream: streams
-        end
+      if notice
+        redirect_back_or_to admin_reservations_path, notice: notice
+      else
+        redirect_back_or_to admin_reservations_path, alert: alert
       end
-    end
-
-    def reserve_teachers_for(reservation)
-      reservation.student.campuse.teachers.active
-        .where(subject_id: reservation.subject_id).order(:name).to_a
     end
 
     # 授权范围由 AdminAccess 统一维护；年级主任只看来源班属于自己的预留

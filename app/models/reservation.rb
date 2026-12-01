@@ -23,7 +23,7 @@ class Reservation < ApplicationRecord
   validates :student_id, uniqueness: { scope: [ :semester_id, :subject_id ], message: "该学员已预留该学期同科目" }
 
   def self.ransackable_attributes(auth_object = nil)
-    [ "semester_id", "source_semester_id", "grade_id", "subject_id", "genre", "teacher_id" ]
+    [ "semester_id", "source_semester_id", "source_semester_klass_id", "grade_id", "subject_id", "genre", "teacher_id" ]
   end
 
   def self.ransackable_associations(auth_object = nil)
@@ -46,10 +46,10 @@ class Reservation < ApplicationRecord
     grades.where(id: ids).order(:level)
   end
 
-  # 班级管理页专用：student.campuse.grades 与 source_semester_klass.grade 已预加载时，
-  # 纯内存算出可改年级，避免浮卡逐格查询。需要 Relation 的调用方继续用 editable_grades。
-  def editable_grade_list
-    grades = student&.campuse&.grades
+  # 纯内存算出可改年级；传入已预加载的 grades 可避免逐行查询。
+  # 需要 Relation 的调用方继续用 editable_grades。
+  def editable_grade_list(grades: nil)
+    grades ||= student&.campuse&.grades
     return [] if grades.blank?
 
     ordered = grades.sort_by(&:level)

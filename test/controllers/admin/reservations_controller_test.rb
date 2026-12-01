@@ -33,8 +33,41 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     # 首列为勾选框：第 2 列学员，第 3 列源学期
     assert_select "tbody tr td:nth-child(3)", text: semesters(:semester_previous).name
     assert_select "td", text: /待分班/, count: 2
-    # 单个学员不再提供「生成班级」操作，统一走批量进班
-    assert_select "th", text: "操作", count: 0
+    # 单行只提供修改 / 取消，不再提供「生成班级」，生成统一走批量进班
+    assert_select "th", text: "操作"
+    assert_select "button, a", text: /生成班级/, count: 0
+  end
+
+  test "index offers edit and cancel for pending reservations" do
+    reservation = reserve(@student, genre: "JY")
+
+    get admin_reservations_path(semester_id: semesters(:semester_next).id)
+
+    assert_select "label[for='drawer-reservation-#{reservation.id}']", text: "修改"
+    assert_select "form[action='#{admin_reservation_path(reservation)}']" do
+      assert_select "select[name='grade_id'] option", text: "八年级"
+      assert_select "select[name='genre']"
+      assert_select "select[name='teacher_id'] option", text: "暂不指定"
+    end
+    assert_select "button", text: "取消"
+  end
+
+  test "index filters by source class and shows the source class column" do
+    reserve(@student, genre: "JY")
+    reserve(@other, genre: "TG", source: semester_klasses(:sk_math_1))
+
+    get admin_reservations_path(
+      semester_id: semesters(:semester_next).id,
+      q: { source_semester_klass_id_eq: @sk.id }
+    )
+
+    assert_response :success
+    assert_select "th", text: "源班级"
+    assert_select "tbody tr", count: 1
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "td", text: /#{@other.identity_label}/, count: 0
+    assert_select "td", text: @sk.name
+    assert_select "span.badge", text: /源班级：#{Regexp.escape(@sk.name)}/
   end
 
   test "index only shows reservations targeting the current semester" do
@@ -114,20 +147,6 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal grades(:grade_7), reservation.grade
     assert_equal "TG", reservation.genre
     assert_equal teachers(:math_teacher_2), reservation.teacher
-  end
-
-  test "update streams the reservation card instead of redirecting" do
-    reservation = reserve(@student, genre: "JY")
-
-    patch admin_reservation_path(reservation), params: {
-      grade_id: grades(:grade_7).id, genre: "TG"
-    }, as: :turbo_stream
-
-    assert_response :success
-    assert_equal "text/vnd.turbo-stream.html", response.media_type
-    assert_select "turbo-stream[action='replace'][target='reservation_card_#{reservation.id}']"
-    assert_select "turbo-stream[action='update'][target='flash']"
-    assert_equal "TG", reservation.reload.genre
   end
 
   test "update can clear the teacher" do

@@ -45,4 +45,26 @@ class ReservationBatchTest < ApplicationSystemTestCase
     assert_equal [ students(:student_7_1).id, students(:student_7_2).id ].sort,
                  klass.klass_students.pluck(:student_id).sort
   end
+
+  test "在预留表内修改待分班预留" do
+    sign_in
+    sk = semester_klasses(:sk_math_2)
+    reservation = Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_8), teacher: teachers(:math_teacher_1), genre: "JY",
+      source_semester: sk.semester, source_semester_klass: sk
+    )
+
+    visit admin_reservations_path(semester_id: semesters(:semester_next).id)
+    find("label[for='drawer-reservation-#{reservation.id}']").click
+
+    drawer = find("#drawer-reservation-#{reservation.id}", visible: :all).ancestor(".drawer-end")
+    within(drawer) do
+      select "提高班", from: "班型"
+      click_button "保存"
+    end
+
+    assert_text "已更新"
+    assert_equal "TG", reservation.reload.genre
+  end
 end

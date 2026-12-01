@@ -33,11 +33,13 @@
             </th>
             <th>学员</th>
             <th>源学期</th>
+            <th>源班级</th>
             <th>目标年级</th>
             <th>科目</th>
             <th>班型</th>
             <th>教师</th>
             <th>状态</th>
+            <th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -59,6 +61,7 @@
                 <div class="text-xs text-base-content/50"><%= reservation.student.identity_detail %></div>
               </td>
               <td class="text-base-content/70"><%= reservation.source_semester&.name || "—" %></td>
+              <td class="text-base-content/70"><%= reservation.source_semester_klass&.name || "—" %></td>
               <td><span class="badge badge-outline badge-primary badge-sm"><%= reservation.grade.name %></span></td>
               <td class="font-medium"><%= reservation.subject.name %></td>
               <td>
@@ -75,6 +78,18 @@
                   <span class="badge badge-soft badge-warning badge-sm">待分班</span>
                 <% end %>
               </td>
+              <td class="whitespace-nowrap">
+                <% if reservation.generated? %>
+                  <span class="text-xs text-base-content/30">—</span>
+                <% else %>
+                  <div class="flex items-center gap-1">
+                    <label for="drawer-reservation-<%= reservation.id %>" class="btn btn-xs btn-ghost text-primary">修改</label>
+                    <%= button_to "取消", admin_reservation_path(reservation), method: :delete,
+                          class: "btn btn-xs btn-ghost text-error",
+                          data: { turbo_confirm: "确定取消 #{reservation.student.identity_label} 的下学期预留吗？" } %>
+                  </div>
+                <% end %>
+              </td>
             </tr>
           <% end %>
         </tbody>
@@ -84,6 +99,11 @@
         <div class="p-10 text-center text-sm text-base-content/50">没有符合条件的预留记录，可在班级详情页的「预留」中登记。</div>
       <% end %>
     </div>
+
+    <% @reservations.reject(&:generated?).each do |reservation| %>
+      <%= render "edit_drawer", reservation: reservation,
+            teachers: @teachers_by_subject.fetch(reservation.subject_id, []) %>
+    <% end %>
 
     <%= render "admin/shared/pagination",
           collection: @reservations,

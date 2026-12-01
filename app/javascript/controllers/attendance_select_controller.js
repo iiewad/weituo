@@ -49,12 +49,14 @@ export default class extends Controller {
   openReserve() {
     const selected = this.selected()
     const eligible = selected.filter((checkbox) => checkbox.dataset.reserveEligible === "true")
-    this.renderList(this.reserveListTarget, eligible)
+    if (this.hasReserveListTarget) this.renderList(this.reserveListTarget, eligible)
     if (this.hasReserveEmptyTarget) this.reserveEmptyTarget.classList.toggle("hidden", eligible.length > 0)
     if (this.hasReserveSubmitTarget) this.reserveSubmitTarget.disabled = eligible.length === 0
     if (this.hasReserveSkippedTarget) {
-      const skipped = selected.length - eligible.length
-      this.reserveSkippedTarget.textContent = skipped > 0 ? `另有 ${skipped} 名已预留或不在班学员未列入。` : ""
+      const skipped = selected.filter((checkbox) => checkbox.dataset.reserveEligible !== "true")
+      this.reserveSkippedTarget.textContent = skipped.length > 0
+        ? `以下 ${skipped.length} 名学员已预留或不在班，无需重复预留：${skipped.map((checkbox) => checkbox.dataset.studentName).join("、")}`
+        : ""
     }
     this.reserveModalTarget.showModal()
   }
