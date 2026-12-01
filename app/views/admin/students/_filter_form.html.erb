@@ -13,29 +13,39 @@
     </div>
   </fieldset>
 
-  <fieldset class="min-w-0">
-    <legend class="text-xs font-medium tracking-wide text-base-content/50">年级筛选</legend>
-    <div class="filter mt-2" role="group" aria-label="年级筛选">
-      <% @grades.each do |grade| %>
-        <%= check_box_tag "q[grade_id_in][]", grade.id, @selected_grade_ids.include?(grade.id.to_s),
-              id: "grade_filter_#{grade.id}", class: "btn btn-sm", aria: { label: grade.name },
-              data: { action: "change->filter-form#submit" } %>
-      <% end %>
-      <button type="button" class="btn btn-sm btn-square filter-reset" title="清除年级筛选"
-              data-action="click->filter-form#clearGroup">×</button>
-    </div>
-  </fieldset>
+  <%# 年级主任只在本人的授权年级范围内查看，不需要年级筛选 %>
+  <% unless grade_director? %>
+    <fieldset class="min-w-0">
+      <legend class="text-xs font-medium tracking-wide text-base-content/50">年级筛选</legend>
+      <div class="filter mt-2" role="group" aria-label="年级筛选">
+        <% @grades.each do |grade| %>
+          <%= check_box_tag "q[grade_id_in][]", grade.id, @selected_grade_ids.include?(grade.id.to_s),
+                id: "grade_filter_#{grade.id}", class: "btn btn-sm", aria: { label: grade.name },
+                data: { action: "change->filter-form#submit" } %>
+        <% end %>
+        <button type="button" class="btn btn-sm btn-square filter-reset" title="清除年级筛选"
+                data-action="click->filter-form#clearGroup">×</button>
+      </div>
+    </fieldset>
+  <% end %>
 
   <fieldset class="min-w-0">
     <legend class="text-xs font-medium tracking-wide text-base-content/50">管理人筛选</legend>
     <div class="filter mt-2" role="group" aria-label="管理人筛选">
-      <% @manager_filter_options.each do |label, value| %>
-        <%= check_box_tag "manager[]", value, @manager_filter.include?(value),
-              id: "manager_filter_#{value}", class: "btn btn-sm", aria: { label: label },
+      <% if grade_director? %>
+        <%# 年级主任只需要一个开关：再点一次即取消，不需要重置按钮 %>
+        <%= check_box_tag "manager[]", "mine", @manager_filter.include?("mine"),
+              id: "manager_filter_mine", class: "btn btn-sm", aria: { label: "只看我管理的" },
               data: { action: "change->filter-form#submit" } %>
+      <% else %>
+        <% @manager_filter_options.each do |label, value| %>
+          <%= check_box_tag "manager[]", value, @manager_filter.include?(value),
+                id: "manager_filter_#{value}", class: "btn btn-sm", aria: { label: label },
+                data: { action: "change->filter-form#submit" } %>
+        <% end %>
+        <button type="button" class="btn btn-sm btn-square filter-reset" title="清除管理人筛选"
+                data-action="click->filter-form#clearGroup">×</button>
       <% end %>
-      <button type="button" class="btn btn-sm btn-square filter-reset" title="清除管理人筛选"
-              data-action="click->filter-form#clearGroup">×</button>
     </div>
   </fieldset>
 

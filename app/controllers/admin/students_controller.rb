@@ -270,19 +270,24 @@ class Admin::StudentsController < AdminController
     end
 
     # 「管理人」筛选只影响展示，不改变授权年级内的可编辑范围。
-    # 可多选，取值：mine（我为管理人）/ unassigned（未分配管理人）/ 管理人 id。
+    # 年级主任只有两种范围：年级全部（不按管理人过滤）/ 只看我管理的（mine）。
+    # admin/manager 可多选，取值：mine / unassigned（未分配管理人）/ 管理人 id。
     def normalize_manager_filter(values)
+      allowed = grade_director? ? %w[mine] : %w[mine unassigned]
       Array(values).map(&:to_s).select do |value|
-        %w[mine unassigned].include?(value) ||
-          (value.match?(/\A\d+\z/) && student_manager_grants.any? { |grant| grant.user_id == value.to_i })
+        allowed.include?(value) ||
+          (!grade_director? && value.match?(/\A\d+\z/) && student_manager_grants.any? { |grant| grant.user_id == value.to_i })
       end
     end
 
     def manager_filter_options
+      # 年级主任只有一个「只看我管理的」开关，在视图里单独渲染，不走选项列表。
+      return [] if grade_director?
+
       options = [ [ "未分配管理人", "unassigned" ] ]
-      options.unshift([ "我为管理人", "mine" ]) if grade_director? || access.manager?
+      options.unshift([ "我为管理人", "mine" ]) if access.manager?
       managers = student_manager_grants.map(&:user).uniq
-      managers = managers.reject { |user| user == Current.user } if grade_director? || access.manager?
+      managers = managers.reject { |user| user == Current.user } if access.manager?
       options + managers.sort_by(&:name).map { |user| [ user.name, user.id.to_s ] }
     end
 

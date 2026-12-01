@@ -127,8 +127,46 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#student-row-#{students(:student_7_1).id}"
     assert_select "tr#student-row-#{students(:student_7_2).id}", count: 0
-    assert_select "input[name='manager[]'][value='mine'][checked][aria-label='我为管理人']"
-    assert_select "input[name='manager[]'][value='#{director.id}']", count: 0
+    assert_select "input[name='manager[]'][value='mine'][checked][aria-label='只看我管理的']"
+    assert_select "div.filter[aria-label='年级筛选']", count: 0
+    assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox']", count: 1
+    assert_select "div.filter[aria-label='管理人筛选'] button.filter-reset", count: 0
+  end
+
+  test "grade director has no grade filter and a single manager toggle" do
+    director = User.create!(name: "两选项主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sign_in_as director
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}"
+    assert_select "tr#student-row-#{students(:student_7_2).id}"
+    assert_select "div.filter[aria-label='年级筛选']", count: 0
+    assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox']", count: 1
+    assert_select "input[name='manager[]'][value='mine'][aria-label='只看我管理的']"
+    assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox'][checked]", count: 0
+    assert_select "input[name='manager[]'][value='unassigned']", count: 0
+  end
+
+  test "grade director manager filter ignores unassigned and manager ids" do
+    director = User.create!(name: "忽略越权主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sign_in_as director
+
+    get admin_students_path(manager: "unassigned")
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}"
+    assert_select "tr#student-row-#{students(:student_7_2).id}"
+    assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox'][checked]", count: 0
   end
 
   test "manager can be selected in the manager filter" do
@@ -185,12 +223,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     get admin_students_path(filter: "in_class", manager: "mine", per_page: 50)
 
     assert_response :success
-    assert_select "input[name='manager[]'][value='mine'][checked][aria-label='我为管理人']"
+    assert_select "input[name='manager[]'][value='mine'][checked][aria-label='只看我管理的']"
     assert_select "form input[name='filter'][value='in_class']"
     assert_select "form input[name='per_page'][value='50']"
-    assert_select "div.filter[aria-label='年级筛选'] input[type='checkbox']", minimum: 1
-    assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox']", minimum: 2
-    assert_select "div.filter button.filter-reset", minimum: 2
+    assert_select "div.filter[aria-label='年级筛选']", count: 0
+    assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox']", count: 1
+    assert_select "div.filter button.filter-reset", count: 0
   end
 
   test "index ignores an unknown manager filter" do
