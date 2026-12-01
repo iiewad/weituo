@@ -107,8 +107,8 @@ class GradeDirectorAssignmentTest < ActiveSupport::TestCase
     assert_nil @student.grade_director
   end
 
-  test "only current semester enrollments count" do
-    create_director("提高班主任", genres: [ "TG" ])
+  test "falls back to the previous semester when the current semester has no enrollment" do
+    director = create_director("提高班主任", genres: [ "TG" ])
     old_klass = SemesterKlass.create!(
       campuse: @campuse, semester: semesters(:semester_previous), grade: grades(:grade_7),
       subject: subjects(:math), teacher: teachers(:math_teacher_1),
@@ -117,7 +117,52 @@ class GradeDirectorAssignmentTest < ActiveSupport::TestCase
     other_student = students(:student_7_2)
     KlassStudent.create!(semester_klass: old_klass, student: other_student, status: "in")
 
-    assert_nil other_student.grade_director
+    assert_equal director, other_student.grade_director
+  end
+
+  test "skips semesters without enrollment when looking back" do
+    director = create_director("提高班主任", genres: [ "TG" ])
+    old_klass = SemesterKlass.create!(
+      campuse: @campuse, semester: semesters(:semester_previous), grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", phase: 1, seq: 21, times: 1
+    )
+    other_student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: old_klass, student: other_student, status: "in")
+    future = Semester.create!(campuse: @campuse, name: "future", seq: 10)
+
+    assignments = GradeDirectorAssignment.for_students(
+      [ other_student.id ], campuse: @campuse, semester: future
+    )
+
+    assert_equal director, assignments[other_student.id]
+  end
+
+  test "keeps the semester's highest genre manager after every current class is withdrawn" do
+    create_director("提高班主任", genres: [ "TG" ])
+    jy = create_director("精英班主任", genres: [ "JY" ])
+    jy_row = KlassStudent.create!(
+      semester_klass: create_klass(genre: "JY"), student: @student, status: "in"
+    )
+
+    assert_equal jy, @student.grade_director
+
+    jy_row.update!(status: "out")
+    assert_equal "提高班主任", @student.grade_director.name
+
+    klass_students(:ks_2).update!(status: "out")
+
+    assert_equal jy, @student.grade_director
+  end
+
+  test "uses the class's manager when the only current enrollment was transferred out" do
+    jy = create_director("精英班主任", genres: [ "JY" ])
+    other_student = students(:student_7_2)
+    KlassStudent.create!(
+      semester_klass: create_klass(genre: "JY"), student: other_student, status: "transfer"
+    )
+
+    assert_equal jy, other_student.grade_director
   end
 
   test "returns assignments for a batch of students" do

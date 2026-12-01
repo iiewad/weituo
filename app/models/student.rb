@@ -305,7 +305,8 @@ class Student < ApplicationRecord
     end
   end
 
-  # 学员当前学期的「管理人」：当前学期在班班级里最高班型对应的年级主任
+  # 学员的「管理人」：当前学期在班班级里最高班型对应的管理人；当前学期退掉全部班级时
+  # 保留该学期退课前的管理人，当前学期没有报名时回退到最近一个有报名记录的学期。
   def grade_director(semester: nil)
     semester ||= Semester.current(campuse_id)
     GradeDirectorAssignment.for_students([ id ], campuse: campuse, semester: semester)[id]
