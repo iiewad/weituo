@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -99,6 +99,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_090000) do
     t.datetime "updated_at", null: false
     t.bigint "marked_by_id"
     t.bigint "transfer_target_klass_id"
+    t.string "status_before_transfer"
     t.index ["course_id", "klass_student_id"], name: "index_attendances_on_course_id_and_klass_student_id", unique: true
     t.index ["klass_student_id", "status"], name: "index_attendances_on_klass_student_id_and_status"
     t.index ["klass_student_id"], name: "index_attendances_on_klass_student_id"

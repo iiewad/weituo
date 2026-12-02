@@ -6,6 +6,8 @@ class Attendance < ApplicationRecord
   # 转出目标班；用于在原班提示学员去哪个班反向转出回来
   belongs_to :transfer_target_klass, class_name: "SemesterKlass", optional: true
   enum :status, [ :absent, :normal, :filled, :personal_leave, :sick_leave, :quit, :transfer, :transfer_in ]
+  # 转出前的真实考勤：反向转回原班时恢复这些状态，而不是一律改成「转入」。
+  RESTORABLE_BEFORE_TRANSFER = %w[normal absent personal_leave sick_leave filled quit].freeze
   # 校验一个学员一个课程只能有一个考勤记录
   validates :klass_student_id, uniqueness: { scope: :course_id }
   # 只有已开课课次才有考勤；所有事件统一加守卫，防止异常数据绕过界面直接改写
@@ -19,7 +21,8 @@ class Attendance < ApplicationRecord
     state :quit
     state :transfer
     # 转入：目标班入班课次之前的课次标记，表示该课次学员尚未转入本班、未在本班就读。
-    # 只读——不声明任何进出它的迁移，所有 mark_* 的 from 都不含它。
+    # 除真实反向转班外只读：缺课 / 请假 / 补课 / 退课等 mark_* 的 from 都不含它，
+    # 唯一允许的出口是 mark_transfer（从转入班转入前的课次反向转出回原班）。
     state :transfer_in
 
     # 恢复正常：纠正误点的缺课 / 请假 / 补课；退课须走班级底部「撤销」，转入 / 转出不可撤销
@@ -64,6 +67,10 @@ class Attendance < ApplicationRecord
 
     event :mark_transfer do
       after do
+        # 记录被转出覆盖前的真实考勤，反向转回原班时用来恢复
+        previous = status_before_last_save
+        update_column(:status_before_transfer, previous) if previous.present? && previous != "transfer"
+
         # 报名可能已归档（历史数据 / 并发移出），取不到时不阻塞考勤级联
         ks = KlassStudent.active.find_by(
           semester_klass_id: course.semester_klass_id,
@@ -73,10 +80,16 @@ class Attendance < ApplicationRecord
         # 只同步已开课课次；未开课课次等开课时再按报名状态生成
         course.semester_klass.courses.where("seq > ? AND start_date IS NOT NULL", course.seq).each do |c|
           attendance = c.attendances.find_or_create_by!(klass_student: klass_student)
-          attendance.update!(status: "transfer")
+          next if attendance.status == "transfer"
+
+          # 自动补出来的空行没有真实考勤，不记快照
+          snapshot = attendance.previously_new_record? ? nil : attendance.status
+          attendance.update!(status: "transfer", status_before_transfer: snapshot)
         end
       end
-      transitions from: [ :absent, :normal, :personal_leave, :sick_leave, :quit, :filled ], to: :transfer, guard: STARTED_GUARD
+      # transfer_in 也允许转出：学员在转入班入班课次之前反向转回原班时，
+      # 所选课次本来就是转入前的「未在本班就读」行。
+      transitions from: [ :absent, :normal, :personal_leave, :sick_leave, :quit, :filled, :transfer_in ], to: :transfer, guard: STARTED_GUARD
     end
   end
 

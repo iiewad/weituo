@@ -4,7 +4,7 @@
 
 技术栈：Rails 8.1 / Ruby 3.3.14 / MySQL / Hotwire（Turbo + Stimulus）/ Tailwind CSS v4 + daisyUI / importmap（无 JS 打包步骤）。后台作业、缓存、Action Cable 均基于生产数据库（solid_queue / solid_cache / solid_cable）。
 
-给 AI 助手的完整架构与约定见 [AGENTS.md](AGENTS.md)；面向教务人员的日常操作说明见 [docs/user_guide.md](docs/user_guide.md)。
+给 AI 助手的完整架构与约定见 [AGENTS.md](AGENTS.md)；面向教务人员的日常操作说明见 [docs/user_guide.md](docs/user_guide.md)；转入 / 转出 / 退课 / 移出的完整梳理见 [docs/attendance_operations/README.md](docs/attendance_operations/README.md)。
 
 ## 快速开始
 
@@ -30,7 +30,7 @@ bin/rails data:integrity  # 约束迁移前检查重复/孤儿数据
 | --- | --- | --- |
 | 超级管理员 | `admin` | 全部菜单，含用户管理、学校管理、学期管理、年级科目管理与系统设置 |
 | 管理员 | `manager` | 按 `grade_ids` 限定的年级与科目；维护校务管理，但不能进入系统设置、不能授予超级管理员 |
-| 年级主任 | `grade_director` | 按 `grade_ids` + `genre_ids` 限定的年级与班型；班级只看到并管理归属于自己的班，学员仍可按授权年级查看/编辑 |
+| 年级主任 | `grade_director` | 按 `grade_ids` + `genre_ids` 限定的年级与班型；授权年级内的班级同年级共享可见与操作，开班限授权班型；学员仍可按授权年级查看/编辑 |
 
 用户通过 `UserCampuse` 关联到校区，一个用户可有多个校区授权，每个授权带一份 JSON `grade_ids`（年级）；管理员与年级主任还带 `genre_ids`（授权班型，用于学员「管理人」归属，年级主任同时据此限定可开的班型）。`Current.user.grades_by_campuse` / `subjects_by_campuse` / `genre_ids_by_campuse` 决定筛选、表单与归属里可用的年级、科目和班型。
 
@@ -117,7 +117,7 @@ flowchart LR
 | `mark_sick_leave` | `absent` / `normal` / `filled` | `sick_leave` | 记 `sick_leave_at` |
 | `mark_filled` | `absent` / `personal_leave` / `sick_leave` | `filled` | 只改当前课次状态 |
 | `mark_quit` | `absent` / `normal` / `personal_leave` / `sick_leave` / `filled` | `quit` | 级联后续课次 + 报名转 `out` |
-| `mark_transfer` | `absent` / `normal` / `personal_leave` / `sick_leave` / `quit` / `filled` | `transfer` | 级联后续课次 + 报名转 `transfer` |
+| `mark_transfer` | `absent` / `normal` / `personal_leave` / `sick_leave` / `quit` / `filled` / `transfer_in` | `transfer` | 级联后续课次 + 报名转 `transfer`；覆盖前状态记入 `status_before_transfer` |
 
 打标入口是 `PUT /admin/semester_klasses/:sk_id/courses/:course_id/attendances/:id/mark?status=...`，控制器按白名单分派 `mark_*!`，未知 status 会被忽略。
 
@@ -136,7 +136,7 @@ stateDiagram-v2
 
 `transfer` 是终态，不可撤销；要回原班，需在转入班勾选学员后点工具栏「转出」并选择原班（控制器允许目标班存在 `transfer` 状态的报名，并以 `join_klass(..., reinstate: true)` 恢复在班）。
 
-`transfer_in`（转入）不在上表/图中，因为它没有 `mark_*` 事件——它由转出动作对目标班入班课次之前的已开课次直接 `update!(status:)` 生成，入班前课次在转入后才补开课时由 `Course#start!` 同样生成，是只读状态：对这类行调用任何 `mark_*!` 都会触发 `AASM::InvalidTransition`，控制器回退提示，天然不可改。考勤卡不再提供手动标记转入 / 转出（只改单格而不改报名会扭曲统计报表）；转入转出必须走转出抽屉的真实转班。
+`transfer_in`（转入）由转出动作对目标班入班课次之前的已开课次直接 `update!(status:)` 生成，入班前课次在转入后才补开课时由 `Course#start!` 同样生成。除反向转班外它不可操作：对这类行调用缺课 / 请假 / 补课 / 退课等 `mark_*!` 会触发 `AASM::InvalidTransition`；唯一允许的是从转入班尚未就读的「转入」课次反向转出（`mark_transfer`），用于转回原班。考勤卡不提供手动标记转入 / 转出（只改单格而不改报名会扭曲统计报表）；转入转出必须走转出抽屉的真实转班。
 
 ### 5. 退课 / 转出的级联
 
@@ -145,7 +145,7 @@ stateDiagram-v2
 - **后续所有课次**（`seq > 当前课次`）自动生成/更新考勤为 `quit` 或 `transfer`
 - 对应的 `KlassStudent` 转为 `out`（退班）或 `transfer`（转出）
 - 退课学员回班只能走班级底部 `KlassStudentsController#reinstate`，最近一整段连续退课的考勤恢复 `normal`；考勤卡不再提供 `mark_rejoin`，转出不可撤销
-- 转出到目标班时，入班课次按源班转出课次对齐（取「转出课次 + 1」与「目标班首个未开课课次」的较大者；目标班已结课时按对齐课次或最后一课）；入班课次之前的课次统一标记为只读的 `transfer_in`（转入）——已开课的由转出动作标记，转入后才开课的由 `Course#start!` 标记——不再沿用源班考勤，源班真实考勤原样保留在源班；反向转回时同样保留原班真实考勤，只把缺失 / 退课 / 转出的课次改为 `transfer_in`
+- 转出到目标班时，入班课次按源班转出课次对齐（取「转出课次 + 1」与「目标班首个未开课课次」的较大者；目标班已结课时按对齐课次或最后一课）；入班课次之前的课次统一标记为只读的 `transfer_in`（转入）——已开课的由转出动作标记，转入后才开课的由 `Course#start!` 标记——不再沿用源班考勤，源班真实考勤原样保留在源班；反向转回时同样保留原班真实考勤，此前被转出覆盖的课次按 `status_before_transfer` 快照恢复原状态，只有缺失 / 从未有真实考勤的课次才改为 `transfer_in`
 
 `KlassStudent` 自身状态机：`in`（初始）→ `out` / `transfer`，`transfer` 与 `out` 之间可互相转换（班级页不再提供转出撤销）。
 

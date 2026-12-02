@@ -108,7 +108,8 @@ class Student < ApplicationRecord
 
   # 转入时把目标班入班课次（before_seq）之前、已开课的课次标记为「转入」，表示这些课次学员尚未
   # 转入本班、未在本班就读；源班的真实考勤保留在源班，不再复制到目标班。
-  # 已有真实考勤的行保留（反向转回原班时原班出勤不被覆盖），只把缺口 / 退课 / 转出行改为转入。
+  # 已有真实考勤的行保留；曾被转出覆盖的行（正常 / 缺课 / 请假等）按转出前的快照恢复，
+  # 只有没有真实考勤的缺口 / 退课 / 转出行才改为「转入」。
   def mark_transferred_in_attendances(to_klass, before_seq:)
     to_ks = to_klass.klass_students.find_by(student_id: id)
     return if to_ks.blank?
@@ -119,7 +120,12 @@ class Student < ApplicationRecord
       row = course.attendances.find_or_initialize_by(klass_student_id: to_ks.id)
       next if row.persisted? && !row.status.in?(%w[quit transfer])
 
-      row.update!(status: "transfer_in")
+      previous = row.persisted? ? row.status_before_transfer : nil
+      if previous.present? && Attendance::RESTORABLE_BEFORE_TRANSFER.include?(previous)
+        row.update!(status: previous, status_before_transfer: nil)
+      else
+        row.update!(status: "transfer_in")
+      end
     end
   end
 

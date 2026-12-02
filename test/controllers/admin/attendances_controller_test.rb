@@ -439,8 +439,8 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_semester_klass_path(class_b)
     assert_equal "in", ks.reload.status
-    # 原班的转出行改为「转入（来自 B）」，不再沿用来源班同课次状态
-    assert_equal "transfer_in", a_transfer_row.reload.status
+    # 原班转出前是真实考勤，转回时恢复原状态，不改成「转入」
+    assert_equal "normal", a_transfer_row.reload.status
     assert_equal "transfer", b_ks.reload.status
     assert_equal "transfer", b_transfer_row.reload.status
     assert_equal class_a.id, b_transfer_row.transfer_target_klass_id
@@ -503,9 +503,9 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     # 从 B 第 3 课转回 A：入班课次对齐为第 4 课，A 第 1、2 课是入班前已开课次，标记「转入（来自 B）」
     transfer_to(b_third.attendances.find_by!(klass_student_id: b_ks.id), class_a)
 
-    # A 第 1 课的真实考勤（病假）原样保留，A 第 2 课原「转出」行改为「转入」
+    # A 第 1 课的真实考勤（病假）原样保留，A 第 2 课按转出前的快照恢复为正常
     assert_equal "sick_leave", a_first_row.reload.status
-    assert_equal "transfer_in", a_second_row.reload.status
+    assert_equal "normal", a_second_row.reload.status
     assert_equal "in", ks.reload.status
     assert_equal class_b, ks.reload.transfer_source_klass
     assert_equal 4, ks.transfer_in_seq

@@ -159,6 +159,32 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "transfer_in", target.courses.find_by!(seq: 1).attendances.find_by!(klass_student_id: target_ks.id).status
   end
 
+  test "transfer_batch can return a student from the transfer-in lesson of the target class" do
+    class_a = semester_klasses(:sk_math_2)
+    class_b = semester_klasses(:sk_math_3)
+    ks = klass_students(:ks_2)
+    a_first = class_a.courses.find_by!(seq: 1)
+    b_first = class_b.courses.find_by!(seq: 1)
+    [ a_first, b_first ].each { |course| course.update!(start_date: Date.current) }
+    a_first.attendances.create!(klass_student: ks, status: "normal")
+
+    # A 第 1 课转出到 B：B 入班课次对齐第 2 课，第 1 课记为「转入」
+    put transfer_batch_admin_semester_klass_klass_students_path(class_a),
+      params: { ids: [ ks.id ], course_id: a_first.id, target_semester_klass_id: class_b.id }
+    b_ks = class_b.klass_students.find_by!(student_id: ks.student_id)
+    assert_equal "transfer_in", b_first.attendances.find_by!(klass_student_id: b_ks.id).status
+
+    # 从 B 第 1 课（尚未在 B 就读的转入行）反向转回 A，不应被跳过
+    put transfer_batch_admin_semester_klass_klass_students_path(class_b),
+      params: { ids: [ b_ks.id ], course_id: b_first.id, target_semester_klass_id: class_a.id }
+
+    assert_match "已将 1 名学员转出到 #{class_a.name}", flash[:notice]
+    assert_equal "in", ks.reload.status
+    assert_equal "transfer", b_ks.reload.status
+    # 原班第 1 课转出前是正常考勤，转回时保留而不是改成「转入」
+    assert_equal "normal", a_first.attendances.find_by!(klass_student_id: ks.id).status
+  end
+
   test "transfer_batch requires a target class and skips students already enrolled there" do
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)
