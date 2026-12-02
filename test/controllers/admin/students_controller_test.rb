@@ -366,6 +366,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "需要关注", student.remark
     assert_equal "初一(3)班", student.day_school_class_name
     assert_equal semesters(:semester_current), student.in_semester
+    assert_equal users(:one), student.created_by
     assert_equal [ "13900000000" ], student.guardians.map(&:phone)
   end
 
@@ -512,6 +513,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "1 行未导入", flash[:notice]
     assert_equal "初三(2)班", Student.find_by!(name: "导入甲").day_school_class_name
     assert_equal "家长甲", Student.find_by!(name: "导入甲").guardians.sole.name
+    assert_equal users(:one), Student.find_by!(name: "导入甲").created_by
+    assert_equal users(:one), Student.find_by!(name: "导入乙").created_by
   end
 
   test "import without text redirects with an alert" do
@@ -800,6 +803,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal grades(:grade_7).id, body["grade_id"]
     assert_equal grades(:grade_7).name, body["grade_name"]
     assert Student.exists?(id: body["id"], campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    assert_equal users(:one), Student.find(body["id"]).created_by
   end
 
   test "quick_create rejects a grade outside the current campus" do

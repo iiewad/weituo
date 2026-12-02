@@ -95,6 +95,7 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     student = Student.order(:id).last
     assert_redirected_to mobile_student_path(student)
     assert_equal campuses(:campuse_1), student.campuse
+    assert_equal users(:one), student.created_by
     assert_equal "13900000001", student.phone
     assert_equal [ "妈妈" ], student.guardians.map(&:name)
   end

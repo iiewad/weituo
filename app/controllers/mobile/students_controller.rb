@@ -38,6 +38,7 @@ class Mobile::StudentsController < MobileController
 
     @student = Student.new(student_params)
     @student.campuse_id = Current.campuse.id
+    @student.created_by = Current.user
     @student.require_guardian = true
 
     if @student.save

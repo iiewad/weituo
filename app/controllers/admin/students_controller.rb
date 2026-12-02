@@ -77,6 +77,7 @@ class Admin::StudentsController < AdminController
 
     @student = Student.new(student_params)
     @student.campuse_id = Current.campuse.id
+    @student.created_by = Current.user
     @student.require_guardian = true
 
     if @student.save
@@ -98,7 +99,8 @@ class Admin::StudentsController < AdminController
     student = Student.new(
       name: params.dig(:student, :name).to_s.strip,
       grade_id: grade_id,
-      campuse_id: Current.campuse.id
+      campuse_id: Current.campuse.id,
+      created_by: Current.user
     )
 
     if student.save
@@ -146,7 +148,9 @@ class Admin::StudentsController < AdminController
       end
 
       begin
-        created, skipped, failures = Student.add_by_xlsx(Current.campuse.id, params[:students_file], grade_ids: grade_ids)
+        created, skipped, failures = Student.add_by_xlsx(
+          Current.campuse.id, params[:students_file], grade_ids: grade_ids, created_by: Current.user
+        )
       rescue Roo::Error, Zip::Error, Errno::ENOENT
         redirect_to admin_students_path, alert: "Excel 文件读取失败，请确认文件内容与格式"
         return
@@ -158,7 +162,9 @@ class Admin::StudentsController < AdminController
         return
       end
 
-      created, skipped, failures = Student.add_by_text(Current.campuse.id, text, grade_ids: grade_ids)
+      created, skipped, failures = Student.add_by_text(
+        Current.campuse.id, text, grade_ids: grade_ids, created_by: Current.user
+      )
     end
 
     message = "新增 #{created} 名学员"

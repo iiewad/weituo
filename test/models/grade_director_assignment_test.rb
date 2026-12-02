@@ -197,6 +197,46 @@ class GradeDirectorAssignmentTest < ActiveSupport::TestCase
     assert_nil @student.grade_director
   end
 
+  test "assigns a never-enrolled student to the creator" do
+    director = create_director("录入班主任", genres: [ "TG" ])
+    student = Student.create!(name: "新录入", campuse: @campuse, grade: grades(:grade_7), created_by: director)
+
+    assert_equal director, student.grade_director
+  end
+
+  test "does not assign a never-enrolled student to a creator outside their grades" do
+    director = create_director("八年级主任", genres: [ "TG" ], grades: [ grades(:grade_8).id ])
+    student = Student.create!(name: "外年级新录入", campuse: @campuse, grade: grades(:grade_7), created_by: director)
+
+    assert_nil student.grade_director
+  end
+
+  test "does not assign a never-enrolled student to an admin creator" do
+    admin = User.create!(name: "校务管理员", password: "password")
+    UserCampuse.create!(user: admin, campuse: @campuse, role: "admin", grade_ids: [ grades(:grade_7).id ])
+    student = Student.create!(name: "管理员录入", campuse: @campuse, grade: grades(:grade_7), created_by: admin)
+
+    assert_nil student.grade_director
+  end
+
+  test "keeps a student with an unmanaged class unassigned instead of using the creator" do
+    creator = create_director("录入班主任", genres: [ "TG" ])
+    @student.update!(created_by: creator)
+    KlassStudent.create!(semester_klass: create_klass(genre: "CC"), student: @student, status: "in")
+
+    assert_nil @student.reload.grade_director
+  end
+
+  test "class ownership wins over the student's creator" do
+    tg = create_director("提高班主任", genres: [ "TG" ])
+    creator = create_director("录入班主任", genres: [ "JY" ])
+    @student.update!(created_by: creator)
+    klass = create_klass(genre: "TG")
+    KlassStudent.create!(semester_klass: klass, student: @student, status: "in")
+
+    assert_equal tg, @student.reload.grade_director
+  end
+
   private
     def create_manager(name, genres:, grades: [ grades(:grade_7).id ])
       user = User.create!(name:, password: "password")

@@ -503,7 +503,10 @@ class Admin::SemesterKlassesController < AdminController
           next
         end
 
-        student = Student.new(name: name, grade_id: semester_klass.grade_id, campuse_id: semester_klass.campuse_id)
+        student = Student.new(
+          name: name, grade_id: semester_klass.grade_id, campuse_id: semester_klass.campuse_id,
+          created_by: Current.user
+        )
         begin
           unless student.save
             skipped += 1

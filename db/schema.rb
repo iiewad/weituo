@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_075311) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_090000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -337,9 +337,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_075311) do
     t.datetime "deleted_at"
     t.bigint "in_semester_id"
     t.string "day_school_class_name"
+    t.bigint "created_by_id"
     t.index ["campuse_id", "grade_id", "deleted_at"], name: "index_students_on_campuse_id_and_grade_id_and_deleted_at"
     t.index ["campuse_id", "name", "name_seq"], name: "index_students_on_campuse_id_and_name_and_name_seq", unique: true
     t.index ["campuse_id"], name: "index_students_on_campuse_id"
+    t.index ["created_by_id"], name: "index_students_on_created_by_id"
     t.index ["day_school_id"], name: "index_students_on_day_school_id"
     t.index ["grade_id"], name: "index_students_on_grade_id"
     t.index ["in_semester_id"], name: "index_students_on_in_semester_id"
@@ -444,6 +446,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_075311) do
   add_foreign_key "students", "day_schools"
   add_foreign_key "students", "grades"
   add_foreign_key "students", "semesters", column: "in_semester_id", on_delete: :nullify
+  add_foreign_key "students", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "subjects", "campuses"
   add_foreign_key "teachers", "campuses"
   add_foreign_key "teachers", "subjects"

@@ -20,6 +20,8 @@ class Student < ApplicationRecord
 
   belongs_to :day_school, optional: true
   belongs_to :campuse
+  # 录入人：新增 / 快速建档 / 导入 / 手机端新增时记录，未入班的学员归属到录入人名下
+  belongs_to :created_by, class_name: "User", optional: true
   belongs_to :grade, optional: true
   belongs_to :in_semester, class_name: "Semester", optional: true
   has_many :guardians, dependent: :destroy
@@ -152,19 +154,19 @@ class Student < ApplicationRecord
   # 明细为「第 N 行 姓名：原因」，按原文件行号计。
   IMPORT_STUDENT_COLUMNS = 9
   IMPORT_GUARDIAN_COLUMNS = 4
-  def self.add_by_text(campuse_id, str, grade_ids: nil)
+  def self.add_by_text(campuse_id, str, grade_ids: nil, created_by: nil)
     rows = str.to_s.split("\n").map { |line| normalize_import_row(line.split(",", -1)) }
-    import_rows(campuse_id, rows, grade_ids:)
+    import_rows(campuse_id, rows, grade_ids:, created_by:)
   end
 
   # 读取 xlsx 首张工作表导入，列顺序与 CSV 一致，首行表头可有可无。
-  def self.add_by_xlsx(campuse_id, file, grade_ids: nil)
+  def self.add_by_xlsx(campuse_id, file, grade_ids: nil, created_by: nil)
     spreadsheet = Roo::Spreadsheet.open(file.path, extension: :xlsx)
     rows = spreadsheet.sheet(0).to_a.map { |row| normalize_import_row(row) }
-    import_rows(campuse_id, rows, grade_ids:)
+    import_rows(campuse_id, rows, grade_ids:, created_by:)
   end
 
-  def self.import_rows(campuse_id, rows, grade_ids: nil)
+  def self.import_rows(campuse_id, rows, grade_ids: nil, created_by: nil)
     campuse = Campuse.find(campuse_id)
     created = 0
     skipped = 0
@@ -221,7 +223,8 @@ class Student < ApplicationRecord
           in_semester_id: in_semester&.id,
           day_school_id: day_school.id,
           day_school_class_name: day_school_class_name.presence,
-          address: address.presence
+          address: address.presence,
+          created_by_id: created_by&.id
         })
 
         if student.new_record? && !student.save
@@ -306,7 +309,8 @@ class Student < ApplicationRecord
   end
 
   # 学员的「管理人」：当前学期在班班级里最高班型对应的管理人；当前学期退掉全部班级时
-  # 保留该学期退课前的管理人，当前学期没有报名时回退到最近一个有报名记录的学期。
+  # 保留该学期退课前的管理人，当前学期没有报名时回退到最近一个有报名记录的学期；
+  # 从未入班的新录入学员归到录入人（须仍持有该年级管理人授权）。
   def grade_director(semester: nil)
     semester ||= Semester.current(campuse_id)
     GradeDirectorAssignment.for_students([ id ], campuse: campuse, semester: semester)[id]
