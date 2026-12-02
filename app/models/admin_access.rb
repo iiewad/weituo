@@ -90,10 +90,10 @@ class AdminAccess
     @allowed_genre_codes ||= grade_director? && user && campuse ? user.genre_ids_by_campuse(campuse.id) : []
   end
 
+  # 班级在同年级内共享：年级主任能看到并操作授权年级内的全部班级，
+  # grade_director_id 只保留归属标签与审计，不再限制可见性。
   def visible_klasses(scope)
-    scope = scope.where(grade_id: allowed_grade_ids)
-    scope = scope.where(id: SemesterKlass.owned_by_grade_director(user.id).select(:id)) if grade_director? && user
-    scope
+    scope.where(grade_id: allowed_grade_ids)
   end
 
   def editable_students(scope)
@@ -113,9 +113,7 @@ class AdminAccess
   end
 
   def report_scope(scope)
-    scope = scope.where(grade_id: allowed_grade_ids)
-    scope = scope.where(id: SemesterKlass.owned_by_grade_director(user.id).select(:id)) if grade_director? && user
-    scope
+    scope.where(grade_id: allowed_grade_ids)
   end
 
   def klass_genre_allowed?(genre)

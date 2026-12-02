@@ -40,7 +40,7 @@ class AdminController < ApplicationController
       access.allowed_grade_ids
     end
 
-    # 年级主任按授权班型带班，并且只管理自己创建的班；其它角色不受影响
+    # 年级主任开班限授权班型；班级在同年级内共享可见与操作
     def grade_director?
       access.grade_director?
     end
@@ -65,7 +65,7 @@ class AdminController < ApplicationController
     end
 
     # 按 id 打开的班级详情 / 考勤 / 报名等页面：不限学期（可从班级列表筛选进入历史学期），
-    # 但仍限当前校区、授权年级与年级主任的班级归属
+    # 但仍限当前校区与授权年级（同年级的年级主任共享全部班级）
     def campuse_klasses
       visible_klasses(Current.campuse.semester_klasses)
     end

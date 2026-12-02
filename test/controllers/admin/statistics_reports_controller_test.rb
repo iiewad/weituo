@@ -289,7 +289,7 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, "筛选条件：全部学期"
   end
 
-  test "grade director only gets the class tab scoped to own classes" do
+  test "grade director only gets the class tab scoped to authorized grades" do
     director = create_grade_director
     semester_klasses(:sk_math_2).update!(grade_director: director)
     sign_in_as director
@@ -300,7 +300,8 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "nav.tabs a.tab-active", text: "班级预留"
     assert_select "nav.tabs a", text: "统计总表", count: 0
     assert_select "label[for='drawer-reserve-setting']", count: 0
-    assert_select "tbody tr", count: 1
+    # 同年级班级共享：七年级两个班都要出现在班级预留里
+    assert_select "tbody tr", count: 2
 
     get admin_statistics_reports_path(tab: "overview")
 

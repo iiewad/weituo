@@ -23,10 +23,9 @@ class StatementReport
       end
   end
 
-  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, grade_director_id: nil, apply_exclusions: true)
+  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, apply_exclusions: true)
     @semester_klasses = semester_klasses.to_a
     @campuse = campuse
-    @grade_director_id = grade_director_id
     @apply_exclusions = apply_exclusions
     @reserve_min_attendances = (reserve_min_attendances || campuse.reserve_min_attendances).to_i
     @semesters = campuse.semesters.to_a
@@ -65,7 +64,6 @@ class StatementReport
     end
 
     # 一次取回本校区所有未移出的报名，避免逐班级查询学员。
-    # grade_director_id 用于年级主任：当前班和下学期班都只看自己归属的班。
     def load_student_data
       @excluded_student_ids_by_semester = @apply_exclusions ? StudentExclusion.approved_student_ids_by_semester(@campuse.id) : {}
       @active_student_ids = Hash.new { |hash, key| hash[key] = [] }
@@ -76,11 +74,6 @@ class StatementReport
       # 非在班报名（退课 / 转出）也记录下来，仅用于「未预留原因」文案，不参与预留判定
       @semester_subject_enrolled_keys = Set.new
       klass_scope = SemesterKlass.where(campuse_id: @campuse.id)
-      if @grade_director_id
-        klass_scope = klass_scope.where(
-          id: SemesterKlass.owned_by_grade_director(@grade_director_id).select(:id)
-        )
-      end
       @class_details = klass_scope.includes(:grade, :subject, :teacher).index_by(&:id)
 
       KlassStudent.active.joins(:semester_klass)
@@ -120,10 +113,6 @@ class StatementReport
 
       # 已登记预留表、但尚未排入下学期班级的学员：未预留原因要区分「未报」与「待分班」。
       reservations = Reservation.where(student_id: @student_info.keys)
-      if @grade_director_id
-        reservations = reservations.joins(:source_semester_klass)
-          .where(semester_klasses: { id: klass_scope.select(:id) })
-      end
       @reserved_keys = reservations.pluck(:semester_id, :subject_id, :student_id).to_set
     end
 

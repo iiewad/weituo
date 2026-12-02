@@ -61,7 +61,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']"
   end
 
-  test "grade director dashboard only counts own classes and hides the guide" do
+  test "grade director dashboard counts all classes in authorized grades and hides the guide" do
     director = create_grade_director
     semester_klasses(:sk_math_2).update!(grade_director: director)
     sign_in_as director
@@ -70,7 +70,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']"
-    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']", count: 0
+    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']"
     assert_select "dialog#guide-wizard", count: 0
     assert_select "a[href='#{admin_teachers_path}']", count: 0
     assert_select "#grade-director-genres", text: /提高班/

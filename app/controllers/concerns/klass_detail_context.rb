@@ -35,11 +35,9 @@ module KlassDetailContext
     def set_transfer_context(student_ids:)
       @courses ||= @sk.courses.order(:seq).to_a
       @klass_ended = @courses.all?(&:started?)
+      # 同年级班级共享：转班目标包含该年级内所有班级，不再只看自己的归属
       transfer_scope = @sk.semester.semester_klasses
         .where(campuse_id: @sk.campuse_id, grade_id: @sk.grade_id)
-      transfer_scope = transfer_scope.where(
-        id: SemesterKlass.owned_by_grade_director(Current.user.id).select(:id)
-      ) if grade_director?
       @transfer_target_klasses = transfer_scope
         .where.not(id: @sk.id)
         .includes(:subject, :teacher)

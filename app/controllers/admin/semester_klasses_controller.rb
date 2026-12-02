@@ -20,8 +20,7 @@ class Admin::SemesterKlassesController < AdminController
     send_data AttendanceWorkbook.new(
       campuse: Current.campuse,
       semester: semester,
-      grade_ids: allowed_grade_ids,
-      grade_director_id: grade_director? ? Current.user.id : nil
+      grade_ids: allowed_grade_ids
     ).to_xlsx,
       filename: "班级考勤表-#{semester.name}-#{Current.campuse.name}.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -55,8 +54,7 @@ class Admin::SemesterKlassesController < AdminController
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     # 班级管理页同时展示真实在班人数，预留率必须使用同一口径，不应用排除
     @reserve_rates = StatementReport.new(
-      @sks, campuse: Current.campuse, grade_director_id: grade_director? ? Current.user.id : nil,
-      apply_exclusions: false
+      @sks, campuse: Current.campuse, apply_exclusions: false
     ).rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
     @total_courses = @sks.sum { |sk| sk.times.to_i }
     @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }
@@ -408,8 +406,13 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   # 班级表单的归属选择："auto" 自动匹配，"none" 不指定，数字为用户 id。
+  # 年级主任编辑同年级其他主任的班时保留原归属，避免保存后把班级记到自己名下；
+  # 新建班级或班级原本无归属时才记当前操作人。
   def resolve_grade_director(grade_id:, genre:)
-    return Current.user if grade_director?
+    if grade_director?
+      return @sk.grade_director if @sk&.persisted? && @sk.grade_director_id.present?
+      return Current.user
+    end
 
     raw = params.dig(:semester_klass, :grade_director_id)
     return @sk&.grade_director if raw.nil? && @sk&.persisted?

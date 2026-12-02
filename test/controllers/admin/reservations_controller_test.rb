@@ -568,7 +568,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert Reservation.pending.exists?(id: reservation.id)
   end
 
-  test "grade director only sees reservations sourced from own classes" do
+  test "grade director sees reservations sourced from any class in authorized grades" do
     director = create_grade_director
     @sk.update!(grade_director: director)
     reserve(@student, genre: "JY")
@@ -584,7 +584,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "td", text: /#{@student.identity_label}/
-    assert_select "td", text: /#{@other.identity_label}/, count: 0
+    assert_select "td", text: /#{@other.identity_label}/
   end
 
   test "grade director cannot generate a class with an unauthorized genre" do

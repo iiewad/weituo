@@ -1,12 +1,9 @@
 class AttendanceWorkbook
-  def initialize(campuse:, semester:, grade_ids: nil, grade_director_id: nil)
+  def initialize(campuse:, semester:, grade_ids: nil)
     @campuse = campuse
     @semester = semester
     scope = SemesterKlass.where(campuse_id: campuse.id, semester_id: semester.id)
     scope = scope.where(grade_id: grade_ids) unless grade_ids.nil?
-    unless grade_director_id.nil?
-      scope = scope.where(id: SemesterKlass.owned_by_grade_director(grade_director_id).select(:id))
-    end
     @semester_klasses = scope
       .includes(:grade, :subject, :teacher, :semester, :campuse, :courses, klass_students: :student)
       .to_a

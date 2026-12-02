@@ -12,9 +12,6 @@ class SemesterKlass < ApplicationRecord
   has_many :archived_klass_students, -> { archived }, class_name: "KlassStudent"
   has_many :students, through: :klass_students
 
-  # 年级主任可见范围只看 grade_director_id；P1 回填前未归属的旧班级仅管理员可见。
-  scope :owned_by_grade_director, ->(user_id) { where(grade_director_id: user_id) }
-
   # 同一学期、校区、阶段内，年级+科目+班型+序号唯一（序号可修改，但不能与同组班级冲突）
   validates :seq, uniqueness: {
     scope: [ :semester_id, :campuse_id, :grade_id, :subject_id, :genre, :phase ],

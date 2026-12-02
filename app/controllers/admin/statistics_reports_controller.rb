@@ -124,8 +124,7 @@ class Admin::StatisticsReportsController < AdminController
     def statement_report
       @statement_report ||= StatementReport.new(
         statement_scope, campuse: Current.campuse,
-        reserve_min_attendances: Current.campuse.reserve_min_attendances,
-        grade_director_id: grade_director? ? Current.user.id : nil
+        reserve_min_attendances: Current.campuse.reserve_min_attendances
       )
     end
 

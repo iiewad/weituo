@@ -1371,26 +1371,63 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, sk.courses.count
   end
 
-  test "grade director only sees classes they created" do
+  test "grade director sees all classes in authorized grades" do
     director = create_grade_director
     own = semester_klasses(:sk_math_2)
     own.update!(grade_director: director)
+    peer = semester_klasses(:sk_math_3)
+    peer.update!(grade_director: create_grade_director(genres: [ "JY" ]))
     sign_in_as director
 
     get admin_semester_klasses_path
 
     assert_response :success
     assert_select "a[href='#{admin_semester_klass_path(own)}']", minimum: 1
-    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']", count: 0
+    assert_select "a[href='#{admin_semester_klass_path(peer)}']", minimum: 1
   end
 
-  test "grade director cannot open another director's class" do
+  test "grade director can open another director's class in the same grade" do
     director = create_grade_director
+    peer_class = semester_klasses(:sk_math_3)
+    peer_class.update!(grade_director: create_grade_director(genres: [ "JY" ]))
     sign_in_as director
 
-    get admin_semester_klass_path(semester_klasses(:sk_math_2))
+    get admin_semester_klass_path(peer_class)
+
+    assert_response :success
+  end
+
+  test "grade director cannot open a class in an unauthorized grade" do
+    director = create_grade_director
+    other_grade_klass = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 99, times: 1
+    )
+    sign_in_as director
+
+    get admin_semester_klass_path(other_grade_klass)
 
     assert_response :not_found
+  end
+
+  test "editing another director's class keeps its owner" do
+    director = create_grade_director(genres: [ "TG" ])
+    peer = create_grade_director(genres: [ "JY" ])
+    peer_class = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", seq: 96, times: 1, grade_director: peer
+    )
+    sign_in_as director
+
+    patch admin_semester_klass_path(peer_class), params: { semester_klass: {
+      grade_id: grades(:grade_7).id, teacher_id: teachers(:math_teacher_1).id,
+      genre: "JY", seq: 96, times: 2
+    } }
+
+    assert_redirected_to admin_semester_klass_path(peer_class)
+    assert_equal peer, peer_class.reload.grade_director
   end
 
   test "grade director's new class records them as creator" do

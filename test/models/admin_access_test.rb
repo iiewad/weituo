@@ -41,7 +41,7 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_not access.can?(:search_all_students)
   end
 
-  test "grade director is limited to own classes and genre" do
+  test "grade director is limited to authorized grades and genre" do
     director = create_director
     access = access_for(director)
     own = semester_klasses(:sk_math_2)
@@ -59,8 +59,9 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_not access.can?(:import_students)
     assert_not access.can?(:search_all_students)
 
+    # 同年级班级共享：七年级别的班也要可见
     visible_ids = access.visible_klasses(SemesterKlass.where(id: [ own.id, other.id ])).ids
-    assert_equal [ own.id ], visible_ids
+    assert_equal [ own.id, other.id ].sort, visible_ids.sort
   end
 
   test "blank or invalid role exposes no capabilities or grade data" do
