@@ -3,9 +3,6 @@ class Admin::StudentsController < AdminController
 
   before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
 
-  # 批量导入涉及整批建档，仍由管理员操作
-  before_action -> { require_capability!(:import_students, message: "年级主任无权限访问该页面") }, only: :import
-
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
   DEFAULT_PER_PAGE = 30
 

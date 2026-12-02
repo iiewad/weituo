@@ -56,7 +56,7 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_not access.can?(:manage_teachers)
     assert_not access.can?(:export_reports)
     assert_not access.can?(:copy_klass)
-    assert_not access.can?(:import_students)
+    assert access.can?(:import_students)
     assert_not access.can?(:search_all_students)
 
     # 同年级班级共享：七年级别的班也要可见

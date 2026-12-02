@@ -858,13 +858,26 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal "越权改名", students(:student_8_1).reload.name
   end
 
-  test "grade director cannot import students" do
+  test "grade director can import students in authorized grades" do
     director = create_grade_director
     sign_in_as director
+    text = [
+      "主任导入,男,2000-01-01,7,1,,三中",
+      "越权导入,男,2000-01-01,8,1,,三中"
+    ].join("\n")
 
-    post import_admin_students_path, params: { students_text: "张三" }
-    assert_redirected_to root_path
-    assert_match "年级主任无权限访问该页面", flash[:alert]
+    with_memory_cache do
+      assert_difference -> { Student.count }, 1 do
+        post import_admin_students_path, params: { students_text: text }
+      end
+
+      assert_redirected_to admin_students_path
+      assert_equal "新增 1 名学员，1 行未导入", flash[:notice]
+      assert_equal [ "第 2 行 越权导入：年级 8 不在当前账号授权范围内" ], FlashDetails.load(flash[:details_token])
+    end
+
+    assert_equal director, Student.find_by!(name: "主任导入").created_by
+    assert_nil Student.find_by(name: "越权导入")
   end
 
   test "student index opts out of Turbo cache so the manager column refreshes" do
