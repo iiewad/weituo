@@ -3,7 +3,9 @@ class McpDownloadsController < ActionController::API
   CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".freeze
 
   def show
-    payload = Rails.application.message_verifier("mcp_export").verified(params[:token], purpose: "mcp_export")
+    payload = McpApi::ExportLink.verifier.verified(
+      params[:token], purpose: McpApi::ExportLink::VERIFIER_PURPOSE
+    )
     key = payload && (payload[:key] || payload["key"])
     binary = key && Rails.cache.read("mcp_export:#{key}")
     return head :not_found unless binary

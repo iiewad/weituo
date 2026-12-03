@@ -1,0 +1,361 @@
+# 统计报表与运营数据 MCP 使用说明
+
+> 适用部署：`https://wt.bcxs.work`
+>
+> 统计报表：`https://wt.bcxs.work/mcp`
+>
+> 运营数据：`https://wt.bcxs.work/mcp/operations`
+
+---
+
+## 1. 接入前准备
+
+- 统计报表：`https://wt.bcxs.work/mcp`（9 个工具）
+- 运营数据：`https://wt.bcxs.work/mcp/operations`（15 个工具：推荐、学员、班级、考勤、预留明细、排除名单）
+- 传输协议：**Streamable HTTP**（无状态；不要选 SSE）
+- 认证方式：`Authorization: Bearer wtmcp_...`
+- 两个入口共用同一个令牌；令牌绑定「账号 + 当前校区」，只读，权限与网页一致。
+
+支持的角色：
+
+| 角色 | 可用能力 |
+|---|---|
+| 超级管理员 / 管理员 | 统计报表 9 个工具 + 运营数据 15 个工具、导出 |
+| 年级主任 | 班级预留、未预留名单、预留管道、学员与班级查询、考勤汇总；统计总表 / 分类名单 / 趋势 / 推荐 / 导出会被拒绝 |
+
+---
+
+## 2. 创建访问令牌
+
+1. 登录后台，右上角账号菜单 →「修改密码 / 账号设置」。
+2. 找到「MCP 访问令牌」，填写名称（例如 `我的 Claude`）。
+3. 点「创建令牌」。
+4. 令牌只显示一次，格式类似：
+
+   ```text
+   wtmcp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   ```
+
+   立即复制保存；离开页面后无法再次查看。
+5. 令牌绑定创建时所在校区。需要访问另一个校区，请切换校区后再创建一个令牌。
+6. 不再使用时在账号页点「吊销」，Agent 立即失效。
+
+---
+
+## 3. 客户端配置
+
+### 3.1 通用远程 MCP 客户端（Cherry Studio / Cursor / Chatwise 等）
+
+- 类型：`Streamable HTTP` / `HTTP`
+- URL：`https://wt.bcxs.work/mcp`（统计报表）或 `https://wt.bcxs.work/mcp/operations`（运营数据）
+- Header：
+
+  ```text
+  Authorization: Bearer wtmcp_你的令牌
+  ```
+
+不同客户端字段名略有差异，可能是：
+
+```json
+{
+  "mcpServers": {
+    "weituo-reports": {
+      "type": "streamable-http",
+      "url": "https://wt.bcxs.work/mcp",
+      "headers": { "Authorization": "Bearer wtmcp_你的令牌" }
+    },
+    "weituo-operations": {
+      "type": "streamable-http",
+      "url": "https://wt.bcxs.work/mcp/operations",
+      "headers": { "Authorization": "Bearer wtmcp_你的令牌" }
+    }
+  }
+}
+```
+
+### 3.2 Claude Desktop（通过 mcp-remote）
+
+```json
+{
+  "mcpServers": {
+    "weituo-reports": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://wt.bcxs.work/mcp", "--header", "Authorization: Bearer wtmcp_你的令牌"]
+    },
+    "weituo-operations": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://wt.bcxs.work/mcp/operations", "--header", "Authorization: Bearer wtmcp_你的令牌"]
+    }
+  }
+}
+```
+
+### 3.3 ChatGPT 自定义连接器
+
+目前只支持 OAuth 的客户端无法直接使用静态 Bearer 令牌，会返回 401。需要后续补 OAuth 2.1。
+
+---
+
+## 4. 快速验证
+
+先发 `initialize`：
+
+```bash
+curl -i https://wt.bcxs.work/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Authorization: Bearer wtmcp_你的令牌' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+```
+
+再调用一个工具：
+
+```bash
+curl -i https://wt.bcxs.work/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Authorization: Bearer wtmcp_你的令牌' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_context","arguments":{}}}'
+```
+
+运营工具把地址换成 `https://wt.bcxs.work/mcp/operations`，请求体不变。
+
+注意：
+
+- 必须带 `Bearer ` 前缀（服务端严格校验）。
+- 必须带 `Accept: application/json, text/event-stream`。
+- 每个请求都要带令牌，服务端是无状态的，不保存会话。
+
+---
+
+## 5. 可用工具
+
+### 5.1 `get_context`
+
+分析前先调用，获取当前校区、学期、授权年级、科目、班型、角色和口径。
+
+无参数。
+
+### 5.2 `get_report_summary`
+
+统计总表汇总：班级数、基数（科次）、实际预留（科次）、预留率、预留去重人数、分类学期在读人数，以及年级 / 科目 / 班型汇总和纯新 / 拓科 / 回流计数。
+
+| 参数 | 说明 |
+|---|---|
+| `semester_id` | 学期 id 或 `current`，不传用当前学期 |
+| `grade_ids` | 年级 id 数组，不传用账号全部授权年级 |
+
+### 5.3 `get_report_breakdown`
+
+按维度展开统计总表。
+
+| 参数 | 说明 |
+|---|---|
+| `dimension` | 必填：`subject` / `genre` / `grade` |
+| `semester_id` | 可选 |
+| `grade_ids` | 可选 |
+| `page` / `per_page` | 默认 20，最大 100 |
+
+### 5.4 `get_category_students`
+
+按分类学期列出纯新 / 拓科 / 回流学员。
+
+| 参数 | 说明 |
+|---|---|
+| `category` | 必填：`new` / `expand` / `return` |
+| `semester_id` | 可选 |
+| `grade_id` | 可选 |
+| `page` / `per_page` | 可选 |
+
+### 5.5 `get_class_reservations`
+
+按班级列出在班人数、预留人数、未预留人数和预留率。
+
+| 参数 | 说明 |
+|---|---|
+| `semester_id` | 可选 |
+| `grade_id` / `subject_id` / `teacher_id` | 可选筛选 |
+| `genre` | 可选：`TG` / `JY` / `XZ` / `XQ` / `CC` |
+| `page` / `per_page` | 可选 |
+
+### 5.6 `get_unreserved_students`
+
+查看某个班的未预留学员及原因。
+
+| 参数 | 说明 |
+|---|---|
+| `semester_klass_id` | 必填，来自 `get_class_reservations` |
+| `page` / `per_page` | 可选 |
+
+原因包括：
+
+- 下学期未报同科目
+- 下学期已退课 / 转出
+- 已上课但未达到最少次数
+- 已登记预留，待分班
+- 暂无下学期
+
+### 5.7 `get_semester_trend`
+
+跨学期看新增 / 拓科 / 回流趋势。
+
+| 参数 | 说明 |
+|---|---|
+| `grade_ids` | 可选 |
+| `from_seq` / `to_seq` | 学期 seq 范围，可选 |
+| `page` / `per_page` | 可选 |
+
+### 5.8 `get_reservation_pipeline`
+
+以统计学期的下一学期为目标，查看预留管道。
+
+| 参数 | 说明 |
+|---|---|
+| `semester_id` | 源学期，可选 |
+| `status` | `pending` / `generated` / `all`，默认 `all` |
+| `page` / `per_page` | 可选 |
+
+返回按年级 / 科目 / 班型 / 教师分组的待分班与已生成数量。
+
+### 5.9 `export_report`
+
+生成与网页一致的完整 10 Sheet xlsx，返回 15 分钟有效的下载链接。
+
+| 参数 | 说明 |
+|---|---|
+| `semester_id` | 可选 |
+| `grade_ids` | 可选 |
+
+返回：
+
+```json
+{
+  "download_url": "https://wt.bcxs.work/mcp/downloads/...",
+  "filename": "统计报表-2026秋-XX校区.xlsx",
+  "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "expires_in_seconds": 900
+}
+```
+
+链接过期或缓存失效后，重新调用一次即可。
+
+### 5.10 运营工具（`/mcp/operations`）
+
+以下工具挂在 `https://wt.bcxs.work/mcp/operations`，与统计报表共用令牌。
+
+| 工具 | 主要参数 | 返回 |
+|---|---|---|
+| `get_referral_overview` | `period`、`grade_id` | 推荐总数、推荐人数、本月新增、人均、Top 10 推荐人、被推荐学员年级分布 |
+| `get_referral_records` | `period`、`grade_id`、`name`、`page`、`per_page` | 推荐人 / 被推荐学员、双方年级、推荐时间 |
+| `export_referral_report` | `period`、`grade_id`、`name` | 15 分钟签名下载链接 |
+| `search_students` | `name`、`grade_ids`、`status`、`page`、`per_page` | 学员 id、姓名、年级、日校、当前学期状态 |
+| `get_student_profile` | `student_id` | 基本情况、当前班级、历史班级、出勤汇总、预留、排除、推荐关系 |
+| `get_student_attendance` | `student_id`、`semester_id`、`page`、`per_page` | 各状态次数、班级出勤率、最近缺课 |
+| `list_classes` | `semester_id`、`grade_id`、`subject_id`、`teacher_id`、`genre` | 班级、教师、在班人数、课次进度、预留率 |
+| `get_class_detail` | `semester_klass_id`、`page`、`per_page` | 班级信息、课次、在班名单与状态 |
+| `get_teacher_workload` | `semester_id`、`grade_ids` | 教师班级数、去重学员数、课次进度 |
+| `get_attendance_summary` | `semester_id`、`grade_id`、`semester_klass_id` | 各状态次数、出勤率 |
+| `get_absentees` | `semester_klass_id`、`course_id` | 缺课 / 事假 / 病假学员与课次 |
+| `get_makeup_summary` | `semester_id`、`semester_klass_id` | 跨班补课记录：补课班、课次、学员、来源班 |
+| `get_reservation_details` | `semester_id`、`status`、`grade_id`、`subject_id`、`teacher_id` | 预留学员明细与待分班 / 已生成状态 |
+| `list_student_exclusions` | `semester_id`、`status` | 排除学员、原因、审批信息（只读） |
+
+学员、推荐、考勤类工具只返回姓名和业务状态，不返回手机、监护人、住址、备注。
+
+---
+
+## 6. 资源与提示词
+
+### 6.1 资源 `weituo://metrics`
+
+返回统计口径字典。Agent 可以直接读取，适合在分析前让模型确认「科次」「分类学期」「排除名单」等定义。
+
+### 6.2 Prompt `renewal_analysis`
+
+可选参数：`semester_id`
+
+固定分析链路：
+
+1. `get_context`
+2. `get_report_summary`
+3. `get_report_breakdown`
+4. `get_class_reservations`
+5. `get_unreserved_students`
+6. `get_reservation_pipeline`
+
+### 6.3 Prompt `unreserved_followup`
+
+必填参数：`semester_klass_id`
+
+针对一个班级，把未预留学员按原因归类并给出跟进优先级。
+
+---
+
+## 7. 推荐的提问方式
+
+可以直接用自然语言问：
+
+- 「先看一下当前学期各年级续报率，哪个年级最低？」
+- 「七年级数学哪个班未预留最多？列出未预留学员和原因。」
+- 「近四个学期新增、拓科、回流趋势怎么样？」
+- 「现在有哪些待分班的预留？按年级和科目汇总。」
+- 「把当前学期统计报表导出来，给我下载链接。」
+- 「这个班未预留的学员里，哪些是下学期没报同科目？优先跟进哪些？」
+- 「这个月老带新谁推荐最多？」
+- 「张同学现在在哪些班？出勤怎么样？」
+- 「哪些班还没开课？王老师这学期带了多少人？」
+- 「这个班最近缺课最多的是谁？」
+
+Agent 会按固定工具链调用；不需要手工拼参数。
+
+---
+
+## 8. 返回格式
+
+所有工具统一返回：
+
+```json
+{
+  "meta": {
+    "campuse": { "id": 1, "name": "XX校区" },
+    "semester": { "id": 2, "name": "2026秋", "seq": 2 },
+    "role": "manager",
+    "filters": { "grade_ids": [7, 8] },
+    "reserve_min_attendances": 4,
+    "excluded_students": 0,
+    "generated_at": "2026-12-03T12:00:00+08:00"
+  },
+  "data": { "rows": [] },
+  "pagination": { "page": 1, "per_page": 20, "total": 0, "pages": 0 },
+  "warnings": []
+}
+```
+
+口径要点：
+
+- 基数和实际预留按「科次」；同一学员同一科目的一期 / 二期只计一次。
+- `reserve_count` 是科次；`reserved_person_count` 才是去重人数，两者不能混用。
+- 纯新 / 拓科 / 回流按「分类学期」统计，分类学期 = 统计学期的下一学期。
+- 已排除学员按统计学期剔除。
+- 兴趣班与创新班合并为「兴趣/创新班」。
+
+---
+
+## 9. 限制与排查
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| 401 | 没带 `Bearer ` 前缀；令牌已吊销 / 过期；令牌来自另一个环境；账号校区授权被移除 |
+| 404 | URL 多了尾部 `/`；客户端选了 SSE 而不是 Streamable HTTP；用了 GET；运营工具误连到 `/mcp`（会提示工具不存在） |
+| 406 | 缺少 `Accept: application/json, text/event-stream`（主要影响 curl） |
+| 429 | 超过 60 次/分钟，稍后重试 |
+| `isError: true` | 业务拒绝，例如年级主任调用统计总表；错误原因在 `content[0].text` |
+| 导出链接 404 | 超过 15 分钟或缓存被清理；重新调用 `export_report` |
+| 数据为空 | 该学期没有报名、筛选年级无数据，或账号没有该年级授权 |
+
+限制：
+
+- 只读，不会修改任何数据。
+- 单次最多返回 100 行。
+- 令牌只能看创建时绑定校区的数据。
+- 每次工具调用都会写入 `mcp_calls` 审计，保留 90 天。

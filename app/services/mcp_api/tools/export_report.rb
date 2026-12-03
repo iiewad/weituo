@@ -15,15 +15,12 @@ module McpApi
         required: []
       )
 
-      EXPIRES_IN = 15.minutes
       CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".freeze
 
       class << self
         def execute(context, grade_ids: nil, **)
           context.require_capability!(:export_reports, message: "无权限导出统计报表")
           semester = context.require_semester!
-          raise McpApi::Error.new("导出地址未配置", code: "internal_error") if context.base_url.blank?
-
           warnings = []
           effective_grades = context.effective_grade_ids(grade_ids, warnings:)
           summary_report = StatisticsReport.new(
@@ -47,19 +44,11 @@ module McpApi
             grade_filter_summary: filter_summary
           ).to_xlsx
 
-          key = SecureRandom.urlsafe_base64(24)
-          Rails.cache.write(cache_key(key), binary, expires_in: EXPIRES_IN)
-          token = Rails.application.message_verifier("mcp_export").generate(
-            { key:, filename: filename_for(context, semester) },
-            expires_in: EXPIRES_IN, purpose: "mcp_export"
-          )
-
-          data = {
-            download_url: "#{context.base_url}/mcp/downloads/#{token}",
+          data = McpApi::ExportLink.create(
+            context, binary:,
             filename: filename_for(context, semester),
-            content_type: CONTENT_TYPE,
-            expires_in_seconds: EXPIRES_IN.to_i
-          }
+            content_type: CONTENT_TYPE
+          )
 
           McpApi::Presenter.payload(
             context, data,
@@ -69,9 +58,6 @@ module McpApi
           )
         end
 
-        def cache_key(key)
-          "mcp_export:#{key}"
-        end
 
         private
           def filename_for(context, semester)

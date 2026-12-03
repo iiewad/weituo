@@ -1,0 +1,209 @@
+require "test_helper"
+
+class McpOperationsTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @campuse = campuses(:campuse_1)
+    @token, @raw = McpToken.issue!(user: @user, campuse: @campuse, name: "运营集成测试")
+  end
+
+  test "lists the operations tools" do
+    body = rpc("tools/list")
+
+    assert_response :success
+    names = body.dig("result", "tools").map { |tool| tool["name"] }
+    assert_equal %w[
+      get_context get_referral_overview get_referral_records export_referral_report
+      search_students get_student_profile get_student_attendance
+      list_classes get_class_detail get_teacher_workload
+      get_attendance_summary get_absentees get_makeup_summary
+      get_reservation_details list_student_exclusions
+    ], names
+  end
+
+  test "referral overview and records use the same scope as the dashboard" do
+    existing_count = StudentReferral.count
+    StudentReferral.create!(referrer: students(:student_7_1), referred: students(:student_7_5))
+
+    overview = tool_payload(rpc("tools/call", params: { name: "get_referral_overview", arguments: {} }))
+    assert_equal existing_count + 1, overview.dig("data", "summary", "referral_count")
+    assert_equal 21, overview.dig("data", "top_referrers", 0, "student_id")
+
+    records = tool_payload(rpc("tools/call", params: { name: "get_referral_records", arguments: {} }))
+    assert_equal existing_count + 1, records.dig("data", "records").size
+    assert records.dig("data", "records").any? { |row| row.dig("referred", "student_id") == students(:student_7_5).id }
+  end
+
+  test "search_students returns status and omits contact fields" do
+    body = tool_payload(rpc("tools/call", params: {
+      name: "search_students",
+      arguments: { name: "7_学生1" }
+    }))
+
+    row = body.dig("data", "students").find { |student| student["student_id"] == students(:student_7_1).id }
+    assert row
+    assert_equal "in_class", row["status"]
+    assert_not row.key?("phone")
+    assert_not row.key?("guardians")
+  end
+
+  test "student profile and attendance summarize the student" do
+    profile = tool_payload(rpc("tools/call", params: {
+      name: "get_student_profile", arguments: { student_id: students(:student_7_1).id }
+    }))
+
+    assert_equal students(:student_7_1).identity_label, profile.dig("data", "student", "name")
+    assert profile.dig("data", "current_classes").any? { |row| row["semester_klass_id"] == semester_klasses(:sk_math_2).id }
+    assert_not profile.dig("data", "student").key?("phone")
+
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    Attendance.create!(course:, klass_student: klass_students(:ks_2), status: "normal")
+
+    attendance = tool_payload(rpc("tools/call", params: {
+      name: "get_student_attendance", arguments: { student_id: students(:student_7_1).id }
+    }))
+    assert_equal 1, attendance.dig("data", "summary", "counts", "normal")
+    assert_equal "normal", attendance.dig("data", "classes", 0, "counts").keys.first
+  end
+
+  test "class list, detail and teacher workload reflect the current semester" do
+    list = tool_payload(rpc("tools/call", params: { name: "list_classes", arguments: {} }))
+    row = list.dig("data", "rows").find { |item| item["semester_klass_id"] == semester_klasses(:sk_math_2).id }
+    assert row
+    assert_equal 1, row["active_count"]
+    assert_equal 16, row["course_total"]
+
+    detail = tool_payload(rpc("tools/call", params: {
+      name: "get_class_detail", arguments: { semester_klass_id: semester_klasses(:sk_math_2).id }
+    }))
+    assert_equal 16, detail.dig("data", "courses").size
+    assert detail.dig("data", "roster").any? { |item| item["student_id"] == students(:student_7_1).id }
+    assert_equal 1, detail.dig("data", "counts", "active")
+
+    workload = tool_payload(rpc("tools/call", params: { name: "get_teacher_workload", arguments: {} }))
+    teacher_row = workload.dig("data", "rows").find { |item| item["teacher_id"] == teachers(:math_teacher_1).id }
+    assert teacher_row
+    assert_operator teacher_row["class_count"], :>=, 2
+    assert_equal 1, teacher_row["active_student_count"]
+  end
+
+  test "attendance summary and absentees expose class-level status" do
+    klass = semester_klasses(:sk_math_2)
+    students(:student_7_2).join_klass(klass)
+    ks = KlassStudent.find_by!(student_id: students(:student_7_2).id, semester_klass_id: klass.id)
+
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    Attendance.create!(course:, klass_student: klass_students(:ks_2), status: "normal")
+
+    absent_course = courses(:sk_2_course_2)
+    absent_course.update!(start_date: Date.current)
+    Attendance.create!(course: absent_course, klass_student: ks, status: "absent")
+
+    summary = tool_payload(rpc("tools/call", params: {
+      name: "get_attendance_summary", arguments: { semester_klass_id: klass.id }
+    }))
+    assert_equal 2, summary.dig("data", "total")
+    assert_equal 1, summary.dig("data", "counts", "absent")
+
+    absentees = tool_payload(rpc("tools/call", params: {
+      name: "get_absentees", arguments: { semester_klass_id: klass.id }
+    }))
+    assert_equal 1, absentees.dig("data", "summary", "total")
+    assert_equal "缺课", absentees.dig("data", "rows", 0, "status_label")
+  end
+
+  test "makeup summary lists cross-class makeup records" do
+    source_klass = semester_klasses(:sk_math_2)
+    target_klass = semester_klasses(:sk_math_3)
+    students(:student_7_2).join_klass(source_klass)
+    ks = KlassStudent.find_by!(student_id: students(:student_7_2).id, semester_klass_id: source_klass.id)
+
+    source_course = courses(:sk_2_course_1)
+    source_course.update!(start_date: Date.current)
+    Attendance.create!(course: source_course, klass_student: ks, status: "absent")
+
+    target_course = courses(:sk_3_course_1)
+    target_course.update!(start_date: Date.current)
+    MakeupAttendance.create!(
+      semester_klass: target_klass, course: target_course,
+      student: students(:student_7_2), source_course:
+    )
+
+    body = tool_payload(rpc("tools/call", params: {
+      name: "get_makeup_summary", arguments: { semester_klass_id: target_klass.id }
+    }))
+    assert_equal 1, body.dig("data", "summary", "total")
+    assert_equal source_klass.name, body.dig("data", "rows", 0, "source_klass")
+  end
+
+  test "reservation details and exclusion list expose the current semester" do
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next),
+      subject: subjects(:math), grade: grades(:grade_7), genre: "TG",
+      source_semester: semesters(:semester_current)
+    )
+    StudentExclusion.create!(
+      campuse: @campuse, semester: semesters(:semester_current), student: students(:student_7_1),
+      status: "approved", reason: "特殊学员",
+      requested_by: @user, reviewed_by: @user, reviewed_at: Time.current
+    )
+
+    reservations = tool_payload(rpc("tools/call", params: {
+      name: "get_reservation_details", arguments: { semester_id: semesters(:semester_current).id }
+    }))
+    assert_equal 1, reservations.dig("data", "summary", "total")
+    assert_equal "pending", reservations.dig("data", "rows", 0, "status")
+
+    exclusions = tool_payload(rpc("tools/call", params: {
+      name: "list_student_exclusions", arguments: {}
+    }))
+    assert_equal "approved", exclusions.dig("data", "rows", 0, "status")
+    assert_equal students(:student_7_1).id, exclusions.dig("data", "rows", 0, "student_id")
+  end
+
+  test "export_referral_report returns a signed download link" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    StudentReferral.create!(referrer: students(:student_7_1), referred: students(:student_7_5))
+
+    body = rpc("tools/call", params: { name: "export_referral_report", arguments: {} })
+    payload = tool_payload(body)
+    url = payload.dig("data", "download_url")
+    assert_match %r{/mcp/downloads/}, url
+
+    get mcp_download_path(url.split("/").last)
+    assert_response :success
+    assert response.body.start_with?("PK")
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "operations endpoint rejects requests without a bearer token" do
+    post mcp_operations_path, params: { jsonrpc: "2.0", id: 1, method: "tools/list" }.to_json,
+      headers: { "Content-Type" => "application/json", "Accept" => "application/json, text/event-stream" }
+
+    assert_response :unauthorized
+  end
+
+  private
+    def auth_headers
+      {
+        "Authorization" => "Bearer #{@raw}",
+        "Accept" => "application/json, text/event-stream",
+        "Content-Type" => "application/json"
+      }
+    end
+
+    def rpc(method, params: nil)
+      payload = { jsonrpc: "2.0", id: 1, method: }
+      payload[:params] = params if params
+      post mcp_operations_path, params: payload.to_json, headers: auth_headers
+      response.parsed_body
+    end
+
+    def tool_payload(body)
+      JSON.parse(body.dig("result", "content", 0, "text"))
+    end
+end

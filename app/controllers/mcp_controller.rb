@@ -25,9 +25,13 @@ class McpController < ActionController::API
   end
 
   private
+    def tool_set
+      :reports
+    end
+
     def transport
       MCP::Server::Transports::StreamableHTTPTransport.new(
-        McpApi::Server.build(token: @mcp_token, base_url: request.base_url),
+        McpApi::Server.build(token: @mcp_token, base_url: request.base_url, tool_set:),
         stateless: true,
         serve_subscriptions_listen: false,
         # 仅 Bearer 令牌访问，不使用 cookie，因此按当前请求的 Host 放行；
