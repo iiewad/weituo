@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -238,6 +238,34 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.index ["student_id"], name: "index_makeup_attendances_on_student_id"
   end
 
+  create_table "mcp_calls", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "mcp_token_id"
+    t.string "tool", null: false
+    t.string "status", null: false
+    t.integer "duration_ms"
+    t.text "error_message"
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_mcp_calls_on_created_at"
+    t.index ["mcp_token_id"], name: "index_mcp_calls_on_mcp_token_id"
+  end
+
+  create_table "mcp_tokens", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "campuse_id", null: false
+    t.string "name", null: false
+    t.string "token_digest", null: false
+    t.string "token_prefix", null: false
+    t.datetime "last_used_at"
+    t.datetime "expires_at"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["campuse_id"], name: "index_mcp_tokens_on_campuse_id"
+    t.index ["token_digest"], name: "index_mcp_tokens_on_token_digest", unique: true
+    t.index ["user_id", "campuse_id"], name: "index_mcp_tokens_on_user_id_and_campuse_id"
+    t.index ["user_id"], name: "index_mcp_tokens_on_user_id"
+  end
+
   create_table "reservations", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "student_id", null: false
     t.bigint "semester_id", null: false
@@ -444,6 +472,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
   add_foreign_key "makeup_attendances", "semester_klasses", on_delete: :cascade
   add_foreign_key "makeup_attendances", "students", on_delete: :cascade
   add_foreign_key "makeup_attendances", "users", column: "created_by_id", on_delete: :nullify
+  add_foreign_key "mcp_calls", "mcp_tokens"
+  add_foreign_key "mcp_tokens", "campuses"
+  add_foreign_key "mcp_tokens", "users"
   add_foreign_key "reservations", "grades"
   add_foreign_key "reservations", "semester_klasses", column: "source_semester_klass_id", on_delete: :nullify
   add_foreign_key "reservations", "semester_klasses", on_delete: :nullify

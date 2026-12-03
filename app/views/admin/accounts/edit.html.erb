@@ -45,4 +45,74 @@
       <%= form.submit "保存新密码", class: "btn btn-sm btn-primary" %>
     </div>
   <% end %>
+
+  <div class="wt-surface space-y-3 p-4">
+    <div>
+      <h2 class="text-sm font-semibold">MCP 访问令牌</h2>
+      <p class="mt-1 text-xs text-base-content/50">
+        用于在 Claude、ChatGPT 等 Agent 中连接统计报表，地址：<code class="rounded bg-base-200 px-1"><%= request.base_url %>/mcp</code>。
+        令牌只读，并绑定当前校区「<%= Current.campuse&.name %>」，只能看到账号授权年级内的数据。
+      </p>
+    </div>
+
+    <% if flash[:mcp_token_plain].present? %>
+      <div class="rounded-box border border-success/30 bg-success/10 p-3">
+        <p class="text-xs font-medium text-success">令牌只显示这一次，请立即复制保存：</p>
+        <input class="input input-sm mt-2 w-full font-mono text-xs" readonly value="<%= flash[:mcp_token_plain] %>" onclick="this.select()">
+      </div>
+    <% end %>
+
+    <%= form_with url: admin_mcp_tokens_path, method: :post, class: "flex flex-wrap items-end gap-2" do |form| %>
+      <label class="min-w-40 flex-1">
+        <span class="mb-1 block text-xs font-medium text-base-content/60">令牌名称</span>
+        <%= form.text_field :name, name: "mcp_token[name]", class: "input input-sm w-full", placeholder: "例如：我的 Claude", required: true, maxlength: 60 %>
+      </label>
+      <%= form.submit "创建令牌", class: "btn btn-sm btn-primary" %>
+    <% end %>
+
+    <% if @mcp_tokens.any? %>
+      <div class="overflow-x-auto">
+        <table class="table table-xs">
+          <thead>
+            <tr>
+              <th>名称</th>
+              <th>校区</th>
+              <th>令牌</th>
+              <th>最近使用</th>
+              <th>状态</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @mcp_tokens.each do |token| %>
+              <tr>
+                <td><%= token.name %></td>
+                <td><%= token.campuse.name %></td>
+                <td class="font-mono text-xs"><%= token.masked_token %></td>
+                <td><%= token.last_used_at ? token.last_used_at.strftime("%Y-%m-%d %H:%M") : "未使用" %></td>
+                <td>
+                  <% if token.revoked_at %>
+                    <span class="badge badge-ghost badge-sm">已吊销</span>
+                  <% elsif token.expires_at && token.expires_at.past? %>
+                    <span class="badge badge-warning badge-sm">已过期</span>
+                  <% else %>
+                    <span class="badge badge-success badge-sm">有效</span>
+                  <% end %>
+                </td>
+                <td class="text-right">
+                  <% unless token.revoked_at %>
+                    <%= button_to "吊销", admin_mcp_token_path(token), method: :delete,
+                          class: "btn btn-ghost btn-xs text-error",
+                          data: { turbo_confirm: "确定吊销该令牌？使用该令牌的 Agent 将立即断开。" } %>
+                  <% end %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% else %>
+      <p class="text-xs text-base-content/40">还没有访问令牌。</p>
+    <% end %>
+  </div>
 </div>

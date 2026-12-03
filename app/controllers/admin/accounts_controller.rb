@@ -1,4 +1,6 @@
 class Admin::AccountsController < AdminController
+  before_action :load_mcp_tokens, only: %i[ edit update ]
+
   # 自助修改密码：只接受密码相关字段；分管年级与权限只能在「用户管理」由超级管理员维护。
   def edit
   end
@@ -30,4 +32,9 @@ class Admin::AccountsController < AdminController
       render :edit, status: :unprocessable_entity
     end
   end
+
+  private
+    def load_mcp_tokens
+      @mcp_tokens = Current.user.mcp_tokens.includes(:campuse).order(created_at: :desc)
+    end
 end

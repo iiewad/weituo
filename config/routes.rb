@@ -4,6 +4,9 @@ Rails.application.routes.draw do
   # 后台任务面板（Mission Control Jobs）：仅超级管理员可访问
   mount MissionControl::Jobs::Engine, at: "/jobs"
 
+  # 远程 MCP：客户在 Agent 中通过 Bearer 令牌做统计报表分析（只读）
+  post "mcp", to: "mcp#create", as: :mcp
+
   namespace :admin do
     get "guide", to: "guides#show", as: :guide
     post "guide/complete", to: "guides#complete", as: :complete_guide
@@ -116,6 +119,7 @@ Rails.application.routes.draw do
     resources :audit_logs, only: [ :index ]
     resources :analytics, only: [ :index ]
     resource :account, only: [ :edit, :update ], controller: "accounts"
+    resources :mcp_tokens, only: [ :create, :destroy ]
     resources :semesters, only: [ :index, :create, :update, :destroy ]
     get "semester_setup", to: "semester_setup#show", as: :semester_setup
     post "semester_setup/create_semester", to: "semester_setup#create_semester", as: :semester_setup_create_semester
