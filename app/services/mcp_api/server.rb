@@ -4,9 +4,12 @@ module McpApi
       Tools::GetContext,
       Tools::GetReportSummary,
       Tools::GetReportBreakdown,
+      Tools::GetCategoryStudents,
       Tools::GetClassReservations,
       Tools::GetUnreservedStudents,
-      Tools::GetSemesterTrend
+      Tools::GetSemesterTrend,
+      Tools::GetReservationPipeline,
+      Tools::ExportReport
     ].freeze
 
     INSTRUCTIONS = <<~TEXT.freeze
@@ -15,14 +18,16 @@ module McpApi
       需要看「为什么」时，先取班级预留，再用 get_unreserved_students 看未预留原因。
     TEXT
 
-    def self.build(token:)
+    def self.build(token:, base_url: nil)
       MCP::Server.new(
         name: "weituo_statistics",
         title: "统计报表数据分析",
         version: "1.0.0",
         instructions: INSTRUCTIONS,
         tools: TOOLS,
-        server_context: { mcp_token: token }
+        resources: [ Resources::MetricsResource ],
+        prompts: [ Prompts::RenewalAnalysis, Prompts::UnreservedFollowup ],
+        server_context: { mcp_token: token, base_url: }
       )
     end
   end

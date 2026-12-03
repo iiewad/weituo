@@ -14,6 +14,12 @@ production:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
 
+  # 每天清理 90 天前的 MCP 调用审计
+  mcp_call_cleanup:
+    class: McpCallCleanupJob
+    queue: default
+    schedule: every day at 3am
+
   # 每年 7 月 1 日 00:00（北京时间）把所有学员升入下一年级
   student_grade_promotion:
     class: StudentGradePromotionJob

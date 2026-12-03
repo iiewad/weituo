@@ -4,7 +4,7 @@ module McpApi
       class << self
         def call(server_context:, **args)
           semester_id = args.delete(:semester_id)
-          context = McpApi::Context.new(server_context[:mcp_token], semester_id:)
+          context = McpApi::Context.new(server_context[:mcp_token], semester_id:, base_url: server_context[:base_url])
           payload = execute(context, **args)
           MCP::Tool::Response.new([ { type: "text", text: JSON.pretty_generate(payload) } ])
         rescue McpApi::Error => e

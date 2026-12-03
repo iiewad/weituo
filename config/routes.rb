@@ -6,6 +6,7 @@ Rails.application.routes.draw do
 
   # 远程 MCP：客户在 Agent 中通过 Bearer 令牌做统计报表分析（只读）
   post "mcp", to: "mcp#create", as: :mcp
+  get "mcp/downloads/:token", to: "mcp_downloads#show", as: :mcp_download, constraints: { token: %r{[^/]+} }
 
   namespace :admin do
     get "guide", to: "guides#show", as: :guide

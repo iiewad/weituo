@@ -4,6 +4,7 @@ class McpController < ActionController::API
   wrap_parameters false
 
   before_action :authenticate_mcp_token!
+  before_action :set_no_store
 
   rate_limit to: 60, within: 1.minute,
     by: -> { @mcp_token&.id || request.remote_ip },
@@ -26,13 +27,17 @@ class McpController < ActionController::API
   private
     def transport
       MCP::Server::Transports::StreamableHTTPTransport.new(
-        McpApi::Server.build(token: @mcp_token),
+        McpApi::Server.build(token: @mcp_token, base_url: request.base_url),
         stateless: true,
         serve_subscriptions_listen: false,
         # 仅 Bearer 令牌访问，不使用 cookie，因此按当前请求的 Host 放行；
         # 生产环境的 Host 已由 Rails config.hosts 约束。
         allowed_hosts: [ request.host, request.host_with_port ]
       )
+    end
+
+    def set_no_store
+      response.headers["Cache-Control"] = "no-store"
     end
 
     def authenticate_mcp_token!

@@ -31,8 +31,9 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_response :success
     names = body.dig("result", "tools").map { |tool| tool["name"] }
     assert_equal %w[
-      get_context get_report_summary get_report_breakdown
+      get_context get_report_summary get_report_breakdown get_category_students
       get_class_reservations get_unreserved_students get_semester_trend
+      get_reservation_pipeline export_report
     ], names
   end
 
@@ -148,6 +149,83 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal @token, call.mcp_token
     assert_equal "get_context", call.tool
     assert_equal "ok", call.status
+  end
+
+
+  test "get_category_students returns students of the classification semester" do
+    klass = SemesterKlass.create!(
+      campuse: @campuse, semester: semesters(:semester_next), grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", seq: 10, times: 16
+    )
+    students(:student_7_2).join_klass(klass)
+
+    body = rpc("tools/call", params: {
+      name: "get_category_students",
+      arguments: { category: "new", semester_id: semesters(:semester_current).id, per_page: 100 }
+    })
+
+    assert_response :success
+    payload = tool_payload(body)
+    assert_equal "纯新生", payload.dig("data", "category_title")
+    assert payload.dig("data", "rows").any? { |row| row["student_id"] == students(:student_7_2).id }
+  end
+
+  test "get_reservation_pipeline groups reservations for the next semester" do
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next),
+      subject: subjects(:math), grade: grades(:grade_7), genre: "TG",
+      source_semester: semesters(:semester_current)
+    )
+
+    body = rpc("tools/call", params: {
+      name: "get_reservation_pipeline",
+      arguments: { semester_id: semesters(:semester_current).id }
+    })
+
+    assert_response :success
+    payload = tool_payload(body)
+    assert_equal semesters(:semester_next).id, payload.dig("data", "target_semester", "id")
+    assert_equal 1, payload.dig("data", "summary", "total_count")
+    row = payload.dig("data", "rows").find do |item|
+      item["grade_id"] == grades(:grade_7).id && item["subject_id"] == subjects(:math).id
+    end
+    assert_equal 1, row["pending_count"]
+  end
+
+  test "export_report returns a signed download link" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+
+    body = rpc("tools/call", params: { name: "export_report", arguments: {} })
+
+    assert_response :success
+    payload = tool_payload(body)
+    url = payload.dig("data", "download_url")
+    assert_match %r{/mcp/downloads/}, url
+    assert_equal 900, payload.dig("data", "expires_in_seconds")
+
+    get mcp_download_path(url.split("/").last)
+
+    assert_response :success
+    assert_equal "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.media_type
+    assert response.body.start_with?("PK")
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "serves the metrics resource and analysis prompts" do
+    resources = rpc("resources/list")
+    assert_includes resources.dig("result", "resources").map { |item| item["uri"] }, "weituo://metrics"
+
+    read = rpc("resources/read", params: { uri: "weituo://metrics" })
+    assert_includes read.dig("result", "contents", 0, "text"), "基数（科次）"
+
+    prompts = rpc("prompts/list")
+    assert_equal %w[renewal_analysis unreserved_followup],
+      prompts.dig("result", "prompts").map { |item| item["name"] }
+
+    prompt = rpc("prompts/get", params: { name: "renewal_analysis", arguments: {} })
+    assert_includes prompt.dig("result", "messages", 0, "content", "text"), "get_report_summary"
   end
 
   private

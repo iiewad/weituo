@@ -2,13 +2,14 @@ module McpApi
   # 一次 MCP 调用的权限与范围：令牌 → 账号 → 校区授权 → 年级范围 + 统计学期。
   # 校区永远来自令牌，不接受客户端参数。
   class Context
-    attr_reader :token, :user, :campuse, :access, :semester
+    attr_reader :token, :user, :campuse, :access, :semester, :base_url
 
-    def initialize(token, semester_id: nil)
+    def initialize(token, semester_id: nil, base_url: nil)
       @token = token
       @user = token.user
       @campuse = token.campuse
       @access = AdminAccess.new(user: @user, campuse: @campuse)
+      @base_url = base_url.presence
       @semester = resolve_semester(semester_id)
     end
 
@@ -68,6 +69,15 @@ module McpApi
 
     def semester_hash(value = semester)
       value && { id: value.id, name: value.name, seq: value.seq }
+    end
+
+    def excluded_student_count(value = semester)
+      return 0 unless value
+
+      StudentExclusion.approved
+        .where(campuse_id: campuse.id, semester_id: value.id)
+        .where(student_id: access.editable_students(Student).select(:id))
+        .count
     end
 
     private

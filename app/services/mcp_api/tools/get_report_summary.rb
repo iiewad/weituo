@@ -68,17 +68,9 @@ module McpApi
             context, data,
             filters: { grade_ids: effective_grades.presence },
             warnings:,
-            excluded_students: excluded_count(context)
+            excluded_students: context.excluded_student_count
           )
         end
-
-        private
-          def excluded_count(context)
-            StudentExclusion.approved
-              .where(campuse_id: context.campuse.id, semester_id: context.semester.id)
-              .where(student_id: context.access.editable_students(Student).select(:id))
-              .count
-          end
       end
     end
   end
