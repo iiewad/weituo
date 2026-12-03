@@ -49,7 +49,7 @@ module McpApi
       MCP::Server.new(
         name: "weituo",
         title: "校区统计与运营数据",
-        version: "1.0.0",
+        version: "1.1.0",
         instructions: INSTRUCTIONS,
         tools: TOOLS,
         resources: [ Resources::MetricsResource ],

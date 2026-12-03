@@ -7,6 +7,8 @@ Rails.application.routes.draw do
   # 远程 MCP：客户在 Agent 中通过 Bearer 令牌做统计报表与运营数据分析（只读）
   post "mcp", to: "mcp#create", as: :mcp
   get "mcp/downloads/:token", to: "mcp_downloads#show", as: :mcp_download, constraints: { token: %r{[^/]+} }
+  # 旧的运营入口：合并后仍指向同一套工具，避免已配置的客户端失效
+  post "mcp/operations", to: "mcp#create"
 
   namespace :admin do
     get "guide", to: "guides#show", as: :guide

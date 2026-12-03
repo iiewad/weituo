@@ -45,6 +45,16 @@ class McpTest < ActionDispatch::IntegrationTest
     ], names
   end
 
+  test "legacy operations address serves the merged tool list" do
+    post "/mcp/operations", params: { jsonrpc: "2.0", id: 1, method: "tools/list" }.to_json,
+      headers: auth_headers(@raw)
+
+    assert_response :success
+    names = response.parsed_body.dig("result", "tools").map { |tool| tool["name"] }
+    assert_equal 35, names.size
+    assert_includes names, "get_class_attendance"
+  end
+
   test "get_context exposes the token campus and authorized grades" do
     body = rpc("tools/call", params: { name: "get_context", arguments: {} })
 
