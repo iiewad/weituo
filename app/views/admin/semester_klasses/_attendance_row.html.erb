@@ -12,13 +12,13 @@
   <th class="sticky left-0 z-10 bg-base-100 font-medium">
     <div class="flex items-center gap-1">
       <div class="whitespace-nowrap">
-        <span class="block"><%= ks.student.name %></span>
+        <span class="block text-[15px]"><%= ks.student.name %></span>
         <% if ks.student.identity_suffix.present? %>
-          <span class="block text-[11px] font-normal text-base-content/40"><%= ks.student.identity_suffix %></span>
+          <span class="block text-xs font-normal text-base-content/40"><%= ks.student.identity_suffix %></span>
         <% end %>
       </div>
       <% if ks.transfer? %>
-        <span class="badge badge-soft badge-neutral badge-xs shrink-0">转出</span>
+        <span class="badge badge-soft badge-neutral badge-sm shrink-0">转出</span>
       <% end %>
       <% if @next_semester.present? && ks.status == "in" %>
         <% if @placed_student_ids.include?(ks.student_id) %>

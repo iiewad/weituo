@@ -55,7 +55,8 @@ class Admin::MakeupAttendancesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(@host)
 
     assert_response :success
-    assert_select "tr", text: /补课 · 来自 #{Regexp.escape(@source.name)}/
+    assert_select "tr span[title=?]", "补课 · 来自 #{@source.name}"
+    assert_select "tr", text: /补课 · 来自 #{Regexp.escape(@source.name)}/, count: 0
   end
 
   test "show offers the plus entry only on courses with eligible students" do

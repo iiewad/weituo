@@ -4,7 +4,7 @@
 <div id="attendance_cell_<%= semester_klass_student.id %>_<%= course.id %>">
   <% if attendance.present? %>
     <button type="button"
-            class="badge badge-soft badge-<%= external_makeup ? "warning" : attendance.badge_class %> badge-sm min-w-6 cursor-pointer justify-center font-semibold"
+            class="badge badge-soft badge-<%= external_makeup ? "warning" : attendance.badge_class %> badge-sm min-w-7 text-[13px] cursor-pointer justify-center font-semibold"
             title="<%= external_makeup ? "#{attendance.status_name} · 已在外班补课：#{makeup_records.map { |record| "#{record.semester_klass.name} 第 #{record.course.seq} 课" }.join("、")}" : attendance.status_name %>"
             aria-label="考勤状态：<%= external_makeup ? "已在外班补课，可取消补课记录" : attendance.status_name %>"
             data-attendance-card-target="trigger"
@@ -13,6 +13,6 @@
       <%= external_makeup ? "外补" : attendance.status_label %>
     </button>
   <% else %>
-    <span class="badge badge-soft badge-ghost badge-sm min-w-6 justify-center" title="考勤记录异常，请联系管理员">—</span>
+    <span class="badge badge-soft badge-ghost badge-sm min-w-7 text-[13px] justify-center" title="考勤记录异常，请联系管理员">—</span>
   <% end %>
 </div>

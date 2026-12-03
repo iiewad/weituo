@@ -5,10 +5,12 @@ class KlassManagementTest < ApplicationSystemTestCase
     sign_in
     visit admin_semester_klass_path(semester_klasses(:sk_math_2))
 
-    within(".menu") { click_link semester_klasses(:sk_math_3).name }
+    find("summary[aria-label='切换班级']").click
+    within(".dropdown-content .menu") { click_link semester_klasses(:sk_math_3).name }
 
     assert_current_path admin_semester_klass_path(semester_klasses(:sk_math_3))
-    assert_selector "a.menu-active", text: semester_klasses(:sk_math_3).name
+    find("summary[aria-label='切换班级']").click
+    assert_selector ".dropdown-content a.menu-active", text: semester_klasses(:sk_math_3).name
   end
 
   test "预留下学期并在预留表中生成班级" do
