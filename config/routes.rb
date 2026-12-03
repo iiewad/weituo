@@ -101,6 +101,13 @@ Rails.application.routes.draw do
     resources :statistics_reports, only: [ :index ] do
       collection { get :export }
     end
+    resources :exams, only: [ :index, :create, :update, :destroy ] do
+      collection { patch :update_pin }
+      member { patch :activate }
+      resources :scores, only: [ :index, :edit, :update ], controller: "exam_scores" do
+        collection { get :export }
+      end
+    end
     resources :grade_subjects, only: [ :index ] do
       collection do
         put :sync
@@ -134,6 +141,13 @@ Rails.application.routes.draw do
       end
     end
   end
+  # 学员成绩收集：平板免登录，凭校区固定口令进入；链接固定不变
+  get    "score_entry",              to: "score_entries#show",    as: :score_entry
+  post   "score_entry/unlock",       to: "score_entries#unlock",  as: :unlock_score_entry
+  get    "score_entry/students/:id", to: "score_entries#student", as: :score_entry_student
+  post   "score_entry/students/:id", to: "score_entries#submit",  as: :submit_score_entry_student
+  delete "score_entry/session",      to: "score_entries#destroy", as: :score_entry_session
+
   # 手机端（WeUI）：日常考勤与学员信息，复用同一登录会话与 Current 上下文
   namespace :mobile, path: "m" do
     root "home#index"

@@ -8,3 +8,4 @@ campuse_1:
   id: 1
   school_id: 1
   name: '区1'
+  score_entry_pin: '1234'

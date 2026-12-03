@@ -1,0 +1,156 @@
+require "test_helper"
+
+class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
+  test "does not render the mobile tabbar even when the tablet is logged in" do
+    sign_in_as users(:one)
+
+    get score_entry_path
+
+    assert_response :success
+    assert_select ".m-tabbar", count: 0
+  end
+
+  test "shows the pin form without a valid session" do
+    get score_entry_path
+
+    assert_response :success
+    assert_select "input[name=pin]"
+  end
+
+  test "requires unlocking before opening a student form" do
+    get score_entry_student_path(students(:student_7_1))
+
+    assert_redirected_to score_entry_path
+    assert_match "口令已失效", flash[:alert]
+  end
+
+  test "unlock rejects a wrong pin" do
+    post unlock_score_entry_path, params: { pin: "0000" }
+
+    assert_redirected_to score_entry_path
+    assert_match "口令不正确", flash[:alert]
+  end
+
+  test "unlock accepts the campus pin and shows the current exam" do
+    unlock!
+
+    follow_redirect!
+    assert_response :success
+    assert_select ".m-score-exam__name", text: /期中考试/
+    assert_select "input[name=name]"
+  end
+
+  test "changing the campus pin invalidates an unlocked session" do
+    unlock!
+    campuses(:campuse_1).update!(score_entry_pin: "5678")
+
+    get score_entry_path
+
+    assert_response :success
+    assert_select "input[name=pin]"
+  end
+
+  test "shows the closed message when there is no current exam" do
+    unlock!
+    exams(:exam_current).update!(current: false)
+
+    get score_entry_path
+
+    assert_response :success
+    assert_match "当前没有开放的成绩收集", response.body
+  end
+
+  test "search only returns in-class students of the exam semester" do
+    unlock!
+
+    get score_entry_path, params: { name: "学生" }
+
+    assert_response :success
+    assert_select ".m-student-row", count: 1
+    assert_match students(:student_7_1).name, response.body
+    assert_no_match students(:student_7_2).name, response.body
+  end
+
+  test "search marks students that already have scores" do
+    unlock!
+
+    get score_entry_path, params: { name: "学生" }
+
+    assert_select ".m-chip", text: "已录入"
+  end
+
+  test "student form lists campus subjects and prefills saved scores" do
+    unlock!
+
+    get score_entry_student_path(students(:student_7_1))
+
+    assert_response :success
+    assert_select "input[name='scores[1][score]']"
+    assert_select "input[name='scores[2][score]']"
+    assert_match "88", response.body
+  end
+
+  test "rejects a student outside the exam cohort" do
+    unlock!
+
+    get score_entry_student_path(students(:student_7_2))
+
+    assert_response :not_found
+  end
+
+  test "submit overwrites the existing record" do
+    unlock!
+
+    post submit_score_entry_student_path(students(:student_7_1)), params: {
+      scores: { "1" => { score: "95", full_score: "100" } },
+      class_rank: "2", grade_rank: "8"
+    }
+
+    assert_redirected_to score_entry_path
+    record = exam_records(:record_1).reload
+    assert_equal BigDecimal("95"), record.exam_scores.find_by(subject_id: 1).score
+    assert_equal 2, record.class_rank
+    assert_equal 8, record.grade_rank
+  end
+
+  test "submit creates a record when none exists" do
+    unlock!
+    exams(:exam_current).update!(current: false)
+    exams(:exam_previous).update!(current: true)
+
+    assert_difference -> { ExamRecord.count }, 1 do
+      post submit_score_entry_student_path(students(:student_7_1)), params: {
+        scores: { "1" => { score: "90", full_score: "100" } }
+      }
+    end
+
+    assert_redirected_to score_entry_path
+    assert_match "的成绩已保存", flash[:notice]
+  end
+
+  test "invalid submission re-renders the form with errors and keeps input" do
+    unlock!
+
+    post submit_score_entry_student_path(students(:student_7_1)), params: {
+      scores: { "1" => { score: "101", full_score: "100" } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_match "分数不能大于满分", response.body
+    assert_select "input[name='scores[1][score]'][value='101']"
+  end
+
+  test "student page redirects when there is no current exam" do
+    unlock!
+    exams(:exam_current).update!(current: false)
+
+    get score_entry_student_path(students(:student_7_1))
+
+    assert_redirected_to score_entry_path
+  end
+
+  private
+    def unlock!(pin = "1234")
+      post unlock_score_entry_path, params: { pin: pin }
+    end
+end

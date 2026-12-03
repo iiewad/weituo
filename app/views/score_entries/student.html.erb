@@ -1,0 +1,64 @@
+<% content_for :title, "#{@student.name} · 成绩录入" %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+  <meta name="robots" content="noindex">
+<% end %>
+
+<%= render "score_entries/topbar", campuse: @campuse, exam: @exam, unlocked: true %>
+
+<div class="m-block m-score-student">
+  <div class="m-score-student__name"><%= @student.name %></div>
+  <div class="m-score-student__meta">
+    <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
+  </div>
+</div>
+
+<%= form_with url: submit_score_entry_student_path(@student), method: :post do %>
+  <% if @errors.present? %>
+    <div class="m-block m-score-errors">
+      <% @errors.uniq.each do |message| %>
+        <div><%= message %></div>
+      <% end %>
+    </div>
+  <% end %>
+
+  <div class="weui-cells weui-cells_form">
+    <% @subjects.each do |subject| %>
+      <% value = @values[subject.id] || {} %>
+      <div class="weui-cell m-score-subject">
+        <div class="weui-cell__hd"><label class="weui-label"><%= subject.name %></label></div>
+        <div class="weui-cell__bd m-score-inputs">
+          <%= number_field_tag "scores[#{subject.id}][score]", value[:score], class: "weui-input",
+                step: "0.1", min: 0, inputmode: "decimal", placeholder: "分数" %>
+          <span class="m-score-sep">/</span>
+          <%= number_field_tag "scores[#{subject.id}][full_score]", value[:full_score], class: "weui-input",
+                step: "0.1", min: 0, inputmode: "decimal", placeholder: "满分" %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="weui-cells weui-cells_form">
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">班级排名</label></div>
+      <div class="weui-cell__bd">
+        <%= number_field_tag :class_rank, @class_rank, class: "weui-input",
+              step: 1, min: 1, inputmode: "numeric", placeholder: "选填" %>
+      </div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">年级排名</label></div>
+      <div class="weui-cell__bd">
+        <%= number_field_tag :grade_rank, @grade_rank, class: "weui-input",
+              step: 1, min: 1, inputmode: "numeric", placeholder: "选填" %>
+      </div>
+    </div>
+  </div>
+
+  <div class="m-form-tip">只填自己考了的科目，没考的留空；分数与满分要一起填。提交后还可以再次修改。</div>
+
+  <div class="m-form-actions">
+    <%= submit_tag "保存成绩", class: "weui-btn weui-btn_primary" %>
+    <%= link_to "返回重新搜索", score_entry_path, class: "weui-btn weui-btn_default" %>
+  </div>
+<% end %>

@@ -1,0 +1,132 @@
+<% content_for :page_title, @exam.name %>
+<% content_for :page_subtitle, "#{@exam.semester.name} · #{Current.campuse.name} · 成绩收集进度与明细" %>
+<% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><span><%= @exam.name %></span><% end %>
+
+<% filter_params = { name: @name.presence, grade_id: @grade_id.presence, status: (@status == "all" ? nil : @status) }.compact %>
+<% content_for :page_actions do %>
+  <%= link_to admin_exams_path, class: "btn btn-xs btn-ghost" do %>返回考试列表<% end %>
+  <%= link_to export_admin_exam_scores_path(@exam, filter_params), class: "btn btn-xs btn-outline btn-primary", data: { turbo: false } do %>
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+    导出 Excel
+  <% end %>
+<% end %>
+
+<div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">在班学员</p>
+    <p class="mt-1 text-2xl font-semibold"><%= @stats[:total] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+    <p class="mt-1 text-xs text-base-content/40">该考试学期的应录名单</p>
+  </div>
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">已录</p>
+    <p class="mt-1 text-2xl font-semibold text-success"><%= @stats[:done] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+    <p class="mt-1 text-xs text-base-content/40">至少填写了一科成绩</p>
+  </div>
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">未录</p>
+    <p class="mt-1 text-2xl font-semibold text-warning"><%= @stats[:pending] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+    <p class="mt-1 text-xs text-base-content/40">还需要提醒的学员</p>
+  </div>
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/50">完成率</p>
+    <p class="mt-1 text-2xl font-semibold"><%= @completion_rate %>%</p>
+    <p class="mt-1 text-xs text-base-content/40">已录 / 在班</p>
+  </div>
+</div>
+
+<div class="mb-5 wt-surface p-4">
+  <p class="mb-2 text-xs text-base-content/50">按年级进度</p>
+  <div class="flex flex-wrap gap-2">
+    <% @grade_stats.each do |row| %>
+      <span class="badge badge-ghost badge-sm">
+        <%= row[:grade].name %> <%= row[:done] %>/<%= row[:total] %>
+      </span>
+    <% end %>
+  </div>
+</div>
+
+<%= form_with url: admin_exam_scores_path(@exam), method: :get, class: "mb-4 flex flex-wrap items-end gap-3" do %>
+  <%= hidden_field_tag :status, @status unless @status == "all" %>
+  <div>
+    <%= label_tag :name, "学员姓名", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= text_field_tag :name, @name, class: "input input-sm w-40", placeholder: "搜索姓名" %>
+  </div>
+  <div>
+    <%= label_tag :grade_id, "年级", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= select_tag :grade_id,
+          options_from_collection_for_select(@grades, :id, :name, @grade_id.presence&.to_i),
+          include_blank: "全部年级", class: "select select-sm w-32",
+          onchange: "this.form.requestSubmit()" %>
+  </div>
+  <div class="flex items-center gap-1 pb-1">
+    <%= link_to "全部", admin_exam_scores_path(@exam, name: @name.presence, grade_id: @grade_id.presence),
+          class: "btn btn-xs #{'btn-primary' if @status == 'all'}" %>
+    <%= link_to "已录", admin_exam_scores_path(@exam, name: @name.presence, grade_id: @grade_id.presence, status: "done"),
+          class: "btn btn-xs #{'btn-primary' if @status == 'done'}" %>
+    <%= link_to "未录", admin_exam_scores_path(@exam, name: @name.presence, grade_id: @grade_id.presence, status: "pending"),
+          class: "btn btn-xs #{'btn-primary' if @status == 'pending'}" %>
+  </div>
+  <%= submit_tag "查询", class: "btn btn-sm btn-primary" %>
+  <% if @name.present? || @grade_id.present? || @status != "all" %>
+    <%= link_to "清除筛选", admin_exam_scores_path(@exam), class: "btn btn-xs btn-ghost" %>
+  <% end %>
+<% end %>
+
+<% score_text = ->(value) { value.nil? ? "—" : number_with_precision(value, precision: 2, strip_insignificant_zeros: true) } %>
+
+<div class="wt-surface overflow-x-auto">
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th class="min-w-36">学员</th>
+        <% @subjects.each do |subject| %>
+          <th class="text-center"><%= subject.name %></th>
+        <% end %>
+        <th class="text-center">总分</th>
+        <th class="text-center">班级排名</th>
+        <th class="text-center">年级排名</th>
+        <th class="text-center">更新时间</th>
+        <% if access.can?(:manage_exams) %><th></th><% end %>
+      </tr>
+    </thead>
+    <tbody>
+      <% @students.each do |student| %>
+        <% record = @records[student.id] %>
+        <tr class="hover:bg-base-200/40">
+          <td>
+            <div class="font-medium"><%= student.name %></div>
+            <div class="text-xs text-base-content/50">
+              <%= (record&.grade || student.grade)&.name %>
+              <% if student.day_school %><span> · <%= student.day_school.name %></span><% end %>
+              <% if student.day_school_class_name.present? %><span> · <%= student.day_school_class_name %></span><% end %>
+            </div>
+          </td>
+          <% @subjects.each do |subject| %>
+            <% row = record&.score_for(subject.id) %>
+            <td class="text-center <%= "text-base-content/30" unless row %>">
+              <%= row ? "#{score_text.call(row.score)} / #{score_text.call(row.full_score)}" : "—" %>
+            </td>
+          <% end %>
+          <td class="text-center font-medium"><%= record ? score_text.call(record.total_score) : "—" %></td>
+          <td class="text-center"><%= record&.class_rank || "—" %></td>
+          <td class="text-center"><%= record&.grade_rank || "—" %></td>
+          <td class="text-center text-xs text-base-content/60"><%= record&.updated_at&.strftime("%m-%d %H:%M") || "—" %></td>
+          <% if access.can?(:manage_exams) %>
+            <td class="text-right">
+              <%= link_to "修正", edit_admin_exam_score_path(@exam, student), class: "btn btn-xs btn-outline btn-primary" %>
+            </td>
+          <% end %>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+
+  <% if @students.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">当前筛选条件下没有学员</div>
+  <% end %>
+</div>
+
+<%= render "admin/shared/pagination",
+      collection: @students,
+      page_url: ->(page) { admin_exam_scores_path(@exam, filter_params.merge(page: page)) },
+      aria_label: "成绩分页" %>

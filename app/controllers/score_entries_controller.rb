@@ -1,0 +1,135 @@
+class ScoreEntriesController < ApplicationController
+  allow_unauthenticated_access
+  layout "mobile"
+
+  # 多台平板通常共用同一出口 IP，额度要留够
+  rate_limit to: 20, within: 3.minutes, only: :unlock,
+    with: -> { redirect_to score_entry_path, alert: "尝试次数过多，请稍后再试" }
+
+  before_action :require_score_entry_access, except: %i[show unlock]
+
+  def show
+    @campuse = score_entry_campuse
+    return render :locked if @campuse.nil?
+
+    @exam = Exam.current(@campuse.id)
+    return render :closed if @exam.nil?
+
+    @name_query = params[:name].to_s.strip
+    return if @name_query.blank?
+
+    @students = @exam.cohort
+      .where("students.name LIKE ?", "%#{Student.sanitize_sql_like(@name_query)}%")
+      .includes(:grade, :day_school)
+      .order(:name, :name_seq, :id)
+      .limit(30)
+      .to_a
+    @records = ExamRecord.where(exam: @exam, student_id: @students.map(&:id))
+      .index_by(&:student_id)
+  end
+
+  def unlock
+    pin = params[:pin].to_s.strip.first(16)
+    campuse = Campuse.where.not(score_entry_pin: [ nil, "" ]).find do |row|
+      ActiveSupport::SecurityUtils.secure_compare(row.score_entry_pin.to_s, pin)
+    end
+
+    if campuse
+      session[:score_entry_campuse_id] = campuse.id
+      session[:score_entry_pin_digest] = pin_digest(pin)
+      redirect_to score_entry_path, notice: "请输入姓名找到自己的成绩单"
+    else
+      redirect_to score_entry_path, alert: "口令不正确，请向老师确认"
+    end
+  end
+
+  def student
+    set_exam!(alert: "当前没有开放的成绩收集") or return
+    @student = @exam.cohort.includes(:grade, :day_school).find(params[:id])
+    @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
+    @subjects = @campuse.subjects.order(:code, :name)
+    @values = score_values_from_record(@record)
+    @class_rank = @record&.class_rank
+    @grade_rank = @record&.grade_rank
+  end
+
+  def submit
+    set_exam!(alert: "当前没有开放的成绩收集") or return
+    @student = @exam.cohort.includes(:grade, :day_school).find(params[:id])
+
+    submission = ExamScoreSubmission.new(
+      exam: @exam, student: @student,
+      rows: params[:scores],
+      class_rank: params[:class_rank],
+      grade_rank: params[:grade_rank]
+    )
+
+    if submission.save
+      redirect_to score_entry_path, notice: "#{@student.name} 的成绩已保存"
+    else
+      @errors = submission.errors
+      @subjects = @campuse.subjects.order(:code, :name)
+      @values = score_values_from_params
+      @class_rank = params[:class_rank]
+      @grade_rank = params[:grade_rank]
+      render :student, status: :unprocessable_entity
+    end
+  end
+
+  # 平板交还时清掉口令会话
+  def destroy
+    session.delete(:score_entry_campuse_id)
+    session.delete(:score_entry_pin_digest)
+    redirect_to score_entry_path, notice: "已退出成绩收集"
+  end
+
+  private
+    # 每次请求都重新比对口令摘要：后台改口令或清空口令后，已打开的平板立即失效
+    def score_entry_campuse
+      return @score_entry_campuse if defined?(@score_entry_campuse)
+
+      @score_entry_campuse = nil
+      campuse_id = session[:score_entry_campuse_id]
+      digest = session[:score_entry_pin_digest]
+      return if campuse_id.blank? || digest.blank?
+
+      campuse = Campuse.find_by(id: campuse_id)
+      return if campuse.blank? || campuse.score_entry_pin.blank?
+
+      if ActiveSupport::SecurityUtils.secure_compare(digest, pin_digest(campuse.score_entry_pin))
+        @score_entry_campuse = campuse
+      end
+    end
+
+    def require_score_entry_access
+      @campuse = score_entry_campuse
+      redirect_to score_entry_path, alert: "口令已失效，请重新输入" if @campuse.nil?
+    end
+
+    def set_exam!(alert:)
+      @exam = Exam.current(@campuse.id)
+      redirect_to score_entry_path, alert: alert if @exam.nil?
+      @exam.present?
+    end
+
+    def pin_digest(pin)
+      Digest::SHA256.hexdigest("score_entry:#{pin}")
+    end
+
+    def score_values_from_record(record)
+      (record&.exam_scores || []).each_with_object({}) do |row, values|
+        values[row.subject_id] = { score: row.score, full_score: row.full_score }
+      end
+    end
+
+    def score_values_from_params
+      scores = params[:scores]
+      return {} unless scores.is_a?(ActionController::Parameters) || scores.is_a?(Hash)
+
+      scores.to_unsafe_h.each_with_object({}) do |(subject_id, values), result|
+        next unless values.is_a?(ActionController::Parameters) || values.is_a?(Hash)
+
+        result[subject_id.to_i] = { score: values[:score], full_score: values[:full_score] }
+      end
+    end
+end

@@ -1,0 +1,130 @@
+class Admin::ExamScoresController < AdminController
+  PER_PAGE = 30
+
+  before_action -> { require_capability!(:view_exam_scores, message: "无权限访问该页面") }, only: %i[index export]
+  before_action -> { require_capability!(:manage_exams, message: "只有超级管理员可以修改成绩") }, only: %i[edit update]
+
+  def index
+    load_exam
+    load_context
+    @students = filtered_roster.includes(:grade, :day_school)
+      .order(:grade_id, :name, :name_seq, :id)
+      .page(params[:page]).per(PER_PAGE)
+    @records = exam_records_for(@students.map(&:id))
+  end
+
+  def export
+    load_exam
+    load_context
+    students = filtered_roster.includes(:grade, :day_school)
+      .order(:grade_id, :name, :name_seq, :id).to_a
+    records = exam_records_for(students.map(&:id))
+
+    send_data ExamScoreSheet.new(exam: @exam, students: students, records: records, subjects: @subjects).to_xlsx,
+      filename: "#{@exam.name}-成绩-#{Current.campuse.name}.xlsx",
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  end
+
+  def edit
+    load_exam
+    @student = cohort.includes(:grade, :day_school).find(params[:id])
+    @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
+    @subjects = Current.campuse.subjects.order(:code, :name)
+    @values = score_values_from_record(@record)
+    @class_rank = @record&.class_rank
+    @grade_rank = @record&.grade_rank
+  end
+
+  def update
+    load_exam
+    @student = cohort.includes(:grade, :day_school).find(params[:id])
+    submission = ExamScoreSubmission.new(
+      exam: @exam, student: @student, rows: params[:scores],
+      class_rank: params[:class_rank], grade_rank: params[:grade_rank]
+    )
+
+    if submission.save
+      redirect_to admin_exam_scores_path(@exam), notice: "已更新 #{@student.name} 的成绩"
+    else
+      @errors = submission.errors
+      @subjects = Current.campuse.subjects.order(:code, :name)
+      @values = score_values_from_params
+      @class_rank = params[:class_rank]
+      @grade_rank = params[:grade_rank]
+      render :edit, status: :unprocessable_entity
+    end
+  end
+
+  private
+    def load_exam
+      @exam = Current.campuse.exams.includes(:semester, :campuse).find(params[:exam_id])
+    end
+
+    # 应录名单：考试所属学期的在班学员，再按当前账号授权年级过滤
+    def cohort
+      @exam.cohort.where(grade_id: allowed_grade_ids)
+    end
+
+    def load_context
+      @grades = Current.campuse.grades.where(id: allowed_grade_ids).order(:level)
+      @subjects = Current.campuse.subjects.order(:code, :name)
+      @grade_id = allowed_grade_ids.include?(params[:grade_id].to_i) ? params[:grade_id] : nil
+      @status = params[:status].to_s.presence_in(%w[all done pending]) || "all"
+      @name = params[:name].to_s.strip
+      @stats = statistics
+      @completion_rate = @stats[:total].zero? ? 0 : (@stats[:done] * 100.0 / @stats[:total]).round(1)
+      @grade_stats = grade_statistics
+    end
+
+    def filtered_roster
+      scope = cohort
+      scope = scope.where(grade_id: @grade_id) if @grade_id.present?
+      scope = scope.where("students.name LIKE ?", "%#{Student.sanitize_sql_like(@name)}%") if @name.present?
+
+      case @status
+      when "done" then scope.where(id: recorded_student_ids)
+      when "pending" then scope.where.not(id: recorded_student_ids)
+      else scope
+      end
+    end
+
+    def recorded_student_ids
+      ExamRecord.where(exam_id: @exam.id).select(:student_id)
+    end
+
+    def statistics
+      total = cohort.count
+      done = cohort.where(id: recorded_student_ids).count
+      { total: total, done: done, pending: total - done }
+    end
+
+    def grade_statistics
+      @grades.map do |grade|
+        base = cohort.where(grade_id: grade.id)
+        total = base.count
+        { grade: grade, total: total, done: base.where(id: recorded_student_ids).count }
+      end
+    end
+
+    def exam_records_for(student_ids)
+      ExamRecord.where(exam_id: @exam.id, student_id: student_ids)
+        .includes(:grade, :exam_scores).index_by(&:student_id)
+    end
+
+    def score_values_from_record(record)
+      (record&.exam_scores || []).each_with_object({}) do |row, values|
+        values[row.subject_id] = { score: row.score, full_score: row.full_score }
+      end
+    end
+
+    def score_values_from_params
+      scores = params[:scores]
+      return {} unless scores.is_a?(ActionController::Parameters) || scores.is_a?(Hash)
+
+      scores.to_unsafe_h.each_with_object({}) do |(subject_id, values), result|
+        next unless values.is_a?(ActionController::Parameters) || values.is_a?(Hash)
+
+        result[subject_id.to_i] = { score: values[:score], full_score: values[:full_score] }
+      end
+    end
+end

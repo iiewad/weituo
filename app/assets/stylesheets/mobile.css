@@ -733,3 +733,51 @@ body {
   line-height: 1.4;
   text-decoration: none;
 }
+
+/* 成绩收集：固定链接的平板录入页 */
+.m-score-intro,
+.m-score-exam,
+.m-score-student {
+  padding: 16px;
+  background: #fff;
+}
+
+.m-score-intro__title,
+.m-score-exam__name,
+.m-score-student__name {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.m-score-intro__hint,
+.m-score-exam__meta,
+.m-score-student__meta {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #888;
+}
+
+.m-score-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.m-score-inputs .weui-input {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #f7f8fa;
+  text-align: right;
+}
+
+.m-score-sep {
+  color: #c8c9cc;
+}
+
+.m-score-errors {
+  padding: 10px 16px;
+  color: #fa5151;
+  font-size: 13px;
+  line-height: 1.6;
+}

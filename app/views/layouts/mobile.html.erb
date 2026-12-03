@@ -17,14 +17,17 @@
     <%# weui.js 是 UMD 包，用普通 script 引入后通过全局 weui 调用 actionSheet / toast / confirm %>
     <%= javascript_include_tag "weui.min", "data-turbo-track": "reload" %>
     <%= javascript_importmap_tags "mobile" %>
+    <%= yield :head %>
   </head>
 
   <body>
-    <main class="m-page<%= " m-page--auth" unless authenticated? %>">
+    <%# 成绩收集是平板共享页，不出现底部导航（即使这台设备刚好登录过账号） %>
+    <% score_entry_page = controller_path == "score_entries" %>
+    <main class="m-page<%= " m-page--auth" unless authenticated? || score_entry_page %>">
       <%= yield %>
     </main>
 
-    <% if authenticated? %>
+    <% if authenticated? && !score_entry_page %>
       <%= render "mobile/shared/tabbar" %>
     <% end %>
 

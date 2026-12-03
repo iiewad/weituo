@@ -12,11 +12,15 @@ class Campuse < ApplicationRecord
   has_many :user_campuses, dependent: :destroy
   has_many :users, through: :user_campuses
   has_many :grade_subjects, dependent: :destroy
+  has_many :exams, dependent: :destroy
   has_many :semesters, dependent: :destroy
   has_many :grades, dependent: :destroy
   has_many :subjects, dependent: :destroy
 
   validates :reserve_min_attendances, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+  # 成绩收集页的校区固定口令：4-8 位数字，留空表示关闭收集；改口令即让已打开的平板失效
+  validates :score_entry_pin, format: { with: /\A\d{4,8}\z/, message: "需为 4-8 位数字" },
+    allow_blank: true, uniqueness: { message: "已被其他校区使用" }
 
   def history_semesters
     Semester.history(id)

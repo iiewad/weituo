@@ -1,0 +1,15 @@
+exam_current:
+  id: 1
+  campuse_id: 1
+  semester_id: 2
+  name: '期中考试'
+  current: true
+  created_by_id: 1
+
+exam_previous:
+  id: 2
+  campuse_id: 1
+  semester_id: 1
+  name: '期末考试'
+  current: false
+  created_by_id: 1

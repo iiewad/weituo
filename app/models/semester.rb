@@ -19,6 +19,8 @@ class Semester < ApplicationRecord
   has_many :semester_klasses, dependent: :destroy
   # 学期删除时其年级科目配置一并删除，否则外键会拦住学期管理页的学期删除
   has_many :grade_subjects, dependent: :destroy
+  # 考试成绩按考试归属学期，删学期时一并删除，否则外键会拦住学期删除
+  has_many :exams, dependent: :destroy
   # 学期删除后预留记录失去目标，一并删除，否则外键会拦住学期管理页的学期删除
   has_many :reservations, dependent: :destroy
   # 特殊学员排除按学期生效；学期删除时一并删除，否则外键会拦住学期删除

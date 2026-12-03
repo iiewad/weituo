@@ -1,0 +1,11 @@
+<header class="m-topbar">
+  <div class="m-topbar__title">成绩收集</div>
+  <% if local_assigns[:exam] %>
+    <span class="m-topbar__extra"><%= exam.name %></span>
+  <% elsif local_assigns[:campuse] %>
+    <span class="m-topbar__extra"><%= campuse.name %></span>
+  <% end %>
+  <% if local_assigns[:unlocked] %>
+    <%= link_to "退出", score_entry_session_path, data: { turbo_method: :delete }, class: "m-topbar__action" %>
+  <% end %>
+</header>

@@ -1,0 +1,48 @@
+<% content_for :title, "#{@exam.name} · 成绩收集" %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+  <meta name="robots" content="noindex">
+<% end %>
+
+<%= render "score_entries/topbar", campuse: @campuse, exam: @exam, unlocked: true %>
+
+<div class="m-block m-score-exam">
+  <div class="m-score-exam__name"><%= @exam.name %></div>
+  <div class="m-score-exam__meta"><%= @exam.semester.name %> · 输入姓名找到自己后录入成绩</div>
+</div>
+
+<%= form_with url: score_entry_path, method: :get, class: "m-search", data: { controller: "student-search" } do %>
+  <input type="search" name="name" value="<%= @name_query %>" placeholder="输入姓名搜索"
+         autocomplete="off" enterkeyhint="search"
+         data-action="compositionstart->student-search#startComposition compositionend->student-search#endComposition input->student-search#queue search->student-search#submitNow">
+<% end %>
+
+<% if @name_query.blank? %>
+  <div class="m-empty">
+    输入姓名后选择自己
+    <div class="m-empty__hint">找到自己后填写各科分数与满分，可重复提交修改</div>
+  </div>
+<% elsif @students.blank? %>
+  <div class="m-empty">
+    没有找到匹配的学员
+    <div class="m-empty__hint">请检查姓名是否正确，或联系老师</div>
+  </div>
+<% else %>
+  <div class="m-block">
+    <% @students.each do |student| %>
+      <%= link_to score_entry_student_path(student), class: "m-student-row" do %>
+        <div class="m-attendance-row__name">
+          <span class="m-student-row__name"><%= student.name %></span>
+          <div class="m-student-row__meta">
+            <%= student.grade&.name %>
+            <% if student.day_school %><span> · <%= student.day_school.name %></span><% end %>
+            <% if student.day_school_class_name.present? %><span> · <%= student.day_school_class_name %></span><% end %>
+          </div>
+        </div>
+        <% if @records[student.id] %>
+          <span class="m-chip m-chip--active">已录入</span>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

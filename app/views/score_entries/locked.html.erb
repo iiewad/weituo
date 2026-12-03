@@ -1,0 +1,26 @@
+<% content_for :title, "成绩收集 · 维拓校务" %>
+<% content_for :head do %>
+  <meta name="robots" content="noindex">
+<% end %>
+
+<%= render "score_entries/topbar" %>
+
+<div class="m-block m-score-intro">
+  <div class="m-score-intro__title">请输入收集口令</div>
+  <div class="m-score-intro__hint">本页面供学员录入考试成绩，请向老师索取当前校区的收集口令。</div>
+</div>
+
+<%= form_with url: unlock_score_entry_path, method: :post do %>
+  <div class="weui-cells weui-cells_form">
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">收集口令</label></div>
+      <div class="weui-cell__bd">
+        <%= password_field_tag :pin, nil, class: "weui-input", inputmode: "numeric",
+              autocomplete: "off", placeholder: "请输入老师提供的口令", required: true %>
+      </div>
+    </div>
+  </div>
+  <div class="m-form-actions">
+    <%= submit_tag "进入", class: "weui-btn weui-btn_primary" %>
+  </div>
+<% end %>

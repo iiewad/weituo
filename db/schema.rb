@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_120000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -111,6 +111,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
     t.string "name", null: false
     t.bigint "school_id", null: false
     t.integer "reserve_min_attendances", default: 4, null: false
+    t.string "score_entry_pin"
     t.index ["school_id"], name: "index_campuses_on_school_id"
   end
 
@@ -125,6 +126,47 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
     t.bigint "campuse_id", null: false
     t.string "name"
     t.index ["campuse_id"], name: "index_day_schools_on_campuse_id"
+  end
+
+  create_table "exam_records", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "exam_id", null: false
+    t.bigint "student_id", null: false
+    t.bigint "grade_id"
+    t.integer "class_rank"
+    t.integer "grade_rank"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["exam_id", "student_id"], name: "index_exam_records_on_exam_id_and_student_id", unique: true
+    t.index ["exam_id"], name: "index_exam_records_on_exam_id"
+    t.index ["grade_id"], name: "index_exam_records_on_grade_id"
+    t.index ["student_id"], name: "index_exam_records_on_student_id"
+  end
+
+  create_table "exam_scores", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "exam_record_id", null: false
+    t.bigint "subject_id", null: false
+    t.decimal "score", precision: 6, scale: 2
+    t.decimal "full_score", precision: 6, scale: 2
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["exam_record_id", "subject_id"], name: "index_exam_scores_on_exam_record_id_and_subject_id", unique: true
+    t.index ["exam_record_id"], name: "index_exam_scores_on_exam_record_id"
+    t.index ["subject_id"], name: "index_exam_scores_on_subject_id"
+  end
+
+  create_table "exams", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.bigint "semester_id", null: false
+    t.string "name", null: false
+    t.boolean "current", default: false, null: false
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["campuse_id", "current"], name: "index_exams_on_campuse_id_and_current"
+    t.index ["campuse_id", "semester_id"], name: "index_exams_on_campuse_id_and_semester_id"
+    t.index ["campuse_id"], name: "index_exams_on_campuse_id"
+    t.index ["created_by_id"], name: "index_exams_on_created_by_id"
+    t.index ["semester_id"], name: "index_exams_on_semester_id"
   end
 
   create_table "grade_director_audit_logs", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -448,6 +490,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_090000) do
   add_foreign_key "campuses", "schools"
   add_foreign_key "courses", "semester_klasses"
   add_foreign_key "day_schools", "campuses"
+  add_foreign_key "exam_records", "exams", on_delete: :cascade
+  add_foreign_key "exam_records", "grades", on_delete: :nullify
+  add_foreign_key "exam_records", "students", on_delete: :cascade
+  add_foreign_key "exam_scores", "exam_records", on_delete: :cascade
+  add_foreign_key "exam_scores", "subjects"
+  add_foreign_key "exams", "campuses"
+  add_foreign_key "exams", "semesters", on_delete: :cascade
+  add_foreign_key "exams", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "grade_director_audit_logs", "campuses", on_delete: :cascade
   add_foreign_key "grade_director_audit_logs", "semester_klasses", on_delete: :nullify
   add_foreign_key "grade_director_audit_logs", "users", column: "actor_id", on_delete: :nullify

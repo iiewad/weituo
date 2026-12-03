@@ -13,8 +13,8 @@ puts "清空现有数据…"
   GradeDirectorAuditLog, GradeDirectorScope, GradeDirectorSyncRun,
   Attendance, Reservation, KlassStudent, Course, SemesterKlass,
   StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
-  DaySchool, Semester,
-  UserCampuse, Session, User,
+  DaySchool, ExamScore, ExamRecord, Exam, Semester,
+  UserCampuse, McpCall, McpToken, Session, User,
   Subject, Grade,
   Campuse, School
 ].each(&:delete_all)

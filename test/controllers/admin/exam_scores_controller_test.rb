@@ -1,0 +1,78 @@
+require "test_helper"
+
+class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
+  test "index shows progress and saved scores" do
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_match "在班学员", response.body
+    assert_select "td", text: /88 \/ 100/
+    assert_match students(:student_7_1).name, response.body
+  end
+
+  test "index filters pending students" do
+    get admin_exam_scores_path(exams(:exam_current), status: "pending")
+
+    assert_response :success
+    assert_no_match students(:student_7_1).name, response.body
+    assert_match "当前筛选条件下没有学员", response.body
+  end
+
+  test "index is limited to the allowed grades" do
+    sign_in_as users(:two)
+
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_no_match students(:student_7_1).name, response.body
+  end
+
+  test "edit renders the existing scores" do
+    get edit_admin_exam_score_path(exams(:exam_current), students(:student_7_1))
+
+    assert_response :success
+    assert_select "input[name='scores[1][score]']"
+    assert_match "88", response.body
+  end
+
+  test "update corrects a score" do
+    patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)), params: {
+      scores: { "1" => { score: "92", full_score: "100" } },
+      class_rank: "1", grade_rank: "5"
+    }
+
+    assert_redirected_to admin_exam_scores_path(exams(:exam_current))
+    record = exam_records(:record_1).reload
+    assert_equal BigDecimal("92"), record.exam_scores.find_by(subject_id: 1).score
+    assert_equal 1, record.class_rank
+  end
+
+  test "update shows validation errors" do
+    patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)), params: {
+      scores: { "1" => { score: "101", full_score: "100" } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_match "分数不能大于满分", response.body
+  end
+
+  test "export returns an xlsx" do
+    get export_admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_equal "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.media_type
+  end
+
+  test "managers can view scores but cannot edit them" do
+    sign_in_as users(:two)
+
+    get admin_exam_scores_path(exams(:exam_current))
+    assert_response :success
+
+    get edit_admin_exam_score_path(exams(:exam_current), students(:student_7_1))
+    assert_redirected_to root_path
+    assert_match "只有超级管理员", flash[:alert]
+  end
+end

@@ -33,6 +33,7 @@ class Student < ApplicationRecord
   has_many :referred_students, through: :given_referrals, source: :referred
   has_many :reservations, dependent: :destroy
   has_many :student_exclusions, dependent: :destroy
+  has_many :exam_records, dependent: :destroy
   accepts_nested_attributes_for :guardians, reject_if: :all_blank, allow_destroy: true
 
   # 学员表单（新增 / 编辑）要求至少填写一位监护人，且每位监护人手机号码必填；

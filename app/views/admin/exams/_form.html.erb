@@ -1,0 +1,28 @@
+<% persisted = item.persisted? %>
+<%= form_with model: item, url: persisted ? admin_exam_path(item) : admin_exams_path,
+      method: persisted ? :patch : :post, namespace: "exam_#{item.id || "new"}", local: true do |f| %>
+  <div class="form-control mb-3">
+    <label class="label"><span class="label-text">考试名称</span></label>
+    <%= f.text_field :name, class: "input input-sm input-bordered w-full", required: true,
+          placeholder: "如 2026 秋季期中考试" %>
+  </div>
+
+  <div class="form-control mb-3">
+    <label class="label"><span class="label-text">所属学期</span></label>
+    <%= f.collection_select :semester_id, @semesters, :id, :name, {},
+          class: "select select-sm select-bordered w-full",
+          disabled: persisted && item.exam_records.exists? %>
+    <% if persisted && item.exam_records.exists? %>
+      <p class="mt-1 text-xs text-base-content/50">已有成绩，不能更换学期。</p>
+    <% end %>
+  </div>
+
+  <% unless persisted %>
+    <label class="label cursor-pointer justify-start gap-2">
+      <%= f.check_box :current, class: "checkbox checkbox-sm checkbox-primary" %>
+      <span class="label-text">保存并设为当前考试</span>
+    </label>
+  <% end %>
+
+  <%= f.submit(persisted ? "保存" : "创建", class: "btn btn-primary btn-sm w-full mt-4") %>
+<% end %>

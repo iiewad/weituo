@@ -4,6 +4,7 @@ class AdminAccess
     "admin" => %i[
       manage_system_settings manage_users manage_school manage_semesters
       manage_grade_subjects manage_day_schools manage_teachers manage_referrals
+      manage_exams view_exam_scores
       view_reports export_reports manage_reserve_setting view_reservations
       generate_reservation_classes manage_klasses create_klass copy_klass
       manage_students import_students search_all_students
@@ -11,14 +12,14 @@ class AdminAccess
     ].freeze,
     "manager" => %i[
       manage_semesters manage_grade_subjects manage_day_schools manage_users
-      manage_teachers manage_referrals view_reports export_reports
+      manage_teachers manage_referrals view_exam_scores view_reports export_reports
       manage_reserve_setting view_reservations generate_reservation_classes
       manage_klasses create_klass copy_klass manage_students
       import_students
       view_student_exclusions request_student_exclusion review_student_exclusion
     ].freeze,
     "grade_director" => %i[
-      view_reports view_reservations generate_reservation_classes
+      view_exam_scores view_reports view_reservations generate_reservation_classes
       manage_klasses create_klass manage_students import_students
       view_student_exclusions request_student_exclusion
     ].freeze
@@ -34,6 +35,8 @@ class AdminAccess
     manage_day_schools: "日校管理",
     manage_teachers: "教师管理",
     manage_referrals: "推荐看板",
+    manage_exams: "考试管理",
+    view_exam_scores: "成绩查看",
     view_reports: "统计报表",
     export_reports: "报表导出",
     manage_reserve_setting: "预留设置",

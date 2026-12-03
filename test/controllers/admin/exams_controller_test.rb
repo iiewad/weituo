@@ -1,0 +1,111 @@
+require "test_helper"
+
+class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
+  test "index lists exams and the current exam" do
+    get admin_exams_path
+
+    assert_response :success
+    assert_select "h1", text: "成绩收集"
+    assert_match exams(:exam_current).name, response.body
+    assert_match exams(:exam_previous).name, response.body
+  end
+
+  test "create adds an exam and makes it current" do
+    assert_difference -> { Exam.count }, 1 do
+      post admin_exams_path, params: {
+        exam: { name: "月考", semester_id: semesters(:semester_current).id, current: "1" }
+      }
+    end
+
+    assert_redirected_to admin_exams_path
+    exam = Exam.find_by!(name: "月考")
+    assert exam.current?
+    assert_not exams(:exam_current).reload.current?
+  end
+
+  test "create rejects a blank name" do
+    assert_no_difference -> { Exam.count } do
+      post admin_exams_path, params: { exam: { name: "", semester_id: semesters(:semester_current).id } }
+    end
+
+    assert_redirected_to admin_exams_path
+    assert_match "考试创建失败", flash[:alert]
+  end
+
+  test "activate sets the selected exam current" do
+    patch activate_admin_exam_path(exams(:exam_previous))
+
+    assert_redirected_to admin_exams_path
+    assert exams(:exam_previous).reload.current?
+    assert_not exams(:exam_current).reload.current?
+  end
+
+  test "update renames an exam" do
+    patch admin_exam_path(exams(:exam_previous)), params: {
+      exam: { name: "改名考试", semester_id: semesters(:semester_current).id }
+    }
+
+    assert_redirected_to admin_exams_path
+    assert_equal "改名考试", exams(:exam_previous).reload.name
+  end
+
+  test "destroy removes the exam with its scores" do
+    assert_difference -> { Exam.count }, -1 do
+      assert_difference -> { ExamRecord.count }, -1 do
+        delete admin_exam_path(exams(:exam_current))
+      end
+    end
+
+    assert_redirected_to admin_exams_path
+  end
+
+  test "update_pin saves and clears the campus pin" do
+    patch update_pin_admin_exams_path, params: { score_entry_pin: "5678" }
+
+    assert_redirected_to admin_exams_path
+    assert_equal "5678", campuses(:campuse_1).reload.score_entry_pin
+
+    patch update_pin_admin_exams_path, params: { score_entry_pin: "" }
+
+    assert_nil campuses(:campuse_1).reload.score_entry_pin
+  end
+
+  test "update_pin rejects a non-numeric pin" do
+    patch update_pin_admin_exams_path, params: { score_entry_pin: "abcd" }
+
+    assert_redirected_to admin_exams_path
+    assert_match "口令保存失败", flash[:alert]
+    assert_equal "1234", campuses(:campuse_1).reload.score_entry_pin
+  end
+
+  test "managers can view the exam list but cannot manage exams" do
+    sign_in_as users(:two)
+
+    get admin_exams_path
+    assert_response :success
+
+    patch update_pin_admin_exams_path, params: { score_entry_pin: "9999" }
+    assert_redirected_to root_path
+    assert_match "只有超级管理员", flash[:alert]
+  end
+
+  test "grade directors can view the exam list" do
+    sign_in_as create_grade_director
+
+    get admin_exams_path
+    assert_response :success
+    assert_select "a[title='成绩收集']"
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "成绩主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
+end

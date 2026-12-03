@@ -1,0 +1,11 @@
+<% content_for :title, "成绩收集 · 维拓校务" %>
+<% content_for :head do %>
+  <meta name="robots" content="noindex">
+<% end %>
+
+<%= render "score_entries/topbar", campuse: @campuse, unlocked: true %>
+
+<div class="m-empty">
+  当前没有开放的成绩收集
+  <div class="m-empty__hint">请联系老师在后台设置当前考试和收集口令</div>
+</div>
