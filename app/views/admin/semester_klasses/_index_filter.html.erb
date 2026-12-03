@@ -1,60 +1,108 @@
-<div class="wt-surface mb-4 p-3">
-  <%= search_form_with model: @q, url: admin_semester_klasses_path, method: :get, class: "flex flex-wrap items-end gap-2" do |f| %>
-    <div class="w-full sm:w-36">
-      <label class="mb-1 block text-xs font-medium text-base-content/50">学期</label>
+<%# 筛选栏：学期 + 姓名 + 教师为输入项，年级 / 科目 / 阶段 / 班型用可见的勾选按钮，
+    选项只取当前学期里本人可见班级实际出现的取值；勾选或切换后自动提交。 %>
+<%= search_form_for @q, url: admin_semester_klasses_path,
+      class: "wt-surface mb-4 grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-4",
+      data: { controller: "filter-form" } do |f| %>
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">学期</legend>
+    <div class="mt-2">
       <%= f.collection_select :semester_id_eq, @semesters, :id, :name,
             { selected: @semester&.id },
             class: "select select-sm w-full",
-            onchange: "this.form.requestSubmit()" %>
+            data: { action: "change->filter-form#submit" } %>
     </div>
+  </fieldset>
 
-    <div class="w-full sm:w-36">
-      <label class="mb-1 block text-xs font-medium text-base-content/50">学员姓名</label>
-      <%= f.search_field :students_name_cont, value: params[:q].try(:[], :students_name_cont),
-            placeholder: "输入姓名查找班级", class: "input input-sm w-full" %>
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">学员姓名</legend>
+    <div class="join mt-2 w-full">
+      <%= f.search_field :students_name_cont, placeholder: "输入姓名查找班级",
+            class: "input input-sm join-item grow min-w-0",
+            data: { action: "search->filter-form#submitIfEmpty" } %>
+      <%= f.submit "查找", class: "btn btn-sm btn-primary join-item" %>
     </div>
+  </fieldset>
 
-    <div class="w-full sm:w-32">
-      <label class="mb-1 block text-xs font-medium text-base-content/50">年级</label>
-      <%= f.collection_select :grade_id_eq, Current.user.grades_by_campuse(Current.campuse.id), :id, :name,
-            { include_blank: "全部年级", selected: params[:q].try(:[], :grade_id_eq) },
-            class: "select select-sm w-full" %>
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">教师</legend>
+    <%# 可搜索下拉：真实 select 由 search-select 控制器隐藏，选中后写回并自动提交 %>
+    <div class="mt-2" data-controller="search-select">
+      <%= f.collection_select :teacher_id_eq, @filter_teachers, :id,
+            ->(teacher) { "#{teacher.name}（#{teacher.subject.name}）" },
+            { include_blank: "全部教师" },
+            { class: "select select-sm w-full",
+              data: { search_select_target: "select", action: "change->filter-form#submit" } } %>
+      <div class="relative">
+        <input type="text" id="klass_teacher_search" class="input input-sm w-full" autocomplete="off"
+               placeholder="输入教师姓名或科目搜索"
+               data-search-select-target="input"
+               data-action="focus->search-select#open input->search-select#filter keydown->search-select#keydown blur->search-select#close">
+        <div class="absolute z-30 mt-1 hidden max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
+             data-search-select-target="results" data-action="pointerdown->search-select#pick"></div>
+      </div>
     </div>
+  </fieldset>
 
-    <div class="w-full sm:w-32">
-      <label class="mb-1 block text-xs font-medium text-base-content/50">科目</label>
-      <%= f.collection_select :subject_id_eq, Current.user.subjects_by_campuse(Current.campuse.id), :id, :name,
-            { include_blank: "全部科目", selected: params[:q].try(:[], :subject_id_eq) },
-            class: "select select-sm w-full" %>
-    </div>
-
-    <div class="w-full sm:w-40">
-      <label class="mb-1 block text-xs font-medium text-base-content/50">教师</label>
-      <%= f.select :teacher_id_eq,
-            Current.campuse.teachers.includes(:subject).order(:name).map { |teacher| [ "#{teacher.name}（#{teacher.subject.name}）", teacher.id ] },
-            { include_blank: "全部教师", selected: params[:q].try(:[], :teacher_id_eq) },
-            class: "select select-sm w-full" %>
-    </div>
-
-    <div class="w-full sm:w-32">
-      <label class="mb-1 block text-xs font-medium text-base-content/50">阶段</label>
-      <%= f.select :phase_eq, SemesterKlass::PHASE_MAP.map { |value, label| [ label, value ] },
-            { include_blank: "全部阶段", selected: params[:q].try(:[], :phase_eq) },
-            class: "select select-sm w-full" %>
-    </div>
-
-    <div class="w-full sm:w-32">
-      <label class="mb-1 block text-xs font-medium text-base-content/50">班型</label>
-      <%= f.select :genre_eq, SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] },
-            { include_blank: "全部班型", selected: params[:q].try(:[], :genre_eq) },
-            class: "select select-sm w-full" %>
-    </div>
-
-    <div class="flex w-full items-center gap-1 sm:ml-auto sm:w-auto">
-      <%= f.submit "筛选", class: "btn btn-sm btn-primary" %>
-      <% if params[:q].present? %>
-        <%= link_to "重置", admin_semester_klasses_path, class: "btn btn-sm btn-ghost" %>
-      <% end %>
-    </div>
+  <%# 年级主任的可见范围本来就限于授权年级，不再提供年级筛选 %>
+  <% unless grade_director? %>
+    <fieldset class="min-w-0">
+      <legend class="text-xs font-medium tracking-wide text-base-content/50">年级</legend>
+      <div class="filter mt-2" role="group" aria-label="年级筛选">
+        <% @filter_grades.each do |grade| %>
+          <%= check_box_tag "q[grade_id_in][]", grade.id, @selected_grade_ids.include?(grade.id.to_s),
+                id: "klass_grade_filter_#{grade.id}", class: "btn btn-sm", aria: { label: grade.name },
+                data: { action: "change->filter-form#submit" } %>
+        <% end %>
+        <button type="button" class="btn btn-sm btn-square filter-reset" title="清除年级筛选"
+                data-action="click->filter-form#clearGroup">×</button>
+      </div>
+    </fieldset>
   <% end %>
-</div>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">科目</legend>
+    <div class="filter mt-2" role="group" aria-label="科目筛选">
+      <% @filter_subjects.each do |subject| %>
+        <%= check_box_tag "q[subject_id_in][]", subject.id, @selected_subject_ids.include?(subject.id.to_s),
+              id: "klass_subject_filter_#{subject.id}", class: "btn btn-sm", aria: { label: subject.name },
+              data: { action: "change->filter-form#submit" } %>
+      <% end %>
+      <button type="button" class="btn btn-sm btn-square filter-reset" title="清除科目筛选"
+              data-action="click->filter-form#clearGroup">×</button>
+    </div>
+  </fieldset>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">阶段</legend>
+    <div class="filter mt-2" role="group" aria-label="阶段筛选">
+      <% @filter_phases.each do |value, label| %>
+        <%= check_box_tag "q[phase_in][]", value, @selected_phases.include?(value.to_s),
+              id: "klass_phase_filter_#{value}", class: "btn btn-sm", aria: { label: label },
+              data: { action: "change->filter-form#submit" } %>
+      <% end %>
+      <button type="button" class="btn btn-sm btn-square filter-reset" title="清除阶段筛选"
+              data-action="click->filter-form#clearGroup">×</button>
+    </div>
+  </fieldset>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">班型</legend>
+    <div class="filter mt-2" role="group" aria-label="班型筛选">
+      <% @filter_genres.each do |name, code| %>
+        <%= check_box_tag "q[genre_in][]", code, @selected_genres.include?(code.to_s),
+              id: "klass_genre_filter_#{code}", class: "btn btn-sm", aria: { label: name },
+              data: { action: "change->filter-form#submit" } %>
+      <% end %>
+      <button type="button" class="btn btn-sm btn-square filter-reset" title="清除班型筛选"
+              data-action="click->filter-form#clearGroup">×</button>
+    </div>
+  </fieldset>
+
+  <div class="flex items-center justify-between gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-4">
+    <span class="text-xs text-base-content/40">勾选即筛选；「×」清除对应条件。</span>
+    <% if @filter_active %>
+      <%# 只清空筛选条件，保留当前查看的学期 %>
+      <%= link_to "重置", admin_semester_klasses_path(q: { semester_id_eq: @semester&.id }), class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  </div>
+<% end %>

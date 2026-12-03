@@ -59,6 +59,7 @@ class Admin::SemesterKlassesController < AdminController
     @total_courses = @sks.sum { |sk| sk.times.to_i }
     @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }
     @grade_groups = @sks.group_by(&:grade).sort_by { |grade, _| grade.level }
+    set_klass_filter_options
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
 
@@ -328,6 +329,47 @@ class Admin::SemesterKlassesController < AdminController
   def klass_search_params
     q = params[:q]
     q.respond_to?(:except) ? q.except(:semester_id_eq) : q
+  end
+
+  # 筛选栏只列出当前学期、当前用户可见班级里实际出现的年级 / 科目 / 班型 / 阶段 / 教师
+  def set_klass_filter_options
+    option_scope = visible_klasses(SemesterKlass.where(
+      campuse_id: Current.campuse.id,
+      semester_id: @semester&.id,
+    ))
+    present_genres = option_scope.distinct.pluck(:genre)
+    present_phases = option_scope.distinct.pluck(:phase)
+
+    @filter_grades = Current.campuse.grades.where(id: option_scope.select(:grade_id)).order(:level)
+    @filter_subjects = Current.campuse.subjects.where(id: option_scope.select(:subject_id)).order(:id)
+    @filter_genres = SemesterKlass::GENRE_MAP.select { |_, code| present_genres.include?(code) }
+    @filter_phases = SemesterKlass::PHASE_MAP.select { |value, _| present_phases.include?(value) }
+    @filter_teachers = Current.campuse.teachers
+      .where(id: option_scope.where.not(teacher_id: nil).select(:teacher_id))
+      .includes(:subject).order(:name)
+
+    @selected_grade_ids = selected_filter_values(:grade_id_in)
+    @selected_subject_ids = selected_filter_values(:subject_id_in)
+    @selected_genres = selected_filter_values(:genre_in)
+    @selected_phases = selected_filter_values(:phase_in)
+    @filter_active = klass_filter_active?
+  end
+
+  def selected_filter_values(key)
+    q = params[:q]
+    q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
+    return [] unless q.is_a?(Hash)
+
+    Array(q[key.to_s]).map(&:to_s)
+  end
+
+  # 学期切换不算「筛选」，避免重置时把用户刚切到的历史学期跳回当前学期
+  def klass_filter_active?
+    q = params[:q]
+    q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
+    return false unless q.is_a?(Hash)
+
+    q.except("semester_id_eq").values.any?(&:present?)
   end
 
   # 班级详情页上下文；考勤行流式替换只需 set_klass_row_context

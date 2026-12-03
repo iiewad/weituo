@@ -917,14 +917,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       teacher: sk.teacher, genre: "JY", seq: 1, times: 2, phase: 2
     )
 
-    get admin_semester_klasses_path(q: { phase_eq: 2 })
+    get admin_semester_klasses_path(q: { phase_in: [ 2 ] })
 
     assert_response :success
-    assert_select "select[name='q[phase_eq]'] option[selected][value='2']", text: "第二阶段"
+    assert_select "input[name='q[phase_in][]'][value='2'][checked]"
     names = Nokogiri::HTML(response.body).css("a.wt-surface p.text-base.font-semibold").map { |p| p.text.strip }
     assert_equal [ phase_two.name ], names.select { |name| name.match?(/\A(一期|二期)7数/) }
 
-    get admin_semester_klasses_path(q: { genre_eq: "TG" })
+    get admin_semester_klasses_path(q: { genre_in: [ "TG" ] })
     names = Nokogiri::HTML(response.body).css("a.wt-surface p.text-base.font-semibold").map { |p| p.text.strip }
     assert_not_includes names, phase_two.name
     assert_includes names, sk.name
