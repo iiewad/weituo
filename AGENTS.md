@@ -14,6 +14,7 @@ This file provides guidance to the AI agent when working with code in this repos
 - Dev server: `bin/dev` (starts Rails plus the Tailwind watcher via `Procfile.dev`; new styles will not appear without the watcher).
 - Full local checks: `bin/ci` (see `config/ci.rb`: rubocop, bundler-audit, importmap audit, brakeman, `bin/rails test`, and test-env `db:seed:replant`).
 - Tests: `bin/rails test` (Minitest + `fixtures :all`). Single test: `bin/rails test test/models/semester_test.rb` or `bin/rails test test/models/semester_test.rb:18`. Authenticated controller tests use `sign_in_as(users(:one))` from `test/test_helpers/session_test_helper.rb`.
+- System test (AI): `docs/system_test_guide.md` holds the role/permission matrix, test data baseline and the per-module cases; `bin/rails ai_test:create_accounts` (idempotent, aborts in production unless `ALLOW_AI_TEST_ACCOUNTS=1`) creates the `ai_*` accounts with password `password` after `db:seed`.
 - Done bar: before calling a change done, run the relevant test files (e.g. `bin/rails test test/models/reservation_test.rb`) and `bin/rubocop`; the full `bin/rails test` suite is slow — run it only when asked, and the full `bin/ci` only when asked.
 - Lint: `bin/rubocop` — style is rubocop-rails-omakase defaults, no overrides (`.rubocop.yml` only inherits the gem config).
 - Security checks: `bin/bundler-audit`, `bin/importmap audit`, `bin/brakeman`.
