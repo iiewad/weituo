@@ -206,8 +206,10 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     ks = klass_students(:ks_2)
     target = semester_klasses(:sk_math_3)
     course = courses(:sk_2_course_1)
-    course.update!(start_date: Date.current)
+    later_course = courses(:sk_2_course_2)
+    [ course, later_course ].each { |row| row.update!(start_date: Date.current) }
     attendance = course.attendances.create!(klass_student: ks, status: "normal")
+    later_attendance = later_course.attendances.create!(klass_student: ks, status: "absent")
     target.courses.find_by!(seq: 1).update!(start_date: Date.current)
 
     put transfer_batch_admin_semester_klass_klass_students_path(sk),
@@ -215,7 +217,9 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_semester_klass_path(sk)
     assert_match "已将 1 名学员转出到 #{target.name}", flash[:notice]
-    assert_equal "transfer", attendance.reload.status
+    # 原班已录入的考勤保留，只记录转出目标
+    assert_equal "normal", attendance.reload.status
+    assert_equal "absent", later_attendance.reload.status
     assert_equal target.id, attendance.transfer_target_klass_id
     assert_equal "transfer", ks.reload.status
     target_ks = target.klass_students.find_by!(student_id: ks.student_id)

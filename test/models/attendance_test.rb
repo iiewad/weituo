@@ -60,19 +60,25 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_nil courses(:sk_1_course_3).attendances.find_by(klass_student: klass_students(:ks_1))
   end
 
-  test "mark transfer only cascades to later started courses" do
+  test "mark transfer preserves existing later attendance and only fills missing rows" do
     course = courses(:sk_1_course_1)
     later = courses(:sk_1_course_2)
     course.start!
     later.start!
     attendance = attendance_for(course)
+    attendance_for(later).update!(status: "absent")
 
     attendance.mark_transfer!
 
     assert_equal "transfer", attendance.status
     assert_equal "transfer", klass_students(:ks_1).reload.status
-    assert_equal "transfer", attendance_for(later).status
-    assert_nil courses(:sk_1_course_3).attendances.find_by(klass_student: klass_students(:ks_1))
+    # 已有真实考勤不被覆盖
+    assert_equal "absent", attendance_for(later).reload.status
+
+    # 转出后新开的课次才补「转出」标记
+    third = courses(:sk_1_course_3)
+    third.start!
+    assert_equal "transfer", third.attendances.find_by!(klass_student: klass_students(:ks_1)).status
   end
 
   test "a cascade failure rolls back the quit status and enrollment" do

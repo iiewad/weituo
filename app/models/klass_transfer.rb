@@ -26,7 +26,16 @@ class KlassTransfer
 
     student = @attendance.klass_student.student
     @attendance.mark_transfer!
-    @attendance.update!(marked_by: @actor, transfer_target_klass_id: @target.id)
+    # 发起转出的那一行如果是真实考勤，恢复原状态；转出点通过 transfer_target_klass_id 保留，
+    # 原班级历史考勤不被「转」覆盖。转入前的「入」行没有真实考勤，仍保留 transfer。
+    previous = @attendance.reload.status_before_transfer
+    restorable = previous.present? && Attendance::RESTORABLE_BEFORE_TRANSFER.include?(previous)
+    @attendance.update!(
+      marked_by: @actor,
+      transfer_target_klass_id: @target.id,
+      status: restorable ? previous : @attendance.status,
+      status_before_transfer: restorable ? nil : @attendance.status_before_transfer
+    )
     student.join_klass(@target, course_seq: entry_seq, mark_previous_absent: false, reinstate: true, transfer_from: @source_sk)
     student.mark_transferred_in_attendances(@target, before_seq: entry_seq)
     student

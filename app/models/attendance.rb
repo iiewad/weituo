@@ -77,14 +77,13 @@ class Attendance < ApplicationRecord
           student_id: klass_student.student_id
         )
         ks.mark_transfer! if ks && ks.status.in?([ "in", "out" ])
-        # 只同步已开课课次；未开课课次等开课时再按报名状态生成
+        # 只给没有考勤记录的后续已开课课次补「转出」标记；
+        # 已有真实考勤（正常 / 缺课 / 请假 / 补课 / 退课）的行保留原记录，不覆盖。
         course.semester_klass.courses.where("seq > ? AND start_date IS NOT NULL", course.seq).each do |c|
           attendance = c.attendances.find_or_create_by!(klass_student: klass_student)
-          next if attendance.status == "transfer"
+          next unless attendance.previously_new_record?
 
-          # 自动补出来的空行没有真实考勤，不记快照
-          snapshot = attendance.previously_new_record? ? nil : attendance.status
-          attendance.update!(status: "transfer", status_before_transfer: snapshot)
+          attendance.update!(status: "transfer")
         end
       end
       # transfer_in 也允许转出：学员在转入班入班课次之前反向转回原班时，

@@ -7,7 +7,7 @@
 | 操作 | 业务含义 | `KlassStudent` 报名 | 考勤 `Attendance` | 能否撤销 |
 | --- | --- | --- | --- | --- |
 | 入班 | 学员加入班级 | 新建 `in` | 入班课次前补 `absent`，之后已开课次 `normal` | 移出后可在「已移出学员」恢复 |
-| 转出（转班） | 从当前班转到同年级另一个班 | 当前班 `transfer`，目标班 `in` | 当前班 `transfer`，目标班入班前 `transfer_in`、入班起正常 | 不能直接撤销；到目标班「反向转出」回原班 |
+| 转出（转班） | 从当前班转到同年级另一个班 | 当前班 `transfer`，目标班 `in` | 当前班保留已录入考勤，仅用 `transfer_target_klass_id` 标记转出点；目标班入班前 `transfer_in`、入班起正常 | 不能直接撤销；到目标班「反向转出」回原班 |
 | 反向转出（转回） | 从转入班回到原班 | 转入班 `transfer`，原班 `in` | 原班恢复真实考勤；转入班的行保留 `transfer` / `transfer_in` | 可再次转出，来回转班不会丢考勤 |
 | 退课 | 学员不再上这个班 | `out` | 所选课次开始级联 `quit` | 班级底部「撤销」可恢复最近一段退课 |
 | 移出 | 把学员从班级名单里拿掉（归档） | 设置 `archived_at`，状态不变 | 不改动，历史全部保留 | 「已移出学员」里点「恢复」 |
@@ -39,7 +39,7 @@ flowchart LR
 | `archived_at` | `klass_students` | 非空即「已移出」，默认查询（`.active`）会排除 |
 | `transfer_source_klass_id` | `klass_students` | 转入时记录来源班，用于转入行提示「由 X 转入」 |
 | `transfer_in_seq` | `klass_students` | 转入时的入班课次，之后补开课时据此生成 `transfer_in` |
-| `transfer_target_klass_id` | `attendances` | 转出时记录去了哪个班，原班名单据此提示回班路径 |
+| `transfer_target_klass_id` | `attendances` | 转出时记录去了哪个班，同时作为原班的转出点；原班名单据此提示回班路径 |
 | `status_before_transfer` | `attendances` | 转出覆盖前的真实考勤快照，反向转回时用于恢复 |
 | `course_id` / `student_id` / `source_semester_klass_id` | `makeup_attendances` | 跨班补课：补课课次、学员、学员原班（同一课次唯一） |
 
@@ -94,8 +94,8 @@ stateDiagram-v2
 
 执行 `KlassTransfer#call` 后：
 
-1. 源班所选课次的考勤 → `transfer`，同时把该行转出前的真实状态记进 `status_before_transfer`。
-2. 源班该课次之后**已开课**的课次 → `transfer`（同样记录快照）；未开课课次不动，之后开课时按报名状态生成。
+1. 源班所选课次的考勤保留真实状态（正常 / 缺课 / 事假 / 病假 / 补课 / 退课），只在该行写入 `transfer_target_klass_id` 作为转出点。
+2. 源班该课次之后**已开课**的课次：已有真实考勤的行原样保留；只有没有考勤记录的行补 `transfer`。未开课课次不动，之后开课时按报名状态生成。
 3. 源班报名 → `transfer`，学员仍留在源班名单，显示在「转出 / 退课学员」里。
 4. 计算目标班入班课次（见第 3 节），目标班报名新建或恢复为 `in`，写入来源班与入班课次。
 5. 目标班入班课次之前、已开课的课次 → `transfer_in`；入班课次及之后已开课的课次 → `normal`。
@@ -109,7 +109,7 @@ stateDiagram-v2
 - 原班入班课次之前、已开课的课次：
   - 如果有真实考勤（正常 / 缺课 / 事假 / 病假 / 补课 / 退课），**按转出前快照恢复原状态**；
   - 没有真实考勤的缺口才标记 `transfer_in`。
-- 原班曾因转出被改成 `transfer` 的课次，不会一律变成「转入」；实际出勤过的课次会恢复成「正常」等原状态。
+- 原班真实考勤不再因转出被改成 `transfer`；反向转回时入班课次之前有真实考勤的保持原状，只有没有真实考勤的缺口才标记 `transfer_in`。
 - 转入班这边按常规转出处理：报名变 `transfer`，所选课次及之后的已开课次变 `transfer`。
 - 可以从转入班**尚未实际就读的「转入」课次**反向转出（例如转入班只开了第 1 课，第 1 课显示「入」）。这表示学员在入班前就离开转入班，不会被判为状态不符跳过。
 

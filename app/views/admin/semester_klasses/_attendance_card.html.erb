@@ -33,7 +33,8 @@
     <span class="badge badge-soft badge-<%= @attendance.badge_class %> badge-xs shrink-0"><%= @attendance.status_name %></span>
   </div>
 
-  <% if @attendance.transfer? %>
+  <% transfer_point = @semester_klass_student.transfer? && @attendance.transfer_target_klass_id.present? %>
+  <% if @attendance.transfer? || transfer_point %>
     <% if @semester_klass_student.transfer? %>
       <p class="text-[11px] leading-snug text-base-content/50">
         已转出，不可撤销；如需回班，请在转入的班级勾选学员后点「转出」转回本班。

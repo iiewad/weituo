@@ -659,6 +659,29 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "已转入 #{target.name}", response.body
   end
 
+  test "show preserves source attendance after a real transfer and still names the target" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    target = semester_klasses(:sk_math_3)
+    course = sk.courses.find_by!(seq: 1)
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student: ks, status: "normal")
+    target.courses.find_by!(seq: 1).update!(start_date: Date.current)
+
+    put transfer_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ ks.id ], course_id: course.id, target_semester_klass_id: target.id }
+
+    assert_equal "normal", attendance.reload.status
+    assert_equal target.id, attendance.transfer_target_klass_id
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_match "已转入 #{target.name}", response.body
+    assert_select "li", text: /第 1 课起/
+    assert_select "span.badge", text: "转出"
+  end
+
   test "show does not offer rejoin for a transferred attendance card" do
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)

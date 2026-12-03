@@ -17,6 +17,9 @@
           <span class="block text-[11px] font-normal text-base-content/40"><%= ks.student.identity_suffix %></span>
         <% end %>
       </div>
+      <% if ks.transfer? %>
+        <span class="badge badge-soft badge-neutral badge-xs shrink-0">转出</span>
+      <% end %>
       <% if @next_semester.present? && ks.status == "in" %>
         <% if @placed_student_ids.include?(ks.student_id) %>
           <span class="shrink-0 text-success" role="img" aria-label="已进班"

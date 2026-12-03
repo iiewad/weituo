@@ -345,16 +345,20 @@ class Admin::SemesterKlassesController < AdminController
     @left_klass_students = @klass_students.reject { |klass_student| klass_student.status == "in" }
     @leave_attendance_by_klass_student = Attendance
       .joins(:course)
-      .where(klass_student_id: @left_klass_students.map(&:id), status: %w[quit transfer])
+      .where(klass_student_id: @left_klass_students.map(&:id))
+      .where(
+        "attendances.status IN (?) OR attendances.transfer_target_klass_id IS NOT NULL",
+        Attendance.statuses.values_at("quit", "transfer")
+      )
       .includes(:course)
       .order("courses.seq")
       .group_by(&:klass_student_id)
       .transform_values(&:first)
-    # 转出提示取最近一条带目标班的转出记录；只有发起转出的那一行带指针，级联行没有
+    # 转出提示取带目标班指针的那一行；发起转出的真实考勤会保留原状态，不再靠 status=transfer 识别
     transfer_student_ids = @left_klass_students.select(&:transfer?).map(&:id)
     @transfer_target_by_klass_student = Attendance
       .joins(:course)
-      .where(klass_student_id: transfer_student_ids, status: "transfer")
+      .where(klass_student_id: transfer_student_ids)
       .where.not(transfer_target_klass_id: nil)
       .includes(:transfer_target_klass)
       .order("courses.seq DESC")
