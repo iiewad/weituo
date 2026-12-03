@@ -15,9 +15,12 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     assert_equal %w[
       get_context get_referral_overview get_referral_records export_referral_report
       search_students get_student_profile get_student_attendance
-      list_classes get_class_detail get_class_attendance get_student_schedule export_class_attendance get_teacher_workload
-      get_attendance_summary get_absentees get_makeup_summary
+      list_classes get_class_detail get_class_attendance export_class_attendance
+      list_courses get_course_attendance get_student_schedule get_teacher_workload
+      get_attendance_summary get_absentees list_attendances get_makeup_summary
       get_reservation_details list_student_exclusions
+      list_semesters list_grade_subjects list_day_schools list_campus_users
+      list_teachers get_teacher_detail
     ], names
   end
 
@@ -219,6 +222,81 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     row = body.dig("data", "rows").find { |item| item["course_id"] == course.id }
     assert_equal "normal", row["status"]
     assert_equal 1, body.dig("data", "summary", "counts", "normal")
+  end
+
+  test "course list and course attendance expose dates and statuses" do
+    klass = semester_klasses(:sk_math_2)
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    Attendance.create!(course:, klass_student: klass_students(:ks_2), status: "normal")
+
+    list = tool_payload(rpc("tools/call", params: {
+      name: "list_courses", arguments: { semester_klass_id: klass.id }
+    }))
+    assert_equal 16, list.dig("data", "course_count")
+    list_row = list.dig("data", "rows").find { |item| item["course_id"] == course.id }
+    assert_equal Date.current.iso8601, list_row["date"]
+    assert_equal 1, list_row.dig("attendance", "counts", "normal")
+
+    detail = tool_payload(rpc("tools/call", params: {
+      name: "get_course_attendance", arguments: { course_id: course.id }
+    }))
+    assert_equal 1, detail.dig("data", "summary", "counts", "normal")
+    detail_row = detail.dig("data", "rows").find { |item| item["student_id"] == students(:student_7_1).id }
+    assert_equal "normal", detail_row["status"]
+    assert_equal "正常", detail_row["status_label"]
+  end
+
+  test "attendance detail filters by status and summarizes" do
+    klass = semester_klasses(:sk_math_2)
+    absent_course = courses(:sk_2_course_2)
+    absent_course.update!(start_date: Date.current)
+    Attendance.create!(course: absent_course, klass_student: klass_students(:ks_2), status: "absent")
+
+    body = tool_payload(rpc("tools/call", params: {
+      name: "list_attendances", arguments: { semester_klass_id: klass.id, status: "absent" }
+    }))
+    assert_equal 1, body.dig("data", "summary", "total")
+    assert_equal 1, body.dig("data", "rows").size
+    assert_equal "缺课", body.dig("data", "rows", 0, "status_label")
+    assert_equal students(:student_7_1).id, body.dig("data", "rows", 0, "student_id")
+  end
+
+  test "school configuration tools expose semesters, grade subjects, day schools and users" do
+    semesters_body = tool_payload(rpc("tools/call", params: { name: "list_semesters", arguments: {} }))
+    assert_equal 3, semesters_body.dig("data", "semesters").size
+    assert_equal semesters(:semester_current).id, semesters_body.dig("data", "current_semester_id")
+
+    configs = tool_payload(rpc("tools/call", params: {
+      name: "list_grade_subjects", arguments: { semester_id: semesters(:semester_current).id }
+    }))
+    assert_equal 2, configs.dig("data", "rows").size
+    assert_equal 16, configs.dig("data", "rows").find { |row| row["grade_id"] == grades(:grade_7).id }["times"]
+
+    schools = tool_payload(rpc("tools/call", params: { name: "list_day_schools", arguments: {} }))
+    assert_equal 30, schools.dig("data", "rows", 0, "student_count")
+
+    users = tool_payload(rpc("tools/call", params: { name: "list_campus_users", arguments: {} }))
+    assert_equal 2, users.dig("data", "rows").size
+    admin_row = users.dig("data", "rows").find { |row| row["user_id"] == users(:one).id }
+    assert_equal "超级管理员", admin_row["role_label"]
+    assert_not admin_row.key?("password_digest")
+  end
+
+  test "teacher list and detail reflect current semester workload" do
+    list = tool_payload(rpc("tools/call", params: { name: "list_teachers", arguments: {} }))
+    assert_equal 4, list.dig("data", "teacher_count")
+    row = list.dig("data", "rows").find { |item| item["teacher_id"] == teachers(:math_teacher_1).id }
+    assert_equal 2, row["class_count"]
+    assert_equal 1, row["active_student_count"]
+
+    detail = tool_payload(rpc("tools/call", params: {
+      name: "get_teacher_detail", arguments: { teacher_id: teachers(:math_teacher_1).id }
+    }))
+    assert_equal 2, detail.dig("data", "summary", "class_count")
+    assert_equal 32, detail.dig("data", "summary", "course_total")
+    assert detail.dig("data", "classes").any? { |item| item["semester_klass_id"] == semester_klasses(:sk_math_2).id }
+    assert_equal 32, detail.dig("data", "courses").size
   end
 
   test "export_class_attendance returns a signed download link" do

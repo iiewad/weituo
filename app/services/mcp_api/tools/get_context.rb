@@ -9,6 +9,8 @@ module McpApi
       class << self
         def execute(context, **)
           data = {
+            school: { id: context.campuse.school_id, name: context.campuse.school&.name },
+            campus: { id: context.campuse.id, name: context.campuse.name },
             default_semester_id: context.semester&.id,
             semesters: context.campuse.semesters.order(seq: :desc).map do |semester|
               { id: semester.id, name: semester.name, seq: semester.seq, current: semester.current }

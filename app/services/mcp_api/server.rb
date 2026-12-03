@@ -23,14 +23,23 @@ module McpApi
       Tools::ListClasses,
       Tools::GetClassDetail,
       Tools::GetClassAttendance,
-      Tools::GetStudentSchedule,
       Tools::ExportClassAttendance,
+      Tools::ListCourses,
+      Tools::GetCourseAttendance,
+      Tools::GetStudentSchedule,
       Tools::GetTeacherWorkload,
       Tools::GetAttendanceSummary,
       Tools::GetAbsentees,
+      Tools::ListAttendances,
       Tools::GetMakeupSummary,
       Tools::GetReservationDetails,
-      Tools::ListStudentExclusions
+      Tools::ListStudentExclusions,
+      Tools::ListSemesters,
+      Tools::ListGradeSubjects,
+      Tools::ListDaySchools,
+      Tools::ListCampusUsers,
+      Tools::ListTeachers,
+      Tools::GetTeacherDetail
     ].freeze
 
     REPORT_INSTRUCTIONS = <<~TEXT.freeze
