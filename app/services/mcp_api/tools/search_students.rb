@@ -3,11 +3,13 @@ module McpApi
     class SearchStudents < Base
       tool_name "search_students"
       title "搜索学员"
-      description "按姓名、年级和当前学期报名状态搜索学员。只返回姓名、年级、日校和状态，不返回手机、监护人、住址或备注。"
+      description "按姓名、年级、日校和当前学期报名状态搜索学员。只返回姓名、年级、日校、管理人和状态，不返回手机、监护人、住址或备注。"
       input_schema(
         properties: {
           name: { type: "string", description: "姓名模糊搜索" },
+          student_id: { type: "integer", description: "按学员 id 精确查询" },
           grade_ids: { type: "array", items: { type: "integer" }, description: "限定年级 id" },
+          day_school_id: { type: "integer", description: "限定日校 id" },
           status: {
             type: "string", enum: %w[all in_class out_class not_in_class deleted],
             description: "当前学期报名状态：在班 / 有退课 / 未入班 / 已删除；默认 all"
@@ -19,12 +21,19 @@ module McpApi
       )
 
       class << self
-        def execute(context, name: nil, grade_ids: nil, status: nil, page: nil, per_page: nil, **)
+        def execute(context, name: nil, student_id: nil, grade_ids: nil, day_school_id: nil, status: nil, page: nil, per_page: nil, **)
           context.require_capability!(:manage_students, message: "无权限查看学员")
 
           warnings = []
           effective_grades = context.effective_grade_ids(grade_ids, warnings:)
           scope = context.access.editable_students(Student).where(grade_id: effective_grades)
+          scope = scope.where(id: student_id) if student_id.present?
+          if day_school_id.present?
+            day_school = context.campuse.day_schools.find_by(id: day_school_id)
+            raise McpApi::Error.new("日校不存在或不属于当前校区") unless day_school
+
+            scope = scope.where(day_school_id: day_school.id)
+          end
           status = status.to_s
           status = "all" unless %w[all in_class out_class not_in_class deleted].include?(status)
 
@@ -44,6 +53,9 @@ module McpApi
           rows = scope.includes(:grade, :day_school).order(:grade_id, :name).to_a
           slice, pagination = McpApi::Presenter.paginate(rows, page:, per_page:)
           status_map = statuses_for(context, slice.map(&:id))
+          managers = GradeDirectorAssignment.for_students(
+            slice.map(&:id), campuse: context.campuse, semester: context.semester
+          )
 
           mapped = slice.map do |student|
             {
@@ -52,6 +64,7 @@ module McpApi
               grade_id: student.grade_id,
               grade: student.grade&.name,
               day_school: student.day_school&.name,
+              manager: managers[student.id]&.name,
               status: student.deleted_at ? "deleted" : (status_map[student.id] || "not_in_class"),
               deleted: student.deleted_at.present?
             }
@@ -60,7 +73,10 @@ module McpApi
           McpApi::Presenter.payload(
             context,
             { students: mapped },
-            filters: { name: name.presence, grade_ids: effective_grades.presence, status: },
+            filters: {
+              name: name.presence, student_id:, day_school_id:,
+              grade_ids: effective_grades.presence, status:
+            },
             pagination:, warnings:
           )
         end

@@ -17,11 +17,16 @@ module McpApi
           student = context.access.editable_students(Student).includes(:grade, :day_school, :in_semester).find_by(id: student_id)
           raise McpApi::Error.new("学员不存在或无权访问", code: "not_found") unless student
 
+          manager = GradeDirectorAssignment.for_students(
+            [ student.id ], campuse: context.campuse, semester: context.semester
+          )[student.id]
+
           data = {
             student: {
               student_id: student.id, name: student.identity_label,
               grade_id: student.grade_id, grade: student.grade&.name,
               day_school: student.day_school&.name,
+              manager: manager&.name,
               in_semester: student.in_semester&.name,
               deleted: student.deleted_at.present?,
               created_at: student.created_at.iso8601

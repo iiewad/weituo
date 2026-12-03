@@ -11,7 +11,7 @@
 ## 1. 接入前准备
 
 - 统计报表：`https://wt.bcxs.work/mcp`（9 个工具）
-- 运营数据：`https://wt.bcxs.work/mcp/operations`（15 个工具：推荐、学员、班级、考勤、预留明细、排除名单）
+- 运营数据：`https://wt.bcxs.work/mcp/operations`（18 个工具：推荐、学员、班级、班级考勤、学员课表、考勤、预留明细、排除名单）
 - 传输协议：**Streamable HTTP**（无状态；不要选 SSE）
 - 认证方式：`Authorization: Bearer wtmcp_...`
 - 两个入口共用同一个令牌；令牌绑定「账号 + 当前校区」，只读，权限与网页一致。
@@ -20,8 +20,8 @@
 
 | 角色 | 可用能力 |
 |---|---|
-| 超级管理员 / 管理员 | 统计报表 9 个工具 + 运营数据 15 个工具、导出 |
-| 年级主任 | 班级预留、未预留名单、预留管道、学员与班级查询、考勤汇总；统计总表 / 分类名单 / 趋势 / 推荐 / 导出会被拒绝 |
+| 超级管理员 / 管理员 | 统计报表 9 个工具 + 运营数据 18 个工具、导出 |
+| 年级主任 | 班级预留、未预留名单、预留管道、学员与班级查询、班级考勤明细、学员课表、考勤汇总；统计总表 / 分类名单 / 趋势 / 推荐 / 导出会被拒绝 |
 
 ---
 
@@ -248,11 +248,14 @@ curl -i https://wt.bcxs.work/mcp \
 | `get_referral_overview` | `period`、`grade_id` | 推荐总数、推荐人数、本月新增、人均、Top 10 推荐人、被推荐学员年级分布 |
 | `get_referral_records` | `period`、`grade_id`、`name`、`page`、`per_page` | 推荐人 / 被推荐学员、双方年级、推荐时间 |
 | `export_referral_report` | `period`、`grade_id`、`name` | 15 分钟签名下载链接 |
-| `search_students` | `name`、`grade_ids`、`status`、`page`、`per_page` | 学员 id、姓名、年级、日校、当前学期状态 |
-| `get_student_profile` | `student_id` | 基本情况、当前班级、历史班级、出勤汇总、预留、排除、推荐关系 |
+| `search_students` | `name`、`student_id`、`grade_ids`、`day_school_id`、`status`、`page`、`per_page` | 学员 id、姓名、年级、日校、管理人、当前学期状态 |
+| `get_student_profile` | `student_id` | 基本情况（含管理人）、当前班级、历史班级、出勤汇总、预留、排除、推荐关系 |
 | `get_student_attendance` | `student_id`、`semester_id`、`page`、`per_page` | 各状态次数、班级出勤率、最近缺课 |
-| `list_classes` | `semester_id`、`grade_id`、`subject_id`、`teacher_id`、`genre` | 班级、教师、在班人数、课次进度、预留率 |
-| `get_class_detail` | `semester_klass_id`、`page`、`per_page` | 班级信息、课次、在班名单与状态 |
+| `get_student_schedule` | `student_id`、`semester_id`、`page`、`per_page` | 各班级课次日期 / 是否开课 / 考勤状态、跨班补课记录 |
+| `list_classes` | `semester_id`、`grade_id`、`subject_id`、`teacher_id`、`genre`、`phase`、`keyword` | 班级、阶段、归属管理人、教师、在班人数、课次进度、预留率 |
+| `get_class_detail` | `semester_klass_id`、`status`、`page`、`per_page` | 班级信息、课次、名单（年级 / 日校 / 报名状态） |
+| `get_class_attendance` | `semester_klass_id`、`course_id`、`student_id`、`page`、`per_page` | 课次列表、学员×课次考勤矩阵、课次 / 班级出勤汇总、跨班补课 |
+| `export_class_attendance` | `semester_klass_id` | 单个班级考勤表 xlsx 的 15 分钟签名下载链接 |
 | `get_teacher_workload` | `semester_id`、`grade_ids` | 教师班级数、去重学员数、课次进度 |
 | `get_attendance_summary` | `semester_id`、`grade_id`、`semester_klass_id` | 各状态次数、出勤率 |
 | `get_absentees` | `semester_klass_id`、`course_id` | 缺课 / 事假 / 病假学员与课次 |
@@ -305,6 +308,8 @@ curl -i https://wt.bcxs.work/mcp \
 - 「张同学现在在哪些班？出勤怎么样？」
 - 「哪些班还没开课？王老师这学期带了多少人？」
 - 「这个班最近缺课最多的是谁？」
+- 「这个班每节课的考勤怎么样？谁缺课最多？」
+- 「张同学这学期有哪些课、最近一次课是什么时候？」
 
 Agent 会按固定工具链调用；不需要手工拼参数。
 

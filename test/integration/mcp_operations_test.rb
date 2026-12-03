@@ -15,7 +15,7 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     assert_equal %w[
       get_context get_referral_overview get_referral_records export_referral_report
       search_students get_student_profile get_student_attendance
-      list_classes get_class_detail get_teacher_workload
+      list_classes get_class_detail get_class_attendance get_student_schedule export_class_attendance get_teacher_workload
       get_attendance_summary get_absentees get_makeup_summary
       get_reservation_details list_student_exclusions
     ], names
@@ -161,6 +161,81 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     }))
     assert_equal "approved", exclusions.dig("data", "rows", 0, "status")
     assert_equal students(:student_7_1).id, exclusions.dig("data", "rows", 0, "student_id")
+  end
+
+  test "class attendance exposes the per-course matrix and makeup rows" do
+    klass = semester_klasses(:sk_math_2)
+    student = students(:student_7_1)
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    Attendance.create!(course:, klass_student: klass_students(:ks_2), status: "absent")
+
+    body = tool_payload(rpc("tools/call", params: {
+      name: "get_class_attendance", arguments: { semester_klass_id: klass.id }
+    }))
+    row = body.dig("data", "students").find { |item| item["student_id"] == student.id }
+    assert row
+    cell = row["statuses"].find { |item| item["course_id"] == course.id }
+    assert_equal "absent", cell["status"]
+    assert_equal "缺课", cell["status_label"]
+    assert_equal 1, body.dig("data", "summary", "counts", "absent")
+    assert_equal 1, body.dig("data", "courses").find { |item| item["course_id"] == course.id }["counts"]["absent"]
+  end
+
+  test "class attendance lists cross-class makeup records" do
+    source_klass = semester_klasses(:sk_math_2)
+    target_klass = semester_klasses(:sk_math_3)
+    students(:student_7_2).join_klass(source_klass)
+    ks = KlassStudent.find_by!(student_id: students(:student_7_2).id, semester_klass_id: source_klass.id)
+
+    source_course = courses(:sk_2_course_1)
+    source_course.update!(start_date: Date.current)
+    Attendance.create!(course: source_course, klass_student: ks, status: "absent")
+
+    target_course = courses(:sk_3_course_1)
+    target_course.update!(start_date: Date.current)
+    MakeupAttendance.create!(
+      semester_klass: target_klass, course: target_course,
+      student: students(:student_7_2), source_course:
+    )
+
+    body = tool_payload(rpc("tools/call", params: {
+      name: "get_class_attendance", arguments: { semester_klass_id: target_klass.id }
+    }))
+    assert_equal 1, body.dig("data", "makeup_attendances").size
+    assert_equal source_klass.name, body.dig("data", "makeup_attendances", 0, "source_klass")
+  end
+
+  test "student schedule lists courses with status and makeup records" do
+    student = students(:student_7_1)
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    Attendance.create!(course:, klass_student: klass_students(:ks_2), status: "normal")
+
+    body = tool_payload(rpc("tools/call", params: {
+      name: "get_student_schedule", arguments: { student_id: student.id }
+    }))
+    assert_equal 16, body.dig("data", "rows").size
+    row = body.dig("data", "rows").find { |item| item["course_id"] == course.id }
+    assert_equal "normal", row["status"]
+    assert_equal 1, body.dig("data", "summary", "counts", "normal")
+  end
+
+  test "export_class_attendance returns a signed download link" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+
+    payload = tool_payload(rpc("tools/call", params: {
+      name: "export_class_attendance", arguments: { semester_klass_id: semester_klasses(:sk_math_2).id }
+    }))
+    url = payload.dig("data", "download_url")
+    assert_match %r{/mcp/downloads/}, url
+
+    get mcp_download_path(url.split("/").last)
+    assert_response :success
+    assert response.body.start_with?("PK")
+  ensure
+    Rails.cache = original_cache
   end
 
   test "export_referral_report returns a signed download link" do
