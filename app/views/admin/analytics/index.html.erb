@@ -123,7 +123,7 @@
     <tbody>
       <% @recent_visits.each do |visit| %>
         <tr>
-          <td class="whitespace-nowrap text-xs text-base-content/60"><%= visit.started_at&.strftime("%Y-%m-%d %H:%M") %></td>
+          <td class="whitespace-nowrap text-xs text-base-content/60"><%= visit.started_at&.in_time_zone(Admin::AnalyticsController::BEIJING)&.strftime("%Y-%m-%d %H:%M") %></td>
           <td class="whitespace-nowrap"><%= visit.user&.name || "未登录" %></td>
           <td class="whitespace-nowrap text-xs text-base-content/70"><%= visit.browser.presence || "—" %></td>
           <td class="whitespace-nowrap text-xs text-base-content/70"><%= visit.device_type.presence || "—" %></td>
@@ -145,7 +145,7 @@
     <tbody>
       <% @recent_events.each do |event| %>
         <tr>
-          <td class="whitespace-nowrap text-xs text-base-content/60"><%= event.time&.strftime("%Y-%m-%d %H:%M") %></td>
+          <td class="whitespace-nowrap text-xs text-base-content/60"><%= event.time&.in_time_zone(Admin::AnalyticsController::BEIJING)&.strftime("%Y-%m-%d %H:%M") %></td>
           <td class="whitespace-nowrap"><%= event.user&.name || "—" %></td>
           <td class="whitespace-nowrap"><span class="badge badge-sm badge-ghost"><%= event.name %></span></td>
           <td class="max-w-80 truncate text-xs text-base-content/60" title="<%= event.properties.to_json %>"><%= event.properties.to_json %></td>
@@ -192,4 +192,4 @@
   </div>
 <% end %>
 
-<p class="mt-4 text-xs text-base-content/50">口径：按账号所属学校统计；同一账号跨校区切换不区分校区。IP 已掩码，事件属性仅含编号与计数，不含个人信息。</p>
+<p class="mt-4 text-xs text-base-content/50">口径：按账号所属学校统计；同一账号跨校区切换不区分校区；时间均为北京时间。IP 已掩码，事件属性仅含编号与计数，不含个人信息。</p>

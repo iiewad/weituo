@@ -37,6 +37,25 @@ class Admin::AnalyticsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "外校账号"
   end
 
+  test "shows visit and event times in Beijing time" do
+    travel_to Time.utc(2026, 1, 2, 3, 0) do
+      visit = Ahoy::Visit.create!(
+        visit_token: "v-test-3", visitor_token: "visitor-test-3",
+        user: users(:one), started_at: Time.utc(2026, 1, 1, 20, 30)
+      )
+      Ahoy::Event.create!(
+        visit: visit, user: users(:one), name: "创建班级",
+        properties: {}, time: Time.utc(2026, 1, 1, 21, 5)
+      )
+
+      get admin_analytics_path
+
+      assert_response :success
+      assert_includes response.body, "2026-01-02 04:30"
+      assert_includes response.body, "2026-01-02 05:05"
+    end
+  end
+
   test "manager cannot view analytics" do
     sign_in_as users(:two)
 
