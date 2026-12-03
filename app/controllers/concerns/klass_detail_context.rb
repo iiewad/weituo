@@ -15,6 +15,7 @@ module KlassDetailContext
         klass_student_id: @klass_students.map(&:id)
       ).includes(:marked_by, :course, :klass_student)
         .index_by { |attendance| [ attendance.course_id, attendance.klass_student_id ] }
+      set_makeup_source_context
       @next_semester = @sk.semester.related_next_semester
       # 「下学期已就读」只查一次，reserve_students 直接复用
       @placed_student_ids = @sk.next_semester_placed_student_ids(next_semester: @next_semester)
@@ -29,6 +30,15 @@ module KlassDetailContext
       @transfer_target_counts = KlassStudent.active.where(
         semester_klass_id: @transfer_target_klasses.map(&:id), status: "in"
       ).group(:semester_klass_id).count
+    end
+
+    # 源班视角：哪些课次已被学员在外班补课，用于在缺课格上显示「外补」标记
+    def set_makeup_source_context
+      @makeup_by_source_cell = MakeupAttendance
+        .where(source_semester_klass_id: @sk.id)
+        .where.not(source_course_id: nil)
+        .includes(:semester_klass, :course)
+        .group_by { |record| [ record.source_course_id, record.student_id ] }
     end
 
     # 考勤格下拉共用：班级页一次传全班学员，单格流式替换只传当前学员

@@ -17,6 +17,12 @@ class Admin::AttendancesController < AdminController
       .find(params[:id])
     status = params[:status].to_s
 
+    student_id = @attendance.klass_student&.student_id
+    if student_id && MakeupAttendance.exists?(source_course_id: @course.id, student_id: student_id)
+      redirect_to attendance_page_path, alert: "该课次已在外班补课，考勤不可修改"
+      return
+    end
+
     unless MARKABLE_STATUSES.include?(status)
       message = status == "transfer" ? "转出请在转出抽屉中选择目标班级" : "未知的考勤状态"
       redirect_to attendance_page_path, alert: message
@@ -53,6 +59,7 @@ class Admin::AttendancesController < AdminController
         if STREAMABLE_STATUSES.include?(status) && attendance_cell_partial
           # 桌面端只替换当前格子，按单个学员加载转出上下文，避免重算整张考勤矩阵
           set_transfer_context(student_ids: [ @attendance.klass_student.student_id ])
+          set_makeup_source_context
           render turbo_stream: [
             turbo_stream.replace(
               "attendance_cell_#{@attendance.klass_student_id}_#{@course.id}",

@@ -10,9 +10,15 @@
     </div>
   </div>
 
-  <span class="m-status m-status--<%= mobile_status_style(attendance) %>"><%= mobile_status_label(attendance) %></span>
+  <% makeup_records = (@makeup_by_source_cell || {})[[ @course.id, ks.student_id ]] %>
+  <% external_makeup = attendance && MakeupAttendance::SOURCE_STATUSES.include?(attendance.status) && makeup_records.present? %>
+  <span class="m-status m-status--<%= mobile_status_style(attendance) %>">
+    <%= mobile_status_label(attendance) %><% if external_makeup %> · 外补<% end %>
+  </span>
 
-  <% if attendance.nil? %>
+  <% if external_makeup %>
+    <button type="button" class="m-attendance-row__action" disabled>外补已登记</button>
+  <% elsif attendance.nil? %>
     <button type="button" class="m-attendance-row__action" disabled>未录入</button>
   <% elsif allowed.empty? %>
     <button type="button" class="m-attendance-row__action" disabled>

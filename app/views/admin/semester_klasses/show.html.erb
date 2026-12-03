@@ -118,17 +118,32 @@
             <th class="whitespace-nowrap text-center">
               <span class="block">第 <%= course.seq %> 课</span>
               <% if course.started? %>
-                <button type="button"
-                        class="mx-auto mt-0.5 block cursor-pointer rounded px-1 text-[10px] font-normal normal-case tracking-normal text-base-content/40 underline decoration-dotted underline-offset-2 hover:bg-base-300 hover:text-primary"
-                        title="修改开课日期" aria-label="修改第 <%= course.seq %> 课开课日期"
-                        data-course-date-target="trigger" data-action="course-date#open"
-                        data-course-date-url="<%= reschedule_admin_semester_klass_course_path(@sk, course) %>"
-                        data-course-date-seq="<%= course.seq %>"
-                        data-course-date-current="<%= course.start_date.iso8601 %>"
-                        data-course-date-current-label="<%= course.start_date.strftime("%Y-%m-%d") %>"
-                        data-course-date-later-seqs="<%= @courses.select { |c| c.started? && c.seq > course.seq }.map(&:seq).join(",") %>">
-                  <%= course.start_date.strftime("%m-%d") %>
-                </button>
+                <div class="flex items-center justify-center gap-1">
+                  <button type="button"
+                          class="cursor-pointer rounded px-1 text-[10px] font-normal normal-case tracking-normal text-base-content/40 underline decoration-dotted underline-offset-2 hover:bg-base-300 hover:text-primary"
+                          title="修改开课日期" aria-label="修改第 <%= course.seq %> 课开课日期"
+                          data-course-date-target="trigger" data-action="course-date#open"
+                          data-course-date-url="<%= reschedule_admin_semester_klass_course_path(@sk, course) %>"
+                          data-course-date-seq="<%= course.seq %>"
+                          data-course-date-current="<%= course.start_date.iso8601 %>"
+                          data-course-date-current-label="<%= course.start_date.strftime("%Y-%m-%d") %>"
+                          data-course-date-later-seqs="<%= @courses.select { |c| c.started? && c.seq > course.seq }.map(&:seq).join(",") %>">
+                    <%= course.start_date.strftime("%m-%d") %>
+                  </button>
+                  <% if @makeup_editable && @makeup_candidates_by_course.fetch(course.id, []).any? %>
+                    <button type="button"
+                            class="flex h-4 w-4 items-center justify-center rounded-full border border-base-300 text-base-content/40 transition hover:border-primary hover:text-primary"
+                            title="登记第 <%= course.seq %> 课外班补课"
+                            aria-label="登记第 <%= course.seq %> 课外班补课"
+                            data-action="attendance-select#openMakeup"
+                            data-makeup-course-id="<%= course.id %>"
+                            data-makeup-course-label="第 <%= course.seq %> 课（<%= course.start_date.strftime("%m-%d") %>）">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                      </svg>
+                    </button>
+                  <% end %>
+                </div>
               <% else %>
                 <span class="mt-0.5 block text-[10px] font-normal normal-case tracking-normal text-base-content/40">未开课</span>
               <% end %>
@@ -139,6 +154,37 @@
       <tbody>
         <% @klass_students.each do |ks| %>
           <%= render "admin/semester_klasses/attendance_row", ks: ks %>
+        <% end %>
+        <% @makeup_records_by_student.each do |_student_id, records| %>
+          <% student = records.first.student %>
+          <tr class="bg-base-200/30" data-attendance-search-target="row"
+              data-search-text="<%= [ student.name, student.identity_suffix ].compact.join(" ") %>">
+            <td class="text-center">
+              <span class="badge badge-soft badge-success badge-xs" title="补课学员（未加入本班）">补</span>
+            </td>
+            <th class="sticky left-0 z-10 bg-base-200/30 font-medium">
+              <div class="whitespace-nowrap">
+                <span class="block"><%= student.name %></span>
+                <% if student.identity_suffix.present? %>
+                  <span class="block text-[11px] font-normal text-base-content/40"><%= student.identity_suffix %></span>
+                <% end %>
+                <span class="block text-[10px] font-normal text-base-content/40">
+                  补课 · 来自 <%= records.first.source_semester_klass.name %>
+                </span>
+              </div>
+            </th>
+            <% @courses.each do |course| %>
+              <td class="text-center">
+                <% record = records.find { |item| item.course_id == course.id } %>
+                <% if record %>
+                  <span class="badge badge-soft badge-success badge-xs"
+                        title="补课：<%= record.source_semester_klass.name %>">补</span>
+                <% else %>
+                  <span class="text-base-content/20">—</span>
+                <% end %>
+              </td>
+            <% end %>
+          </tr>
         <% end %>
         <tr class="hidden" data-attendance-search-target="empty">
           <td colspan="<%= @courses.size + 2 %>" class="py-8 text-center text-sm text-base-content/50">没有匹配的学员</td>
@@ -157,6 +203,7 @@
 <%= render "admin/semester_klasses/reserve_modal" %>
 <%= render "admin/semester_klasses/remove_modal" %>
 <%= render "admin/semester_klasses/quit_modal" %>
+<%= render "admin/semester_klasses/makeup_modal" %>
 <%= render "admin/semester_klasses/course_date_drawer" %>
 </div>
 

@@ -8,7 +8,8 @@ export default class extends Controller {
     "reserveModal", "removeModal", "quitModal",
     "reserveList", "reserveEmpty", "reserveSubmit", "reserveSkipped",
     "removeList", "removeSubmit", "quitList", "quitSubmit",
-    "transferToggle", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter"
+    "transferToggle", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter",
+    "makeupModal", "makeupCourseId", "makeupCourseLabel", "makeupStudent", "makeupEmpty", "makeupSubmit"
   ]
 
   connect() {
@@ -73,6 +74,35 @@ export default class extends Controller {
     this.renderList(this.quitListTarget, selected)
     if (this.hasQuitSubmitTarget) this.quitSubmitTarget.disabled = selected.length === 0
     this.quitModalTarget.showModal()
+  }
+
+  openMakeup(event) {
+    if (!this.hasMakeupModalTarget) return
+
+    const courseId = event?.currentTarget?.dataset.makeupCourseId || ""
+    const courseLabel = event?.currentTarget?.dataset.makeupCourseLabel || "—"
+    if (this.hasMakeupCourseIdTarget) this.makeupCourseIdTarget.value = courseId
+    if (this.hasMakeupCourseLabelTarget) this.makeupCourseLabelTarget.textContent = courseLabel
+
+    if (this.hasMakeupStudentTarget) {
+      const select = this.makeupStudentTarget
+      select.value = ""
+      Array.from(select.options).forEach((option) => {
+        if (!option.value) return
+        const courseIds = (option.dataset.courseIds || "").split(",")
+        const matched = courseId !== "" && courseIds.includes(courseId)
+        option.hidden = !matched
+        option.disabled = !matched
+      })
+    }
+
+    const available = this.hasMakeupStudentTarget
+      ? Array.from(this.makeupStudentTarget.options).filter((option) => option.value && !option.disabled).length
+      : 0
+    if (this.hasMakeupEmptyTarget) this.makeupEmptyTarget.classList.toggle("hidden", available > 0)
+    if (this.hasMakeupSubmitTarget) this.makeupSubmitTarget.disabled = available === 0
+
+    this.makeupModalTarget.showModal()
   }
 
   openTransfer(event) {

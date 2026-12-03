@@ -31,6 +31,7 @@ Rails.application.routes.draw do
           put :transfer_batch
         end
       end
+      resources :makeup_attendances, only: [ :create, :destroy ]
       resources :courses do
         member do
           put :start, to: "courses#start"

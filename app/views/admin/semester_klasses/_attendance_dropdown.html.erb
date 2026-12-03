@@ -1,4 +1,42 @@
 <div id="attendance_cell_<%= semester_klass_student.id %>_<%= course.id %>">
+<% makeup_records = (@makeup_by_source_cell || {})[[ course.id, student.id ]] %>
+<% external_makeup = attendance && MakeupAttendance::SOURCE_STATUSES.include?(attendance.status) && makeup_records.present? %>
+<% external_makeup_title = makeup_records&.map { |record| "#{record.semester_klass.name} 第 #{record.course.seq} 课" }&.join("、") %>
+<% if external_makeup %>
+  <div class="relative inline-block" data-floating-card-target="wrapper">
+    <div tabindex="0" role="button" data-floating-card-target="trigger"
+         data-action="click->floating-card#toggle keydown->floating-card#handleTriggerKey"
+         class="badge badge-soft badge-warning badge-sm min-w-6 cursor-pointer justify-center font-semibold"
+         title="<%= attendance.status_name %> · 已在外班补课：<%= external_makeup_title %>"
+         aria-label="<%= attendance.status_name %>，已在外班补课，可取消补课记录">
+      外补
+    </div>
+
+    <div data-floating-card-target="card"
+         class="card fixed z-50 hidden w-64 flex-col gap-2.5 rounded-box border border-base-300/70 bg-base-100 p-3 shadow-xl">
+      <div>
+        <p class="text-xs font-semibold"><%= student.name %><% if student.identity_suffix.present? %> <span class="font-normal text-base-content/40"><%= student.identity_suffix %></span><% end %></p>
+        <p class="mt-0.5 text-[11px] text-base-content/50">
+          第 <%= course.seq %> 课 · 原班 <%= attendance.status_name %> · 考勤不可修改
+        </p>
+      </div>
+
+      <div class="space-y-1.5 border-t border-base-300 pt-2.5">
+        <% makeup_records.each do |record| %>
+          <div class="flex items-center justify-between gap-2">
+            <span class="min-w-0 truncate text-[11px] text-base-content/60">
+              <%= record.semester_klass.name %> · 第 <%= record.course.seq %> 课
+            </span>
+            <%= button_to "取消补课",
+                  admin_semester_klass_makeup_attendance_path(record.semester_klass, record),
+                  method: :delete, class: "btn btn-error btn-xs shrink-0",
+                  data: { turbo_confirm: "取消这条补课记录？取消后本格恢复可改考勤。" } %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% else %>
 <div class="relative inline-block" data-floating-card-target="wrapper">
   <div tabindex="0" role="button" data-floating-card-target="trigger"
        data-action="click->floating-card#toggle keydown->floating-card#handleTriggerKey"
@@ -22,6 +60,7 @@
         <%= attendance&.status_name || "未录入" %>
       </span>
     </div>
+
 
     <% if attendance.present? %>
       <% if attendance.transfer? %>
@@ -97,4 +136,5 @@
     <% end %>
   </div>
 </div>
+<% end %>
 </div>

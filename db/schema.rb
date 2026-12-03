@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -218,6 +218,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
     t.index ["transfer_source_klass_id"], name: "index_klass_students_on_transfer_source_klass_id"
   end
 
+  create_table "makeup_attendances", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "semester_klass_id", null: false
+    t.bigint "course_id", null: false
+    t.bigint "student_id", null: false
+    t.bigint "source_semester_klass_id", null: false
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "source_course_id"
+    t.index ["course_id", "student_id"], name: "index_makeup_attendances_on_course_id_and_student_id", unique: true
+    t.index ["course_id"], name: "index_makeup_attendances_on_course_id"
+    t.index ["created_by_id"], name: "index_makeup_attendances_on_created_by_id"
+    t.index ["semester_klass_id", "student_id"], name: "index_makeup_attendances_on_semester_klass_id_and_student_id"
+    t.index ["semester_klass_id"], name: "index_makeup_attendances_on_semester_klass_id"
+    t.index ["source_course_id"], name: "index_makeup_attendances_on_source_course_id"
+    t.index ["source_semester_klass_id", "source_course_id"], name: "idx_on_source_semester_klass_id_source_course_id_56f408cbcc"
+    t.index ["source_semester_klass_id"], name: "index_makeup_attendances_on_source_semester_klass_id"
+    t.index ["student_id"], name: "index_makeup_attendances_on_student_id"
+  end
+
   create_table "reservations", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "student_id", null: false
     t.bigint "semester_id", null: false
@@ -418,6 +438,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
   add_foreign_key "klass_students", "semester_klasses"
   add_foreign_key "klass_students", "semester_klasses", column: "transfer_source_klass_id", on_delete: :nullify
   add_foreign_key "klass_students", "students"
+  add_foreign_key "makeup_attendances", "courses", column: "source_course_id", on_delete: :cascade
+  add_foreign_key "makeup_attendances", "courses", on_delete: :cascade
+  add_foreign_key "makeup_attendances", "semester_klasses", column: "source_semester_klass_id", on_delete: :cascade
+  add_foreign_key "makeup_attendances", "semester_klasses", on_delete: :cascade
+  add_foreign_key "makeup_attendances", "students", on_delete: :cascade
+  add_foreign_key "makeup_attendances", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "reservations", "grades"
   add_foreign_key "reservations", "semester_klasses", column: "source_semester_klass_id", on_delete: :nullify
   add_foreign_key "reservations", "semester_klasses", on_delete: :nullify

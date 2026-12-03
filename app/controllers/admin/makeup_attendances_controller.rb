@@ -1,0 +1,29 @@
+class Admin::MakeupAttendancesController < AdminController
+  before_action -> { require_capability!(:manage_klasses, message: "无权限访问该页面") }
+
+  def create
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    course = @sk.courses.find(params[:course_id])
+    student = Student.active.where(campuse_id: @sk.campuse_id).find(params[:student_id])
+    record = MakeupAttendance.new(
+      semester_klass: @sk, course: course, student: student, created_by: Current.user
+    )
+
+    if record.save
+      redirect_to admin_semester_klass_path(@sk),
+        notice: "已登记 #{student.identity_label} 第 #{course.seq} 课补课"
+    else
+      redirect_to admin_semester_klass_path(@sk),
+        alert: "补课登记失败：#{record.errors.full_messages.join("；")}"
+    end
+  rescue ActiveRecord::RecordNotUnique
+    redirect_to admin_semester_klass_path(@sk), alert: "该学员本课次已登记补课"
+  end
+
+  def destroy
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    record = MakeupAttendance.where(semester_klass_id: @sk.id).find(params[:id])
+    record.destroy!
+    redirect_back_or_to admin_semester_klass_path(@sk), notice: "已取消补课记录"
+  end
+end

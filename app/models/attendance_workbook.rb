@@ -12,6 +12,14 @@ class AttendanceWorkbook
     course_ids = @semester_klasses.flat_map { |sk| sk.courses.map(&:id) }
     @attendances = Attendance.where(course_id: course_ids)
       .index_by { |attendance| [ attendance.course_id, attendance.klass_student_id ] }
+    @makeup_by_klass = MakeupAttendance
+      .where(semester_klass_id: @semester_klasses.map(&:id))
+      .includes(:student, :source_semester_klass)
+      .group_by(&:semester_klass_id)
+    @source_makeup_by_klass = MakeupAttendance
+      .where(source_semester_klass_id: @semester_klasses.map(&:id))
+      .where.not(source_course_id: nil)
+      .group_by(&:source_semester_klass_id)
   end
 
   def to_xlsx
@@ -28,7 +36,9 @@ class AttendanceWorkbook
           AttendanceSheet.new(
             semester_klass,
             sheet_name: sheet_name(grade, semester_klass),
-            attendances: @attendances
+            attendances: @attendances,
+            makeup_attendances: @makeup_by_klass[semester_klass.id] || [],
+            source_makeup_attendances: @source_makeup_by_klass[semester_klass.id] || []
           ).add_to(workbook, styles: styles)
         end
       end

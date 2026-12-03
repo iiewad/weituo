@@ -340,6 +340,7 @@ class Admin::SemesterKlassesController < AdminController
       semester_id: @sk.semester_id,
     )).includes(:grade, :subject, :teacher)
     set_klass_row_context
+    set_makeup_context
     @archived_klass_students = @sk.archived_klass_students.includes(:student).order(archived_at: :desc).to_a
     # 开课需按顺序：工具栏只提供下一个未开课课次
     @next_course = @courses.find { |course| !course.started? }
@@ -374,6 +375,68 @@ class Admin::SemesterKlassesController < AdminController
     set_grade_subject_times_defaults
     set_grade_director_options
     @new_class_candidates = new_class_candidates
+  end
+
+  # 跨班补课：先选本班课次，再从「原班该课次已标缺课 / 事假 / 病假」的学员里选人。
+  # 补课记录不属于本班报名。
+  def set_makeup_context
+    @makeup_records = MakeupAttendance
+      .where(semester_klass_id: @sk.id)
+      .includes(:student, :source_semester_klass)
+      .order(:student_id, :course_id)
+      .to_a
+    @makeup_records_by_student = @makeup_records.group_by(&:student_id)
+    @makeup_editable = campuse_writable_klasses.exists?(id: @sk.id)
+    @makeup_candidates_by_course = Hash.new { |hash, key| hash[key] = [] }
+    @makeup_course_ids_by_student = Hash.new { |hash, key| hash[key] = [] }
+    @makeup_source_by_student = {}
+    @makeup_students = []
+    return unless @makeup_editable
+
+    host_courses_by_seq = @courses.select(&:started?).index_by(&:seq)
+    return if host_courses_by_seq.empty?
+
+    enrolled_student_ids = @sk.klass_students.where(status: "in").pluck(:student_id).to_set
+    Attendance
+      .joins(:course, klass_student: :semester_klass)
+      .where(status: MakeupAttendance::SOURCE_STATUSES)
+      .where(klass_students: { status: "in", archived_at: nil })
+      .where(semester_klasses: {
+        campuse_id: @sk.campuse_id,
+        semester_id: @sk.semester_id,
+        grade_id: @sk.grade_id,
+        subject_id: @sk.subject_id,
+        genre: @sk.genre
+      })
+      .where.not(klass_students: { semester_klass_id: @sk.id })
+      .where.not(courses: { start_date: nil })
+      .includes(:course, klass_student: [ :student, :semester_klass ])
+      .each do |attendance|
+        host_course = host_courses_by_seq[attendance.course.seq]
+        student = attendance.klass_student.student
+        next if host_course.blank? || enrolled_student_ids.include?(student.id)
+
+        @makeup_candidates_by_course[host_course.id] << student.id
+        @makeup_course_ids_by_student[student.id] << host_course.id
+        @makeup_source_by_student[student.id] ||= attendance.klass_student.semester_klass
+      end
+
+    @makeup_candidates_by_course.each_value(&:uniq!)
+    @makeup_course_ids_by_student.each_value(&:uniq!)
+
+    # 已经登记过本次补课的学员不再出现在该课次的候选里
+    registered_by_course = @makeup_records.group_by(&:course_id)
+      .transform_values { |records| records.map(&:student_id).to_set }
+    @makeup_candidates_by_course.each do |course_id, student_ids|
+      student_ids.reject! { |student_id| registered_by_course[course_id]&.include?(student_id) }
+    end
+    @makeup_course_ids_by_student.each do |student_id, course_ids|
+      course_ids.reject! { |course_id| registered_by_course[course_id]&.include?(student_id) }
+    end
+
+    candidate_ids = @makeup_course_ids_by_student.select { |_student_id, course_ids| course_ids.any? }.keys
+    @makeup_students = Student.where(id: candidate_ids)
+      .includes(:grade).order(:name, :name_seq).to_a
   end
 
   # 开班 / 复制时只列出当前校区的教师，科目按教师所属科目分组

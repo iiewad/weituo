@@ -1,0 +1,143 @@
+require "test_helper"
+
+class Admin::MakeupAttendancesControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    sign_in_as users(:one)
+    @source = semester_klasses(:sk_math_2)
+    @host = semester_klasses(:sk_math_3)
+    @student = students(:student_7_1)
+    @source_ks = klass_students(:ks_2)
+    @source_course = @source.courses.find_by!(seq: 1)
+    @host_course = @host.courses.find_by!(seq: 1)
+    @source_course.start!
+    @host_course.start!
+    @source_attendance = @source_course.attendances.find_by!(klass_student_id: @source_ks.id)
+    @source_attendance.mark_absent!
+  end
+
+  test "create registers a makeup for the missed source lesson" do
+    assert_difference -> { MakeupAttendance.count }, 1 do
+      post admin_semester_klass_makeup_attendances_path(@host),
+        params: { student_id: @student.id, course_id: @host_course.id }
+    end
+
+    assert_redirected_to admin_semester_klass_path(@host)
+    assert_match "已登记", flash[:notice]
+    assert_equal "absent", @source_attendance.reload.status
+    assert_equal @source, MakeupAttendance.last.source_semester_klass
+  end
+
+  test "create rejects a source lesson that is still normal" do
+    @source_attendance.mark_normal!
+
+    assert_no_difference -> { MakeupAttendance.count } do
+      post admin_semester_klass_makeup_attendances_path(@host),
+        params: { student_id: @student.id, course_id: @host_course.id }
+    end
+
+    assert_match "不是缺课 / 事假 / 病假", flash[:alert]
+  end
+
+  test "create rejects a student outside the same class scope" do
+    other = Student.create!(name: "跨班补课失败", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+
+    assert_no_difference -> { MakeupAttendance.count } do
+      post admin_semester_klass_makeup_attendances_path(@host),
+        params: { student_id: other.id, course_id: @host_course.id }
+    end
+
+    assert_match "补课登记失败", flash[:alert]
+  end
+
+  test "show renders the makeup student as an extra row" do
+    MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+
+    get admin_semester_klass_path(@host)
+
+    assert_response :success
+    assert_select "tr", text: /补课 · 来自 #{Regexp.escape(@source.name)}/
+  end
+
+  test "show offers the plus entry only on courses with eligible students" do
+    get admin_semester_klass_path(@host)
+
+    assert_response :success
+    assert_select "button[data-makeup-course-id='#{@host_course.id}']"
+  end
+
+  test "source class shows an external makeup mark with a cancel action" do
+    record = MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+
+    get admin_semester_klass_path(@source)
+
+    assert_response :success
+    cell = "#attendance_cell_#{@source_ks.id}_#{@source_course.id}"
+    assert_select "#{cell} .badge", text: "外补"
+    assert_select "#{cell} [data-floating-card-target='trigger']"
+    assert_select "#{cell} form[action='#{admin_semester_klass_makeup_attendance_path(@host, record)}']"
+    assert_select "#{cell} form[action*='/mark']", count: 0
+  end
+
+  test "source class external makeup cell cannot be marked" do
+    MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+
+    put mark_admin_semester_klass_course_attendance_path(@source, @source_course, @source_attendance),
+      params: { status: "normal" }
+
+    assert_redirected_to admin_semester_klass_path(@source)
+    assert_match "已在外班补课", flash[:alert]
+    assert_equal "absent", @source_attendance.reload.status
+  end
+
+  test "source class cell becomes editable after the makeup record is removed" do
+    record = MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+    record.destroy!
+
+    put mark_admin_semester_klass_course_attendance_path(@source, @source_course, @source_attendance),
+      params: { status: "normal" }
+
+    assert_equal "normal", @source_attendance.reload.status
+  end
+
+  test "source class shows the external mark for a leave makeup" do
+    @source_attendance.mark_sick_leave!
+    MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+
+    get admin_semester_klass_path(@source)
+
+    assert_response :success
+    assert_select ".badge", text: "外补"
+  end
+
+  test "source class export uses the external makeup label" do
+    MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+
+    get export_attendance_admin_semester_klass_path(@source)
+
+    assert_response :success
+    workbook = Zip::File.open_buffer(StringIO.new(response.body))
+    strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
+    assert_match %r{<t[^>]*>外补</t>}, strings
+  end
+
+  test "destroy removes the makeup record" do
+    record = MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+
+    assert_difference -> { MakeupAttendance.count }, -1 do
+      delete admin_semester_klass_makeup_attendance_path(@host, record)
+    end
+
+    assert_redirected_to admin_semester_klass_path(@host)
+  end
+
+  test "single class export includes the makeup row" do
+    MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: @student)
+
+    get export_attendance_admin_semester_klass_path(@host)
+
+    assert_response :success
+    workbook = Zip::File.open_buffer(StringIO.new(response.body))
+    strings = workbook.read("xl/sharedStrings.xml").force_encoding("UTF-8")
+    assert_includes strings, "补课 · 来自 #{@source.name}"
+  end
+end

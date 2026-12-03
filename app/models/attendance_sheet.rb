@@ -10,10 +10,11 @@ class AttendanceSheet
     "sick_leave" => "FEF3C7",
     "quit" => "E2E8F0",
     "transfer" => "E2E8F0",
-    "transfer_in" => "E2E8F0"
+    "transfer_in" => "E2E8F0",
+    "external_makeup" => "DBEAFE"
   }.freeze
 
-  LEGEND = "√ 正常 · 补 补课 · 缺 缺课 · 事 事假 · 病 病假 · 退 退课 · 转 转出 · 入 转入"
+  LEGEND = "√ 正常 · 补 补课 · 外补 外班补课 · 缺 缺课 · 事 事假 · 病 病假 · 退 退课 · 转 转出 · 入 转入"
 
   def self.build_styles(workbook)
     styles = workbook.styles
@@ -38,7 +39,7 @@ class AttendanceSheet
     }
   end
 
-  def initialize(semester_klass, sheet_name: nil, attendances: nil)
+  def initialize(semester_klass, sheet_name: nil, attendances: nil, makeup_attendances: nil, source_makeup_attendances: nil)
     @semester_klass = semester_klass
     @sheet_name = sheet_name
     @courses = if semester_klass.courses.loaded?
@@ -54,6 +55,16 @@ class AttendanceSheet
     @active_count = @klass_students.count { |klass_student| klass_student.status == "in" }
     @attendances = attendances || Attendance.where(course_id: @courses.map(&:id))
       .index_by { |attendance| [ attendance.course_id, attendance.klass_student_id ] }
+    @makeup_by_student = (makeup_attendances || MakeupAttendance
+      .where(semester_klass_id: semester_klass.id)
+      .includes(:student, :source_semester_klass)
+      .to_a)
+      .group_by(&:student_id)
+    @source_makeup_by_cell = (source_makeup_attendances || MakeupAttendance
+      .where(source_semester_klass_id: semester_klass.id)
+      .where.not(source_course_id: nil)
+      .to_a)
+      .group_by { |record| [ record.source_course_id, record.student_id ] }
   end
 
   def add_to(workbook, styles: nil)
@@ -102,8 +113,10 @@ class AttendanceSheet
 
           if course.started?
             if attendance
-              values << attendance.status_label
-              cell_styles << (styles[:status][attendance.status] || styles[:cell])
+              external_makeup = attendance.status.in?(MakeupAttendance::SOURCE_STATUSES) &&
+                @source_makeup_by_cell[[ course.id, klass_student.student_id ]].present?
+              values << (external_makeup ? "外补" : attendance.status_label)
+              cell_styles << (external_makeup ? (styles[:status]["external_makeup"] || styles[:cell]) : (styles[:status][attendance.status] || styles[:cell]))
             else
               values << "—"
               cell_styles << styles[:cell]
@@ -111,6 +124,24 @@ class AttendanceSheet
           else
             values << "未开"
             cell_styles << styles[:muted]
+          end
+        end
+
+        sheet.add_row(values, style: cell_styles)
+      end
+
+      @makeup_by_student.each_value do |records|
+        record = records.first
+        values = [ "#{record.student.identity_label}（补课 · 来自 #{record.source_semester_klass.name}）" ]
+        cell_styles = [ styles[:name] ]
+
+        @courses.each do |course|
+          if records.any? { |item| item.course_id == course.id }
+            values << "补"
+            cell_styles << (styles[:status]["filled"] || styles[:cell])
+          else
+            values << "—"
+            cell_styles << styles[:cell]
           end
         end
 
@@ -129,9 +160,10 @@ class AttendanceSheet
       end
       sheet.column_widths(18, *Array.new(@courses.size, 9))
 
-      return if @klass_students.empty?
+      row_count = @klass_students.size + @makeup_by_student.size
+      return if row_count.zero?
 
-      data_end_row = DATA_START_ROW + @klass_students.size - 1
+      data_end_row = DATA_START_ROW + row_count - 1
       sheet.auto_filter = "A#{HEADER_ROW}:#{last_column}#{data_end_row}"
     end
 
