@@ -27,6 +27,7 @@ Rails.application.routes.draw do
         end
         collection do
           delete :remove_batch
+          delete :purge_batch
           put :quit_batch
           put :transfer_batch
         end

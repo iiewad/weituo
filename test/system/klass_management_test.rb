@@ -94,6 +94,47 @@ class KlassManagementTest < ApplicationSystemTestCase
     assert_text "已移出学员"
   end
 
+  test "已开课的班级不能移出学员" do
+    sign_in
+    sk = semester_klasses(:sk_math_2)
+    sk.courses.find_by!(seq: 1).update!(start_date: Date.current)
+    visit admin_semester_klass_path(sk)
+
+    find("input[data-attendance-select-target='rowCheckbox'][value='#{students(:student_7_1).id}']").check
+
+    remove_button = find("button[data-attendance-select-target='removeButton']")
+    assert remove_button.disabled?, "已开课后移出按钮应保持禁用"
+    assert_includes remove_button["title"], "不能移出学员"
+
+    delete_button = find("button[data-attendance-select-target='transferButton']")
+    assert_not delete_button.disabled?, "已开课后应改用转出"
+  end
+
+  test "管理员可以硬删除班级学员" do
+    sign_in
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    visit admin_semester_klass_path(sk)
+
+    find("input[data-attendance-select-target='rowCheckbox'][value='#{students(:student_7_1).id}']").check
+    click_button "硬删除"
+
+    within("dialog#purge-modal") do
+      assert_text "永久删除"
+      click_button "确认硬删除"
+    end
+
+    assert_text "已硬删除 1 名学员"
+    assert_nil KlassStudent.find_by(id: ks.id)
+  end
+
+  test "非管理员看不到硬删除入口" do
+    sign_in(name: "user2")
+    visit admin_semester_klass_path(semester_klasses(:sk_math_2))
+
+    assert_no_selector "button[data-attendance-select-target='purgeButton']"
+  end
+
   test "开班搜索不到学员时可以快速添加并直接选中" do
     sign_in
     visit admin_semester_klasses_path

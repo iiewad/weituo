@@ -5,9 +5,10 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = [
     "rowCheckbox", "selectAll", "count", "reserveButton", "removeButton", "quitButton", "transferButton",
-    "reserveModal", "removeModal", "quitModal",
+    "purgeButton",
+    "reserveModal", "removeModal", "quitModal", "purgeModal",
     "reserveList", "reserveEmpty", "reserveSubmit", "reserveSkipped",
-    "removeList", "removeSubmit", "quitList", "quitSubmit",
+    "removeList", "removeSubmit", "quitList", "quitSubmit", "purgeList", "purgeSubmit",
     "transferToggle", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter",
     "makeupModal", "makeupCourseId", "makeupCourseLabel", "makeupStudent", "makeupEmpty", "makeupSubmit"
   ]
@@ -36,8 +37,13 @@ export default class extends Controller {
     if (this.hasReserveButtonTarget) {
       this.reserveButtonTarget.disabled = !selected.some((checkbox) => checkbox.dataset.reserveEligible === "true")
     }
-    if (this.hasRemoveButtonTarget) this.removeButtonTarget.disabled = selected.length === 0
+    if (this.hasRemoveButtonTarget) {
+      // 已开课的班级名单以考勤为准，不能移出学员，改用退课 / 转出
+      const removeAvailable = this.removeButtonTarget.dataset.removeAvailable !== "false"
+      this.removeButtonTarget.disabled = !removeAvailable || selected.length === 0
+    }
     if (this.hasQuitButtonTarget) this.quitButtonTarget.disabled = selected.length === 0
+    if (this.hasPurgeButtonTarget) this.purgeButtonTarget.disabled = selected.length === 0
     if (this.hasTransferButtonTarget) {
       // 未开课的班级没有可选的转出课次，转出保持禁用，学员改走「移出」
       const transferAvailable = this.transferButtonTarget.dataset.transferAvailable !== "false"
@@ -69,6 +75,13 @@ export default class extends Controller {
     this.renderList(this.removeListTarget, selected)
     if (this.hasRemoveSubmitTarget) this.removeSubmitTarget.disabled = selected.length === 0
     this.removeModalTarget.showModal()
+  }
+
+  openPurge() {
+    const selected = this.selected()
+    this.renderList(this.purgeListTarget, selected)
+    if (this.hasPurgeSubmitTarget) this.purgeSubmitTarget.disabled = selected.length === 0
+    this.purgeModalTarget.showModal()
   }
 
   openQuit() {

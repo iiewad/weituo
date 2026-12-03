@@ -76,6 +76,30 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert other.reload.archived_at.present?
   end
 
+  test "remove_batch refuses to remove students once the class has started" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    sk.courses.find_by!(seq: 1).update!(start_date: Date.current)
+
+    delete remove_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "本班已有开课记录，不能移出学员", flash[:alert]
+    assert_nil ks.reload.archived_at
+  end
+
+  test "destroy refuses to remove a student once the class has started" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    sk.courses.find_by!(seq: 1).update!(start_date: Date.current)
+
+    delete admin_semester_klass_klass_student_path(sk, ks)
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "本班已有开课记录，不能移出学员", flash[:alert]
+    assert_nil ks.reload.archived_at
+  end
+
   test "remove_batch with no selection archives nothing" do
     sk = semester_klasses(:sk_math_2)
 
@@ -84,6 +108,47 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_semester_klass_path(sk)
     assert_match "请选择要移出的学员", flash[:alert]
     assert_nil klass_students(:ks_2).reload.archived_at
+  end
+
+  test "purge_batch hard deletes the enrollment and its attendances for admins" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    attendance = course.attendances.create!(klass_student: ks, status: "normal")
+
+    assert_difference -> { KlassStudent.unscoped.count }, -1 do
+      delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已硬删除 1 名学员", flash[:notice]
+    assert_not Attendance.exists?(attendance.id)
+  end
+
+  test "purge_batch also deletes an archived enrollment" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    ks.archive!
+
+    assert_difference -> { KlassStudent.unscoped.count }, -1 do
+      delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
+    end
+
+    assert_match "已硬删除 1 名学员", flash[:notice]
+  end
+
+  test "purge_batch is limited to admins" do
+    sign_in_as users(:two)
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+
+    assert_no_difference -> { KlassStudent.unscoped.count } do
+      delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
+    end
+
+    assert_redirected_to root_path
+    assert_match "只有超级管理员可以执行此操作", flash[:alert]
   end
 
   test "quit_batch quits the selected students from the chosen course" do

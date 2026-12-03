@@ -67,9 +67,13 @@
           <div class="join">
             <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
                     data-attendance-select-target="reserveButton" data-action="attendance-select#openReserve" disabled>预留</button>
+            <%# 未开课班级只能移出；已开课班级名单以考勤为准，只能退课 / 转出 %>
+            <% removal_available = @courses.none?(&:started?) %>
             <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
-                    data-attendance-select-target="removeButton" data-action="attendance-select#openRemove" disabled>移出</button>
-            <%# 未开课班级没有可选的转出课次，转出不可用，请直接使用「移出」 %>
+                    data-attendance-select-target="removeButton" data-action="attendance-select#openRemove"
+                    data-remove-available="<%= removal_available %>"
+                    title="<%= "本班已有开课记录，不能移出学员，请改用「退课」或「转出」" unless removal_available %>"
+                    disabled>移出</button>
             <% transfer_available = @courses.any?(&:started?) %>
             <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
                     data-attendance-select-target="transferButton" data-action="attendance-select#openTransfer"
@@ -81,6 +85,13 @@
                     disabled>转出</button>
             <button type="button" class="btn btn-sm btn-outline join-item whitespace-nowrap"
                     data-attendance-select-target="quitButton" data-action="attendance-select#openQuit" disabled>退课</button>
+            <% if access.admin? %>
+              <%# 管理员数据修正入口：连同考勤彻底删除报名，仅用于纠正错误报名 %>
+              <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
+                      data-attendance-select-target="purgeButton" data-action="attendance-select#openPurge"
+                      title="仅管理员：永久删除所选学员在本班的报名与考勤，不可恢复"
+                      disabled>硬删除</button>
+            <% end %>
           </div>
         <% end %>
         <% if @next_course %>
@@ -208,6 +219,7 @@
 <%= render "admin/semester_klasses/reserve_modal" %>
 <%= render "admin/semester_klasses/remove_modal" %>
 <%= render "admin/semester_klasses/quit_modal" %>
+<%= render "admin/semester_klasses/purge_modal" if access.admin? %>
 <%= render "admin/semester_klasses/makeup_modal" %>
 <%= render "admin/semester_klasses/course_date_drawer" %>
 <%# 考勤格浮层：整表共用一张卡片，点击格子时由 attendance-card 控制器按需填充 %>
