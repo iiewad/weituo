@@ -23,10 +23,12 @@ class StatementReport
       end
   end
 
-  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, apply_exclusions: true)
+  # include_rosters: false 时只算人数与预留率，跳过名单 / 原因文案的构建（列表页只用预留率）。
+  def initialize(semester_klasses, campuse:, reserve_min_attendances: nil, apply_exclusions: true, include_rosters: true)
     @semester_klasses = semester_klasses.to_a
     @campuse = campuse
     @apply_exclusions = apply_exclusions
+    @include_rosters = include_rosters
     @reserve_min_attendances = (reserve_min_attendances || campuse.reserve_min_attendances).to_i
     @semesters = campuse.semesters.to_a
     @semesters_by_id = @semesters.index_by(&:id)
@@ -74,7 +76,7 @@ class StatementReport
       # 非在班报名（退课 / 转出）也记录下来，仅用于「未预留原因」文案，不参与预留判定
       @semester_subject_enrolled_keys = Set.new
       klass_scope = SemesterKlass.where(campuse_id: @campuse.id)
-      @class_details = klass_scope.includes(:grade, :subject, :teacher).index_by(&:id)
+      @class_details = @include_rosters ? klass_scope.includes(:grade, :subject, :teacher).index_by(&:id) : {}
 
       KlassStudent.active.joins(:semester_klass)
         .where(semester_klasses: { id: klass_scope.select(:id) })
@@ -95,9 +97,13 @@ class StatementReport
           @student_semester_subject_classes[[ semester_id, subject_id, student_id ]] << semester_klass_id
         end
 
-      @student_info = Student.where(id: @active_student_ids.values.flatten.uniq)
-        .includes(:day_school)
-        .index_by(&:id)
+      @student_info = if @include_rosters
+        Student.where(id: @active_student_ids.values.flatten.uniq)
+          .includes(:day_school)
+          .index_by(&:id)
+      else
+        {}
+      end
 
       # 下一学期同科目班的实际出勤次数，用于「至少上课 N 次才计入预留」。
       # 只统计本报告班级对应的下一学期班级，避免拉入无关学期的出勤。
@@ -112,8 +118,12 @@ class StatementReport
         .count
 
       # 已登记预留表、但尚未排入下学期班级的学员：未预留原因要区分「未报」与「待分班」。
-      reservations = Reservation.where(student_id: @student_info.keys)
-      @reserved_keys = reservations.pluck(:semester_id, :subject_id, :student_id).to_set
+      @reserved_keys = if @include_rosters
+        Reservation.where(student_id: @student_info.keys)
+          .pluck(:semester_id, :subject_id, :student_id).to_set
+      else
+        Set.new
+      end
     end
 
     def study_count(student_id, semester_id, subject_id)
@@ -142,9 +152,9 @@ class StatementReport
         active_count: active_ids.size,
         reserve_count: reserve_ids.size,
         unreserved_count: unreserved_ids.size,
-        active_students: roster_entries(active_ids, reserve_ids),
-        reserve_students: reserve_entries(reserve_ids, next_semester_id, semester_klass.subject_id),
-        unreserved_students: unreserved_entries(unreserved_ids, next_semester_id, semester_klass.subject_id),
+        active_students: @include_rosters ? roster_entries(active_ids, reserve_ids) : [],
+        reserve_students: @include_rosters ? reserve_entries(reserve_ids, next_semester_id, semester_klass.subject_id) : [],
+        unreserved_students: @include_rosters ? unreserved_entries(unreserved_ids, next_semester_id, semester_klass.subject_id) : [],
         active_ids: active_ids,
         reserve_ids:
       )

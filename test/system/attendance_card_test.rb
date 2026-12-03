@@ -9,18 +9,18 @@ class AttendanceCardTest < ApplicationSystemTestCase
     course.attendances.create!(klass_student: klass_students(:ks_2), status: "normal")
 
     visit admin_semester_klass_path(sk)
-    trigger = find("[data-floating-card-target='trigger']")
+    trigger = find("[data-attendance-card-target='trigger']")
 
-    assert_no_selector "[data-floating-card-target='card']", visible: true
+    assert_no_selector "[data-attendance-card-target='card']", visible: true
     trigger.click
-    assert_selector "[data-floating-card-target='card']", visible: true
+    assert_selector "[data-attendance-card-target='card']", visible: true
     trigger.click
-    assert_no_selector "[data-floating-card-target='card']", visible: true
+    assert_no_selector "[data-attendance-card-target='card']", visible: true
 
     trigger.click
-    assert_selector "[data-floating-card-target='card']", visible: true
+    assert_selector "[data-attendance-card-target='card']", visible: true
     find("h1").click
-    assert_no_selector "[data-floating-card-target='card']", visible: true
+    assert_no_selector "[data-attendance-card-target='card']", visible: true
   end
 
   test "考勤操作卡不被表格裁切并可切换状态" do
@@ -31,9 +31,9 @@ class AttendanceCardTest < ApplicationSystemTestCase
     attendance = course.attendances.create!(klass_student: klass_students(:ks_2), status: "normal")
 
     visit admin_semester_klass_path(sk)
-    find("[data-floating-card-target='trigger']").click
+    find("[data-attendance-card-target='trigger']").click
 
-    card = find("[data-floating-card-target='card']")
+    card = find("[data-attendance-card-target='card']")
     assert card.visible?
     within(card) do
       assert_no_button "退课"
@@ -42,17 +42,17 @@ class AttendanceCardTest < ApplicationSystemTestCase
 
     hit = page.evaluate_script(<<~JS)
       (() => {
-        const card = document.querySelector("[data-floating-card-target='card']");
+        const card = document.querySelector("[data-attendance-card-target='card']");
         const rect = card.getBoundingClientRect();
         const element = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 8);
-        return element && element.closest("[data-floating-card-target='card']") ? "card" : (element ? element.className : "nil");
+        return element && element.closest("[data-attendance-card-target='card']") ? "card" : (element ? element.className : "nil");
       })()
     JS
     assert_equal "card", hit, "卡片底部不应被表格容器裁切"
 
     within(card) { click_button "缺课" }
 
-    assert_selector "[data-floating-card-target='trigger']", text: "缺"
+    assert_selector "[data-attendance-card-target='trigger']", text: "缺"
     assert attendance.reload.absent?
   end
 end

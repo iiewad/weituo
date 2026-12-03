@@ -46,7 +46,7 @@
   <% @courses.each do |course| %>
     <td class="text-center">
       <% if course.started? %>
-        <%= render "admin/semester_klasses/attendance_dropdown", semester_klass_student: ks, course: course, student: ks.student, attendance: @attendance_by_cell[[ course.id, ks.id ]] %>
+        <%= render "admin/semester_klasses/attendance_cell", semester_klass_student: ks, course: course, student: ks.student, attendance: @attendance_by_cell[[ course.id, ks.id ]] %>
       <% else %>
         <span class="text-base-content/20">—</span>
       <% end %>

@@ -43,7 +43,7 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     # 目标班页面：入班前课次格显示「入」
     visit admin_semester_klass_path(target)
     within(find("tr#klass_student_#{target_ks.id}")) do
-      assert_selector "[data-floating-card-target='trigger']", text: "入"
+      assert_selector "[data-attendance-card-target='trigger']", text: "入"
     end
   end
 

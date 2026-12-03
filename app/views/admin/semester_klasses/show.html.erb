@@ -44,7 +44,7 @@
   <span class="badge badge-outline <%= @sk.genre_badge_class %> badge-sm"><%= SemesterKlass::GENRE_MAP_REVERSE[@sk.genre] %></span>
 </div>
 
-<div data-controller="transfer-drawer attendance-select course-date floating-card">
+<div data-controller="transfer-drawer attendance-select course-date attendance-card">
 <div class="flex flex-col gap-4 lg:flex-row">
   <div class="wt-surface shrink-0 p-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-56 lg:self-start lg:overflow-y-auto">
     <p class="px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-base-content/40">班级切换</p>
@@ -210,6 +210,9 @@
 <%= render "admin/semester_klasses/quit_modal" %>
 <%= render "admin/semester_klasses/makeup_modal" %>
 <%= render "admin/semester_klasses/course_date_drawer" %>
+<%# 考勤格浮层：整表共用一张卡片，点击格子时由 attendance-card 控制器按需填充 %>
+<div data-attendance-card-target="card" data-action="turbo:submit-end->attendance-card#close"
+     class="card fixed z-50 hidden w-64 flex-col gap-2.5 rounded-box border border-base-300/70 bg-base-100 p-3 shadow-xl"></div>
 </div>
 
 <% if @left_klass_students.any? %>

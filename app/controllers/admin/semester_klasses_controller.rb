@@ -54,15 +54,12 @@ class Admin::SemesterKlassesController < AdminController
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     # 班级管理页同时展示真实在班人数，预留率必须使用同一口径，不应用排除
     @reserve_rates = StatementReport.new(
-      @sks, campuse: Current.campuse, apply_exclusions: false
+      @sks, campuse: Current.campuse, apply_exclusions: false, include_rosters: false
     ).rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
     @total_courses = @sks.sum { |sk| sk.times.to_i }
     @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }
     @grade_groups = @sks.group_by(&:grade).sort_by { |grade, _| grade.level }
-    @new_class_candidates = new_class_candidates
-    set_teacher_groups
-    set_grade_subject_times_defaults
-    set_grade_director_options
+    # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
 
   def create
@@ -345,14 +342,6 @@ class Admin::SemesterKlassesController < AdminController
     # 开课需按顺序：工具栏只提供下一个未开课课次
     @next_course = @courses.find { |course| !course.started? }
     @active_student_count = @klass_students.count { |klass_student| klass_student.status == "in" }
-    @target_semester = @next_semester
-    @active_counts = { @sk.id => @active_student_count }
-    @students_by_grade = if @next_semester
-      Student.where(campuse_id: @sk.campuse_id, grade_id: @sk.grade_id)
-        .includes(:grade).order(:name).group_by(&:grade_id)
-    else
-      {}
-    end
     @left_klass_students = @klass_students.reject { |klass_student| klass_student.status == "in" }
     @leave_attendance_by_klass_student = Attendance
       .joins(:course)
@@ -371,10 +360,7 @@ class Admin::SemesterKlassesController < AdminController
       .order("courses.seq DESC")
       .to_a
       .index_by(&:klass_student_id)
-    set_teacher_groups
-    set_grade_subject_times_defaults
-    set_grade_director_options
-    @new_class_candidates = new_class_candidates
+    # 开班 / 编辑抽屉按需加载（drawer action），这里不再预置表单用的教师、归属、年级科目配置
   end
 
   # 跨班补课：先选本班课次，再从「原班该课次已标缺课 / 事假 / 病假」的学员里选人。
@@ -382,13 +368,14 @@ class Admin::SemesterKlassesController < AdminController
   def set_makeup_context
     @makeup_records = MakeupAttendance
       .where(semester_klass_id: @sk.id)
-      .includes(:student, :source_semester_klass)
+      .includes(:student, :course, :source_semester_klass)
       .order(:student_id, :course_id)
       .to_a
     @makeup_records_by_student = @makeup_records.group_by(&:student_id)
     @makeup_editable = campuse_writable_klasses.exists?(id: @sk.id)
     @makeup_candidates_by_course = Hash.new { |hash, key| hash[key] = [] }
     @makeup_course_ids_by_student = Hash.new { |hash, key| hash[key] = [] }
+    @makeup_source_klass_ids = {}
     @makeup_source_by_student = {}
     @makeup_students = []
     return unless @makeup_editable
@@ -396,7 +383,10 @@ class Admin::SemesterKlassesController < AdminController
     host_courses_by_seq = @courses.select(&:started?).index_by(&:seq)
     return if host_courses_by_seq.empty?
 
-    enrolled_student_ids = @sk.klass_students.where(status: "in").pluck(:student_id).to_set
+    enrolled_student_ids = @klass_students.select { |klass_student| klass_student.status == "in" }
+      .map(&:student_id).to_set
+    # 只取三列：同年级 / 科目 / 班型整学期的缺课记录可能有上千行，
+    # 实例化成 AR 对象并预加载 course / student / semester_klass 的代价远大于在 Ruby 里分组。
     Attendance
       .joins(:course, klass_student: :semester_klass)
       .where(status: MakeupAttendance::SOURCE_STATUSES)
@@ -410,15 +400,15 @@ class Admin::SemesterKlassesController < AdminController
       })
       .where.not(klass_students: { semester_klass_id: @sk.id })
       .where.not(courses: { start_date: nil })
-      .includes(:course, klass_student: [ :student, :semester_klass ])
-      .each do |attendance|
-        host_course = host_courses_by_seq[attendance.course.seq]
-        student = attendance.klass_student.student
-        next if host_course.blank? || enrolled_student_ids.include?(student.id)
+      .distinct
+      .pluck("courses.seq", "klass_students.student_id", "klass_students.semester_klass_id")
+      .each do |course_seq, student_id, source_klass_id|
+        host_course = host_courses_by_seq[course_seq]
+        next if host_course.blank? || enrolled_student_ids.include?(student_id)
 
-        @makeup_candidates_by_course[host_course.id] << student.id
-        @makeup_course_ids_by_student[student.id] << host_course.id
-        @makeup_source_by_student[student.id] ||= attendance.klass_student.semester_klass
+        @makeup_candidates_by_course[host_course.id] << student_id
+        @makeup_course_ids_by_student[student_id] << host_course.id
+        @makeup_source_klass_ids[student_id] ||= source_klass_id
       end
 
     @makeup_candidates_by_course.each_value(&:uniq!)
@@ -437,6 +427,12 @@ class Admin::SemesterKlassesController < AdminController
     candidate_ids = @makeup_course_ids_by_student.select { |_student_id, course_ids| course_ids.any? }.keys
     @makeup_students = Student.where(id: candidate_ids)
       .includes(:grade).order(:name, :name_seq).to_a
+    # 来源班只给最终候选学员取，避免为整学期的缺课学员加载班级
+    source_klasses = SemesterKlass.where(id: @makeup_source_klass_ids.values_at(*candidate_ids).compact.uniq)
+      .index_by(&:id)
+    @makeup_source_by_student = candidate_ids.to_h { |student_id|
+      [ student_id, source_klasses[@makeup_source_klass_ids[student_id]] ]
+    }
   end
 
   # 开班 / 复制时只列出当前校区的教师，科目按教师所属科目分组

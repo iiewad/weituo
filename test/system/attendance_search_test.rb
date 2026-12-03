@@ -37,11 +37,12 @@ class AttendanceSearchTest < ApplicationSystemTestCase
     within(row) { find("input[data-attendance-select-target='rowCheckbox']").check }
     assert_text "已选 1 人"
 
-    within(row) { find("[data-floating-card-target='trigger']").click }
-    within(row) { click_button "缺课" }
+    within(row) { find("[data-attendance-card-target='trigger']").click }
+    # 操作卡整表共用一张，位于行外
+    click_button "缺课"
 
     # 只替换该考勤格：搜索过滤重新应用，勾选状态随行保留
-    assert_selector "tr#klass_student_#{klass_students(:ks_2).id} [data-floating-card-target='trigger']", text: "缺"
+    assert_selector "tr#klass_student_#{klass_students(:ks_2).id} [data-attendance-card-target='trigger']", text: "缺"
     assert_selector "tr[data-attendance-search-target='row']", count: 1
     assert_text "匹配 1 人"
     assert_text "已选 1 人"

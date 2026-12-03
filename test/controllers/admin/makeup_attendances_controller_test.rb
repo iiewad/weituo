@@ -73,9 +73,14 @@ class Admin::MakeupAttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     cell = "#attendance_cell_#{@source_ks.id}_#{@source_course.id}"
     assert_select "#{cell} .badge", text: "外补"
-    assert_select "#{cell} [data-floating-card-target='trigger']"
-    assert_select "#{cell} form[action='#{admin_semester_klass_makeup_attendance_path(@host, record)}']"
-    assert_select "#{cell} form[action*='/mark']", count: 0
+    assert_select "#{cell} [data-attendance-card-target='trigger']"
+    assert_select "#{cell} form", count: 0
+
+    # 取消补课的按钮在按需加载的操作卡里
+    get card_admin_semester_klass_course_attendance_path(@source, @source_course, @source_attendance)
+    assert_response :success
+    assert_select "form[action='#{admin_semester_klass_makeup_attendance_path(@host, record)}']"
+    assert_select "form[action*='/mark']", count: 0
   end
 
   test "source class external makeup cell cannot be marked" do

@@ -5,6 +5,15 @@ require "zip"
 class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   setup { sign_in_as users(:one) }
 
+  # 考勤格的操作卡按需加载：直接请求格子接口拿到浮层内容
+  def attendance_card(sk, course, klass_student)
+    attendance = course.attendances.find_by!(klass_student: klass_student)
+    get card_admin_semester_klass_course_attendance_path(sk, course, attendance)
+    assert_response :success
+    Nokogiri::HTML(response.body)
+  end
+
+
   test "index lists current semester classes grouped by grade" do
     get admin_semester_klasses_path
 
@@ -233,16 +242,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    # 缺课 / 事假 / 病假 三项排在同一行；退课 / 转出已移到工具栏 btn-group
-    assert_select "[data-floating-card-target='card'] .grid.grid-cols-3", count: 1
-    assert_select "[data-floating-card-target='card'] .grid.grid-cols-2", count: 0
-    card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
-    assert_includes card.text, "正常"
-    assert_includes card.text, "缺课"
-    assert_includes card.text, "事假"
-    assert_includes card.text, "病假"
-    assert_not_includes card.text, "退课"
-    assert_not_includes card.text, "转出"
+    # 格子只渲染状态徽标，操作卡整表共用一张、点击时才加载
+    assert_select "[data-attendance-card-target='card']", count: 1
+    assert_select "[data-attendance-card-target='card'] form", count: 0
+    assert_select "button[data-attendance-card-target='trigger'][data-card-url]", minimum: 1
     assert_select ".join .join-item[data-attendance-select-target='removeButton']", text: "移出"
     assert_select ".join .join-item[data-attendance-select-target='transferButton']", text: "转出"
     assert_select ".join .join-item[data-attendance-select-target='quitButton']", text: "退课"
@@ -252,6 +255,17 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-attendance-search-target='row'][data-search-text*='#{students(:student_7_1).name}']"
     assert_select "select#through_seq"
     assert_select "input[type='submit'][value='批量开课']"
+
+    card = attendance_card(sk, course, klass_students(:ks_2))
+    # 缺课 / 事假 / 病假 三项排在同一行；退课 / 转出已移到工具栏 btn-group
+    assert_equal 1, card.css(".grid.grid-cols-3").size
+    assert_equal 0, card.css(".grid.grid-cols-2").size
+    assert_includes card.text, "正常"
+    assert_includes card.text, "缺课"
+    assert_includes card.text, "事假"
+    assert_includes card.text, "病假"
+    assert_not_includes card.text, "退课"
+    assert_not_includes card.text, "转出"
   end
 
   test "show renders attendance content without a wrapping frame" do
@@ -286,7 +300,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(target)
 
     assert_response :success
-    # 转入格详情含来源班与入班课次
+    # 转入格的操作卡（按需加载）含来源班与入班课次
+    get card_admin_semester_klass_course_attendance_path(target, first, first.attendances.find_by!(klass_student_id: target_ks.id))
+
+    assert_response :success
     assert_match "由 #{source.name} 转入", response.body
     assert_match "第 2 课起在本班上课", response.body
   end
@@ -523,7 +540,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     other_subject = other_campuse.subjects.create!(name: "数学", code: "MATH")
     other_teacher = Teacher.create!(name: "外校老师", campuse: other_campuse, subject: other_subject)
 
-    get admin_semester_klasses_path
+    get drawer_admin_semester_klasses_path(kind: "new")
 
     assert_response :success
     assert_select "select[data-klass-times-target='teacher'] option[value='#{other_teacher.id}']", count: 0
@@ -546,7 +563,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "class form quick adds students inline without a modal" do
-    get admin_semester_klasses_path
+    get drawer_admin_semester_klasses_path(kind: "new")
 
     assert_response :success
     assert_select "[data-controller='student-multiselect'][data-student-multiselect-quick-add-url-value='#{quick_create_admin_students_path}']"
@@ -555,7 +572,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "class form exposes grade subject times for auto-fill" do
-    get admin_semester_klasses_path
+    get drawer_admin_semester_klasses_path(kind: "new")
 
     assert_response :success
     assert_select "form[data-controller='klass-times']"
@@ -650,12 +667,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     attendance = course.attendances.create!(klass_student: ks, status: "normal")
     attendance.mark_transfer!
 
-    get admin_semester_klass_path(sk)
-
-    card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
+    card = attendance_card(sk, course, ks)
     assert_includes card.text, "已转出，不可撤销"
     assert_not_includes card.text, "重新加入"
-    assert_select "form[action*='status=rejoin']", count: 0
+    assert_equal 0, card.css("form[action*='status=rejoin']").size
   end
 
   test "show leaves a historical transfer card unannotated after the student returns" do
@@ -667,9 +682,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     attendance.mark_transfer!
     ks.reload.update!(status: :in)
 
-    get admin_semester_klass_path(sk)
-
-    card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
+    card = attendance_card(sk, course, ks)
     assert_not_includes card.text, "已转出，不可撤销"
     assert_not_includes card.text, "重新加入"
   end
@@ -683,12 +696,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
+    assert_select ".join .join-item[data-attendance-select-target='quitButton']", text: "退课"
+    assert_select ".join .join-item[data-attendance-select-target='transferButton']", text: "转出"
+
+    card = attendance_card(sk, course, klass_students(:ks_2))
     assert_includes card.text, "补课销假"
     assert_not_includes card.text, "退课"
     assert_not_includes card.text, "转出"
-    assert_select ".join .join-item[data-attendance-select-target='quitButton']", text: "退课"
-    assert_select ".join .join-item[data-attendance-select-target='transferButton']", text: "转出"
   end
 
   test "show does not offer filled for quit or transferred students" do
@@ -699,12 +713,9 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     attendance = course.attendances.create!(klass_student: ks, status: "normal")
     attendance.mark_quit!
 
-    get admin_semester_klass_path(sk)
-
-    assert_response :success
-    card = Nokogiri::HTML(response.body).at_css("[data-floating-card-target='card']")
+    card = attendance_card(sk, course, ks)
     assert_includes card.text, "请在班级底部"
-    assert_select "form[action*='status=rejoin']", count: 0
+    assert_equal 0, card.css("form[action*='status=rejoin']").size
     assert_not_includes card.text, "补课销假"
   end
 
@@ -1104,6 +1115,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path
 
     assert_response :success
+    # 开班抽屉按需加载，列表页不再内联渲染全部学员
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
+
+    get drawer_admin_semester_klasses_path(kind: "new")
+
+    assert_response :success
     assert_select "[data-controller='student-multiselect'][data-student-multiselect-grade-selector-value='#klass_new_semester_klass_grade_id']"
     assert_select "input[type='search'][data-student-multiselect-target='input']"
     assert_select "input[name='join_course_seq'][value='1']"
@@ -1487,7 +1504,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "admin class form offers grade director assignment" do
-    get admin_semester_klasses_path
+    get drawer_admin_semester_klasses_path(kind: "new")
 
     assert_select "select[name='semester_klass[grade_director_id]']"
   end
@@ -1496,7 +1513,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     director = create_grade_director
     sign_in_as director
 
-    get admin_semester_klasses_path
+    get drawer_admin_semester_klasses_path(kind: "new")
 
     assert_select "select[name='semester_klass[grade_director_id]']", count: 0
   end

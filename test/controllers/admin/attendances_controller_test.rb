@@ -160,7 +160,8 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     sk.courses.where(start_date: nil).update_all(start_date: Date.current)
     attendance = course.attendances.find_by!(klass_student: klass_students(:ks_2))
 
-    get admin_semester_klass_path(sk)
+    # 操作卡按需加载：直接请求格子接口
+    get card_admin_semester_klass_course_attendance_path(sk, course, attendance)
 
     assert_response :success
     assert_select "form[action='#{mark_admin_semester_klass_course_attendance_path(sk, course, attendance, status: "transfer_in")}']", count: 0

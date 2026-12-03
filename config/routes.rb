@@ -44,6 +44,8 @@ Rails.application.routes.draw do
           member do
             put :mark
             put :transfer
+            # 考勤格浮层按需加载：点击格子才渲染操作卡，避免整表预渲染
+            get :card
           end
         end
       end

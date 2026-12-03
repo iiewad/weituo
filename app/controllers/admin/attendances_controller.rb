@@ -91,6 +91,24 @@ class Admin::AttendancesController < AdminController
     end
   end
 
+  # 考勤格浮层：点击格子时按需返回该格的操作卡，整张考勤表只保留一个卡片容器。
+  def card
+    @sk = campuse_klasses.find(params[:semester_klass_id])
+    @course = @sk.courses.find(params[:course_id])
+    @attendance = @course.attendances
+      .includes(:marked_by, klass_student: [ :student, :transfer_source_klass ])
+      .find(params[:id])
+    @semester_klass_student = @attendance.klass_student
+    @student = @semester_klass_student.student
+    @makeup_records = MakeupAttendance
+      .where(source_course_id: @course.id, student_id: @student.id)
+      .includes(:semester_klass, :course)
+      .order(:id)
+      .to_a
+
+    render partial: "admin/semester_klasses/attendance_card", layout: false
+  end
+
   # 转出引导：把学员转出当前班的同时加入目标班，保留原班考勤历史。
   def transfer
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
@@ -152,7 +170,7 @@ class Admin::AttendancesController < AdminController
 
     # 桌面端按格替换；手机端一行就是一个课次，仍走整行替换
     def attendance_cell_partial
-      "admin/semester_klasses/attendance_dropdown"
+      "admin/semester_klasses/attendance_cell"
     end
 
     def attendance_flash_partial
