@@ -47,7 +47,7 @@ class CopyKlassTest < ApplicationSystemTestCase
     # student_7_2 只出现在历史班，复制后应进入新班级
     KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: students(:student_7_2), status: "in")
 
-    visit admin_semester_klasses_path
+    visit root_path
     first(:link, "复制班级").click
 
     assert_current_path copy_admin_semester_klasses_path

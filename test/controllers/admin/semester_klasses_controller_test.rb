@@ -25,7 +25,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_1))}']", count: 0
   end
 
-  test "index empty semester offers both 开班 and 复制班级" do
+  test "index empty semester offers 开班 and no 复制班级 entry" do
     semesters(:semester_next).update!(current: true)
 
     get admin_semester_klasses_path
@@ -34,7 +34,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: "当前学期还没有班级"
     # 顶部操作区与空状态各一个「开班」入口，打开同一个开班抽屉
     assert_select "label[for='drawer-klass-new']", count: 2, text: "开班"
-    assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 2
+    # 复制班级入口只在首页快捷操作里，班级管理页不再提供
+    assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
 
   test "invalid or cross-campus semester filter falls back to the current semester" do
