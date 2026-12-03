@@ -64,6 +64,13 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def create
+    # 开班默认落在当前学期；历史学期允许补建班级，未来学期仍不可写入
+    semester = new_klass_semester(params.dig(:semester_klass, :semester_id))
+    if semester.blank?
+      redirect_to admin_semester_klasses_path, alert: "未来学期的班级暂不能创建，请先在学期管理把它设为当前学期"
+      return
+    end
+
     unless allowed_grade_ids.include?(params.dig(:semester_klass, :grade_id).to_i)
       redirect_to admin_semester_klasses_path, alert: "无权操作该年级的班级"
       return
@@ -76,11 +83,11 @@ class Admin::SemesterKlassesController < AdminController
 
     @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id))
     @sk.campuse_id = Current.campuse.id
-    @sk.semester_id = Current.semester.id
+    @sk.semester_id = semester.id
     @sk.created_by = Current.user
     @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
     @sk.subject = @sk.teacher.subject
-    @sk.times = configured_times_for(@sk.grade_id, @sk.subject_id) if @sk.times.blank?
+    @sk.times = configured_times_for(@sk.grade_id, @sk.subject_id, semester: semester) if @sk.times.blank?
     @sk.seq = SemesterKlass.next_seq(
       campuse_id: @sk.campuse_id,
       semester_id: @sk.semester_id,
@@ -103,7 +110,7 @@ class Admin::SemesterKlassesController < AdminController
         channel: analytics_channel
       redirect_to admin_semester_klass_path(@sk), notice: klass_saved_notice("班级创建成功", added, created, skipped, grade_mismatch, same_subject)
     else
-      redirect_to admin_semester_klasses_path, alert: "班级创建失败，#{@sk.errors.full_messages.join("；")}"
+      redirect_to admin_semester_klasses_path(semester_id: semester.id), alert: "班级创建失败，#{@sk.errors.full_messages.join("；")}"
     end
   end
 
@@ -300,6 +307,8 @@ class Admin::SemesterKlassesController < AdminController
     @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
     if @drawer_kind == "new"
       @sk = SemesterKlass.new
+      # 历史学期也允许开班补数据；未来学期拒绝后回落到当前学期
+      @drawer_semester = new_klass_semester(params[:semester_id]) || Current.semester
     else
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
@@ -308,7 +317,7 @@ class Admin::SemesterKlassesController < AdminController
     @drawer_frame_id = helpers.klass_drawer_frame_id(@drawer_kind, @sk.persisted? ? @sk : nil)
 
     set_teacher_groups
-    set_grade_subject_times_defaults
+    set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
     set_grade_director_options
     @new_class_candidates = new_class_candidates
 
@@ -532,14 +541,23 @@ class Admin::SemesterKlassesController < AdminController
     GradeDirectorClassOwnership.valid_owner?(owner, Current.campuse.id, grade_id, genre) ? owner : :invalid
   end
 
-  def configured_times_for(grade_id, subject_id)
+  # 开班目标学期：默认当前学期；历史学期允许补建班级，未来学期返回 nil
+  def new_klass_semester(raw_id)
+    semester = raw_id.present? ? Current.campuse.semesters.find_by(id: raw_id) : Current.semester
+    return Current.semester if semester.blank?
+    return nil if Current.semester && semester.seq > Current.semester.seq
+
+    semester
+  end
+
+  def configured_times_for(grade_id, subject_id, semester: Current.semester)
     Current.campuse.grade_subjects.find_by(
-      semester_id: Current.semester.id, grade_id: grade_id, subject_id: subject_id
+      semester_id: semester.id, grade_id: grade_id, subject_id: subject_id
     )&.times || 16
   end
 
-  def set_grade_subject_times_defaults
-    grade_subjects = Current.campuse.grade_subjects.where(semester_id: Current.semester.id)
+  def set_grade_subject_times_defaults(semester: Current.semester)
+    grade_subjects = Current.campuse.grade_subjects.where(semester_id: semester.id)
     @grade_subject_times = grade_subjects.pluck(:grade_id, :subject_id, :times)
       .to_h { |grade_id, subject_id, times| [ "#{grade_id}-#{subject_id}", times ] }
     @teacher_subjects = Current.campuse.teachers.active.pluck(:id, :subject_id)

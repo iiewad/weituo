@@ -1140,7 +1140,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     # 开班抽屉按需加载，列表页不再内联渲染全部学员
-    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_current).id)}']"
 
     get drawer_admin_semester_klasses_path(kind: "new")
 
@@ -1168,7 +1168,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 2, 3 ], sk.courses.order(:seq).pluck(:seq)
   end
 
-  test "create always uses the current campus and semester" do
+  test "create ignores a semester from another campus and falls back to the current semester" do
     other_campuse = Campuse.create!(name: "其他校区", school: schools(:school_1))
     other_semester = other_campuse.semesters.create!(
       name: "其他学期", seq: 88
@@ -1188,6 +1188,56 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "JY", created.genre
     assert_equal campuses(:campuse_1), created.campuse
     assert_equal semesters(:semester_current), created.semester
+  end
+
+  test "create can backfill a class into a historical semester" do
+    previous = semesters(:semester_previous)
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: previous.id,
+        grade_id: grades(:grade_7).id,
+        teacher_id: teachers(:math_teacher_1).id,
+        campuse_id: campuses(:campuse_1).id,
+        genre: "JY", seq: 77, times: 2
+      } }
+    end
+
+    sk = SemesterKlass.order(:id).last
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal previous, sk.semester
+    assert_equal [ 1, 2 ], sk.courses.order(:seq).pluck(:seq)
+  end
+
+  test "create rejects a future semester until it becomes current" do
+    assert_no_difference -> { SemesterKlass.count } do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: semesters(:semester_next).id,
+        grade_id: grades(:grade_7).id,
+        teacher_id: teachers(:math_teacher_1).id,
+        campuse_id: campuses(:campuse_1).id,
+        genre: "JY", seq: 78, times: 2
+      } }
+    end
+
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "未来学期", flash[:alert]
+  end
+
+  test "index offers 开班 when viewing a historical semester" do
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_previous).id })
+
+    assert_response :success
+    assert_select "label[for='drawer-klass-new']", text: "开班"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)}']"
+  end
+
+  test "drawer opens the new class form for the requested historical semester" do
+    get drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)
+
+    assert_response :success
+    assert_select "input[name='semester_klass[semester_id]'][value='#{semesters(:semester_previous).id}']"
+    assert_select "span.badge", text: semesters(:semester_previous).name
   end
 
   test "manager only sees classes in authorized grades" do

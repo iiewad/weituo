@@ -4,7 +4,8 @@ module Admin::SemesterKlassesHelper
     "klass-drawer-frame-#{kind}-#{klass&.id || "new"}"
   end
 
-  def klass_drawer_src(kind, klass = nil)
-    drawer_admin_semester_klasses_path(kind:, id: klass&.id)
+  # semester 仅在开班抽屉里需要：给历史学期补建班级时带上目标学期
+  def klass_drawer_src(kind, klass = nil, semester: nil)
+    drawer_admin_semester_klasses_path(kind:, id: klass&.id, semester_id: semester&.id)
   end
 end

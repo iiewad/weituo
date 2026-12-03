@@ -10,7 +10,7 @@
         klass_times_times_value: (@grade_subject_times || {}).to_json,
         klass_times_subjects_value: (@teacher_subjects || {}).to_json
       } do |form| %>
-  <% form_semester = item.persisted? ? item.semester : Current.semester %>
+  <% form_semester = item.persisted? ? item.semester : (local_assigns[:semester] || Current.semester) %>
   <% unless item.persisted? %>
     <%= form.hidden_field :semester_id, value: form_semester&.id %>
   <% end %>

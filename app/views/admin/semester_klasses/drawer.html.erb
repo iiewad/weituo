@@ -2,6 +2,6 @@
   <% if @drawer_kind == "copy" %>
     <%= render "admin/semester_klasses/copy_form", item: @sk, return_klass_id: @sk.id %>
   <% else %>
-    <%= render "admin/semester_klasses/form", item: @sk %>
+    <%= render "admin/semester_klasses/form", item: @sk, semester: @drawer_semester %>
   <% end %>
 </turbo-frame>
