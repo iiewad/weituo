@@ -5,11 +5,7 @@
     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
     <span><%= alert %>
       <% if details.present? %>
-        <ul class="mt-1 max-h-40 list-disc overflow-y-auto pl-4 text-xs">
-          <% details.each do |detail| %>
-            <li><%= detail %></li>
-          <% end %>
-        </ul>
+        <%= render "admin/shared/flash_details", details: details %>
       <% elsif details_expired %>
         <span class="mt-1 block text-xs">明细已过期，请重新操作查看</span>
       <% end %>
@@ -21,11 +17,7 @@
     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
     <span><%= notice %>
       <% if details.present? %>
-        <ul class="mt-1 max-h-40 list-disc overflow-y-auto pl-4 text-xs">
-          <% details.each do |detail| %>
-            <li><%= detail %></li>
-          <% end %>
-        </ul>
+        <%= render "admin/shared/flash_details", details: details %>
       <% elsif details_expired %>
         <span class="mt-1 block text-xs">明细已过期，请重新操作查看</span>
       <% end %>

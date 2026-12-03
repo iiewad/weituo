@@ -145,7 +145,7 @@ class Admin::StudentsController < AdminController
       end
 
       begin
-        created, skipped, failures = Student.add_by_xlsx(
+        created, updated, skipped, failures = Student.add_by_xlsx(
           Current.campuse.id, params[:students_file], grade_ids: grade_ids, created_by: Current.user
         )
       rescue Roo::Error, Zip::Error, Errno::ENOENT
@@ -159,18 +159,19 @@ class Admin::StudentsController < AdminController
         return
       end
 
-      created, skipped, failures = Student.add_by_text(
+      created, updated, skipped, failures = Student.add_by_text(
         Current.campuse.id, text, grade_ids: grade_ids, created_by: Current.user
       )
     end
 
     message = "新增 #{created} 名学员"
+    message += "，更新 #{updated} 名学员" if updated.positive?
     message += "，#{skipped} 行未导入" if skipped.positive?
-    ahoy.track "导入学员", created_count: created, skipped_count: skipped,
+    ahoy.track "导入学员", created_count: created, updated_count: updated, skipped_count: skipped,
       source: params[:students_file].present? ? "xlsx" : "text", channel: analytics_channel
 
     # 未导入的学员逐行列在提示下方；明细存缓存，flash 里只放令牌（cookie session 放不下长明细）
-    flash_options = { (created.positive? ? :notice : :alert) => message }
+    flash_options = { (created.positive? || updated.positive? ? :notice : :alert) => message }
     flash_options[:details_token] = FlashDetails.store(failures) if failures.present?
     redirect_to admin_students_path, flash: flash_options
   rescue ActiveRecord::ActiveRecordError

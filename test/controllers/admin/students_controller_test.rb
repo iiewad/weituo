@@ -562,16 +562,39 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       post import_admin_students_path, params: { students_text: text }
 
       assert_redirected_to admin_students_path
-      assert_equal "新增 1 名学员，2 行未导入", flash[:notice]
+      assert_equal "新增 1 名学员，更新 1 名学员，1 行未导入", flash[:notice]
       assert_equal [
-        "第 2 行 重复学员：已存在（同校区姓名与生日相同）",
         "第 3 行 坏年级：年级 99 在本校区不存在"
       ], FlashDetails.load(flash[:details_token])
 
       get admin_students_path
-      assert_select "li", text: "第 2 行 重复学员：已存在（同校区姓名与生日相同）"
       assert_select "li", text: "第 3 行 坏年级：年级 99 在本校区不存在"
+      assert_select "button[data-clipboard-target='button']", text: "复制明细"
     end
+  end
+
+  test "import updates an existing student instead of creating a duplicate" do
+    with_memory_cache do
+      post import_admin_students_path, params: {
+        students_text: "更新学员,男,2000-01-01,7,基础,,三中,初三(1)班,旧地址"
+      }
+      assert_match "新增 1 名学员", flash[:notice]
+
+      assert_no_difference -> { Student.count } do
+        post import_admin_students_path, params: {
+          students_text: "更新学员,女,2000-01-01,7,,,三中,,新地址"
+        }
+      end
+
+      assert_redirected_to admin_students_path
+      assert_equal "新增 0 名学员，更新 1 名学员", flash[:notice]
+    end
+
+    student = Student.find_by!(name: "更新学员")
+    assert_equal "female", student.gender
+    assert_equal "基础", student.layer
+    assert_equal "初三(1)班", student.day_school_class_name
+    assert_equal "新地址", student.address
   end
 
   test "import with many skipped rows keeps the session cookie small" do

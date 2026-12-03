@@ -156,7 +156,7 @@ class Student < ApplicationRecord
   IMPORT_HEADERS = [ "姓名", "name", "学生姓名", "学员姓名" ].freeze
 
   # 按 CSV 行导入学员：前 9 列为学员信息（姓名,性别,生日,年级level,层级,入学学期,日校,日校班级,家庭住址），
-  # 之后每 4 列一位监护人（姓名,电话,关系,职业），可写多名；返回 [新增人数, 跳过行数, 未导入明细]，
+  # 之后每 4 列一位监护人（姓名,电话,关系,职业），可写多名；返回 [新增人数, 更新人数, 跳过行数, 未导入明细]，
   # 明细为「第 N 行 姓名：原因」，按原文件行号计。
   IMPORT_STUDENT_COLUMNS = 9
   IMPORT_GUARDIAN_COLUMNS = 4
@@ -175,6 +175,7 @@ class Student < ApplicationRecord
   def self.import_rows(campuse_id, rows, grade_ids: nil, created_by: nil)
     campuse = Campuse.find(campuse_id)
     created = 0
+    updated = 0
     skipped = 0
     failures = []
 
@@ -220,7 +221,7 @@ class Student < ApplicationRecord
           "male" => "male", "female" => "female"
         }[gender]
 
-        student = import_student(campuse_id, {
+        attributes = {
           name: name,
           gender: gender,
           birthday: birthday,
@@ -229,14 +230,32 @@ class Student < ApplicationRecord
           in_semester_id: in_semester&.id,
           day_school_id: day_school.id,
           day_school_class_name: day_school_class_name.presence,
-          address: address.presence,
-          created_by_id: created_by&.id
-        })
+          address: address.presence
+        }
+        student = import_student(campuse_id, attributes.merge(created_by_id: created_by&.id))
 
-        if student.new_record? && !student.save
+        # 已删除的学员不静默改写，先恢复再导入
+        if student.persisted? && student.deleted_at.present?
           skipped += 1
-          failures << import_failure(index, name, student.errors.full_messages.join("；"))
+          failures << import_failure(index, name, "学员已删除，请先在「已删除」中恢复")
           next
+        end
+
+        if student.new_record?
+          unless student.save
+            skipped += 1
+            failures << import_failure(index, name, student.errors.full_messages.join("；"))
+            next
+          end
+          created += 1
+        else
+          # 匹配到的老学员按表格内容更新字段；空白单元格视为不修改，姓名是匹配键不参与更新
+          unless student.update(import_updates(attributes))
+            skipped += 1
+            failures << import_failure(index, name, student.errors.full_messages.join("；"))
+            next
+          end
+          updated += 1
         end
 
         # 每位监护人 4 列，姓名选填、电话必填；有电话就建档，可导入多名监护人
@@ -248,18 +267,17 @@ class Student < ApplicationRecord
             guardian.occupation = guardian_occupation.presence
           end
         end
-
-        if student.previously_new_record?
-          created += 1
-        else
-          skipped += 1
-          failures << import_failure(index, name, "已存在（同校区姓名与#{birthday.present? ? "生日" : "年级"}相同）")
-        end
       end
     end
 
-    [ created, skipped, failures ]
+    [ created, updated, skipped, failures ]
   end
+
+  # 导入更新只覆盖表格里有值的列；空白单元格保留原值，姓名 / 录入人不参与更新
+  def self.import_updates(attributes)
+    attributes.except(:name).compact_blank
+  end
+  private_class_method :import_updates
 
   def self.import_failure(index, name, reason)
     "第 #{index + 1} 行#{name.present? ? " #{name}" : ""}：#{reason}"

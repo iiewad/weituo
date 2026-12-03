@@ -1,0 +1,10 @@
+<%# 批量导入等长明细：可一键复制整段，避免手动选中几百行。 %>
+<div class="mt-1 flex items-start gap-2" data-controller="clipboard">
+  <ul class="max-h-40 min-w-0 list-disc overflow-y-auto pl-4 text-xs">
+    <% details.each do |detail| %>
+      <li><%= detail %></li>
+    <% end %>
+  </ul>
+  <button type="button" class="btn btn-xs btn-ghost shrink-0 whitespace-nowrap"
+          data-clipboard-target="button" data-action="clipboard#copy">复制明细</button>
+</div>

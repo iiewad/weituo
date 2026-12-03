@@ -21,6 +21,31 @@ class StudentsTest < ApplicationSystemTestCase
     assert_equal "父亲", student.guardians.sole.relationship
   end
 
+  test "导入结果可以一键复制明细" do
+    # 测试环境默认 null_store，明细需要缓存才能从 flash 令牌取回
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+
+    sign_in
+    visit admin_students_path
+
+    find("label[for='drawer-student-import']").click
+    drawer = find("#drawer-student-import", visible: :all).ancestor(".drawer-end")
+
+    within(drawer) do
+      fill_in "学员数据", with: "坏年级学员,男,2013-05-01,99,3,current,三中"
+      click_button "开始导入"
+    end
+
+    assert_text "1 行未导入"
+    assert_button "复制明细"
+    click_button "复制明细"
+
+    assert_button "已复制"
+  ensure
+    Rails.cache = original_cache
+  end
+
   test "编辑学员时可以修改重名序号" do
     sign_in
     visit admin_students_path

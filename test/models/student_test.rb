@@ -273,16 +273,53 @@ class StudentTest < ActiveSupport::TestCase
   test "import stores trailing digits as the name sequence and dedupes by the stripped name" do
     text = "导入重名5,男,2000-01-01,7,1,current,三中"
 
-    created, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, updated, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
     assert_equal 1, created
+    assert_equal 0, updated
     assert_equal 0, skipped
     student = Student.find_by!(name: "导入重名")
     assert_equal 5, student.name_seq
 
-    created, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, updated, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
     assert_equal 0, created
-    assert_equal 1, skipped
+    assert_equal 1, updated
+    assert_equal 0, skipped
     assert_equal 1, Student.where(name: "导入重名").count
+    assert_equal 5, student.reload.name_seq
+  end
+
+  test "import updates matched students and keeps blank cells unchanged" do
+    campuse = campuses(:campuse_1)
+
+    created, = Student.add_by_text(campuse.id, "更新甲,男,2000-01-01,7,基础,current,三中,初三(1)班,旧地址")
+    assert_equal 1, created
+
+    created, updated, skipped, failures = Student.add_by_text(
+      campuse.id, "更新甲,女,2000-01-01,7,,,三中,,新地址"
+    )
+    assert_equal 0, created
+    assert_equal 1, updated
+    assert_equal 0, skipped
+    assert_empty failures
+
+    student = Student.find_by!(name: "更新甲")
+    assert_equal "female", student.gender
+    assert_equal "基础", student.layer, "空白单元格不应清空原值"
+    assert_equal "初三(1)班", student.day_school_class_name, "空白单元格不应清空原值"
+    assert_equal "新地址", student.address
+    assert_equal semesters(:semester_current), student.in_semester
+  end
+
+  test "import skips deleted students instead of updating them" do
+    campuse = campuses(:campuse_1)
+    student = Student.create!(name: "已删导入", campuse:, grade: grades(:grade_7), birthday: Date.new(2000, 1, 1))
+    student.soft_delete!
+
+    created, updated, skipped, failures = Student.add_by_text(campuse.id, "已删导入,女,2000-01-01,7,提高,current,三中")
+
+    assert_equal [ 0, 0, 1 ], [ created, updated, skipped ]
+    assert_equal [ "第 1 行 已删导入：学员已删除，请先在「已删除」中恢复" ], failures
+    assert_nil student.reload.gender, "已删除学员不应被导入更新"
   end
 
   test "assigning referrer id creates and clears the referral" do
@@ -315,14 +352,15 @@ class StudentTest < ActiveSupport::TestCase
       "导入甲,男,2000-01-01,7,1,current,三中,,,家长甲,13800000001,父亲"
     ].join("\n")
 
-    created, skipped, = Student.add_by_text(
+    created, updated, skipped, = Student.add_by_text(
       campuses(:campuse_1).id,
       text,
       grade_ids: [ grades(:grade_7).id ]
     )
 
     assert_equal 2, created
-    assert_equal 3, skipped
+    assert_equal 1, updated
+    assert_equal 2, skipped
     assert_equal "male", Student.find_by!(name: "导入甲").gender
     assert_equal "female", Student.find_by!(name: "导入乙").gender
     assert_equal grades(:grade_7), Student.find_by!(name: "导入甲").grade
@@ -390,28 +428,33 @@ class StudentTest < ActiveSupport::TestCase
       "已建档学员,女,2000-01-01,7,2,current,三中"
     ].join("\n")
 
-    created, skipped, failures = Student.add_by_text(campuse.id, text, grade_ids: [ grades(:grade_7).id ])
+    created, updated, skipped, failures = Student.add_by_text(campuse.id, text, grade_ids: [ grades(:grade_7).id ])
 
     assert_equal 1, created
-    assert_equal 7, skipped
+    assert_equal 1, updated
+    assert_equal 6, skipped
     assert_equal [
       "第 2 行：未填姓名",
       "第 3 行 缺年级：未填年级",
       "第 4 行 坏年级：年级 99 在本校区不存在",
       "第 5 行 缺日校：未填日校",
       "第 6 行 坏日校：日校「不存在」在本校区不存在",
-      "第 7 行 越权年级：年级 8 不在当前账号授权范围内",
-      "第 8 行 已建档学员：已存在（同校区姓名与生日相同）"
+      "第 7 行 越权年级：年级 8 不在当前账号授权范围内"
     ], failures
+    assert_equal "female", Student.find_by!(name: "已建档学员").gender
+    assert_equal "2", Student.find_by!(name: "已建档学员").layer
   end
 
-  test "import reports duplicates without a birthday as matched by grade" do
+  test "import updates duplicates matched by grade when the birthday is blank" do
     text = "无生日学员,男,,7,1,,三中\n无生日学员,男,,7,2,,三中"
 
-    created, skipped, failures = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, updated, skipped, failures = Student.add_by_text(campuses(:campuse_1).id, text)
 
     assert_equal 1, created
-    assert_equal [ "第 2 行 无生日学员：已存在（同校区姓名与年级相同）" ], failures
+    assert_equal 1, updated
+    assert_equal 0, skipped
+    assert_empty failures
+    assert_equal "2", Student.find_by!(name: "无生日学员").layer
   end
 
   test "import dedupes by name and birthday even when other fields change" do
@@ -423,11 +466,15 @@ class StudentTest < ActiveSupport::TestCase
       "跨届学员,男,2000/1/1,8,2,current previous,二中"
     ].join("\n")
 
-    created, skipped, = Student.add_by_text(campuse.id, text)
+    created, updated, skipped, = Student.add_by_text(campuse.id, text)
 
     assert_equal 1, created
-    assert_equal 1, skipped
+    assert_equal 1, updated
+    assert_equal 0, skipped
     assert_equal 1, Student.where(campuse_id: campuse.id, name: "跨届学员").count
+    student = Student.find_by!(name: "跨届学员")
+    assert_equal grades(:grade_8), student.grade
+    assert_equal DaySchool.find_by!(name: "二中"), student.day_school
   end
 
   test "import keeps same-name students with different birthdays apart" do
@@ -452,10 +499,11 @@ class StudentTest < ActiveSupport::TestCase
       "无生日,男,,8,1,,三中"
     ].join("\n")
 
-    created, skipped, = Student.add_by_text(campuse.id, text)
+    created, updated, skipped, = Student.add_by_text(campuse.id, text)
 
     assert_equal 2, created
-    assert_equal 1, skipped
+    assert_equal 1, updated
+    assert_equal 0, skipped
     assert_equal [ grades(:grade_7).id, grades(:grade_8).id ],
       Student.where(name: "无生日").order(:id).pluck(:grade_id)
   end
