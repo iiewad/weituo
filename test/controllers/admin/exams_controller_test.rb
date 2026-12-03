@@ -10,6 +10,7 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: "成绩收集"
     assert_match exams(:exam_current).name, response.body
     assert_match exams(:exam_previous).name, response.body
+    assert_select ".score-entry-qr svg"
   end
 
   test "create adds an exam and makes it current" do

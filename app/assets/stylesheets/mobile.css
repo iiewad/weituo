@@ -760,11 +760,15 @@ body {
 
 .m-score-inputs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
 .m-score-inputs .weui-input {
+  flex: 1 1 64px;
+  min-width: 0;
+  width: auto;
   padding: 6px 8px;
   border-radius: 6px;
   background: #f7f8fa;
@@ -773,6 +777,51 @@ body {
 
 .m-score-sep {
   color: #c8c9cc;
+}
+
+.m-score-subject .weui-label {
+  width: 3.5em;
+}
+
+.m-score-full {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.m-score-full__option {
+  position: relative;
+  cursor: pointer;
+}
+
+.m-score-full__option input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+.m-score-full__option span {
+  display: block;
+  padding: 5px 6px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #fff;
+  color: #555;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.m-score-full__clear span {
+  border-style: dashed;
+  color: #999;
+}
+
+.m-score-full__option input:checked + span {
+  border-color: #287de1;
+  background: rgba(40, 125, 225, 0.08);
+  color: #287de1;
+  font-weight: 600;
 }
 
 .m-score-errors {

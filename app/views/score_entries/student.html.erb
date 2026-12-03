@@ -31,8 +31,20 @@
           <%= number_field_tag "scores[#{subject.id}][score]", value[:score], class: "weui-input",
                 step: "0.1", min: 0, inputmode: "decimal", placeholder: "分数" %>
           <span class="m-score-sep">/</span>
-          <%= number_field_tag "scores[#{subject.id}][full_score]", value[:full_score], class: "weui-input",
-                step: "0.1", min: 0, inputmode: "decimal", placeholder: "满分" %>
+          <div class="m-score-full">
+            <% [ 100, 120, 150 ].each do |full_score| %>
+              <label class="m-score-full__option">
+                <%= radio_button_tag "scores[#{subject.id}][full_score]", full_score,
+                      value[:full_score].to_f == full_score %>
+                <span><%= full_score %></span>
+              </label>
+            <% end %>
+            <label class="m-score-full__option m-score-full__clear">
+              <%= radio_button_tag "scores[#{subject.id}][full_score]", "",
+                    value.key?(:full_score) && value[:full_score].blank? %>
+              <span>清除</span>
+            </label>
+          </div>
         </div>
       </div>
     <% end %>
