@@ -277,7 +277,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_nil attendance.reload.marked_by
   end
 
-  test "transfer marks the source and enrolls the student in the target class" do
+  test "transfer preserves source attendance and enrolls the student in the target class" do
     attendance = prepared_attendance
     target = semester_klasses(:sk_math_3)
 
@@ -287,7 +287,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     )
 
     assert_redirected_to admin_semester_klass_path(attendance.course.semester_klass)
-    assert_equal "transfer", attendance.reload.status
+    assert_equal "normal", attendance.reload.status
     assert_equal target.id, attendance.transfer_target_klass_id
     assert_equal "transfer", klass_students(:ks_2).reload.status
     assert target.klass_students.exists?(student_id: students(:student_7_1).id)
@@ -363,7 +363,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     )
 
     assert_redirected_to admin_semester_klass_path(attendance.course.semester_klass)
-    assert_equal "transfer", attendance.reload.status
+    assert_equal "normal", attendance.reload.status
     assert_equal "transfer", klass_students(:ks_2).reload.status
     target_ks = target.klass_students.find_by!(student_id: students(:student_7_1).id)
     assert_equal target.id, attendance.transfer_target_klass_id
@@ -443,7 +443,8 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     # 原班转出前是真实考勤，转回时恢复原状态，不改成「转入」
     assert_equal "normal", a_transfer_row.reload.status
     assert_equal "transfer", b_ks.reload.status
-    assert_equal "transfer", b_transfer_row.reload.status
+    # B 班第 2 课是真实出勤，转回时不覆盖
+    assert_equal "normal", b_transfer_row.reload.status
     assert_equal class_a.id, b_transfer_row.transfer_target_klass_id
   end
 
@@ -489,7 +490,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     a_second_row = a_second.attendances.find_by!(klass_student_id: ks.id)
 
     transfer_to(a_second_row, class_b)
-    assert_equal "transfer", a_second_row.reload.status
+    assert_equal "normal", a_second_row.reload.status
     assert_equal "sick_leave", a_first_row.reload.status
 
     b_first = class_b.courses.find_by!(seq: 1)
