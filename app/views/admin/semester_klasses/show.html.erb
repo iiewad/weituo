@@ -69,11 +69,16 @@
                     data-attendance-select-target="reserveButton" data-action="attendance-select#openReserve" disabled>预留</button>
             <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
                     data-attendance-select-target="removeButton" data-action="attendance-select#openRemove" disabled>移出</button>
+            <%# 未开课班级没有可选的转出课次，转出不可用，请直接使用「移出」 %>
+            <% transfer_available = @courses.any?(&:started?) %>
             <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
                     data-attendance-select-target="transferButton" data-action="attendance-select#openTransfer"
                     data-transfer-url="<%= transfer_batch_admin_semester_klass_klass_students_path(@sk) %>"
                     data-transfer-subject-id="<%= @sk.subject_id %>"
-                    data-has-targets="<%= @transfer_target_klasses.any? %>" disabled>转出</button>
+                    data-has-targets="<%= @transfer_target_klasses.any? %>"
+                    data-transfer-available="<%= transfer_available %>"
+                    title="<%= "本班还没有已开课的课次，不能转出，请直接使用「移出」" unless transfer_available %>"
+                    disabled>转出</button>
             <button type="button" class="btn btn-sm btn-outline join-item whitespace-nowrap"
                     data-attendance-select-target="quitButton" data-action="attendance-select#openQuit" disabled>退课</button>
           </div>

@@ -1,6 +1,19 @@
 require "application_system_test_case"
 
 class AttendanceTransferTest < ApplicationSystemTestCase
+  test "未开课的班级不能转出，只能移出" do
+    sign_in
+    sk = semester_klasses(:sk_math_2)
+
+    visit admin_semester_klass_path(sk)
+    find("input[data-ks-id='#{klass_students(:ks_2).id}']").check
+
+    transfer_button = find("button[data-attendance-select-target='transferButton']")
+    assert_equal "false", transfer_button["data-transfer-available"]
+    assert transfer_button.disabled?, "未开课时勾选学员也不应能转出"
+    assert_not find("button[data-attendance-select-target='removeButton']").disabled?, "未开课时应改用移出"
+  end
+
   test "点击转出后在抽屉中选择目标班级完成转班" do
     sign_in
     sk = semester_klasses(:sk_math_2)

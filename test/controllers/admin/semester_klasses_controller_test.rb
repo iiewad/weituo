@@ -708,6 +708,15 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes card.text, "补课销假"
   end
 
+  test "show disables transfer when the class has no started course" do
+    sk = semester_klasses(:sk_math_2)
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "button[data-attendance-select-target='transferButton'][data-transfer-available='false'][data-has-targets='true'][disabled]", text: "转出"
+  end
+
   test "show disables transfer when the class has no target class" do
     sk = SemesterKlass.create!(
       semester: semesters(:semester_current), campuse: campuses(:campuse_1),

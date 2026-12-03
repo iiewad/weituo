@@ -39,7 +39,9 @@ export default class extends Controller {
     if (this.hasRemoveButtonTarget) this.removeButtonTarget.disabled = selected.length === 0
     if (this.hasQuitButtonTarget) this.quitButtonTarget.disabled = selected.length === 0
     if (this.hasTransferButtonTarget) {
-      this.transferButtonTarget.disabled = selected.length === 0 || this.transferButtonTarget.dataset.hasTargets !== "true"
+      // 未开课的班级没有可选的转出课次，转出保持禁用，学员改走「移出」
+      const transferAvailable = this.transferButtonTarget.dataset.transferAvailable !== "false"
+      this.transferButtonTarget.disabled = !transferAvailable || selected.length === 0 || this.transferButtonTarget.dataset.hasTargets !== "true"
     }
     if (this.hasSelectAllTarget) {
       const visible = this.visibleCheckboxes()
