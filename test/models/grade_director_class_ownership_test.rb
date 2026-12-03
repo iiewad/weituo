@@ -16,7 +16,7 @@ class GradeDirectorClassOwnershipTest < ActiveSupport::TestCase
     assert_nil admin_class.reload.grade_director_id
   end
 
-  test "classes without owner stay admin-visible until backfill" do
+  test "visibility follows the authorized grade, not the owner label" do
     director = create_director
     legacy = semester_klasses(:sk_math_2)
     legacy.update!(created_by: director, grade_director: nil)
@@ -24,10 +24,12 @@ class GradeDirectorClassOwnershipTest < ActiveSupport::TestCase
       user: director, campuse: campuses(:campuse_1), semester: semesters(:semester_current)
     )
 
-    assert_empty access.visible_klasses(SemesterKlass.where(id: legacy.id)).ids
+    # 年级主任可见授权年级内的全部班级，缺少归属标签不影响可见性
+    assert_equal [ legacy.id ], access.visible_klasses(SemesterKlass.where(id: legacy.id)).ids
 
     GradeDirectorClassOwnership.backfill!
 
+    assert_equal director.id, legacy.reload.grade_director_id
     assert_equal [ legacy.id ], access.visible_klasses(SemesterKlass.where(id: legacy.id)).ids
   end
 

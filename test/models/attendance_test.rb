@@ -144,7 +144,7 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_equal "transfer", klass_students(:ks_1).reload.status
   end
 
-  test "an auto-generated transfer_in is read-only and rejects every mark transition" do
+  test "an auto-generated transfer_in is read-only but can be transferred back" do
     course = courses(:sk_1_course_1)
     course.start!
     attendance = attendance_for(course)
@@ -152,10 +152,14 @@ class AttendanceTest < ActiveSupport::TestCase
     klass_students(:ks_1).update!(transfer_source_klass: semester_klasses(:sk_math_2), transfer_in_seq: 2)
     attendance.update!(status: "transfer_in")
 
-    %w[normal absent personal_leave sick_leave filled quit transfer].each do |status|
+    %w[normal absent personal_leave sick_leave filled quit].each do |status|
       assert_raises(AASM::InvalidTransition) { attendance.public_send("mark_#{status}!") }
+      assert_equal "transfer_in", attendance.reload.status
     end
-    assert_equal "transfer_in", attendance.reload.status
+
+    # 反向转回原班：转入行本来就没在本班就读，可直接转出
+    attendance.mark_transfer!
+    assert_equal "transfer", attendance.reload.status
   end
 
   test "a real transfer cannot be restored to normal" do
