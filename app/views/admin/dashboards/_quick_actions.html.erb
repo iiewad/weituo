@@ -1,0 +1,37 @@
+<% columns_class = local_assigns.fetch(:columns_class, "grid-cols-2") %>
+<div class="mt-3 grid gap-2 <%= columns_class %>">
+  <%= link_to admin_semester_klasses_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+    <span class="block font-medium">班级管理</span>
+    <span class="mt-0.5 block text-[11px] text-base-content/40">开班 · 考勤</span>
+  <% end %>
+  <%= link_to admin_students_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+    <span class="block font-medium">学员管理</span>
+    <span class="mt-0.5 block text-[11px] text-base-content/40">档案 · 入班</span>
+  <% end %>
+  <%= link_to admin_statistics_reports_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+    <span class="block font-medium">统计报表</span>
+    <span class="mt-0.5 block text-[11px] text-base-content/40">预留 · 续报</span>
+  <% end %>
+  <% if access.can?(:copy_klass) %>
+    <%= link_to copy_admin_semester_klasses_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+      <span class="block font-medium">复制班级</span>
+      <span class="mt-0.5 block text-[11px] text-base-content/40">带到新学期</span>
+    <% end %>
+  <% end %>
+  <% if access.can?(:manage_teachers) %>
+    <%= link_to admin_teachers_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+      <span class="block font-medium">教师管理</span>
+      <span class="mt-0.5 block text-[11px] text-base-content/40">师资安排</span>
+    <% end %>
+  <% end %>
+  <%= link_to admin_guide_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+    <span class="block font-medium">操作指南</span>
+    <span class="mt-0.5 block text-[11px] text-base-content/40">使用帮助</span>
+  <% end %>
+  <% unless access.grade_director? %>
+    <%= link_to root_path(guide: 1), class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+      <span class="block font-medium">使用指引</span>
+      <span class="mt-0.5 block text-[11px] text-base-content/40">分步上手</span>
+    <% end %>
+  <% end %>
+</div>

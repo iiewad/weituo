@@ -860,6 +860,18 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_8_1).id}", count: 0
   end
 
+  test "grade director does not see student counts on the index" do
+    sign_in_as create_grade_director
+
+    get admin_students_path
+
+    assert_response :success
+    assert_no_match "名学员", response.body
+    assert_select "p.text-2xl", count: 0
+    assert_select "a", text: "在班学员"
+    assert_select "a", text: "未入班"
+  end
+
   test "student index shows the grade director as manager" do
     director = create_grade_director
     semester_klasses(:sk_math_2).update!(grade_director: director)

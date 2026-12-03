@@ -16,6 +16,20 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{mobile_student_path(students(:student_7_1))}']", count: 0
   end
 
+  test "grade director does not see the student count" do
+    director = User.create!(name: "手机主任#{User.count}", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sign_in_as director
+
+    get mobile_students_path
+
+    assert_response :success
+    assert_select ".m-topbar__extra", count: 0
+  end
+
   test "index filters students by enrollment status" do
     sk = semester_klasses(:sk_math_2)
     KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "out")

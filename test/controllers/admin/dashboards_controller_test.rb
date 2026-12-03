@@ -61,18 +61,29 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']"
   end
 
-  test "grade director dashboard counts all classes in authorized grades and hides the guide" do
-    director = create_grade_director
-    semester_klasses(:sk_math_2).update!(grade_director: director)
-    sign_in_as director
+  test "grade director dashboard only keeps quick actions" do
+    sign_in_as create_grade_director
 
     get root_path
 
     assert_response :success
-    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']"
-    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']"
+    assert_select "h1", text: "首页概览"
+    assert_select "h2", text: "快捷操作"
+    assert_select "a[href='#{admin_semester_klasses_path}']"
+    assert_select "a[href='#{admin_students_path}']"
+    assert_select "a[href='#{admin_statistics_reports_path}']"
+    assert_select "a[href='#{admin_guide_path}']"
+
+    # 精简版不再展示概览卡、课次进度和最近班级/学员
+    assert_no_match "学员总数", response.body
+    assert_no_match "本学期课次进度", response.body
+    assert_select "h2", text: "最近班级", count: 0
+    assert_select "h2", text: "最近学员", count: 0
+
     assert_select "dialog#guide-wizard", count: 0
     assert_select "a[href='#{admin_teachers_path}']", count: 0
+    assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
+    assert_select "a[href='#{root_path(guide: 1)}']", count: 0
     assert_select "#grade-director-genres", text: /提高班/
     assert_match "授权班型 提高班", response.body
   end

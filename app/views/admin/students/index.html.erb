@@ -2,7 +2,8 @@
   <meta name="turbo-cache-control" content="no-cache">
 <% end %>
 <% content_for :page_title, "学员管理" %>
-<% content_for :page_subtitle, "共 #{@students.total_count} 名学员 · #{Current.campuse&.name}" %>
+<% grade_scope = @grades.any? ? "授权年级 #{@grades.map(&:name).join(" / ")}" : "暂无授权年级" %>
+<% content_for :page_subtitle, grade_director? ? "#{grade_scope} · #{Current.campuse&.name}" : "共 #{@students.total_count} 名学员 · #{Current.campuse&.name}" %>
 <% content_for :page_actions do %>
   <%= render "admin/shared/drawer", item: Student.new, drawer_id: "drawer-student-new", button_name: "添加学员", drawer_width: "240", drawer_content: "admin/students/form" %>
   <% if access.can?(:import_students) %>
@@ -12,25 +13,38 @@
 
 <%
   filters = [
-    [ "全部", nil, @filter_counts[:all], "bg-primary/20", "bg-primary" ],
-    [ "在班学员", "in_class", @filter_counts[:in_class], "bg-success/20", "bg-success" ],
-    [ "有退课", "out_class", @filter_counts[:out_class], "bg-warning/20", "bg-warning" ],
-    [ "未入班", "not_in_class", @filter_counts[:not_in_class], "bg-base-300", "bg-base-content/40" ],
-    [ "已删除", "deleted", @filter_counts[:deleted], "bg-error/20", "bg-error" ]
+    [ "全部", nil, :all, "bg-primary/20", "bg-primary" ],
+    [ "在班学员", "in_class", :in_class, "bg-success/20", "bg-success" ],
+    [ "有退课", "out_class", :out_class, "bg-warning/20", "bg-warning" ],
+    [ "未入班", "not_in_class", :not_in_class, "bg-base-300", "bg-base-content/40" ],
+    [ "已删除", "deleted", :deleted, "bg-error/20", "bg-error" ]
   ]
 %>
 
-<div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-  <% filters.each do |label, filter, count, track, bar| %>
-    <% active = params[:filter].to_s == filter.to_s %>
-    <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only), q: params[:q]&.to_unsafe_h, per_page: @per_page),
-          class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
-      <p class="text-xs text-base-content/50"><%= label %></p>
-      <p class="mt-1 text-2xl font-semibold"><%= count %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-      <p class="mt-2 h-1 w-full rounded-full <%= track %>"><span class="block h-1 w-full rounded-full <%= bar %>"></span></p>
+<% if grade_director? %>
+  <%# 年级主任不展示学员人数，只保留不带数字的状态筛选 %>
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    <span class="text-xs text-base-content/50">状态</span>
+    <% filters.each do |label, filter, _count_key, _track, _bar| %>
+      <% active = params[:filter].to_s == filter.to_s %>
+      <%= link_to label,
+            admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only), q: params[:q]&.to_unsafe_h, per_page: @per_page),
+            class: "btn btn-sm #{active ? "btn-primary" : "btn-outline"}" %>
     <% end %>
-  <% end %>
-</div>
+  </div>
+<% else %>
+  <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <% filters.each do |label, filter, count_key, track, bar| %>
+      <% active = params[:filter].to_s == filter.to_s %>
+      <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only), q: params[:q]&.to_unsafe_h, per_page: @per_page),
+            class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
+        <p class="text-xs text-base-content/50"><%= label %></p>
+        <p class="mt-1 text-2xl font-semibold"><%= @filter_counts[count_key] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+        <p class="mt-2 h-1 w-full rounded-full <%= track %>"><span class="block h-1 w-full rounded-full <%= bar %>"></span></p>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
 
 <div class="mb-4">
   <%= render "admin/students/filter_form" %>
@@ -152,7 +166,9 @@
 
 <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
   <div class="flex flex-wrap items-center gap-3 text-xs text-base-content/60">
-    <span>共 <span class="font-semibold text-base-content"><%= @students.total_count %></span> 名学员</span>
+    <% unless grade_director? %>
+      <span>共 <span class="font-semibold text-base-content"><%= @students.total_count %></span> 名学员</span>
+    <% end %>
 
     <%= form_with url: admin_students_path, method: :get, class: "flex items-center gap-1.5" do %>
       <%= hidden_field_tag :filter, params[:filter] if params[:filter].present? %>

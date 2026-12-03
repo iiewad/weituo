@@ -3,6 +3,14 @@ class Admin::DashboardsController < AdminController
     @campuse = Current.campuse
     @semester = Current.semester
     @grades = Current.user.grades_by_campuse(@campuse.id).order(:level)
+
+    # 年级主任首页只保留快捷操作，不计算用不到的统计
+    if grade_director?
+      @guide_steps = []
+      @show_guide = false
+      return
+    end
+
     grade_ids = @grades.ids
 
     @students_scope = Student.active.where(campuse_id: @campuse.id, grade_id: grade_ids)
@@ -45,9 +53,8 @@ class Admin::DashboardsController < AdminController
 
     @progress = @total_courses.zero? ? 0 : (@started_courses * 100 / @total_courses)
 
-    # 年级主任不能进入教师/学期等设置页，不展示面向管理员的引导
-    @guide_steps = grade_director? ? [] : guide_steps
-    @show_guide = !grade_director? && (Current.user.guide_completed_at.nil? || params[:guide].present?)
+    @guide_steps = guide_steps
+    @show_guide = Current.user.guide_completed_at.nil? || params[:guide].present?
   end
 
   private

@@ -30,7 +30,7 @@ class Admin::StudentsController < AdminController
     @students = apply_filter(@students, params[:filter]) if params[:filter].present?
     @students = @students.page(params[:page]).per(@per_page)
 
-    @filter_counts = filter_counts(scoped)
+    @filter_counts = filter_counts(scoped) unless grade_director?
     student_ids = @students.map(&:id)
     @exclusions_by_student = StudentExclusion.active
       .where(campuse_id: Current.campuse.id, student_id: student_ids, semester_id: Current.semester&.id)

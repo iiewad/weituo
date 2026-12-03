@@ -3,7 +3,9 @@
 <% grade_query = params.dig(:q, :grade_id_eq) %>
 <header class="m-topbar">
   <div class="m-topbar__title">学员</div>
-  <span class="m-topbar__extra"><%= @students.total_count %> 人</span>
+  <% unless grade_director? %>
+    <span class="m-topbar__extra"><%= @students.total_count %> 人</span>
+  <% end %>
   <%= link_to "新增", new_mobile_student_path, class: "m-topbar__action" %>
 </header>
 

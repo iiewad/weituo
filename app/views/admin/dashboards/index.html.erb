@@ -9,6 +9,16 @@
   <% end %>
 <% end %>
 
+<% if access.grade_director? %>
+  <div class="wt-surface mx-auto max-w-5xl p-6">
+    <div>
+      <h2 class="text-base font-semibold">快捷操作</h2>
+      <p class="mt-1 text-xs text-base-content/50">从下面进入日常功能，数据范围按你的授权年级与班型。</p>
+    </div>
+    <%= render "admin/dashboards/quick_actions", columns_class: "sm:grid-cols-2 lg:grid-cols-4" %>
+  </div>
+<% else %>
+
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   <div class="wt-surface p-4">
     <p class="text-xs text-base-content/50">学员总数</p>
@@ -74,42 +84,7 @@
 
   <div class="wt-surface p-4">
     <h2 class="text-sm font-semibold">快捷操作</h2>
-    <div class="mt-3 grid grid-cols-2 gap-2">
-      <%= link_to admin_semester_klasses_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-        <span class="block font-medium">班级管理</span>
-        <span class="mt-0.5 block text-[11px] text-base-content/40">开班 · 考勤</span>
-      <% end %>
-      <%= link_to admin_students_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-        <span class="block font-medium">学员管理</span>
-        <span class="mt-0.5 block text-[11px] text-base-content/40">档案 · 入班</span>
-      <% end %>
-      <%= link_to admin_statistics_reports_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-        <span class="block font-medium">统计报表</span>
-        <span class="mt-0.5 block text-[11px] text-base-content/40">预留 · 续报</span>
-      <% end %>
-      <% if access.can?(:copy_klass) %>
-        <%= link_to copy_admin_semester_klasses_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-          <span class="block font-medium">复制班级</span>
-          <span class="mt-0.5 block text-[11px] text-base-content/40">带到新学期</span>
-        <% end %>
-      <% end %>
-      <% if access.can?(:manage_teachers) %>
-        <%= link_to admin_teachers_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-          <span class="block font-medium">教师管理</span>
-          <span class="mt-0.5 block text-[11px] text-base-content/40">师资安排</span>
-        <% end %>
-      <% end %>
-      <%= link_to admin_guide_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-        <span class="block font-medium">操作指南</span>
-        <span class="mt-0.5 block text-[11px] text-base-content/40">使用帮助</span>
-      <% end %>
-      <% unless access.grade_director? %>
-        <%= link_to root_path(guide: 1), class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-          <span class="block font-medium">使用指引</span>
-          <span class="mt-0.5 block text-[11px] text-base-content/40">分步上手</span>
-        <% end %>
-      <% end %>
-    </div>
+    <%= render "admin/dashboards/quick_actions" %>
   </div>
 </div>
 
@@ -173,3 +148,4 @@
 </div>
 
 <%= render "admin/shared/guide_wizard" if @guide_steps.any? %>
+<% end %>
