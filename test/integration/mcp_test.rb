@@ -25,7 +25,7 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal(-32001, body.dig("error", "code"))
   end
 
-  test "lists the read-only statistics tools" do
+  test "lists every statistics and operations tool" do
     body = rpc("tools/list")
 
     assert_response :success
@@ -34,6 +34,14 @@ class McpTest < ActionDispatch::IntegrationTest
       get_context get_report_summary get_report_breakdown get_category_students
       get_class_reservations get_unreserved_students get_semester_trend
       get_reservation_pipeline export_report
+      get_referral_overview get_referral_records export_referral_report
+      search_students get_student_profile get_student_attendance
+      list_classes get_class_detail get_class_attendance export_class_attendance
+      list_courses get_course_attendance get_student_schedule get_teacher_workload
+      get_attendance_summary get_absentees list_attendances get_makeup_summary
+      get_reservation_details list_student_exclusions
+      list_semesters list_grade_subjects list_day_schools list_campus_users
+      list_teachers get_teacher_detail
     ], names
   end
 

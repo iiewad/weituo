@@ -4,10 +4,9 @@ Rails.application.routes.draw do
   # 后台任务面板（Mission Control Jobs）：仅超级管理员可访问
   mount MissionControl::Jobs::Engine, at: "/jobs"
 
-  # 远程 MCP：客户在 Agent 中通过 Bearer 令牌做统计报表分析（只读）
+  # 远程 MCP：客户在 Agent 中通过 Bearer 令牌做统计报表与运营数据分析（只读）
   post "mcp", to: "mcp#create", as: :mcp
   get "mcp/downloads/:token", to: "mcp_downloads#show", as: :mcp_download, constraints: { token: %r{[^/]+} }
-  post "mcp/operations", to: "mcp_operations#create", as: :mcp_operations
 
   namespace :admin do
     get "guide", to: "guides#show", as: :guide

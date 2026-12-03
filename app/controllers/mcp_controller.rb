@@ -1,4 +1,4 @@
-# 远程 MCP（Streamable HTTP）：客户在 Agent 中通过 Bearer 令牌访问统计报表。
+# 远程 MCP（Streamable HTTP）：客户在 Agent 中通过 Bearer 令牌访问统计报表与运营数据。
 # 只接受令牌，不接受 cookie 会话，避免 CSRF；校区与权限全部由令牌推导。
 class McpController < ActionController::API
   wrap_parameters false
@@ -25,13 +25,9 @@ class McpController < ActionController::API
   end
 
   private
-    def tool_set
-      :reports
-    end
-
     def transport
       MCP::Server::Transports::StreamableHTTPTransport.new(
-        McpApi::Server.build(token: @mcp_token, base_url: request.base_url, tool_set:),
+        McpApi::Server.build(token: @mcp_token, base_url: request.base_url),
         stateless: true,
         serve_subscriptions_listen: false,
         # 仅 Bearer 令牌访问，不使用 cookie，因此按当前请求的 Host 放行；

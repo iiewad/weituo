@@ -7,23 +7,6 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     @token, @raw = McpToken.issue!(user: @user, campuse: @campuse, name: "运营集成测试")
   end
 
-  test "lists the operations tools" do
-    body = rpc("tools/list")
-
-    assert_response :success
-    names = body.dig("result", "tools").map { |tool| tool["name"] }
-    assert_equal %w[
-      get_context get_referral_overview get_referral_records export_referral_report
-      search_students get_student_profile get_student_attendance
-      list_classes get_class_detail get_class_attendance export_class_attendance
-      list_courses get_course_attendance get_student_schedule get_teacher_workload
-      get_attendance_summary get_absentees list_attendances get_makeup_summary
-      get_reservation_details list_student_exclusions
-      list_semesters list_grade_subjects list_day_schools list_campus_users
-      list_teachers get_teacher_detail
-    ], names
-  end
-
   test "referral overview and records use the same scope as the dashboard" do
     existing_count = StudentReferral.count
     StudentReferral.create!(referrer: students(:student_7_1), referred: students(:student_7_5))
@@ -333,13 +316,6 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     Rails.cache = original_cache
   end
 
-  test "operations endpoint rejects requests without a bearer token" do
-    post mcp_operations_path, params: { jsonrpc: "2.0", id: 1, method: "tools/list" }.to_json,
-      headers: { "Content-Type" => "application/json", "Accept" => "application/json, text/event-stream" }
-
-    assert_response :unauthorized
-  end
-
   private
     def auth_headers
       {
@@ -352,7 +328,7 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     def rpc(method, params: nil)
       payload = { jsonrpc: "2.0", id: 1, method: }
       payload[:params] = params if params
-      post mcp_operations_path, params: payload.to_json, headers: auth_headers
+      post mcp_path, params: payload.to_json, headers: auth_headers
       response.parsed_body
     end
 

@@ -2,25 +2,23 @@
 
 > 适用部署：`https://wt.bcxs.work`
 >
-> 统计报表：`https://wt.bcxs.work/mcp`
->
-> 运营数据：`https://wt.bcxs.work/mcp/operations`
+> 地址：`https://wt.bcxs.work/mcp`（统计报表 + 运营数据）
 
 ---
 
 ## 1. 接入前准备
 
-- 统计报表：`https://wt.bcxs.work/mcp`（9 个工具）
-- 运营数据：`https://wt.bcxs.work/mcp/operations`（27 个工具：校务配置、教师、推荐、学员、班级、课次、考勤、学员课表、预留明细、排除名单）
+- 地址：`https://wt.bcxs.work/mcp`（35 个工具：统计报表 9 个、运营数据 27 个，`get_context` 共用）
+- 运营类工具覆盖：校务配置、教师、推荐、学员、班级、课次、考勤、学员课表、预留明细、排除名单
 - 传输协议：**Streamable HTTP**（无状态；不要选 SSE）
 - 认证方式：`Authorization: Bearer wtmcp_...`
-- 两个入口共用同一个令牌；令牌绑定「账号 + 当前校区」，只读，权限与网页一致。
+- 一个地址、一个令牌即可访问统计报表与运营数据；令牌绑定「账号 + 当前校区」，只读，权限与网页一致。
 
 支持的角色：
 
 | 角色 | 可用能力 |
 |---|---|
-| 超级管理员 / 管理员 | 统计报表 9 个工具 + 运营数据 27 个工具、导出 |
+| 超级管理员 / 管理员 | 全部 35 个工具、导出 |
 | 年级主任 | 班级预留、未预留名单、预留管道、学员与班级查询、课次与考勤明细、学员课表、考勤汇总；统计总表 / 分类名单 / 趋势 / 推荐 / 导出会被拒绝 |
 
 ---
@@ -47,7 +45,7 @@
 ### 3.1 通用远程 MCP 客户端（Cherry Studio / Cursor / Chatwise 等）
 
 - 类型：`Streamable HTTP` / `HTTP`
-- URL：`https://wt.bcxs.work/mcp`（统计报表）或 `https://wt.bcxs.work/mcp/operations`（运营数据）
+- URL：`https://wt.bcxs.work/mcp`
 - Header：
 
   ```text
@@ -59,14 +57,9 @@
 ```json
 {
   "mcpServers": {
-    "weituo-reports": {
+    "weituo": {
       "type": "streamable-http",
       "url": "https://wt.bcxs.work/mcp",
-      "headers": { "Authorization": "Bearer wtmcp_你的令牌" }
-    },
-    "weituo-operations": {
-      "type": "streamable-http",
-      "url": "https://wt.bcxs.work/mcp/operations",
       "headers": { "Authorization": "Bearer wtmcp_你的令牌" }
     }
   }
@@ -78,13 +71,9 @@
 ```json
 {
   "mcpServers": {
-    "weituo-reports": {
+    "weituo": {
       "command": "npx",
       "args": ["-y", "mcp-remote", "https://wt.bcxs.work/mcp", "--header", "Authorization: Bearer wtmcp_你的令牌"]
-    },
-    "weituo-operations": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://wt.bcxs.work/mcp/operations", "--header", "Authorization: Bearer wtmcp_你的令牌"]
     }
   }
 }
@@ -117,8 +106,6 @@ curl -i https://wt.bcxs.work/mcp \
   -H 'Authorization: Bearer wtmcp_你的令牌' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_context","arguments":{}}}'
 ```
-
-运营工具把地址换成 `https://wt.bcxs.work/mcp/operations`，请求体不变。
 
 注意：
 
@@ -239,9 +226,9 @@ curl -i https://wt.bcxs.work/mcp \
 
 链接过期或缓存失效后，重新调用一次即可。
 
-### 5.10 运营工具（`/mcp/operations`）
+### 5.10 运营工具
 
-以下工具挂在 `https://wt.bcxs.work/mcp/operations`，与统计报表共用令牌。
+以下工具与统计报表挂在同一地址 `https://wt.bcxs.work/mcp`，共用令牌。
 
 | 工具 | 主要参数 | 返回 |
 |---|---|---|
