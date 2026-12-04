@@ -491,17 +491,17 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal campuses(:campuse_1).id, Student.find_by!(name: "新学员").campuse_id
   end
 
-  test "import creates students from pasted csv text" do
-    text = [
-      "导入甲,男,2000-01-01,7,1,2026-01-01,三中,初三(2)班,,家长甲,13800000001,父亲",
-      "导入乙,女,2000-01-01,7,1,2026-01-01,三中",
-      "坏日校,男,2000-01-01,7,1,2026-01-01,不存在"
-    ].join("\n")
+  test "import creates students from an uploaded file" do
+    rows = [
+      [ "导入甲", "男", "2000-01-01", 7, 1, "2026-01-01", "三中", "初三(2)班", "", "家长甲", "13800000001", "父亲" ],
+      [ "导入乙", "女", "2000-01-01", 7, 1, "2026-01-01", "三中" ],
+      [ "坏日校", "男", "2000-01-01", 7, 1, "2026-01-01", "不存在" ]
+    ]
 
     with_memory_cache do
       assert_difference -> { Student.count }, 2 do
         assert_difference -> { Guardian.count }, 1 do
-          post import_admin_students_path, params: { students_text: text }
+          post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
         end
       end
 
@@ -517,13 +517,28 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal users(:one), Student.find_by!(name: "导入乙").created_by
   end
 
-  test "import without text redirects with an alert" do
+  test "import without a file redirects with an alert" do
     assert_no_difference -> { Student.count } do
-      post import_admin_students_path, params: { students_text: "  " }
+      post import_admin_students_path
     end
 
     assert_redirected_to admin_students_path
-    assert_match "请选择 Excel 文件或粘贴", flash[:alert]
+    assert_match "请选择要导入的 Excel 文件", flash[:alert]
+  end
+
+  test "import rejects non-xlsx uploads" do
+    file = Tempfile.new([ "students", ".csv" ])
+    file.write("姓名,性别")
+    file.rewind
+
+    assert_no_difference -> { Student.count } do
+      post import_admin_students_path, params: {
+        students_file: Rack::Test::UploadedFile.new(file.path, "text/csv", original_filename: "students.csv")
+      }
+    end
+
+    assert_redirected_to admin_students_path
+    assert_match "请上传 .xlsx 格式的 Excel 文件", flash[:alert]
   end
 
   test "import creates students and guardians from an xlsx file" do
@@ -552,14 +567,14 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "import lists skipped students with reasons in the flash" do
-    text = [
-      "重复学员,男,2000-01-01,7,1,2026-01-01,三中",
-      "重复学员,男,2000-01-01,7,1,2026-01-01,三中",
-      "坏年级,男,2000-01-01,99,1,2026-01-01,三中"
-    ].join("\n")
+    rows = [
+      [ "重复学员", "男", "2000-01-01", 7, 1, "2026-01-01", "三中" ],
+      [ "重复学员", "男", "2000-01-01", 7, 1, "2026-01-01", "三中" ],
+      [ "坏年级", "男", "2000-01-01", 99, 1, "2026-01-01", "三中" ]
+    ]
 
     with_memory_cache do
-      post import_admin_students_path, params: { students_text: text }
+      post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
 
       assert_redirected_to admin_students_path
       assert_equal "新增 1 名学员，更新 1 名学员，1 行未导入", flash[:notice]
@@ -576,13 +591,13 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   test "import updates an existing student instead of creating a duplicate" do
     with_memory_cache do
       post import_admin_students_path, params: {
-        students_text: "更新学员,男,2000-01-01,7,基础,,三中,初三(1)班,旧地址"
+        students_file: xlsx_upload([ [ "更新学员", "男", "2000-01-01", 7, "基础", "", "三中", "初三(1)班", "旧地址" ] ])
       }
       assert_match "新增 1 名学员", flash[:notice]
 
       assert_no_difference -> { Student.count } do
         post import_admin_students_path, params: {
-          students_text: "更新学员,女,2000-01-01,7,,,三中,,新地址"
+          students_file: xlsx_upload([ [ "更新学员", "女", "2000-01-01", 7, "", "", "三中", "", "新地址" ] ])
         }
       end
 
@@ -598,10 +613,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "import with many skipped rows keeps the session cookie small" do
-    text = (1..300).map { |index| "坏学员#{index},男,2000-01-01,99,1,2026-01-01,不存在" }.join("\n")
+    rows = (1..300).map { |index| [ "坏学员#{index}", "男", "2000-01-01", 99, 1, "2026-01-01", "不存在" ] }
 
     with_memory_cache do
-      post import_admin_students_path, params: { students_text: text }
+      post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
 
       assert_redirected_to admin_students_path
       assert_equal "新增 0 名学员，300 行未导入", flash[:alert]
@@ -615,7 +630,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "expired flash details show an expired note" do
     with_memory_cache do
-      post import_admin_students_path, params: { students_text: "坏年级,男,2000-01-01,99,1,2026-01-01,三中" }
+      post import_admin_students_path, params: { students_file: xlsx_upload([ [ "坏年级", "男", "2000-01-01", 99, 1, "2026-01-01", "三中" ] ]) }
       Rails.cache.clear
 
       get admin_students_path
@@ -626,7 +641,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "import with only skipped rows alerts with the failure details" do
     with_memory_cache do
-      post import_admin_students_path, params: { students_text: "坏年级,男,2000-01-01,99,1,2026-01-01,三中" }
+      post import_admin_students_path, params: { students_file: xlsx_upload([ [ "坏年级", "男", "2000-01-01", 99, 1, "2026-01-01", "三中" ] ]) }
 
       assert_equal [ "第 1 行 坏年级：年级 99 在本校区不存在" ], FlashDetails.load(flash[:details_token])
     end
@@ -783,13 +798,13 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "import rolls back the whole batch and reports the failure" do
-    text = [
-      "正常导入,男,2000-01-01,7,1,2026-01-01,三中",
-      "#{"超长" * 200},男,2000-01-02,7,1,2026-01-01,三中"
-    ].join("\n")
+    rows = [
+      [ "正常导入", "男", "2000-01-01", 7, 1, "2026-01-01", "三中" ],
+      [ "超长" * 200, "男", "2000-01-02", 7, 1, "2026-01-01", "三中" ]
+    ]
 
     assert_no_difference -> { Student.count } do
-      post import_admin_students_path, params: { students_text: text }
+      post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
     end
 
     assert_redirected_to admin_students_path
@@ -896,14 +911,14 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   test "grade director can import students in authorized grades" do
     director = create_grade_director
     sign_in_as director
-    text = [
-      "主任导入,男,2000-01-01,7,1,,三中",
-      "越权导入,男,2000-01-01,8,1,,三中"
-    ].join("\n")
+    rows = [
+      [ "主任导入", "男", "2000-01-01", 7, 1, "", "三中" ],
+      [ "越权导入", "男", "2000-01-01", 8, 1, "", "三中" ]
+    ]
 
     with_memory_cache do
       assert_difference -> { Student.count }, 1 do
-        post import_admin_students_path, params: { students_text: text }
+        post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
       end
 
       assert_redirected_to admin_students_path

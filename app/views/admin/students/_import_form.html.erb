@@ -1,7 +1,7 @@
 <%= form_with url: import_admin_students_path, method: :post, local: true, multipart: true, class: "space-y-4" do |form| %>
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold">批量导入学员</h3>
-    <p class="mt-1 text-xs text-base-content/50">支持上传 .xlsx 文件或直接粘贴文本，列顺序一致：前 9 列为学员信息（姓名、性别、生日、年级 level、层级、入学学期、日校、日校班级、家庭住址）；之后每 4 列一位监护人（姓名、电话、关系、职业），可填写多名，不需要的整组留空。同时提供时以 Excel 文件为准。</p>
+    <p class="mt-1 text-xs text-base-content/50">请上传 .xlsx 文件，列顺序：前 9 列为学员信息（姓名、性别、生日、年级 level、层级、入学学期、日校、日校班级、家庭住址）；之后每 4 列一位监护人（姓名、电话、关系、职业），可填写多名，不需要的整组留空。</p>
 
     <div class="mt-3 rounded-box border border-base-300 bg-base-200/50 p-3 font-mono text-[11px] leading-5 text-base-content/60">
       张三,男,2013-05-01,7,提高,2026秋季,一中,初三(2)班,和平路 88 号,张建国,13800000000,父亲,工程师,李梅,13900000000,母亲,医生<br>
@@ -29,19 +29,6 @@
     <p class="mt-1 text-xs text-base-content/50">支持 .xlsx；首行可以是表头，也可以直接是学员数据。生日建议使用日期格式，入学学期填学期名称。</p>
     <%= form.file_field :students_file, accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           class: "file-input file-input-sm mt-3 w-full" %>
-  </div>
-
-  <div class="flex items-center gap-3 text-xs text-base-content/40">
-    <span class="h-px flex-1 bg-base-300"></span>
-    <span>或粘贴文本</span>
-    <span class="h-px flex-1 bg-base-300"></span>
-  </div>
-
-  <div class="wt-surface p-4">
-    <%= form.label :students_text, "学员数据", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= form.text_area :students_text, value: params[:students_text],
-          class: "textarea textarea-sm h-56 w-full font-mono text-xs leading-5",
-          placeholder: "张三,男,2013-05-01,7,提高,2026秋季,一中,初三(2)班,和平路 88 号,张建国,13800000000,父亲,工程师,李梅,13900000000,母亲,医生\n李四,女,2012-11-20,8,基础,2026秋季,二中,," %>
   </div>
 
   <%= form.submit "开始导入", class: "btn btn-primary w-full" %>

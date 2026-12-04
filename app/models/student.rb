@@ -155,17 +155,13 @@ class Student < ApplicationRecord
 
   IMPORT_HEADERS = [ "姓名", "name", "学生姓名", "学员姓名" ].freeze
 
-  # 按 CSV 行导入学员：前 9 列为学员信息（姓名,性别,生日,年级level,层级,入学学期,日校,日校班级,家庭住址），
+  # 按行导入学员：前 9 列为学员信息（姓名,性别,生日,年级level,层级,入学学期,日校,日校班级,家庭住址），
   # 之后每 4 列一位监护人（姓名,电话,关系,职业），可写多名；返回 [新增人数, 更新人数, 跳过行数, 未导入明细]，
   # 明细为「第 N 行 姓名：原因」，按原文件行号计。
   IMPORT_STUDENT_COLUMNS = 9
   IMPORT_GUARDIAN_COLUMNS = 4
-  def self.add_by_text(campuse_id, str, grade_ids: nil, created_by: nil)
-    rows = str.to_s.split("\n").map { |line| normalize_import_row(line.split(",", -1)) }
-    import_rows(campuse_id, rows, grade_ids:, created_by:)
-  end
 
-  # 读取 xlsx 首张工作表导入，列顺序与 CSV 一致，首行表头可有可无。
+  # 读取 xlsx 首张工作表导入，列顺序见上，首行表头可有可无。
   def self.add_by_xlsx(campuse_id, file, grade_ids: nil, created_by: nil)
     spreadsheet = Roo::Spreadsheet.open(file.path, extension: :xlsx)
     rows = spreadsheet.sheet(0).to_a.map { |row| normalize_import_row(row) }

@@ -274,14 +274,14 @@ class StudentTest < ActiveSupport::TestCase
   test "import stores trailing digits as the name sequence and dedupes by the stripped name" do
     text = "导入重名5,男,2000-01-01,7,1,current,三中"
 
-    created, updated, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, updated, skipped, = import_students_text(campuses(:campuse_1).id, text)
     assert_equal 1, created
     assert_equal 0, updated
     assert_equal 0, skipped
     student = Student.find_by!(name: "导入重名")
     assert_equal 5, student.name_seq
 
-    created, updated, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, updated, skipped, = import_students_text(campuses(:campuse_1).id, text)
     assert_equal 0, created
     assert_equal 1, updated
     assert_equal 0, skipped
@@ -292,10 +292,10 @@ class StudentTest < ActiveSupport::TestCase
   test "import updates matched students and keeps blank cells unchanged" do
     campuse = campuses(:campuse_1)
 
-    created, = Student.add_by_text(campuse.id, "更新甲,男,2000-01-01,7,基础,current,三中,初三(1)班,旧地址")
+    created, = import_students_text(campuse.id, "更新甲,男,2000-01-01,7,基础,current,三中,初三(1)班,旧地址")
     assert_equal 1, created
 
-    created, updated, skipped, failures = Student.add_by_text(
+    created, updated, skipped, failures = import_students_text(
       campuse.id, "更新甲,女,2000-01-01,7,,,三中,,新地址"
     )
     assert_equal 0, created
@@ -316,7 +316,7 @@ class StudentTest < ActiveSupport::TestCase
     student = Student.create!(name: "已删导入", campuse:, grade: grades(:grade_7), birthday: Date.new(2000, 1, 1))
     student.soft_delete!
 
-    created, updated, skipped, failures = Student.add_by_text(campuse.id, "已删导入,女,2000-01-01,7,提高,current,三中")
+    created, updated, skipped, failures = import_students_text(campuse.id, "已删导入,女,2000-01-01,7,提高,current,三中")
 
     assert_equal [ 0, 0, 1 ], [ created, updated, skipped ]
     assert_equal [ "第 1 行 已删导入：学员已删除，请先在「已删除」中恢复" ], failures
@@ -353,7 +353,7 @@ class StudentTest < ActiveSupport::TestCase
       "导入甲,男,2000-01-01,7,1,current,三中,,,家长甲,13800000001,父亲"
     ].join("\n")
 
-    created, updated, skipped, = Student.add_by_text(
+    created, updated, skipped, = import_students_text(
       campuses(:campuse_1).id,
       text,
       grade_ids: [ grades(:grade_7).id ]
@@ -383,7 +383,7 @@ class StudentTest < ActiveSupport::TestCase
       "无监护人学员,女,2000-02-02,7,1,current,三中"
     ].join("\n")
 
-    created, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, skipped, = import_students_text(campuses(:campuse_1).id, text)
 
     assert_equal 2, created
     assert_equal 0, skipped
@@ -403,7 +403,7 @@ class StudentTest < ActiveSupport::TestCase
   test "import by text creates multiple guardians from grouped columns" do
     text = "多监护人,男,2000-01-01,7,1,current,三中,,,张建国,13800000000,父亲,工程师,李梅,13900000001,母亲,医生"
 
-    created, skipped, = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, skipped, = import_students_text(campuses(:campuse_1).id, text)
 
     assert_equal 1, created
     assert_equal 0, skipped
@@ -429,7 +429,7 @@ class StudentTest < ActiveSupport::TestCase
       "已建档学员,女,2000-01-01,7,2,current,三中"
     ].join("\n")
 
-    created, updated, skipped, failures = Student.add_by_text(campuse.id, text, grade_ids: [ grades(:grade_7).id ])
+    created, updated, skipped, failures = import_students_text(campuse.id, text, grade_ids: [ grades(:grade_7).id ])
 
     assert_equal 2, created
     assert_equal 1, updated
@@ -449,7 +449,7 @@ class StudentTest < ActiveSupport::TestCase
   test "import updates duplicates matched by grade when the birthday is blank" do
     text = "无生日学员,男,,7,1,,三中\n无生日学员,男,,7,2,,三中"
 
-    created, updated, skipped, failures = Student.add_by_text(campuses(:campuse_1).id, text)
+    created, updated, skipped, failures = import_students_text(campuses(:campuse_1).id, text)
 
     assert_equal 1, created
     assert_equal 1, updated
@@ -467,7 +467,7 @@ class StudentTest < ActiveSupport::TestCase
       "跨届学员,男,2000/1/1,8,2,current previous,二中"
     ].join("\n")
 
-    created, updated, skipped, = Student.add_by_text(campuse.id, text)
+    created, updated, skipped, = import_students_text(campuse.id, text)
 
     assert_equal 1, created
     assert_equal 1, updated
@@ -485,7 +485,7 @@ class StudentTest < ActiveSupport::TestCase
       "同名不同人,男,2001-01-01,7,1,current,三中"
     ].join("\n")
 
-    created, skipped, = Student.add_by_text(campuse.id, text)
+    created, skipped, = import_students_text(campuse.id, text)
 
     assert_equal 2, created
     assert_equal 0, skipped
@@ -500,7 +500,7 @@ class StudentTest < ActiveSupport::TestCase
       "无生日,男,,8,1,,三中"
     ].join("\n")
 
-    created, updated, skipped, = Student.add_by_text(campuse.id, text)
+    created, updated, skipped, = import_students_text(campuse.id, text)
 
     assert_equal 2, created
     assert_equal 1, updated
@@ -518,7 +518,7 @@ class StudentTest < ActiveSupport::TestCase
 
     assert_no_difference -> { Student.count } do
       assert_raises(ActiveRecord::ActiveRecordError) do
-        Student.add_by_text(campuse.id, text)
+        import_students_text(campuse.id, text)
       end
     end
   end
@@ -527,7 +527,7 @@ class StudentTest < ActiveSupport::TestCase
     text = "新学员,男,2000-01-01,7,1,current,三中\n坏年级,男,2000-01-01,99,1,current,三中\n坏日校,男,2000-01-01,7,1,current,不存在"
 
     assert_difference -> { Student.count }, 1 do
-      Student.add_by_text(campuses(:campuse_1).id, text)
+      import_students_text(campuses(:campuse_1).id, text)
     end
     assert_equal grades(:grade_7).id, Student.find_by!(name: "新学员").grade_id
   end

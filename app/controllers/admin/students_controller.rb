@@ -138,37 +138,30 @@ class Admin::StudentsController < AdminController
   def import
     grade_ids = Current.user.grades_by_campuse(Current.campuse.id).ids
 
-    if params[:students_file].present?
-      unless File.extname(params[:students_file].original_filename.to_s).casecmp?(".xlsx")
-        redirect_to admin_students_path, alert: "请上传 .xlsx 格式的 Excel 文件"
-        return
-      end
+    unless params[:students_file].present?
+      redirect_to admin_students_path, alert: "请选择要导入的 Excel 文件"
+      return
+    end
 
-      begin
-        created, updated, skipped, failures = Student.add_by_xlsx(
-          Current.campuse.id, params[:students_file], grade_ids: grade_ids, created_by: Current.user
-        )
-      rescue Roo::Error, Zip::Error, Errno::ENOENT
-        redirect_to admin_students_path, alert: "Excel 文件读取失败，请确认文件内容与格式"
-        return
-      end
-    else
-      text = params[:students_text].to_s
-      if text.strip.blank?
-        redirect_to admin_students_path, alert: "请选择 Excel 文件或粘贴要导入的学员数据"
-        return
-      end
+    unless File.extname(params[:students_file].original_filename.to_s).casecmp?(".xlsx")
+      redirect_to admin_students_path, alert: "请上传 .xlsx 格式的 Excel 文件"
+      return
+    end
 
-      created, updated, skipped, failures = Student.add_by_text(
-        Current.campuse.id, text, grade_ids: grade_ids, created_by: Current.user
+    begin
+      created, updated, skipped, failures = Student.add_by_xlsx(
+        Current.campuse.id, params[:students_file], grade_ids: grade_ids, created_by: Current.user
       )
+    rescue Roo::Error, Zip::Error, Errno::ENOENT
+      redirect_to admin_students_path, alert: "Excel 文件读取失败，请确认文件内容与格式"
+      return
     end
 
     message = "新增 #{created} 名学员"
     message += "，更新 #{updated} 名学员" if updated.positive?
     message += "，#{skipped} 行未导入" if skipped.positive?
     ahoy.track "导入学员", created_count: created, updated_count: updated, skipped_count: skipped,
-      source: params[:students_file].present? ? "xlsx" : "text", channel: analytics_channel
+      source: "xlsx", channel: analytics_channel
 
     # 未导入的学员逐行列在提示下方；明细存缓存，flash 里只放令牌（cookie session 放不下长明细）
     flash_options = { (created.positive? || updated.positive? ? :notice : :alert) => message }
