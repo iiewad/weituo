@@ -43,8 +43,8 @@ class CopyKlassTest < ApplicationSystemTestCase
 
   test "从历史班级复制到当前学期并跳到新班级" do
     sign_in
-    # student_7_1 已在当前学期的数学班（sk_math_2），同学期同科目只能在一个班，复制时会被跳过；
-    # student_7_2 只出现在历史班，复制后应进入新班级
+    # student_7_1 已在当前学期的数学班（sk_math_2），同科目重复就读现在允许，复制时一并加入并提示确认；
+    # student_7_2 只出现在历史班，复制后也应进入新班级
     KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: students(:student_7_2), status: "in")
 
     visit root_path
@@ -65,8 +65,9 @@ class CopyKlassTest < ApplicationSystemTestCase
     end
 
     assert_text "复制成功"
+    assert_text "#{students(:student_7_1).name} 已在同学期同科目其他班"
     assert_current_path admin_semester_klass_path(SemesterKlass.order(:id).last)
     assert_text students(:student_7_2).name
-    assert_no_text students(:student_7_1).name
+    assert_text students(:student_7_1).name
   end
 end

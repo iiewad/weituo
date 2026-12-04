@@ -71,8 +71,7 @@ class Student < ApplicationRecord
     # 学员年级与班级年级一致才可进班；预留分班须先把学员升级到目标年级
     return if sk.grade_id != grade_id
     return if sk.campuse_id != campuse_id
-    # 同学期同科目只能在一个班；转班（transfer_from 非空）不受此限制
-    return if transfer_from.nil? && enrolled_in_same_subject?(sk)
+    # 同学期同科目允许同时就读多个班（现实中存在极少数情况），由界面在入班后提示确认
 
     course = sk.courses.find_by(seq: course_seq)
     return if course.blank?
@@ -98,7 +97,7 @@ class Student < ApplicationRecord
     end
   end
 
-  # 同学期是否已在同科目的其他班就读（在班且未归档）；用于限制同科目重复进班，转班除外
+  # 同学期是否已在同科目的其他班就读（在班且未归档）；用于入班时提醒同科目重复就读
   def enrolled_in_same_subject?(sk)
     klass_students.where(status: :in)
       .joins(:semester_klass)

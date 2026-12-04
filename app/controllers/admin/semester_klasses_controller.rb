@@ -104,11 +104,11 @@ class Admin::SemesterKlassesController < AdminController
     @sk.grade_director = owner
 
     if @sk.save
-      added, created, skipped, grade_mismatch, same_subject = apply_students(@sk)
+      added, created, skipped, grade_mismatch, same_subject_names = apply_students(@sk)
       ahoy.track "创建班级", klass_id: @sk.id, semester_id: @sk.semester_id, grade_id: @sk.grade_id,
         subject_id: @sk.subject_id, genre: @sk.genre, phase: @sk.phase, added_count: added,
         channel: analytics_channel
-      redirect_to admin_semester_klass_path(@sk), notice: klass_saved_notice("班级创建成功", added, created, skipped, grade_mismatch, same_subject)
+      redirect_to admin_semester_klass_path(@sk), notice: klass_saved_notice("班级创建成功", added, created, skipped, grade_mismatch, same_subject_names)
     else
       redirect_to admin_semester_klasses_path(semester_id: semester.id), alert: "班级创建失败，#{@sk.errors.full_messages.join("；")}"
     end
@@ -139,8 +139,8 @@ class Admin::SemesterKlassesController < AdminController
     attrs[:grade_director] = owner
 
     if @sk.update(attrs)
-      added, created, skipped, grade_mismatch, same_subject = apply_students(@sk)
-      redirect_to admin_semester_klass_path(@sk), notice: klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject)
+      added, created, skipped, grade_mismatch, same_subject_names = apply_students(@sk)
+      redirect_to admin_semester_klass_path(@sk), notice: klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject_names)
     else
       redirect_to admin_semester_klasses_path, alert: "班级更新失败，#{@sk.errors.full_messages.join("；")}"
     end
@@ -202,19 +202,22 @@ class Admin::SemesterKlassesController < AdminController
 
     if @sk.save
       student_ids = Array(params[:student_ids]).reject(&:blank?)
+      same_subject_names = []
       Student.where(id: student_ids, campuse_id: @sk.campuse_id, grade_id: @sk.grade_id).find_each do |student|
-        student.join_klass(@sk, course_seq: 1)
+        conflict = student.enrolled_in_same_subject?(@sk)
+        same_subject_names << student.identity_label if student.join_klass(@sk, course_seq: 1) && conflict
       end
+      same_subject_notice = same_subject_names.any? ? "，其中 #{same_subject_names.join("、")} 已在同学期同科目其他班，请确认" : ""
       ahoy.track "复制班级", klass_id: @sk.id, target_semester_id: target_semester.id,
         source_klass_id: params[:return_klass_id].presence, grade_id: @sk.grade_id,
         subject_id: @sk.subject_id, channel: analytics_channel
 
       if target_semester == Current.semester
-        redirect_to admin_semester_klass_path(@sk), notice: "复制成功，已生成 #{@sk.name}"
+        redirect_to admin_semester_klass_path(@sk), notice: "复制成功，已生成 #{@sk.name}#{same_subject_notice}"
       else
         source = campuse_klasses.find_by(id: params[:return_klass_id]) if params[:return_klass_id].present?
         destination = source ? admin_semester_klass_path(source) : copy_admin_semester_klasses_path(target_semester_id: target_semester.id)
-        redirect_to destination, notice: "复制成功，已在 #{target_semester.name} 生成 #{@sk.name}"
+        redirect_to destination, notice: "复制成功，已在 #{target_semester.name} 生成 #{@sk.name}#{same_subject_notice}"
       end
     else
       redirect_to copy_admin_semester_klasses_path(target_semester_id: target_semester.id, q: params[:q]),
@@ -589,7 +592,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     student_ids = Array(params[:student_ids]).reject(&:blank?)
-    return [ 0, 0, 0, 0, 0 ] if student_ids.empty?
+    return [ 0, 0, 0, 0, [] ] if student_ids.empty?
 
     max_seq = [ semester_klass.times.to_i, 1 ].max
     join_seq = [ [ params[:join_course_seq].to_i, 1 ].max, max_seq ].min
@@ -599,17 +602,17 @@ class Admin::SemesterKlassesController < AdminController
     # 年级与班级不符的学员不能进班，统计后在结果里明确提示，不再静默丢弃
     grade_mismatch = candidates.count - grade_ok.size
     added = 0
-    same_subject = 0
+    same_subject_names = []
     grade_ok.each do |student|
-      # join_klass 对已在同学期同科目其他班的学员返回 nil，计入同科目冲突
+      # 同科目已在其他班仍允许加入，记录姓名在提示里提醒确认
+      same_subject_conflict = student.enrolled_in_same_subject?(semester_klass)
       if student.join_klass(semester_klass, course_seq: join_seq)
         added += 1
-      else
-        same_subject += 1
+        same_subject_names << student.identity_label if same_subject_conflict
       end
     end
 
-    [ added, 0, 0, grade_mismatch, same_subject ]
+    [ added, 0, 0, grade_mismatch, same_subject_names ]
   end
 
   # 粘贴名单：每行「姓名」或「姓名,入班课次」；课次留空用表单里的入班课次。
@@ -621,7 +624,7 @@ class Admin::SemesterKlassesController < AdminController
     added = 0
     created = 0
     skipped = 0
-    same_subject = 0
+    same_subject_names = []
 
     text.to_s.split("\n").each do |line|
       name, seq = parse_student_line(line)
@@ -655,14 +658,14 @@ class Admin::SemesterKlassesController < AdminController
         created += 1
       end
 
+      same_subject_conflict = student.enrolled_in_same_subject?(semester_klass)
       if student.join_klass(semester_klass, course_seq: [ seq || fallback, max_seq ].min)
         added += 1
-      else
-        same_subject += 1
+        same_subject_names << student.identity_label if same_subject_conflict
       end
     end
 
-    [ added, created, skipped, 0, same_subject ]
+    [ added, created, skipped, 0, same_subject_names ]
   end
 
   # 兼容「姓名,课次」「姓名 课次」两种写法
@@ -673,13 +676,13 @@ class Admin::SemesterKlassesController < AdminController
     [ parts[0].to_s, (seq.positive? ? seq : nil) ]
   end
 
-  def klass_saved_notice(base, added, created, skipped, grade_mismatch = 0, same_subject = 0)
+  def klass_saved_notice(base, added, created, skipped, grade_mismatch = 0, same_subject_names = [])
     parts = []
     parts << "已加入 #{added} 名学员" if added.positive?
     parts << "其中新建 #{created} 名学员" if created.positive?
     parts << "跳过 #{skipped} 行（已在班或姓名无效）" if skipped.positive?
     parts << "#{grade_mismatch} 人因年级与班级不符未加入" if grade_mismatch.positive?
-    parts << "#{same_subject} 人因已在同学期同科目其他班未加入" if same_subject.positive?
+    parts << "#{same_subject_names.join("、")} 已在同学期同科目其他班，已一并加入，请确认" if same_subject_names.any?
     parts.empty? ? base : "#{base}，#{parts.join("，")}"
   end
 

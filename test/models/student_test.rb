@@ -84,14 +84,15 @@ class StudentTest < ActiveSupport::TestCase
     assert_equal grades(:grade_8), student.reload.grade
   end
 
-  test "join klass rejects a second class of the same subject in the same semester" do
+  test "join klass allows a second class of the same subject in the same semester" do
     student = students(:student_7_1)
     first = semester_klasses(:sk_math_2)
     second = semester_klasses(:sk_math_3)
 
     assert student.join_klass(first)
-    assert_nil student.join_klass(second)
-    assert_not second.klass_students.exists?(student_id: student.id)
+    assert student.enrolled_in_same_subject?(second)
+    assert student.join_klass(second)
+    assert second.klass_students.exists?(student_id: student.id)
   end
 
   test "join klass allows a different subject in the same semester" do

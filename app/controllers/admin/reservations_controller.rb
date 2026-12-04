@@ -199,7 +199,8 @@ class Admin::ReservationsController < AdminController
       klasses = []
       enrolled_total = 0
       grade_skipped_total = 0
-      subject_skipped_total = 0
+      same_subject_names = []
+      failed_total = 0
       ActiveRecord::Base.transaction do
         plans.each do |sample, settings, group|
           # 该分组无人升级到目标年级时整组跳过，不生成空班
@@ -213,10 +214,11 @@ class Admin::ReservationsController < AdminController
             genre: settings[:genre], phase: settings[:phase], teacher: settings[:teacher],
             times: settings[:times]
           )
-          enrolled, grade_skipped, subject_skipped = enroll(klass, group)
+          enrolled, grade_skipped, subject_conflicts, failed = enroll(klass, group)
           enrolled_total += enrolled
           grade_skipped_total += grade_skipped
-          subject_skipped_total += subject_skipped
+          same_subject_names.concat(subject_conflicts)
+          failed_total += failed
           klasses << klass
         end
       end
@@ -231,7 +233,8 @@ class Admin::ReservationsController < AdminController
 
       notice = "已生成 #{klasses.size} 个班级，加入 #{enrolled_total} 名预留学员"
       notice += "（另有 #{grade_skipped_total} 名未升级，已跳过，升级后可再次生成）" if grade_skipped_total.positive?
-      notice += "（另有 #{subject_skipped_total} 名已在同学期同科目其他班，已跳过）" if subject_skipped_total.positive?
+      notice += "（另有 #{same_subject_names.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if same_subject_names.any?
+      notice += "（另有 #{failed_total} 名未能加入，请检查班级课次）" if failed_total.positive?
       redirect_to back, notice: notice
     rescue ActiveRecord::RecordInvalid => e
       redirect_to back, alert: "生成班级失败：#{e.record.errors.full_messages.join("；")}"
@@ -271,14 +274,16 @@ class Admin::ReservationsController < AdminController
 
       enrolled = 0
       grade_skipped = 0
-      subject_skipped = 0
-      ActiveRecord::Base.transaction { enrolled, grade_skipped, subject_skipped = enroll(klass, reservations) }
+      subject_conflicts = []
+      failed = 0
+      ActiveRecord::Base.transaction { enrolled, grade_skipped, subject_conflicts, failed = enroll(klass, reservations) }
 
       ahoy.track "预留加入班级", enrolled_count: enrolled, klass_id: klass.id, channel: analytics_channel
 
       notice = "已将 #{enrolled} 名学员加入班级 #{klass.name}"
       notice += "（另有 #{grade_skipped} 名年级与班级不符，已跳过）" if grade_skipped.positive?
-      notice += "（另有 #{subject_skipped} 名已在同学期同科目其他班，已跳过）" if subject_skipped.positive?
+      notice += "（另有 #{subject_conflicts.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if subject_conflicts.any?
+      notice += "（另有 #{failed} 名未能加入，请检查班级课次）" if failed.positive?
       redirect_to back, notice: notice
     rescue ActiveRecord::RecordInvalid => e
       redirect_to back, alert: "加入班级失败：#{e.record.errors.full_messages.join("；")}"
@@ -305,28 +310,31 @@ class Admin::ReservationsController < AdminController
     end
 
     # 学员年级与班级年级一致才可进班：只加入已升级到目标年级的预留学员，
-    # 未升级的跳过（预留保持待分班，升级后可再次生成 / 进班）；同学期已在同科目其他班的也跳过。
-    # 返回 [已加入, 年级不符跳过, 同科目冲突跳过]
+    # 未升级的跳过（预留保持待分班，升级后可再次生成 / 进班）；同学期已在同科目其他班的仍加入，只做提醒。
+    # 返回 [已加入, 年级不符跳过, 同科目重复加入数, 未能加入数]
     def enroll(klass, reservations)
       enrolled = 0
       grade_skipped = 0
-      subject_skipped = 0
+      subject_conflicts = []
+      failed = 0
       reservations.each do |reservation|
         if reservation.student.grade_id != klass.grade_id
           grade_skipped += 1
           next
         end
 
-        # 年级已匹配，join_klass 仅在同学期同科目冲突（或班级无对应课次）时返回 nil，此时不标记预留已生成
-        unless reservation.student.join_klass(klass, course_seq: 1)
-          subject_skipped += 1
+        student = reservation.student
+        conflict = student.enrolled_in_same_subject?(klass)
+        unless student.join_klass(klass, course_seq: 1)
+          failed += 1
           next
         end
 
+        subject_conflicts << student.identity_label if conflict
         reservation.update!(semester_klass_id: klass.id, teacher: klass.teacher)
         enrolled += 1
       end
-      [ enrolled, grade_skipped, subject_skipped ]
+      [ enrolled, grade_skipped, subject_conflicts, failed ]
     end
 
     def batch_group_label(reservation)

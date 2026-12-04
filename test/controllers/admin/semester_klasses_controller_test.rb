@@ -1203,6 +1203,28 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_not sk.klass_students.exists?(student_id: students(:student_8_1).id)
   end
 
+  test "adding a student already in another same-subject class joins with a confirmation notice" do
+    student = students(:student_7_1)
+    # 该学员当前学期已在 sk_math_2（数学），相对 sk_math_3 属于同科目其他班
+    assert student.enrolled_in_same_subject?(semester_klasses(:sk_math_3))
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post admin_semester_klasses_path, params: {
+        student_ids: [ student.id ],
+        semester_klass: {
+          semester_id: semesters(:semester_current).id,
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 58, times: 2
+        }
+      }
+    end
+
+    created = SemesterKlass.order(:id).last
+    assert created.klass_students.exists?(student_id: student.id)
+    assert_match "#{student.name} 已在同学期同科目其他班，已一并加入，请确认", flash[:notice]
+  end
+
   test "index renders the student picker for the new class form" do
     get admin_semester_klasses_path
 
