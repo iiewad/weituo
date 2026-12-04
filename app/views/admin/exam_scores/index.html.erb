@@ -113,7 +113,12 @@
           <td class="text-center text-xs text-base-content/60"><%= record&.updated_at&.strftime("%m-%d %H:%M") || "—" %></td>
           <% if access.can?(:manage_exams) %>
             <td class="text-right">
-              <%= link_to "修正", edit_admin_exam_score_path(@exam, student), class: "btn btn-xs btn-outline btn-primary" %>
+              <%= render "admin/shared/drawer", item: student,
+                    drawer_id: "drawer-exam-score-#{student.id}",
+                    button_name: "修正", button_class: "btn btn-xs btn-outline btn-primary",
+                    drawer_width: "180",
+                    drawer_src: drawer_admin_exam_score_path(@exam, student),
+                    drawer_frame_id: exam_score_drawer_frame_id(student) %>
             </td>
           <% end %>
         </tr>

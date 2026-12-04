@@ -107,6 +107,7 @@ Rails.application.routes.draw do
       member { patch :activate }
       resources :scores, only: [ :index, :edit, :update ], controller: "exam_scores" do
         collection { get :export }
+        member { get :drawer }
       end
     end
     resources :grade_subjects, only: [ :index ] do

@@ -10,6 +10,8 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_match "在班学员", response.body
     assert_select "td", text: /88 \/ 100/
     assert_match students(:student_7_1).name, response.body
+    # 「修正」是按需加载的抽屉，不再跳转编辑页
+    assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
   end
 
   test "index filters pending students" do
@@ -34,7 +36,20 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[name='scores[1][score]']"
+    # 满分是 100/120/150 单选，已录的 100 自动选中
+    assert_select "input[type=radio][name='scores[1][full_score]'][value='100'][checked]"
+    assert_select "input[type=radio][name='scores[1][full_score]'][value='120']"
+    assert_select "input[type=radio][name='scores[1][full_score]'][value='']"
     assert_match "88", response.body
+  end
+
+  test "drawer renders the score form for a single student" do
+    get drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
+      headers: { "Turbo-Frame" => "exam-score-drawer-frame-#{students(:student_7_1).id}" }
+
+    assert_response :success
+    assert_select "turbo-frame#exam-score-drawer-frame-#{students(:student_7_1).id}"
+    assert_select "input[name='scores[1][score]']"
   end
 
   test "update corrects a score" do

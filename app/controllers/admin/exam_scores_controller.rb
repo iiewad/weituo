@@ -2,7 +2,7 @@ class Admin::ExamScoresController < AdminController
   PER_PAGE = 30
 
   before_action -> { require_capability!(:view_exam_scores, message: "无权限访问该页面") }, only: %i[index export]
-  before_action -> { require_capability!(:manage_exams, message: "只有超级管理员可以修改成绩") }, only: %i[edit update]
+  before_action -> { require_capability!(:manage_exams, message: "只有超级管理员可以修改成绩") }, only: %i[edit drawer update]
 
   def index
     load_exam
@@ -27,12 +27,15 @@ class Admin::ExamScoresController < AdminController
 
   def edit
     load_exam
-    @student = cohort.includes(:grade, :day_school).find(params[:id])
-    @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
-    @subjects = Current.campuse.subjects.order(:code, :name)
-    @values = score_values_from_record(@record)
-    @class_rank = @record&.class_rank
-    @grade_rank = @record&.grade_rank
+    load_score_form
+  end
+
+  # 列表行「修正」抽屉按需加载：只在打开时查该学员的成绩，避免列表逐行预渲染表单
+  def drawer
+    load_exam
+    load_score_form
+    @drawer_frame_id = helpers.exam_score_drawer_frame_id(@student)
+    render layout: false
   end
 
   def update
@@ -63,6 +66,15 @@ class Admin::ExamScoresController < AdminController
     # 应录名单：考试所属学期的在班学员，再按当前账号授权年级过滤
     def cohort
       @exam.cohort.where(grade_id: allowed_grade_ids)
+    end
+
+    def load_score_form
+      @student = cohort.includes(:grade, :day_school).find(params[:id])
+      @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
+      @subjects = Current.campuse.subjects.order(:code, :name)
+      @values = score_values_from_record(@record)
+      @class_rank = @record&.class_rank
+      @grade_rank = @record&.grade_rank
     end
 
     def load_context
