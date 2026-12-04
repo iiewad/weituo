@@ -1,5 +1,6 @@
 <%# 筛选栏：学期 + 姓名 + 教师为输入项，年级 / 科目 / 阶段 / 班型用可见的勾选按钮，
-    选项只取当前学期里本人可见班级实际出现的取值；勾选或切换后自动提交。 %>
+    选项除年级外只取当前学期里本人可见班级实际出现的取值；年级列出账号被授权的全部年级，
+    勾选或切换后自动提交。 %>
 <%= search_form_for @q, url: admin_semester_klasses_path,
       class: "wt-surface mb-4 grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-4",
       data: { controller: "filter-form" } do |f| %>

@@ -25,6 +25,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_1))}']", count: 0
   end
 
+  test "index lists every authorized grade in the grade filter even without classes" do
+    get admin_semester_klasses_path
+
+    assert_response :success
+    options = Nokogiri::HTML(response.body).css("div.filter[aria-label='年级筛选'] input[name='q[grade_id_in][]']")
+    assert_equal [ grades(:grade_7).id, grades(:grade_8).id, grades(:grade_9).id ], options.map { |input| input["value"].to_i }
+  end
+
   test "index empty semester offers 开班 and no 复制班级 entry" do
     semesters(:semester_next).update!(current: true)
 
