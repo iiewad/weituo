@@ -846,6 +846,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "label[for='drawer-klass-new'].drawer-button", text: "开班"
+    assert_select "label[for='drawer-klass-show'].drawer-button", text: "编辑班级"
     assert_select "#drawer-klass-new"
     assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
     assert_select "form[action='#{admin_semester_klasses_path}']", count: 0

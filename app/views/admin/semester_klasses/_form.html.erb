@@ -18,7 +18,7 @@
   <% phase_locked = grade_locked %>
 
   <div class="wt-surface p-4">
-    <h3 class="text-sm font-semibold"><%= item.new_record? ? "开班" : "班级详情 · #{item.name}" %></h3>
+    <h3 class="text-sm font-semibold"><%= item.new_record? ? "开班" : "编辑班级 · #{item.name}" %></h3>
     <p class="mt-1 text-xs text-base-content/50">
       <%= item.new_record? ? "创建后自动按课次排课，并可勾选学员入班。" : "修改班级信息会同步更新班级名称与课次，可在下方追加学员。" %>
     </p>
