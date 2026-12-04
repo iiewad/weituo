@@ -285,6 +285,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes card.text, "转出"
   end
 
+  test "quit modal defaults to the last started course" do
+    sk = semester_klasses(:sk_math_3)
+    courses = sk.courses.order(:seq).first(2)
+    courses.each { |course| course.update!(start_date: Date.current) }
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "#quit-modal select[name='course_id'] option", count: 2
+    assert_select "#quit-modal select[name='course_id'] option[selected][value='#{courses.last.id}']",
+      text: "第 #{courses.last.seq} 课"
+  end
+
   test "show renders attendance content without a wrapping frame" do
     sk = semester_klasses(:sk_math_2)
 
