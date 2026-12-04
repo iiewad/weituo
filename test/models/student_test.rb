@@ -422,7 +422,7 @@ class StudentTest < ActiveSupport::TestCase
       ",男,2000-01-01,7,1,current,三中",
       "缺年级,男,2000-01-01,,1,current,三中",
       "坏年级,男,2000-01-01,99,1,current,三中",
-      "缺日校,男,2000-01-01,7,1,current,",
+      "无日校,男,2000-01-01,7,1,current,",
       "坏日校,男,2000-01-01,7,1,current,不存在",
       "越权年级,男,2000-01-01,8,1,current,三中",
       "已建档学员,女,2000-01-01,7,2,current,三中"
@@ -430,17 +430,17 @@ class StudentTest < ActiveSupport::TestCase
 
     created, updated, skipped, failures = Student.add_by_text(campuse.id, text, grade_ids: [ grades(:grade_7).id ])
 
-    assert_equal 1, created
+    assert_equal 2, created
     assert_equal 1, updated
-    assert_equal 6, skipped
+    assert_equal 5, skipped
     assert_equal [
       "第 2 行：未填姓名",
       "第 3 行 缺年级：未填年级",
       "第 4 行 坏年级：年级 99 在本校区不存在",
-      "第 5 行 缺日校：未填日校",
       "第 6 行 坏日校：日校「不存在」在本校区不存在",
       "第 7 行 越权年级：年级 8 不在当前账号授权范围内"
     ], failures
+    assert_nil Student.find_by!(name: "无日校").day_school_id
     assert_equal "female", Student.find_by!(name: "已建档学员").gender
     assert_equal "2", Student.find_by!(name: "已建档学员").layer
   end

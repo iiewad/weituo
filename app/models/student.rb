@@ -191,11 +191,12 @@ class Student < ApplicationRecord
           group.map { |value| value.to_s.strip }
         end
         grade = campuse.grades.find_by(level: grade_level)
-        day_school = campuse.day_schools.find_by(name: day_school_name)
+        # 日校选填：留空不填日校，填了则必须命中本校区日校字典
+        day_school = campuse.day_schools.find_by(name: day_school_name) if day_school_name.present?
         # 入学学期按名称匹配本校区的学期；留空或匹配不到时不填，不影响建档
         in_semester = campuse.semesters.find_by(name: in_semester_name) if in_semester_name.present?
 
-        # 年级、日校必须匹配本校区字典，且年级在授权范围内；不满足的行跳过并记录原因
+        # 年级必须匹配本校区字典且在授权范围内；日校选填，填写时须匹配本校区字典。不满足的行跳过并记录原因
         reason = case
         when name.blank?
           "未填姓名"
@@ -203,9 +204,7 @@ class Student < ApplicationRecord
           "未填年级"
         when grade.blank?
           "年级 #{grade_level} 在本校区不存在"
-        when day_school_name.blank?
-          "未填日校"
-        when day_school.blank?
+        when day_school_name.present? && day_school.blank?
           "日校「#{day_school_name}」在本校区不存在"
         when grade_ids && !grade_ids.include?(grade.id)
           "年级 #{grade_level} 不在当前账号授权范围内"
@@ -229,7 +228,7 @@ class Student < ApplicationRecord
           grade_id: grade.id,
           layer: layer,
           in_semester_id: in_semester&.id,
-          day_school_id: day_school.id,
+          day_school_id: day_school&.id,
           day_school_class_name: day_school_class_name.presence,
           address: address.presence
         }
