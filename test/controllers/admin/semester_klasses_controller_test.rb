@@ -66,6 +66,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for='drawer-klass-new']", count: 0
   end
 
+  test "index offers a clear button for the teacher filter" do
+    get admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "select[name='q[teacher_id_eq]'][data-search-select-target='select']"
+    assert_select "button[data-search-select-target='clear'][data-action='click->search-select#clear']", text: "×"
+  end
+
   test "index filters classes by student name" do
     get admin_semester_klasses_path(q: { students_name_cont: "7_学生1" })
 
