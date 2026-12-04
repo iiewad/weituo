@@ -257,5 +257,5 @@ stateDiagram-v2
 | 批量移出 / 退课 / 转出 / 恢复 / 撤销 | `app/controllers/admin/klass_students_controller.rb` |
 | 单格考勤与单学员转出 | `app/controllers/admin/attendances_controller.rb` |
 | 跨班补课 | `app/models/makeup_attendance.rb`、`app/controllers/admin/makeup_attendances_controller.rb`、`_makeup_modal.html.erb` |
-| 班级页入口与抽屉 | `app/views/admin/semester_klasses/show.html.erb`、`_transfer_drawer.html.erb`、`_remove_modal.html.erb` |
+| 班级页入口与弹窗 | `app/views/admin/semester_klasses/show.html.erb`、`_transfer_modal.html.erb`、`_remove_modal.html.erb` |
 | 桌面勾选交互 | `app/javascript/controllers/attendance_select_controller.js`、`transfer_drawer_controller.js` |

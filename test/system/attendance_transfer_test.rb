@@ -29,13 +29,15 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     find("input[data-ks-id='#{klass_students(:ks_2).id}']").check
     find("button[data-attendance-select-target='transferButton']").click
 
-    assert find("#drawer-transfer", visible: :all).checked?, "转出抽屉应被打开"
+    assert_selector "dialog#transfer-modal[open]", text: "转出学员"
 
     choose "target_semester_klass_id_#{target.id}"
     click_button "确认转出"
 
     assert_text "已将"
-    assert_equal "transfer", attendance.reload.status
+    # 源班该课次是真实考勤，转出后保留原状态，转出点记在 transfer_target_klass_id
+    assert_equal "normal", attendance.reload.status
+    assert_equal target.id, attendance.reload.transfer_target_klass_id
     assert_equal "transfer", klass_students(:ks_2).reload.status
     target_ks = target.klass_students.find_by!(student_id: students(:student_7_1).id)
     assert_equal "transfer_in", target_first.attendances.find_by!(klass_student_id: target_ks.id).status
@@ -105,7 +107,7 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     assert_equal "normal", attendance.reload.status
   end
 
-  test "转出抽屉隐藏学员已在的班级并支持筛选" do
+  test "转出弹窗隐藏学员已在的班级并支持筛选" do
     sign_in
     sk = semester_klasses(:sk_math_2)
     course = sk.courses.find_by!(seq: 1)
@@ -124,8 +126,9 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     find("input[data-ks-id='#{klass_students(:ks_2).id}']").check
     find("button[data-attendance-select-target='transferButton']").click
 
-    # 默认按当前班级科目（数学）筛选；学员已在的数学班不展示
+    # 默认按当前班级科目（数学）与班型（提高）筛选；学员已在的数学班不展示
     assert_equal sk.subject_id.to_s, find("#transfer_subject_filter").value
+    assert_equal sk.genre, find("#transfer_genre_filter").value
     assert_no_selector "label[data-class-id='#{enrolled_target.id}']", visible: true
     assert_no_selector "label[data-class-id='#{eng_target.id}']", visible: true
     assert_selector "[data-transfer-drawer-target='empty']", visible: true
@@ -133,6 +136,9 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     form = find("[data-transfer-drawer-target='form']")
     within(form) do
       select "英语", from: "科目"
+      # 班型仍默认当前班级（提高），精英班不显示
+      assert_no_selector "label[data-class-id='#{eng_target.id}']", visible: true
+      select "全部班型", from: "班型"
       assert_selector "label[data-class-id='#{eng_target.id}']", visible: true
       assert_no_selector "label[data-class-id='#{enrolled_target.id}']", visible: true
       assert_not find("[data-transfer-drawer-target='submit']").disabled?

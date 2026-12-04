@@ -1,0 +1,93 @@
+<%# 转出弹窗：勾选学员后由工具栏「转出」打开，提交到目标班级 %>
+<% subjects = target_klasses.map(&:subject).uniq.sort_by(&:name) %>
+<% genres = target_klasses.map(&:genre).uniq.sort %>
+<% started_courses = @courses.select(&:started?) %>
+<dialog id="transfer-modal" class="modal" data-attendance-select-target="transferModal">
+  <div class="modal-box max-w-2xl">
+    <form method="dialog">
+      <button class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3" aria-label="关闭">✕</button>
+    </form>
+
+    <%= form_with url: "#", method: :put, class: "mt-3 flex flex-col gap-4",
+          data: { transfer_drawer_target: "form", attendance_select_target: "transferForm" } do |form| %>
+      <div>
+        <h2 class="text-base font-semibold">转出学员</h2>
+        <p class="mt-1 text-xs text-base-content/60" data-attendance-select-target="transferSummary">请选择要转入的班级。</p>
+      </div>
+
+      <div class="flex flex-wrap gap-1" data-attendance-select-target="transferList"
+           data-input-name="ids[]" data-value-key="ks"></div>
+
+      <label class="block">
+        <span class="mb-1 block text-xs font-semibold text-base-content/60">从哪节课起转出</span>
+        <%# 默认选中最后一节已开课课次，符合「上到今天为止就转出」的常见口径 %>
+        <%= select_tag :course_id,
+              options_for_select(started_courses.map { |course| [ "第 #{course.seq} 课", course.id ] }, started_courses.last&.id),
+              class: "select select-sm w-full" %>
+      </label>
+
+      <div class="wt-surface p-4">
+        <div class="mb-3 grid grid-cols-2 gap-2">
+          <div>
+            <label for="transfer_subject_filter" class="mb-1 block text-xs text-base-content/60">科目</label>
+            <select id="transfer_subject_filter" class="select select-sm w-full"
+                    data-transfer-drawer-target="subjectFilter"
+                    data-attendance-select-target="transferSubjectFilter"
+                    data-action="change->transfer-drawer#applyFilters">
+              <option value="">全部科目</option>
+              <% subjects.each do |subject| %>
+                <option value="<%= subject.id %>"><%= subject.name %></option>
+              <% end %>
+            </select>
+          </div>
+          <div>
+            <label for="transfer_genre_filter" class="mb-1 block text-xs text-base-content/60">班型</label>
+            <select id="transfer_genre_filter" class="select select-sm w-full"
+                    data-transfer-drawer-target="genreFilter"
+                    data-action="change->transfer-drawer#applyFilters">
+              <option value="">全部班型</option>
+              <% genres.each do |genre| %>
+                <option value="<%= genre %>"><%= SemesterKlass::GENRE_MAP_REVERSE[genre] %></option>
+              <% end %>
+            </select>
+          </div>
+        </div>
+
+        <p class="mb-2 text-xs font-semibold text-base-content/60">转入班级</p>
+        <div class="max-h-[40vh] space-y-2 overflow-y-auto">
+          <% target_klasses.each do |target| %>
+            <label data-transfer-drawer-target="option"
+                   data-class-id="<%= target.id %>"
+                   data-subject-id="<%= target.subject_id %>"
+                   data-genre="<%= target.genre %>"
+                   class="flex cursor-pointer items-start gap-2 rounded-box border border-base-300 bg-base-100 p-2 transition hover:bg-base-200/60">
+              <%= form.radio_button :target_semester_klass_id, target.id, class: "radio radio-sm mt-0.5", required: true %>
+              <span class="min-w-0">
+                <span class="block text-sm font-medium"><%= target.name %></span>
+                <span class="block text-[11px] text-base-content/50">
+                  <%= target.subject.name %> · <%= SemesterKlass::GENRE_MAP_REVERSE[target.genre] %> ·
+                  <%= target.teacher.name %> 老师 · 在班 <%= target_counts[target.id].to_i %> 人
+                </span>
+              </span>
+            </label>
+          <% end %>
+        </div>
+
+        <p class="mt-2 hidden text-xs text-base-content/50" data-transfer-drawer-target="empty">
+          没有符合条件的班级；已选学员已在的班级不会显示。
+        </p>
+      </div>
+
+      <p class="text-[11px] leading-snug text-base-content/40">
+        转出后学员保留在本班列表并标记为「转出」；转入目标班后从转出课次的下一课起上课（目标班已结课时按对齐课次或最后一课），之前的课次标记为「转入」、不计出勤（源班考勤保留在源班）。
+      </p>
+
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-ghost" data-action="attendance-select#closeTransfer">取消</button>
+        <%= form.submit "确认转出", class: "btn btn-primary",
+              data: { transfer_drawer_target: "submit", attendance_select_target: "transferSubmit" }, disabled: target_klasses.empty? %>
+      </div>
+    <% end %>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
+</dialog>

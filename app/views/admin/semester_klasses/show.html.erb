@@ -82,6 +82,7 @@
             <% transfer_available = @courses.any?(&:started?) %>
             <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
                     data-attendance-select-target="transferButton" data-action="attendance-select#openTransfer"
+                    data-transfer-genre="<%= @sk.genre %>"
                     data-transfer-url="<%= transfer_batch_admin_semester_klass_klass_students_path(@sk) %>"
                     data-transfer-subject-id="<%= @sk.subject_id %>"
                     data-has-targets="<%= @transfer_target_klasses.any? %>"
@@ -229,7 +230,7 @@
   </div>
 
 <% if @transfer_target_klasses.any? %>
-  <%= render "admin/semester_klasses/transfer_drawer", target_klasses: @transfer_target_klasses, target_counts: @transfer_target_counts %>
+  <%= render "admin/semester_klasses/transfer_modal", target_klasses: @transfer_target_klasses, target_counts: @transfer_target_counts %>
 <% end %>
 <%= render "admin/semester_klasses/reserve_modal" %>
 <%= render "admin/semester_klasses/remove_modal" %>

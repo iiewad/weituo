@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="transfer-drawer"
-// 工具栏「转出」打开抽屉时由 attendance-select 调用 prepare()，
+// 工具栏「转出」打开弹窗时由 attendance-select 调用 prepare()，
 // 按已选学员隐藏其已在的班级，并支持按科目 / 班型筛选目标班。
 export default class extends Controller {
   static targets = [
@@ -12,11 +12,12 @@ export default class extends Controller {
     this.enrolledIds = new Set()
   }
 
-  prepare({ enrolledIds = [], subjectId = "" } = {}) {
+  prepare({ enrolledIds = [], subjectId = "", genre = "" } = {}) {
     this.enrolledIds = new Set(enrolledIds.map(String))
     this.resetFilters()
-    // 默认按当前班级科目筛选；若目标班没有该科目，select 会自动回落到「全部科目」
+    // 默认按当前班级科目 / 班型筛选；若目标班没有该值，select 会自动回落到「全部」
     if (this.hasSubjectFilterTarget && subjectId) this.subjectFilterTarget.value = subjectId
+    if (this.hasGenreFilterTarget && genre) this.genreFilterTarget.value = genre
     this.applyFilters()
   }
 

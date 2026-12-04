@@ -266,7 +266,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".join .join-item[data-attendance-select-target='removeButton']", text: "移出"
     assert_select ".join .join-item[data-attendance-select-target='transferButton']", text: "转出"
     assert_select ".join .join-item[data-attendance-select-target='quitButton']", text: "退课"
-    assert_select "#drawer-transfer"
+    assert_select "#transfer-modal"
     assert_select "input[type='radio'][name='target_semester_klass_id'][value='#{semester_klasses(:sk_math_3).id}']"
     assert_select "[data-controller~='attendance-search'] input[data-attendance-search-target='input'][placeholder='搜索学员姓名']"
     assert_select "tr[data-attendance-search-target='row'][data-search-text*='#{students(:student_7_1).name}']"
@@ -295,6 +295,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#quit-modal select[name='course_id'] option", count: 2
     assert_select "#quit-modal select[name='course_id'] option[selected][value='#{courses.last.id}']",
+      text: "第 #{courses.last.seq} 课"
+  end
+
+  test "transfer modal defaults to the last started course" do
+    sk = semester_klasses(:sk_math_2)
+    courses = sk.courses.order(:seq).first(2)
+    courses.each { |course| course.update!(start_date: Date.current) }
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "#transfer-modal select[name='course_id'] option", count: 2
+    assert_select "#transfer-modal select[name='course_id'] option[selected][value='#{courses.last.id}']",
       text: "第 #{courses.last.seq} 课"
   end
 

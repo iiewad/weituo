@@ -9,7 +9,7 @@ export default class extends Controller {
     "reserveModal", "removeModal", "quitModal", "purgeModal",
     "reserveList", "reserveEmpty", "reserveSubmit", "reserveSkipped",
     "removeList", "removeSubmit", "quitList", "quitSubmit", "purgeList", "purgeSubmit",
-    "transferToggle", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter",
+    "transferModal", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter",
     "makeupModal", "makeupCourseId", "makeupCourseLabel", "makeupStudent", "makeupEmpty", "makeupSubmit"
   ]
 
@@ -132,6 +132,7 @@ export default class extends Controller {
 
     const action = event.currentTarget.dataset.transferUrl
     const subjectId = event.currentTarget.dataset.transferSubjectId
+    const genre = event.currentTarget.dataset.transferGenre
     if (this.hasTransferFormTarget && action) this.transferFormTarget.action = action
     if (this.hasTransferSummaryTarget) {
       this.transferSummaryTarget.textContent = `将 ${selected.length} 名学员转出，请选择要转入的班级。`
@@ -140,8 +141,12 @@ export default class extends Controller {
     if (this.hasTransferSubmitTarget) this.transferSubmitTarget.disabled = false
 
     const drawer = this.application.getControllerForElementAndIdentifier(this.element, "transfer-drawer")
-    drawer?.prepare({ enrolledIds: [ ...enrolledIds ], subjectId })
-    if (this.hasTransferToggleTarget) this.transferToggleTarget.checked = true
+    drawer?.prepare({ enrolledIds: [ ...enrolledIds ], subjectId, genre })
+    if (this.hasTransferModalTarget) this.transferModalTarget.showModal()
+  }
+
+  closeTransfer() {
+    if (this.hasTransferModalTarget) this.transferModalTarget.close()
   }
 
   renderList(list, selected) {
