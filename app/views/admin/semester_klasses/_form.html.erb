@@ -89,10 +89,13 @@
               { class: "select select-sm w-full",
                 data: { klass_times_target: "teacher", action: "change->klass-times#apply", search_select_target: "select" } } %>
         <div class="relative">
-          <input type="text" id="klass_<%= item.id || "new" %>_teacher_search" class="input input-sm w-full"
+          <input type="text" id="klass_<%= item.id || "new" %>_teacher_search" class="input input-sm w-full pr-8"
                  autocomplete="off" placeholder="输入教师姓名或科目搜索" required
                  data-search-select-target="input"
                  data-action="focus->search-select#open input->search-select#filter keydown->search-select#keydown blur->search-select#close">
+          <button type="button" class="absolute right-1.5 top-1/2 hidden -translate-y-1/2 rounded-full px-1 text-sm leading-none text-base-content/40 transition hover:text-base-content"
+                  title="清空教师" aria-label="清空教师"
+                  data-search-select-target="clear" data-action="click->search-select#clear">×</button>
           <div class="absolute z-30 mt-1 hidden max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
                data-search-select-target="results" data-action="pointerdown->search-select#pick"></div>
         </div>

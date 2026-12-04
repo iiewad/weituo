@@ -556,6 +556,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[data-klass-times-target='teacher'] option[value='#{teachers(:math_teacher_1).id}']"
   end
 
+  test "class form offers a clear button for the teacher search" do
+    get drawer_admin_semester_klasses_path(kind: "new")
+
+    assert_response :success
+    assert_select "button[data-search-select-target='clear'][data-action='click->search-select#clear']", text: "×"
+  end
+
   test "show removes students through the selection modal instead of per-row buttons" do
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)

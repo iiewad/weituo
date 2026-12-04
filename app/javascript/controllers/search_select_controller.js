@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
 // 可搜索下拉：把页面上的 <select> 换成「输入框 + 浮层候选」。输入关键字按选项文字或分组名（如科目）过滤，
 // 选中后写回 <select> 并触发 change，原有依赖 <select> 的联动（如按教师带出课次）不用改。
 export default class extends Controller {
-  static targets = [ "input", "results", "select" ]
+  static targets = [ "input", "results", "select", "clear" ]
 
   connect() {
     this.highlighted = -1
@@ -18,6 +18,18 @@ export default class extends Controller {
 
   filter() {
     this.render(this.inputTarget.value)
+    this.syncClearButton()
+  }
+
+  // 清空输入与已选项；派发 change 让依赖 select 的联动（如按教师带出课次）重新计算
+  clear(event) {
+    event?.preventDefault()
+    this.selectTarget.value = ""
+    this.selectTarget.dispatchEvent(new Event("change", { bubbles: true }))
+    this.inputTarget.value = ""
+    this.resultsTarget.classList.add("hidden")
+    this.syncClearButton()
+    this.inputTarget.focus()
   }
 
   // 输入框失焦即收起候选，并把输入框还原成已选项的文字（未选则清空），不会留下选不中的自由文本
@@ -73,6 +85,15 @@ export default class extends Controller {
   syncInput() {
     const option = this.selectTarget.selectedOptions[0]
     this.inputTarget.value = option && option.value ? option.text : ""
+    this.syncClearButton()
+  }
+
+  // 有已选项或正在输入关键字时才显示清空按钮
+  syncClearButton() {
+    if (!this.hasClearTarget) return
+
+    const hasValue = this.inputTarget.value.trim().length > 0 || this.selectTarget.value !== ""
+    this.clearTarget.classList.toggle("hidden", !hasValue)
   }
 
   // 从 <select> 读取分组（optgroup）与选项，忽略空值占位项
