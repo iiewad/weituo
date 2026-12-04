@@ -609,7 +609,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     form = Nokogiri::HTML(response.body).at_css("form[data-controller='klass-times']")
     times = JSON.parse(form["data-klass-times-times-value"])
-    assert_equal 16, times["7-1"]
+    assert_equal 16, times[semesters(:semester_current).id.to_s]["7-1"]
   end
 
   test "show offers batch start defaulting to the first unstarted course" do
@@ -1166,7 +1166,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     # 开班抽屉按需加载，列表页不再内联渲染全部学员
-    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_current).id)}']"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
 
     get drawer_admin_semester_klasses_path(kind: "new")
 
@@ -1255,15 +1255,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "label[for='drawer-klass-new']", text: "开班"
-    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)}']"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
   end
 
-  test "drawer opens the new class form for the requested historical semester" do
+  test "drawer defaults the new class semester to the current semester" do
     get drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)
 
     assert_response :success
-    assert_select "input[name='semester_klass[semester_id]'][value='#{semesters(:semester_previous).id}']"
-    assert_select "span.badge", text: semesters(:semester_previous).name
+    assert_select "select[name='semester_klass[semester_id]'][data-klass-times-target='semester']"
+    assert_select "select[name='semester_klass[semester_id]'] option[selected][value='#{semesters(:semester_current).id}']",
+      text: semesters(:semester_current).name
+    assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_previous).id}']"
+    assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_next).id}']", count: 0
+    assert_select "input[type='hidden'][name='semester_klass[semester_id]']", count: 0
   end
 
   test "manager only sees classes in authorized grades" do

@@ -307,8 +307,10 @@ class Admin::SemesterKlassesController < AdminController
     @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
     if @drawer_kind == "new"
       @sk = SemesterKlass.new
-      # 历史学期也允许开班补数据；未来学期拒绝后回落到当前学期
-      @drawer_semester = new_klass_semester(params[:semester_id]) || Current.semester
+      # 开班默认当前学期，可切到历史学期补录；未来学期不在选项内
+      @drawer_semester = Current.semester
+      @drawer_semesters = Current.campuse.semesters
+        .where("seq <= ?", Current.semester.seq).order(:seq)
     else
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
@@ -558,12 +560,19 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def set_grade_subject_times_defaults(semester: Current.semester)
-    grade_subjects = Current.campuse.grade_subjects.where(semester_id: semester.id)
-    @grade_subject_times = grade_subjects.pluck(:grade_id, :subject_id, :times)
-      .to_h { |grade_id, subject_id, times| [ "#{grade_id}-#{subject_id}", times ] }
+    @grade_subject_times = grade_subject_times_map(semester)
+    # 开班抽屉可切换学期，课次默认值按所选学期即时带出
+    if @drawer_semesters
+      @grade_subject_times_by_semester = @drawer_semesters.to_h { |s| [ s.id.to_s, grade_subject_times_map(s) ] }
+    end
     @teacher_subjects = Current.campuse.teachers.active.pluck(:id, :subject_id)
       .to_h { |teacher_id, subject_id| [ teacher_id.to_s, subject_id ] }
     @teacher_subjects[@sk.teacher_id.to_s] = @sk.subject_id if @sk&.teacher_id
+  end
+
+  def grade_subject_times_map(semester)
+    Current.campuse.grade_subjects.where(semester_id: semester.id).pluck(:grade_id, :subject_id, :times)
+      .to_h { |grade_id, subject_id, times| [ "#{grade_id}-#{subject_id}", times ] }
   end
 
   def new_class_candidates

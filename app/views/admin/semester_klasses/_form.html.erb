@@ -7,13 +7,11 @@
       data: {
         controller: "klass-times",
         turbo_frame: "_top",
-        klass_times_times_value: (@grade_subject_times || {}).to_json,
+        klass_times_times_value: (item.new_record? && @grade_subject_times_by_semester ? @grade_subject_times_by_semester : (@grade_subject_times || {})).to_json,
         klass_times_subjects_value: (@teacher_subjects || {}).to_json
       } do |form| %>
   <% form_semester = item.persisted? ? item.semester : (local_assigns[:semester] || Current.semester) %>
-  <% unless item.persisted? %>
-    <%= form.hidden_field :semester_id, value: form_semester&.id %>
-  <% end %>
+  <% semester_options = item.persisted? ? [] : (@drawer_semesters || [ form_semester ]).compact %>
   <%= form.hidden_field :campuse_id, value: Current.campuse.id %>
   <% existing_klass_students = item.persisted? ? item.klass_students.includes(:student).to_a : [] %>
   <% grade_locked = item.persisted? && item.all_klass_students.exists? %>
@@ -44,11 +42,24 @@
 
   <div class="wt-surface p-4">
     <div class="mb-3 flex flex-wrap items-center gap-2 text-xs">
-      <span class="text-base-content/50">目标学期</span>
-      <span class="badge badge-soft badge-primary badge-sm"><%= form_semester&.name %></span>
-      <span class="text-base-content/50">·</span>
+      <% if item.new_record? %>
+        <%= form.label :semester_id, "学期", class: "text-base-content/50" %>
+        <%= form.select :semester_id, options_for_select(semester_options.map { |semester| [ semester.name, semester.id ] }, form_semester&.id),
+              {}, class: "select select-sm w-48",
+              data: { klass_times_target: "semester", action: "change->klass-times#apply" } %>
+        <span class="text-base-content/50">·</span>
+      <% else %>
+        <span class="text-base-content/50">目标学期</span>
+        <span class="badge badge-soft badge-primary badge-sm"><%= form_semester&.name %></span>
+        <span class="text-base-content/50">·</span>
+      <% end %>
       <span class="text-base-content/50"><%= Current.campuse&.name %></span>
     </div>
+    <% if item.new_record? %>
+      <p class="-mt-1 mb-3 text-[11px] leading-tight text-base-content/40">
+        默认选中当前学期；历史学期可补建班级，未来学期需先在「学期管理」设为当前学期。
+      </p>
+    <% end %>
 
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <%# 年级为按钮组：只列出当前账号在本校区负责的年级，新建时默认选中序号最靠前的年级 %>
@@ -154,7 +165,7 @@
         <%= form.number_field :times, value: item.times, min: 1, class: "input input-sm w-full",
               placeholder: "默认使用年级科目配置", data: { klass_times_target: "times" } %>
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">
-          留空时按当前学期的年级科目课次设置；修改后会自动补齐或删除未开课的课次，已开课的课次不能减少。
+          留空时按所选学期的年级科目课次设置；修改后会自动补齐或删除未开课的课次，已开课的课次不能减少。
         </p>
       </div>
     </div>
