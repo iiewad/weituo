@@ -23,13 +23,23 @@ class Admin::ReservationsController < AdminController
       generated: base.generated.count
     }
 
-    # 筛选项只列当前用户可见数据里实际出现的取值：未授权的年级 / 班型 / 教师不会出现在筛选栏
+    # 筛选项 = 下学期已配置的年级 / 科目 ∪ 当前可见预留里出现的取值：预留表为空时也有可选项，
+    # 未授权的年级不出现在筛选栏；未配置下学期时退回本校区字典。
     option_scope = visible_reservations
     option_scope = @semester ? option_scope.where(semester_id: @semester.id) : option_scope.none
+    configured = @semester ? Current.campuse.grade_subjects.where(semester_id: @semester.id) : GradeSubject.none
+    grade_ids = configured.pluck(:grade_id).presence || Current.campuse.grades.ids
+    subject_ids = configured.pluck(:subject_id).presence || Current.campuse.subjects.ids
+    grade_ids = (grade_ids + option_scope.distinct.pluck(:grade_id)) & allowed_grade_ids
+    grade_ids = allowed_grade_ids if grade_ids.empty?
+    subject_ids = (subject_ids + option_scope.distinct.pluck(:subject_id)).uniq
     present_genres = option_scope.distinct.pluck(:genre)
-    @filter_grades = Current.campuse.grades.where(id: option_scope.select(:grade_id)).order(:level)
-    @filter_subjects = Current.campuse.subjects.where(id: option_scope.select(:subject_id)).order(:id)
-    @filter_genres = SemesterKlass::GENRE_MAP.select { |_, code| present_genres.include?(code) }
+    @filter_grades = Current.campuse.grades.where(id: grade_ids).order(:level)
+    @filter_subjects = Current.campuse.subjects.where(id: subject_ids).order(:id)
+    # 年级主任的班型筛选项限授权班型，但已出现的班型仍然保留
+    @filter_genres = SemesterKlass::GENRE_MAP.select do |_, code|
+      present_genres.include?(code) || !grade_director? || allowed_genre_codes.include?(code)
+    end
     @filter_teachers = Current.campuse.teachers
       .where(id: option_scope.where.not(teacher_id: nil).select(:teacher_id))
       .includes(:subject).order(:name)

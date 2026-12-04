@@ -285,7 +285,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-reservation-section='generated'] input", count: 0
   end
 
-  test "filter options only include values present in the user's visible reservations" do
+  test "filter options stay available without matching reservations and respect the user's grades" do
     sign_in_as users(:two)
     reserve(@student, genre: "TG") # 目标八年级，在manager授权内
     Reservation.create!(
@@ -297,17 +297,32 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     get admin_reservations_path
 
     assert_select "tbody tr[data-reservation-row]", count: 1
+    # 年级 / 科目 / 班型来自字典而不是预留数据，空表时也能筛选；年级仍限授权范围
     assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_8).id}']"
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_9).id}']"
     assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_7).id}']", count: 0
     assert_select "input[name='q[subject_id_in][]'][value='#{subjects(:math).id}']"
-    assert_select "input[name='q[subject_id_in][]'][value='#{subjects(:eng).id}']", count: 0
-    assert_select "input[name='q[genre_in][]'][value='TG']"
-    assert_select "input[name='q[genre_in][]'][value='JY']", count: 0
+    assert_select "input[name='q[subject_id_in][]'][value='#{subjects(:eng).id}']"
+    assert_select "input[name='q[genre_in][]']", count: SemesterKlass::GENRE_MAP.size
     assert_select "select[name='q[teacher_id_eq]'] option", text: "张（数学）"
     assert_select "select[name='q[teacher_id_eq]'] option", text: "王（英语）", count: 0
   end
 
-  test "grade director sees no grade filter and only genres from own reservations" do
+  test "filter options follow the next semester's grade subject configuration" do
+    GradeSubject.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_8), subject: subjects(:math), times: 16
+    )
+
+    get admin_reservations_path
+
+    assert_select "input[name='q[grade_id_in][]']", count: 1
+    assert_select "input[name='q[grade_id_in][]'][value='#{grades(:grade_8).id}']"
+    assert_select "input[name='q[subject_id_in][]']", count: 1
+    assert_select "input[name='q[subject_id_in][]'][value='#{subjects(:math).id}']"
+  end
+
+  test "grade director sees no grade filter and only their authorized genres" do
     director = create_grade_director(genres: [ "TG", "JY" ])
     @sk.update!(grade_director: director)
     reserve(@student, genre: "TG")
@@ -318,7 +333,8 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "legend", text: "目标年级", count: 0
     assert_select "input[name='q[grade_id_in][]']", count: 0
     assert_select "input[name='q[genre_in][]'][value='TG']"
-    assert_select "input[name='q[genre_in][]'][value='JY']", count: 0
+    assert_select "input[name='q[genre_in][]'][value='JY']"
+    assert_select "input[name='q[genre_in][]'][value='XQ']", count: 0
   end
 
   test "source class filter badge does not expose classes outside the user's scope" do
