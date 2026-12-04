@@ -571,6 +571,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "class form lists managers with genre authorization as owners" do
+    manager = User.create!(name: "带班型管理员", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    get drawer_admin_semester_klasses_path(kind: "new")
+
+    assert_response :success
+    assert_select "select[name='semester_klass[grade_director_id]'] option[value='#{manager.id}']", text: /带班型管理员/
+  end
+
   test "class form quick adds students inline without a modal" do
     get drawer_admin_semester_klasses_path(kind: "new")
 

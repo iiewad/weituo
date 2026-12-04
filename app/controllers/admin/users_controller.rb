@@ -58,10 +58,10 @@ class Admin::UsersController < AdminController
       return
     end
 
-    previous_pairs = UserCampuse.grade_director_pairs(@user.id, school: Current.school)
+    previous_pairs = UserCampuse.class_owner_pairs(@user.id, school: Current.school)
 
     if @user.update(user_params)
-      current_pairs = UserCampuse.grade_director_pairs(@user.id, school: Current.school)
+      current_pairs = UserCampuse.class_owner_pairs(@user.id, school: Current.school)
       added_pairs = current_pairs - previous_pairs
       removed_pairs = previous_pairs - current_pairs
 
@@ -90,7 +90,7 @@ class Admin::UsersController < AdminController
       return
     end
 
-    removed_pairs = UserCampuse.grade_director_pairs(@user.id)
+    removed_pairs = UserCampuse.class_owner_pairs(@user.id)
     @user.archive!
 
     notice = "#{@user.name} 已存档"
@@ -109,11 +109,12 @@ class Admin::UsersController < AdminController
     redirect_to admin_users_path(status: status_param), notice: "#{@user.name} 已恢复"
   end
 
-  # 手动补同步：处理管理员后来新建、当前学期尚未归到主任名下的班级。
+  # 手动补同步：处理后来新建、当前学期尚未归到归属人名下的班级。
+  # 年级主任与管理员都按「年级 + 班型」授权成为班级归属人。
   def sync_grade_director
     @user = users_in_current_school.active.find(params[:id])
-    unless UserCampuse.grade_directors.where(user_id: @user.id, school_id: Current.school.id).exists?
-      redirect_to admin_users_path(status: status_param), alert: "该账号没有年级主任授权"
+    if UserCampuse.class_owner_pairs(@user.id, school: Current.school).empty?
+      redirect_to admin_users_path(status: status_param), alert: "该账号没有年级 / 班型授权，无法同步班级"
       return
     end
 
@@ -224,12 +225,10 @@ class Admin::UsersController < AdminController
       end
     end
 
-    # 年级主任的班级分配放到后台，避免保存用户时同步更新大量班级
+    # 归属人（年级主任 / 管理员）的班级分配放到后台，避免保存用户时同步更新大量班级
     def enqueue_grade_director_class_assignment(user)
       return false if user.archived?
-      return false unless UserCampuse.grade_directors.where(
-        user_id: user.id, school_id: Current.school.id
-      ).exists?
+      return false if UserCampuse.class_owner_pairs(user.id, school: Current.school).empty?
 
       GradeDirectorSyncRun.enqueue!(
         user: user,

@@ -393,8 +393,8 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "年级主任", user_campuse.role_label
   end
 
-  test "create stores genre authorization for a manager without assigning classes" do
-    assert_no_enqueued_jobs only: GradeDirectorClassAssignmentJob do
+  test "create assigns current semester classes for a manager with genre authorization" do
+    assert_enqueued_with(job: GradeDirectorClassAssignmentJob) do
       post admin_users_path, params: { user: {
         name: "带班型的管理员", password: "password",
         user_campuses_attributes: { "0" => {
@@ -405,10 +405,15 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_users_path
+    assert_match "正在后台自动分配当前学期班级", flash[:notice]
     user_campuse = User.find_by!(name: "带班型的管理员").user_campuses.sole
     assert_equal "manager", user_campuse.role
     assert_equal [ "TG" ], user_campuse.genre_ids
     assert user_campuse.student_manager?
+
+    perform_enqueued_jobs only: GradeDirectorClassAssignmentJob
+    assert_equal user_campuse.user_id, semester_klasses(:sk_math_2).reload.grade_director_id
+    assert_equal user_campuse.user_id, semester_klasses(:sk_math_3).reload.grade_director_id
   end
 
   test "create rejects a grade director whose grade and genre are already taken" do
@@ -477,13 +482,35 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal users(:one), run.actor
   end
 
-  test "user index offers manual sync for grade director accounts" do
+  test "user index offers manual sync for grade director and manager accounts" do
     director = create_grade_director
+    manager = User.create!(name: "带班型的管理员", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_8).id ], genre_ids: [ "JY" ]
+    )
 
     get admin_users_path
 
     assert_response :success
     assert_select "form[action='#{sync_grade_director_admin_user_path(director)}']"
+    assert_select "form[action='#{sync_grade_director_admin_user_path(manager)}']"
+  end
+
+  test "manual sync assigns current semester classes to a manager" do
+    manager = User.create!(name: "带班型的管理员", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    post sync_grade_director_admin_user_path(manager)
+
+    assert_redirected_to admin_users_path
+    assert_match "已提交", flash[:notice]
+    perform_enqueued_jobs only: GradeDirectorClassAssignmentJob
+    assert_equal manager.id, semester_klasses(:sk_math_2).reload.grade_director_id
+    assert_equal manager.id, semester_klasses(:sk_math_3).reload.grade_director_id
   end
 
   test "user index lists recent sync runs and offers retry only for failures" do

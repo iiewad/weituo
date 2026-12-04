@@ -98,7 +98,7 @@ class Admin::SemesterKlassesController < AdminController
     )
     owner = resolve_grade_director(grade_id: @sk.grade_id, genre: @sk.genre)
     if owner == :invalid
-      redirect_to admin_semester_klasses_path, alert: "所选年级主任与该班级的年级/班型不匹配"
+      redirect_to admin_semester_klasses_path, alert: "所选归属人与该班级的年级/班型不匹配"
       return
     end
     @sk.grade_director = owner
@@ -133,7 +133,7 @@ class Admin::SemesterKlassesController < AdminController
     attrs[:times] = @sk.times if attrs[:times].blank?
     owner = resolve_grade_director(grade_id: attrs[:grade_id] || @sk.grade_id, genre: attrs[:genre] || @sk.genre)
     if owner == :invalid
-      redirect_to admin_semester_klasses_path, alert: "所选年级主任与该班级的年级/班型不匹配"
+      redirect_to admin_semester_klasses_path, alert: "所选归属人与该班级的年级/班型不匹配"
       return
     end
     attrs[:grade_director] = owner
@@ -504,7 +504,7 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def set_grade_director_options
-    grants = UserCampuse.grade_directors.where(campuse_id: Current.campuse.id)
+    grants = UserCampuse.student_managers.where(campuse_id: Current.campuse.id)
       .joins(:user).where(users: { archived_at: nil }).includes(:user).to_a
     grade_ids = grants.flat_map { |grant| Array(grant.grade_ids) }.map(&:to_i).uniq
     grades_by_level = grade_ids.empty? ? [] : Grade.where(id: grade_ids).order(:level).to_a

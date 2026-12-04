@@ -1,5 +1,5 @@
 <% content_for :page_title, "审计日志" %>
-<% content_for :page_subtitle, "年级主任授权与班级归属变更记录 · 共 #{@logs.total_count} 条" %>
+<% content_for :page_subtitle, "年级主任 / 管理员授权与班级归属变更记录 · 共 #{@logs.total_count} 条" %>
 
 <div class="wt-surface mb-4 p-3">
   <%= form_with url: admin_audit_logs_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
@@ -18,11 +18,11 @@
             include_blank: "全部校区" %>
     </label>
     <label class="flex flex-col gap-1">
-      <span class="text-xs text-base-content/50">年级主任</span>
+      <span class="text-xs text-base-content/50">归属人</span>
       <%= select_tag :user_id,
             options_for_select(@directors.map { |director| [ director.name, director.id ] }, @director&.id),
             class: "select select-sm w-full max-w-44 rounded-field",
-            include_blank: "全部主任" %>
+            include_blank: "全部归属人" %>
     </label>
     <%= submit_tag "筛选", class: "btn btn-sm btn-primary" %>
     <% if @event.present? || @campuse.present? || @director.present? %>
@@ -37,7 +37,7 @@
       <tr>
         <th class="w-36">时间</th>
         <th>操作</th>
-        <th>年级主任</th>
+        <th>归属人</th>
         <th>校区</th>
         <th>年级 / 班型</th>
         <th>班级</th>

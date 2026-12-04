@@ -9,7 +9,7 @@ class Admin::AuditLogsController < AdminController
     @campuses = Current.school.campuses.order(:name)
     @campuse = @campuses.find_by(id: params[:campuse_id]) if params[:campuse_id].present?
     @directors = User.where(
-      id: UserCampuse.grade_directors.where(school_id: Current.school.id).select(:user_id)
+      id: UserCampuse.student_managers.where(school_id: Current.school.id).select(:user_id)
     ).order(:name)
     @director = @directors.find_by(id: params[:user_id]) if params[:user_id].present?
 

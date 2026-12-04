@@ -16,6 +16,22 @@ class GradeDirectorClassOwnershipTest < ActiveSupport::TestCase
     assert_nil admin_class.reload.grade_director_id
   end
 
+  test "managers with grade and genre authorization are class owners" do
+    manager = User.create!(name: "带班型管理员", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+
+    campuse_id = campuses(:campuse_1).id
+    assert_equal manager, GradeDirectorClassOwnership.owner_for(campuse_id, grades(:grade_7).id, "TG")
+    assert GradeDirectorClassOwnership.valid_owner?(manager, campuse_id, grades(:grade_7).id, "TG")
+
+    assert_equal 2, GradeDirectorClassOwnership.assign_current_semester!(manager)
+    assert_equal manager.id, semester_klasses(:sk_math_2).reload.grade_director_id
+    assert_equal manager.id, semester_klasses(:sk_math_3).reload.grade_director_id
+  end
+
   test "visibility follows the authorized grade, not the owner label" do
     director = create_director
     legacy = semester_klasses(:sk_math_2)

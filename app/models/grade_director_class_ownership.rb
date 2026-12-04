@@ -1,10 +1,11 @@
-# 年级主任班级归属：owner 使用 semester_klasses.grade_director_id，
+# 班级归属：owner 使用 semester_klasses.grade_director_id，
+# 年级主任与管理员（都按年级 + 班型授权）都可以成为归属人；
 # created_by_id 仅保留创建人审计；归属变更会写入 GradeDirectorAuditLog。
 class GradeDirectorClassOwnership
   class << self
-    # 当前 (校区, 年级, 班型) 唯一有效年级主任；无有效授权时返回 nil。
+    # 当前 (校区, 年级, 班型) 唯一有效归属人；无有效授权时返回 nil。
     def owner_for(campuse_id, grade_id, genre)
-      UserCampuse.grade_directors.where(campuse_id:)
+      UserCampuse.student_managers.where(campuse_id:)
         .joins(:user).where(users: { archived_at: nil })
         .includes(:user).find do |grant|
           Array(grant.grade_ids).map(&:to_i).include?(grade_id.to_i) &&
@@ -16,12 +17,12 @@ class GradeDirectorClassOwnership
       user.present? && owner_for(campuse_id, grade_id, genre) == user
     end
 
-    # 授权新增/变更或手动同步：把授权校区当前学期匹配的班级归到该主任。
-    # 已有其他主任归属的班级不抢占；NULL 或已属于本人的班级会被设置。
+    # 授权新增/变更或手动同步：把授权校区当前学期匹配的班级归到该归属人。
+    # 已有其他归属人的班级不抢占；NULL 或已属于本人的班级会被设置。
     def assign_current_semester!(user, school: nil, actor: nil)
       return 0 if user.archived?
 
-      grants = UserCampuse.grade_directors.where(user_id: user.id)
+      grants = UserCampuse.student_managers.where(user_id: user.id)
       grants = grants.where(school_id: school.id) if school
       grants.sum do |grant|
         semester = Semester.current(grant.campuse_id)
@@ -45,10 +46,10 @@ class GradeDirectorClassOwnership
       end
     end
 
-    # 授权移除/收窄/存档：清除已移除 (校区, 年级, 班型) 范围内属于该主任的归属。
+    # 授权移除/收窄/存档：清除已移除 (校区, 年级, 班型) 范围内属于该归属人的归属。
     # 执行时重新核对当前授权，避免授权刚被重新加回时误清。
     def clear!(user, removed_pairs, actor: nil)
-      covered = UserCampuse.grade_director_pairs(user.id, active_users_only: true)
+      covered = UserCampuse.class_owner_pairs(user.id, active_users_only: true)
       removed_pairs.sum do |pair|
         campuse_id = pair["campuse_id"].to_i
         grade_id = pair["grade_id"].to_i

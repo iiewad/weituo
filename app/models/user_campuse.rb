@@ -50,9 +50,10 @@ class UserCampuse < ApplicationRecord
     super(Array(value).reject(&:blank?).map(&:to_s).uniq)
   end
 
-  # 把年级主任授权展开为「校区 + 年级 + 班型」三元组，供授权变更比较与班级归属清理复用。
-  def self.grade_director_pairs(user_id, school: nil, active_users_only: false)
-    scope = grade_directors.where(user_id:)
+  # 把班级归属人（年级主任 / 管理员）授权展开为「校区 + 年级 + 班型」三元组，
+  # 供授权变更比较与班级归属分配 / 清理复用。
+  def self.class_owner_pairs(user_id, school: nil, active_users_only: false)
+    scope = student_managers.where(user_id:)
     scope = scope.where(school_id: school.id) if school
     scope = scope.joins(:user).where(users: { archived_at: nil }) if active_users_only
 

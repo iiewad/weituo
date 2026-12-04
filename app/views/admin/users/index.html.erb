@@ -93,9 +93,9 @@
                     drawer_width: "200",
                     drawer_content: "admin/users/permission_preview",
                     drawer_locals: { preview: @permission_previews[user.id] } %>
-              <% if !user.archived? && user.user_campuses.any? { |grant| grant.school_id == Current.school.id && grant.role == "grade_director" } %>
+              <% if !user.archived? && user.user_campuses.any? { |grant| grant.school_id == Current.school.id && grant.student_manager? && Array(grant.genre_ids).any? } %>
                 <%= button_to "同步班级", sync_grade_director_admin_user_path(user), method: :post,
-                      class: "btn btn-xs btn-ghost text-primary", title: "同步当前学期匹配班级的年级主任归属" %>
+                      class: "btn btn-xs btn-ghost text-primary", title: "同步当前学期匹配班级的归属（年级主任 / 管理员）" %>
               <% end %>
               <%= render "admin/shared/drawer", item: user, drawer_id: "drawer-user-#{user.id}", button_name: "编辑", drawer_width: "240", drawer_content: "admin/users/form" %>
               <% if user.archived? %>
