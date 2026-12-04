@@ -236,7 +236,7 @@
 <%= render "admin/semester_klasses/quit_modal" %>
 <%= render "admin/semester_klasses/purge_modal" if access.admin? %>
 <%= render "admin/semester_klasses/makeup_modal" %>
-<%= render "admin/semester_klasses/course_date_drawer" %>
+<%= render "admin/semester_klasses/course_date_modal" %>
 <%# 考勤格浮层：整表共用一张卡片，点击格子时由 attendance-card 控制器按需填充 %>
 <div data-attendance-card-target="card" data-action="turbo:submit-end->attendance-card#close"
      class="card fixed z-50 hidden w-64 flex-col gap-2.5 rounded-box border border-base-300/70 bg-base-100 p-3 shadow-xl"></div>

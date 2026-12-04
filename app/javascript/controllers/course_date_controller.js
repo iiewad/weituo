@@ -2,10 +2,10 @@ import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="course-date"
 // 考勤表表头的已开课日期可点击修改：默认只改本课，
-// 勾选「后续已开课课次按间隔顺延」后把后面已开课的课次按新日期逐课累加，抽屉里实时预览结果。
+// 勾选「后续已开课课次按间隔顺延」后把后面已开课的课次按新日期逐课累加，弹窗里实时预览结果。
 export default class extends Controller {
   static targets = [
-    "toggle", "form", "title", "current", "date", "interval",
+    "modal", "form", "title", "current", "date", "interval",
     "cascade", "cascadeRow", "cascadeEmpty", "preview"
   ]
 
@@ -27,7 +27,7 @@ export default class extends Controller {
     this.cascadeEmptyTarget.classList.toggle("hidden", hasLater)
 
     this.updatePreview()
-    this.toggleTarget.checked = true
+    this.modalTarget.showModal()
   }
 
   updatePreview() {

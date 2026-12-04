@@ -1,0 +1,45 @@
+<%# 修改开课日期弹窗：由考勤表表头的已开课日期按钮打开 %>
+<dialog id="course-date-modal" class="modal" data-course-date-target="modal">
+  <div class="modal-box max-w-lg">
+    <form method="dialog">
+      <button class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3" aria-label="关闭">✕</button>
+    </form>
+
+    <%= form_with url: "#", method: :patch, class: "mt-3 flex flex-col gap-3",
+          data: { course_date_target: "form" } do |form| %>
+      <div>
+        <h2 class="text-base font-semibold">修改开课日期 · <span data-course-date-target="title">第 1 课</span></h2>
+        <p class="mt-1 text-xs text-base-content/60" data-course-date-target="current"></p>
+      </div>
+
+      <div class="wt-surface p-4">
+        <label for="course_date" class="mb-1 block text-xs text-base-content/60">开课日期</label>
+        <%= date_field_tag :start_date, nil, id: "course_date", class: "input input-sm w-full", required: true,
+              data: { course_date_target: "date", action: "input->course-date#updatePreview" } %>
+      </div>
+
+      <div class="wt-surface p-4" data-course-date-target="cascadeRow">
+        <label class="label cursor-pointer justify-start gap-2 p-0">
+          <%= check_box_tag :cascade, "1", false, id: "course_date_cascade", class: "checkbox checkbox-sm",
+                data: { course_date_target: "cascade", action: "change->course-date#updatePreview" } %>
+          <span class="text-sm">后续已开课课次按间隔顺延</span>
+        </label>
+        <div class="mt-2 flex items-center gap-2">
+          <label for="course_date_interval" class="text-xs text-base-content/60">间隔天数</label>
+          <%= number_field_tag :interval_days, 7, id: "course_date_interval", min: 0, max: 365,
+                class: "input input-sm w-20", data: { course_date_target: "interval", action: "input->course-date#updatePreview" } %>
+          <span class="text-[11px] text-base-content/50">从本课日期起逐课累加</span>
+        </div>
+      </div>
+
+      <div class="wt-surface p-4 text-xs text-base-content/60" data-course-date-target="cascadeEmpty">
+        该课之后还没有已开课的课次，只会修改本课日期。
+      </div>
+
+      <p class="rounded-box bg-base-100 px-3 py-2 text-xs text-base-content/60" data-course-date-target="preview"></p>
+
+      <%= form.submit "保存", class: "btn btn-primary w-full" %>
+    <% end %>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
+</dialog>

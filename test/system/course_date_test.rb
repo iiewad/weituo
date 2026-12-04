@@ -12,6 +12,7 @@ class CourseDateTest < ApplicationSystemTestCase
     visit admin_semester_klass_path(sk)
 
     find("[data-course-date-target='trigger'][data-course-date-seq='1']").click
+    assert_selector "dialog#course-date-modal[open]"
     assert_selector "h2", text: "修改开课日期 · 第 1 课"
     assert_text "原开课日期 2026-03-01"
 
