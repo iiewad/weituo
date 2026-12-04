@@ -146,12 +146,12 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 删除班级：已开课的班级保留考勤历史，不允许删除
+  # 删除班级：连同课次、报名与考勤记录一并删除
   def destroy
     @sk = campuse_writable_klasses.find(params[:id])
 
-    if @sk.courses.where.not(start_date: nil).exists?
-      redirect_to admin_semester_klass_path(@sk), alert: "班级已有开课记录，不能删除"
+    unless access.owns_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "只能删除自己负责的班级"
       return
     end
 

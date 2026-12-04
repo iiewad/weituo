@@ -827,15 +827,15 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "button[data-turbo-confirm*='确定删除班级']", text: "删除班级"
   end
 
-  test "show disables delete once a course has started" do
+  test "show still offers delete after a course has started" do
     sk = semester_klasses(:sk_math_2)
     sk.courses.find_by!(seq: 1).start!
 
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "span.btn-disabled[title*='不能删除']", text: "删除班级"
-    assert_select "form[action='#{admin_semester_klass_path(sk)}'] input[name='_method'][value='delete']", count: 0
+    assert_select "span.btn-disabled[title*='不能删除']", count: 0
+    assert_select "button[data-turbo-confirm*='确定删除班级']", text: "删除班级"
   end
 
   test "destroy removes an unstarted class together with its enrollments" do
@@ -853,16 +853,21 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Course.where(semester_klass_id: sk.id).count
   end
 
-  test "destroy refuses a class that already has started courses" do
+  test "destroy removes a class even after its courses have started" do
     sk = semester_klasses(:sk_math_2)
     sk.courses.find_by!(seq: 1).start!
+    assert sk.courses.joins(:attendances).exists?
 
-    assert_no_difference -> { SemesterKlass.count } do
-      delete admin_semester_klass_path(sk)
+    assert_difference -> { SemesterKlass.count }, -1 do
+      assert_difference -> { Course.count }, -sk.courses.count do
+        assert_difference -> { Attendance.count }, -sk.courses.joins(:attendances).count do
+          delete admin_semester_klass_path(sk)
+        end
+      end
     end
 
-    assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "不能删除", flash[:alert]
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "已删除班级", flash[:notice]
   end
 
   test "future semester classes stay read-only until flagged current" do
@@ -1628,6 +1633,51 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_semester_klasses_path
     assert_match "无权开设该班型", flash[:alert]
+  end
+
+  test "grade director can delete their own class" do
+    director = create_grade_director
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: director)
+    sign_in_as director
+
+    assert_difference -> { SemesterKlass.count }, -1 do
+      delete admin_semester_klass_path(sk)
+    end
+
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "已删除班级", flash[:notice]
+  end
+
+  test "grade director cannot delete another director's class" do
+    director = create_grade_director(genres: [ "TG" ])
+    peer_class = semester_klasses(:sk_math_3)
+    peer_class.update!(grade_director: create_grade_director(genres: [ "JY" ]))
+    sign_in_as director
+
+    assert_no_difference -> { SemesterKlass.count } do
+      delete admin_semester_klass_path(peer_class)
+    end
+
+    assert_redirected_to admin_semester_klass_path(peer_class)
+    assert_match "只能删除自己负责的班级", flash[:alert]
+
+    get admin_semester_klass_path(peer_class)
+    assert_response :success
+    assert_select "span.btn-disabled[title='只能删除自己负责的班级']", text: "删除班级"
+  end
+
+  test "grade director cannot delete an unassigned class" do
+    director = create_grade_director
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: nil)
+    sign_in_as director
+
+    assert_no_difference -> { SemesterKlass.count } do
+      delete admin_semester_klass_path(sk)
+    end
+
+    assert_match "只能删除自己负责的班级", flash[:alert]
   end
 
   test "grade director cannot copy classes" do

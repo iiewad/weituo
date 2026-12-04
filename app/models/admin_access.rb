@@ -123,6 +123,13 @@ class AdminAccess
     !grade_director? || allowed_genre_codes.include?(genre.to_s)
   end
 
+  # 年级主任只能删除自己负责的班级；管理员 / 经理不受归属限制
+  def owns_klass?(klass)
+    return true unless grade_director?
+
+    klass.grade_director_id == user.id
+  end
+
   private
     def user_campuse
       return @user_campuse if defined?(@user_campuse)
