@@ -30,7 +30,7 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "grade director can use class/student pages but not report/teacher/referral/user pages" do
+  test "grade director can use class/student/referral pages but not report/teacher/user pages" do
     director = create_grade_director
     sign_in_as director
 
@@ -45,9 +45,9 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     get admin_teachers_path
     assert_redirected_to root_path
     assert_match "年级主任无权限访问该页面", flash[:alert]
+    # 推荐看板已对年级主任开放，数据按授权年级过滤
     get admin_referrals_path
-    assert_redirected_to root_path
-    assert_match "年级主任无权限访问该页面", flash[:alert]
+    assert_response :success
     get admin_users_path
     assert_redirected_to root_path
   end

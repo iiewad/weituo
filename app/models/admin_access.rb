@@ -20,6 +20,7 @@ class AdminAccess
     ].freeze,
     "grade_director" => %i[
       view_exam_scores edit_exam_scores view_reservations generate_reservation_classes
+      manage_referrals
       manage_klasses create_klass manage_students import_students
       view_student_exclusions request_student_exclusion
     ].freeze

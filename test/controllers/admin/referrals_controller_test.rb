@@ -138,4 +138,32 @@ class Admin::ReferralsControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, "7_学生4"
     assert_not_includes strings, "7_学生3"
   end
+
+  test "grade director sees only referrals from authorized grades" do
+    sign_in_as create_grade_director
+
+    get admin_referrals_path
+    assert_response :success
+    assert_includes response.body, "共 0 条推荐关系"
+    assert_not_includes response.body, "9_学生1"
+
+    StudentReferral.create!(referrer: students(:student_7_1), referred: students(:student_7_5))
+
+    get admin_referrals_path
+    assert_response :success
+    assert_includes response.body, "共 1 条推荐关系"
+    assert_includes response.body, "7_学生1"
+    assert_includes response.body, "7_学生5"
+    assert_not_includes response.body, "9_学生2"
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "推荐主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
 end
