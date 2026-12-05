@@ -71,8 +71,10 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: "快捷操作"
     assert_select "a[href='#{admin_semester_klasses_path}']"
     assert_select "a[href='#{admin_students_path}']"
-    assert_select "a[href='#{admin_statistics_reports_path}']"
     assert_select "a[href='#{admin_guide_path}']"
+    # 年级主任不再提供统计报表入口（侧边栏与快捷操作都没有）
+    assert_select ".wt-sidebar a[href='#{admin_statistics_reports_path}']", count: 0
+    assert_select "a[href='#{admin_statistics_reports_path}']", count: 0
 
     # 精简版不再展示概览卡、课次进度和最近班级/学员
     assert_no_match "学员总数", response.body
