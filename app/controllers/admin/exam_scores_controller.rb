@@ -2,7 +2,7 @@ class Admin::ExamScoresController < AdminController
   PER_PAGE = 30
 
   before_action -> { require_capability!(:view_exam_scores, message: "无权限访问该页面") }, only: %i[index export]
-  before_action -> { require_capability!(:manage_exams, message: "只有超级管理员可以修改成绩") }, only: %i[edit drawer update]
+  before_action -> { require_capability!(:edit_exam_scores, message: "无权限修改成绩") }, only: %i[edit drawer update]
 
   def index
     load_exam

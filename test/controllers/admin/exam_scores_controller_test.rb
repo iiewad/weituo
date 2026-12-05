@@ -88,6 +88,37 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
 
     get edit_admin_exam_score_path(exams(:exam_current), students(:student_7_1))
     assert_redirected_to root_path
-    assert_match "只有超级管理员", flash[:alert]
+    assert_match "无权限修改成绩", flash[:alert]
   end
+
+  test "grade directors can correct scores within authorized grades" do
+    director = create_grade_director
+    sign_in_as director
+
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
+
+    patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
+      params: { scores: { "1" => { score: "95", full_score: "100" } } }
+
+    assert_redirected_to admin_exam_scores_path(exams(:exam_current))
+    assert_equal BigDecimal("95"), exam_records(:record_1).reload.exam_scores.find_by(subject_id: 1).score
+
+    # 授权年级以外的学员不能修改
+    patch admin_exam_score_path(exams(:exam_current), students(:student_8_1)),
+      params: { scores: { "1" => { score: "90", full_score: "100" } } }
+    assert_response :not_found
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "成绩主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
 end
