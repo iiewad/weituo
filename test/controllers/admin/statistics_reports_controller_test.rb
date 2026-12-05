@@ -289,23 +289,18 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, "筛选条件：全部学期"
   end
 
-  test "grade director only gets the class tab scoped to authorized grades" do
+  test "grade director cannot open the statistics report page" do
     director = create_grade_director
-    semester_klasses(:sk_math_2).update!(grade_director: director)
     sign_in_as director
 
     get admin_statistics_reports_path
 
-    assert_response :success
-    assert_select "nav.tabs a.tab-active", text: "班级预留"
-    assert_select "nav.tabs a", text: "统计总表", count: 0
-    assert_select "label[for='drawer-reserve-setting']", count: 0
-    # 同年级班级共享：七年级两个班都要出现在班级预留里
-    assert_select "tbody tr", count: 2
+    assert_redirected_to root_path
+    assert_match "无权限访问该页面", flash[:alert]
 
     get admin_statistics_reports_path(tab: "overview")
 
-    assert_select "nav.tabs a.tab-active", text: "班级预留"
+    assert_redirected_to root_path
   end
 
   test "grade director cannot export the full workbook" do
@@ -314,8 +309,8 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
 
     get export_admin_statistics_reports_path
 
-    assert_redirected_to admin_statistics_reports_path(tab: "class", semester_id: semesters(:semester_current).id)
-    assert_match "暂不支持导出统计总表", flash[:alert]
+    assert_redirected_to root_path
+    assert_match "无权限访问该页面", flash[:alert]
   end
 
   private

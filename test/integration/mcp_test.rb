@@ -113,21 +113,33 @@ class McpTest < ActionDispatch::IntegrationTest
     manager_token&.revoke!
   end
 
-  test "grade directors cannot read the overview but can read class reservations" do
+  test "grade directors cannot read report tools but can read reservation data" do
     director = User.create!(name: "mcp_grade_director_#{SecureRandom.hex(4)}", password: "password")
     UserCampuse.create!(
       user: director, campuse: @campuse, role: "grade_director",
       grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
     )
     _, raw = McpToken.issue!(user: director, campuse: @campuse, name: "主任")
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next),
+      subject: subjects(:math), grade: grades(:grade_7), genre: "TG",
+      source_semester: semesters(:semester_current),
+      source_semester_klass: semester_klasses(:sk_math_2)
+    )
 
     summary = rpc("tools/call", params: { name: "get_report_summary", arguments: {} }, token: raw)
     assert summary.dig("result", "isError")
-    assert_includes summary.dig("result", "content", 0, "text"), "年级主任"
+    assert_includes summary.dig("result", "content", 0, "text"), "无权限查看统计报表"
 
     reservations = rpc("tools/call", params: { name: "get_class_reservations", arguments: {} }, token: raw)
-    assert_not reservations.dig("result", "isError")
-    assert tool_payload(reservations).dig("data", "rows").all? { |row| row["grade_id"] == grades(:grade_7).id }
+    assert reservations.dig("result", "isError")
+    assert_includes reservations.dig("result", "content", 0, "text"), "无权限查看统计报表"
+
+    pipeline = rpc("tools/call", params: { name: "get_reservation_pipeline", arguments: {} }, token: raw)
+    assert_not pipeline.dig("result", "isError")
+    rows = tool_payload(pipeline).dig("data", "rows")
+    assert rows.any? { |row| row["grade_id"] == grades(:grade_7).id }
+    assert rows.all? { |row| row["grade_id"] == grades(:grade_7).id }
   end
 
   test "get_semester_trend respects the seq range" do

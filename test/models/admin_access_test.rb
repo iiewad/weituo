@@ -52,7 +52,7 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_equal [ grades(:grade_7).id ], access.allowed_grade_ids
     assert_equal [ "TG" ], access.allowed_genre_codes
     assert access.can?(:manage_students)
-    assert access.can?(:view_reports)
+    assert_not access.can?(:view_reports)
     assert_not access.can?(:manage_teachers)
     assert_not access.can?(:export_reports)
     assert_not access.can?(:copy_klass)

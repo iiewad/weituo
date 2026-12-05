@@ -67,10 +67,7 @@ class Admin::StatisticsReportsController < AdminController
   end
 
   private
-    # 年级主任只看班级预留：概览与新增/拓科/回流依赖全年级口径
     def available_report_tabs
-      return [ [ "class", "班级预留" ] ] if access.grade_director?
-
       [ [ "overview", "统计总表" ], [ "class", "班级预留" ] ]
     end
 

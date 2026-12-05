@@ -19,7 +19,7 @@ class AdminAccess
       view_student_exclusions request_student_exclusion review_student_exclusion
     ].freeze,
     "grade_director" => %i[
-      view_exam_scores view_reports view_reservations generate_reservation_classes
+      view_exam_scores view_reservations generate_reservation_classes
       manage_klasses create_klass manage_students import_students
       view_student_exclusions request_student_exclusion
     ].freeze

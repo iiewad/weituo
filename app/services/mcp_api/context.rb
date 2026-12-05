@@ -17,10 +17,6 @@ module McpApi
       access.role
     end
 
-    def grade_director?
-      access.grade_director?
-    end
-
     def can?(capability)
       access.can?(capability)
     end
@@ -33,10 +29,9 @@ module McpApi
       raise Error.new(message, code: "forbidden") unless can?(capability)
     end
 
-    # 统计总表 / 分类 / 趋势只对管理员与主管开放，年级主任只有班级预留。
+    # 统计类工具只对管理员与主管开放（年级主任没有统计报表权限）
     def require_overview!
       require_capability!(:view_reports, message: "无权限查看统计报表")
-      raise Error.new("年级主任暂不支持统计总表", code: "forbidden") if grade_director?
     end
 
     def require_semester!
