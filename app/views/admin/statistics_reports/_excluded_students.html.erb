@@ -1,6 +1,6 @@
 <div class="space-y-4">
   <div>
-    <h3 class="text-sm font-semibold">已排除学员</h3>
+    <h3 class="text-sm font-semibold">已排除学员<%= " · #{@report_semester.name}" if @report_semester %></h3>
     <p class="mt-1 text-xs text-base-content/50">以下学员在对应统计学期不参与班级预留、概览与新增/拓科/回流统计；其他学期不受影响。</p>
   </div>
 
@@ -18,7 +18,10 @@
             <% end %>
           </div>
         </div>
-        <p class="mt-1 text-xs text-base-content/60">原因：<%= truncate(exclusion.reason&.to_plain_text.to_s, length: 80) %></p>
+        <div class="mt-2 rounded-md bg-base-100/70 px-2 py-1.5">
+          <p class="text-[11px] text-base-content/40">排除原因</p>
+          <p class="mt-0.5 whitespace-pre-line text-xs leading-relaxed text-base-content/70"><%= exclusion.reason&.to_plain_text.presence || "—" %></p>
+        </div>
         <p class="mt-0.5 text-[11px] text-base-content/40">
           发起：<%= exclusion.requested_by&.name || "—" %>
           · 审批：<%= exclusion.reviewed_by&.name || "—" %>

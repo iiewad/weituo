@@ -80,6 +80,8 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "label.drawer-button", text: "已排除 1 人"
     assert_select "div", text: /#{Regexp.escape(student.identity_label)}/
+    # 抽屉里要看得到排除原因全文，不做截断
+    assert_select "p", text: /特殊学员/
   end
 
   test "ignores exclusions from other semesters in the page header" do
