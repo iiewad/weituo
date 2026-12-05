@@ -107,6 +107,65 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*100\.00%/
   end
 
+  test "index shows new expand and return rates on class cards" do
+    sk = semester_klasses(:sk_math_2)
+    # student_7_1 上学期也读数学 → 延续
+    new_student = students(:student_7_2)
+    expand_student = students(:student_7_3)
+    return_student = students(:student_7_4)
+    [ new_student, expand_student, return_student ].each do |student|
+      KlassStudent.create!(semester_klass: sk, student: student, status: "in")
+    end
+
+    # 拓科：上学期读数学，本学期新增英语
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: expand_student, status: "in")
+    eng_klass = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
+      genre: "TG", seq: 9, times: 16
+    )
+    KlassStudent.create!(semester_klass: eng_klass, student: expand_student, status: "in")
+
+    # 回流：更早学期读过、上学期缺席、本学期回归
+    earliest_semester = campuses(:campuse_1).semesters.create!(name: "最早学期", seq: 0)
+    earliest_klass = SemesterKlass.create!(
+      semester: earliest_semester, campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 9, times: 16
+    )
+    KlassStudent.create!(semester_klass: earliest_klass, student: return_student, status: "in")
+
+    get admin_semester_klasses_path
+
+    assert_response :success
+    card = "a[href='#{admin_semester_klass_path(sk)}']"
+    assert_select card, text: /纯新\s*25\.00%/
+    assert_select card, text: /拓科\s*25\.00%/
+    assert_select card, text: /回流\s*25\.00%/
+  end
+
+  test "index summary cards aggregate the filtered classes" do
+    campuses(:campuse_1).update!(reserve_min_attendances: 0)
+    sk = semester_klasses(:sk_math_2)
+    next_klass = SemesterKlass.create!(
+      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 9, times: 1
+    )
+    students(:student_7_1).join_klass(next_klass)
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_3), student: students(:student_7_3), status: "in")
+
+    get admin_semester_klasses_path(q: { students_name_cont: "7_学生2" })
+
+    assert_response :success
+    # 只汇总筛选后的班级：在班 2 人，预留 1 人，纯新 1 人
+    assert_select "div[data-filter-summary='reserved']", text: /1\s*人.*50\.00%/m
+    assert_select "div[data-filter-summary='new']", text: /1\s*人.*50\.00%/m
+    assert_select "div[data-filter-summary='expand']", text: /0\s*人.*0\.00%/m
+    assert_select "div[data-filter-summary='return']", text: /0\s*人.*0\.00%/m
+  end
+
   test "update_reserve_setting updates the campus threshold" do
     patch update_reserve_setting_admin_semester_klasses_path, params: { reserve_min_attendances: 6 }
 
@@ -1578,6 +1637,26 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "a[href='#{admin_semester_klass_path(own)}']", minimum: 1
     assert_select "a[href='#{admin_semester_klass_path(peer)}']", minimum: 1
+  end
+
+  test "grade director sees the category summary cards scoped to authorized classes" do
+    director = create_grade_director
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_2), student: students(:student_7_2), status: "in")
+    # 未授权年级的班级与学员不应进入汇总
+    grade_8_klass = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 99, times: 1
+    )
+    KlassStudent.create!(semester_klass: grade_8_klass, student: students(:student_8_1), status: "in")
+    sign_in_as director
+
+    get admin_semester_klasses_path
+
+    assert_response :success
+    # 全校规模统计卡仍不显示，但业务汇总卡按可见班级展示：在班 2 人，纯新 1 人
+    assert_select "p", text: "已开课次", count: 0
+    assert_select "div[data-filter-summary='new']", text: /1\s*人.*50\.00%/m
   end
 
   test "grade director can open another director's class in the same grade" do

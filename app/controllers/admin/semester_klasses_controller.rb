@@ -53,9 +53,11 @@ class Admin::SemesterKlassesController < AdminController
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     # 班级管理页同时展示真实在班人数，预留率必须使用同一口径，不应用排除
-    @reserve_rates = StatementReport.new(
+    @statement_rows = StatementReport.new(
       @sks, campuse: Current.campuse, apply_exclusions: false, include_rosters: false
-    ).rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
+    ).rows
+    @reserve_rates = @statement_rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
+    set_class_category_rates
     # 年级主任看不到汇总统计卡，就不必聚合课次数据
     unless grade_director?
       @total_courses = @sks.sum { |sk| sk.times.to_i }
@@ -342,6 +344,67 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   private
+  # 班级卡的纯新 / 拓科 / 回流率：学员按本班所在学期分类（GradeReport 口径），
+  # 分母是在班人数；班级管理展示真实在班，不应用排除。
+  def set_class_category_rates
+    @category_rates = {}
+    @filter_summary = {
+      active_count: 0, reserve_count: 0, reserve_rate: 0.0,
+      new_count: 0, new_rate: 0.0, expand_count: 0, expand_rate: 0.0,
+      return_count: 0, return_rate: 0.0
+    }
+    return unless @semester && @sks.any?
+
+    rows = GradeReport.new(
+      campuse: Current.campuse, grade_ids: allowed_grade_ids,
+      semester_id: @semester.id, apply_exclusions: false
+    ).rows
+    new_ids = rows.flat_map(&:new_students).map(&:student_id).to_set
+    expand_ids = rows.flat_map(&:expand_students).map(&:student_id).to_set
+    return_ids = rows.flat_map(&:return_students).map(&:student_id).to_set
+    student_ids = KlassStudent.active
+      .where(semester_klass_id: @sks.map(&:id), status: "in")
+      .pluck(:semester_klass_id, :student_id)
+      .group_by(&:first)
+      .transform_values { |pairs| pairs.map(&:last) }
+
+    @category_rates = @sks.to_h do |sk|
+      ids = student_ids.fetch(sk.id, [])
+      total = ids.size
+      [
+        sk.id,
+        {
+          new: category_rate(ids.count { |id| new_ids.include?(id) }, total),
+          expand: category_rate(ids.count { |id| expand_ids.include?(id) }, total),
+          return: category_rate(ids.count { |id| return_ids.include?(id) }, total)
+        }
+      ]
+    end
+
+    # 顶部筛选汇总：在班 / 预留按筛选后的班级取并集去重，分类同理
+    active_ids = @statement_rows.flat_map(&:active_ids).uniq
+    reserve_ids = @statement_rows.flat_map(&:reserve_ids).uniq
+    total = active_ids.size
+    new_count = active_ids.count { |id| new_ids.include?(id) }
+    expand_count = active_ids.count { |id| expand_ids.include?(id) }
+    return_count = active_ids.count { |id| return_ids.include?(id) }
+    @filter_summary = {
+      active_count: total,
+      reserve_count: reserve_ids.size,
+      reserve_rate: category_rate(reserve_ids.size, total),
+      new_count: new_count,
+      new_rate: category_rate(new_count, total),
+      expand_count: expand_count,
+      expand_rate: category_rate(expand_count, total),
+      return_count: return_count,
+      return_rate: category_rate(return_count, total)
+    }
+  end
+
+  def category_rate(count, total)
+    total.zero? ? 0.0 : (count.to_f / total).round(4)
+  end
+
   # 学期由 selected_semester 单独解析，避免失效 / 跨校区的 semester_id_eq 继续参与 ransack 导致空列表
   def klass_search_params
     q = params[:q]
