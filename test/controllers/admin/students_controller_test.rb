@@ -19,8 +19,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     get admin_students_path
 
     assert_response :success
-    assert_select "tr#student-row-#{approved.id} .badge", text: "已排除"
-    assert_select "tr#student-row-#{students(:student_7_10).id} .badge", text: "排除审批中"
+    assert_select "tr#student-row-#{approved.id} span[aria-label='已排除'][title*='不计入统计报表']"
+    assert_select "tr#student-row-#{students(:student_7_10).id} span[aria-label='排除审批中']"
   end
 
   test "index ignores exclusions from other semesters" do
@@ -34,7 +34,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     get admin_students_path
 
     assert_response :success
-    assert_select "tr#student-row-#{student.id} .badge", text: "已排除", count: 0
+    assert_select "tr#student-row-#{student.id} span[aria-label='已排除']", count: 0
   end
 
   test "index supports changing page size and keeps filters" do
