@@ -14,7 +14,7 @@ class Admin::StudentExclusionsController < AdminController
     @name = params[:name].to_s.strip
     @status_counts = semester_scoped_exclusions.group(:status).count
     @exclusions = filtered_scope
-      .includes(:requested_by, :reviewed_by, :revoked_by, :rich_text_reason, student: :grade)
+      .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason, student: [ :grade, :campuse ])
       .recent
       .page(params[:page])
       .per(PER_PAGE)
@@ -191,7 +191,7 @@ class Admin::StudentExclusionsController < AdminController
     def request_students
       students = direct_approval? ? access.editable_students(Student).active : managed_students
       students.where.not(id: StudentExclusion.active.where(semester_id: Current.semester.id).select(:student_id))
-        .includes(:grade)
+        .includes(:grade, :campuse)
         .order(:name)
     end
 
