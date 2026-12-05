@@ -15,30 +15,33 @@
 
 <%= render "admin/semester_klasses/index_filter" %>
 
-<div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">班级</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @sks.size %><span class="ml-1 text-sm font-normal text-base-content/50">个</span></p>
-    <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 w-full rounded-full bg-primary"></span></p>
+<%# 年级主任只关心自己带的班，不展示全校汇总统计卡 %>
+<% unless grade_director? %>
+  <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">班级</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @sks.size %><span class="ml-1 text-sm font-normal text-base-content/50">个</span></p>
+      <p class="mt-2 h-1 w-full rounded-full bg-primary/20"><span class="block h-1 w-full rounded-full bg-primary"></span></p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">在班学员</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @active_counts.values.sum %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+      <p class="mt-2 h-1 w-full rounded-full bg-secondary/20"><span class="block h-1 w-3/4 rounded-full bg-secondary"></span></p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">已开课次</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @started_courses %><span class="ml-1 text-sm font-normal text-base-content/50">/ <%= @total_courses %></span></p>
+      <p class="mt-2 h-1 w-full rounded-full bg-success/20">
+        <span class="block h-1 rounded-full bg-success" style="width: <%= @total_courses.zero? ? 0 : (@started_courses * 100 / @total_courses) %>%"></span>
+      </p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">待开课次</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @total_courses - @started_courses %><span class="ml-1 text-sm font-normal text-base-content/50">节</span></p>
+      <p class="mt-2 h-1 w-full rounded-full bg-warning/20"><span class="block h-1 w-1/2 rounded-full bg-warning"></span></p>
+    </div>
   </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">在班学员</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @active_counts.values.sum %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-2 h-1 w-full rounded-full bg-secondary/20"><span class="block h-1 w-3/4 rounded-full bg-secondary"></span></p>
-  </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">已开课次</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @started_courses %><span class="ml-1 text-sm font-normal text-base-content/50">/ <%= @total_courses %></span></p>
-    <p class="mt-2 h-1 w-full rounded-full bg-success/20">
-      <span class="block h-1 rounded-full bg-success" style="width: <%= @total_courses.zero? ? 0 : (@started_courses * 100 / @total_courses) %>%"></span>
-    </p>
-  </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">待开课次</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @total_courses - @started_courses %><span class="ml-1 text-sm font-normal text-base-content/50">节</span></p>
-    <p class="mt-2 h-1 w-full rounded-full bg-warning/20"><span class="block h-1 w-1/2 rounded-full bg-warning"></span></p>
-  </div>
-</div>
+<% end %>
 
 <% @grade_groups.each do |grade, sks| %>
   <section class="mb-6">

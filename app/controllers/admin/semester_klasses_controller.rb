@@ -56,8 +56,11 @@ class Admin::SemesterKlassesController < AdminController
     @reserve_rates = StatementReport.new(
       @sks, campuse: Current.campuse, apply_exclusions: false, include_rosters: false
     ).rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
-    @total_courses = @sks.sum { |sk| sk.times.to_i }
-    @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }
+    # 年级主任看不到汇总统计卡，就不必聚合课次数据
+    unless grade_director?
+      @total_courses = @sks.sum { |sk| sk.times.to_i }
+      @started_courses = @sks.sum { |sk| sk.courses.count(&:started?) }
+    end
     @grade_groups = @sks.group_by(&:grade).sort_by { |grade, _| grade.level }
     set_klass_filter_options
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
