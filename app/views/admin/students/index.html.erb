@@ -123,11 +123,6 @@
                   drawer_width: "260",
                   drawer_src: drawer_admin_student_path(student),
                   drawer_frame_id: student_drawer_frame_id(student) %>
-            <% if access.can?(:request_student_exclusion) && !student.deleted? && exclusion.nil? &&
-                  (access.admin? || access.manager? || @managers_by_student[student.id] == Current.user) %>
-              <%= link_to "申请排除", admin_student_exclusions_path(student_id: student.id),
-                    class: "btn btn-xs btn-ghost text-warning" %>
-            <% end %>
             <% unless student.deleted? %>
               <%= button_to "删除", admin_student_path(student), method: :delete,
                     params: list_state,

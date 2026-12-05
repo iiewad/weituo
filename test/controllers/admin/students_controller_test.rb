@@ -23,29 +23,6 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_7_10).id} .badge", text: "排除审批中"
   end
 
-  test "index links to the exclusion request for eligible students" do
-    student = students(:student_7_1)
-    get admin_students_path
-
-    assert_response :success
-    assert_select "tr#student-row-#{student.id} a[href='#{admin_student_exclusions_path(student_id: student.id)}']",
-      text: "申请排除"
-  end
-
-  test "index hides the exclusion request link for approved students" do
-    approved = students(:student_7_1)
-    StudentExclusion.create!(
-      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: approved,
-      status: "approved", reason: "特殊学员",
-      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
-    )
-
-    get admin_students_path
-
-    assert_response :success
-    assert_select "tr#student-row-#{approved.id} a", text: "申请排除", count: 0
-  end
-
   test "index ignores exclusions from other semesters" do
     student = students(:student_7_3)
     StudentExclusion.create!(

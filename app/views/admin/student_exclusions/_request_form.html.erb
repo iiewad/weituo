@@ -13,7 +13,7 @@
       <%= select_tag :student_id,
             options_for_select([ [ "选择学员", "" ] ] + @request_students.map { |candidate|
               [ [ candidate.name, candidate.grade&.name, candidate.identity_suffix ].compact.join(" · "), candidate.id ]
-            }, @preselected_student_id),
+            }),
             class: "select select-sm w-full",
             data: { search_select_target: "select" } %>
       <div class="relative">

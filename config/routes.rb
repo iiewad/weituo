@@ -18,6 +18,8 @@ Rails.application.routes.draw do
       member do
         get :export_attendance
         post :reserve
+        # 班级考勤页勾选学员后批量排除本学期预留统计
+        post :exclude_students, to: "student_exclusions#create_batch"
       end
       collection do
         get :drawer

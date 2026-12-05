@@ -96,17 +96,6 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert pending.reload.pending?
   end
 
-  test "request form preselects and opens the drawer for a student query" do
-    sign_in_as @admin
-    student = students(:student_7_3)
-
-    get admin_student_exclusions_path(student_id: student.id)
-
-    assert_response :success
-    assert_select "input#drawer-exclusion-new[checked]"
-    assert_select "select[name='student_id'] option[selected][value='#{student.id}']"
-  end
-
   test "request form renders the trix rich text editor" do
     sign_in_as @admin
 
@@ -178,6 +167,95 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#exclusion-row-#{visible.id}"
     assert_select "#exclusion-row-#{hidden.id}", count: 0
     assert_select "#exclusion-row-#{outside.id}", count: 0
+  end
+
+  test "class page renders the batch exclusion drawer for the current semester only" do
+    create_exclusion(student: students(:student_7_1), status: "approved")
+    sign_in_as @admin
+
+    get admin_semester_klass_path(semester_klasses(:sk_math_2))
+
+    assert_response :success
+    assert_select "button[data-attendance-select-target='excludeButton']", text: "排除预留统计"
+    assert_select "input#drawer-exclusion-batch"
+    assert_select "trix-editor.exclusion-reason-editor", minimum: 1
+    # 已排除在考勤行里用图标标记，说明放在 title 里悬停查看
+    assert_select "tr#klass_student_2 span[aria-label='已排除'][title*='不计入统计报表']"
+    # 学员列图标在图例行有一一对应的解释
+    assert_select "span[title*='本学期已排除']", text: /已排除/
+    assert_select "span[title*='排除审批中']", text: /排除审批中/
+    assert_select "span[title*='尚未登记下学期预留']", text: /未预留/
+
+    get admin_semester_klass_path(semester_klasses(:sk_math_1))
+
+    assert_response :success
+    assert_select "button[data-attendance-select-target='excludeButton']", count: 0
+  end
+
+  test "batch creates approved exclusions for the selected class students" do
+    sk = semester_klasses(:sk_math_2)
+    first = klass_students(:ks_2)
+    second = KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
+    sign_in_as @admin
+
+    assert_difference "StudentExclusion.count", 2 do
+      post exclude_students_admin_semester_klass_path(sk),
+        params: { ids: [ first.id, second.id ], reason: "<div>长期请假</div>" }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已排除 2 名学员，立即生效", flash[:notice]
+    exclusions = StudentExclusion.approved.where(semester_id: sk.semester_id,
+      student_id: [ first.student_id, second.student_id ])
+    assert_equal 2, exclusions.count
+    assert exclusions.all?(&:approved?)
+    assert_equal "长期请假", exclusions.first.reason.to_plain_text.strip
+  end
+
+  test "batch skips students already excluded and students with a blank reason" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    create_exclusion(student: ks.student, status: "pending")
+    sign_in_as @admin
+
+    assert_no_difference "StudentExclusion.count" do
+      post exclude_students_admin_semester_klass_path(sk), params: { ids: [ ks.id ], reason: "<div>重复</div>" }
+    end
+    assert_match "跳过 1 名", flash[:alert]
+
+    other = KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
+    assert_no_difference "StudentExclusion.count" do
+      post exclude_students_admin_semester_klass_path(sk), params: { ids: [ other.id ], reason: "<div> </div>" }
+    end
+    assert_match "请填写排除原因", flash[:alert]
+  end
+
+  test "grade director batch requests approval only for managed students" do
+    director = create_director
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    sign_in_as director
+
+    assert_difference "StudentExclusion.count", 1 do
+      post exclude_students_admin_semester_klass_path(sk), params: { ids: [ ks.id ], reason: "特殊情况" }
+    end
+    assert StudentExclusion.last.pending?
+    assert_equal director, StudentExclusion.last.requested_by
+
+    # 兴趣班学员的最高班型不再是 TG，管理人不是该主任
+    interest_sk = SemesterKlass.create!(
+      campuse: @campuse, semester: semesters(:semester_current), grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "XQ", seq: 9, times: 16
+    )
+    unmanaged = students(:student_7_2)
+    unmanaged.join_klass(interest_sk)
+    interest_ks = interest_sk.klass_students.find_by!(student_id: unmanaged.id)
+
+    assert_no_difference "StudentExclusion.count" do
+      post exclude_students_admin_semester_klass_path(interest_sk),
+        params: { ids: [ interest_ks.id ], reason: "越权" }
+    end
+    assert_match "跳过 1 名", flash[:alert]
   end
 
   private

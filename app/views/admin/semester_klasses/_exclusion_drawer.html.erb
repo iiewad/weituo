@@ -1,0 +1,45 @@
+<%# 排除预留统计抽屉：工具栏勾选学员后由 attendance-select 填充名单并打开 %>
+<div class="drawer drawer-end">
+  <input id="drawer-exclusion-batch" type="checkbox" class="drawer-toggle"
+         data-attendance-select-target="excludeToggle">
+  <div class="drawer-content"></div>
+  <div class="drawer-side z-50">
+    <label for="drawer-exclusion-batch" aria-label="关闭" class="drawer-overlay"></label>
+    <div class="min-h-full bg-base-200 p-4 sm:p-6" style="width: min(calc(var(--spacing) * 220), 92vw)">
+      <%= form_with url: exclude_students_admin_semester_klass_path(@sk), method: :post, local: true,
+            class: "space-y-4" do %>
+        <div>
+          <h3 class="text-sm font-semibold">排除预留统计</h3>
+          <p class="mt-1 text-xs text-base-content/50">
+            排除只影响 <b><%= @sk.semester.name %></b> 的统计报表，班级考勤与预留表不受影响。
+            <%= access.admin? || access.manager? ? "提交后立即生效。" : "提交后需由管理员审批。" %>
+          </p>
+        </div>
+
+        <div>
+          <p class="mb-1 text-xs font-medium text-base-content/60">已选学员</p>
+          <div class="flex flex-wrap gap-1" data-attendance-select-target="excludeList"
+               data-input-name="ids[]" data-value-key="ks"></div>
+          <p class="mt-1 hidden text-[11px] text-base-content/50" data-attendance-select-target="excludeEmpty">
+            未选择可排除的学员
+          </p>
+          <p class="mt-1 text-[11px] text-base-content/40" data-attendance-select-target="excludeSkipped"></p>
+        </div>
+
+        <div>
+          <%= label_tag :reason, "排除原因（详细说明）", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+          <%= rich_text_area_tag :reason, nil,
+                class: "trix-content exclusion-reason-editor",
+                placeholder: "请填写详细原因，例如：长期请假、内部子女、特殊协议等" %>
+          <p class="mt-1 text-[11px] text-base-content/40">支持分段、列表、加粗等格式；提交后按富文本保存。</p>
+        </div>
+
+        <div class="flex gap-2">
+          <%= submit_tag "提交排除", class: "btn btn-sm btn-warning flex-1",
+                data: { attendance_select_target: "excludeSubmit" }, disabled: true %>
+          <label for="drawer-exclusion-batch" class="btn btn-sm btn-ghost">取消</label>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

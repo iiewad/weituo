@@ -1,11 +1,12 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="attendance-select"
-// 考勤表勾选学员后，工具栏「预留 / 移出 / 转出 / 退课」把勾选学员带入对应弹窗确认。
+// 考勤表勾选学员后，工具栏「预留 / 移出 / 转出 / 退课 / 排除预留统计」把勾选学员带入对应弹窗或抽屉确认。
 export default class extends Controller {
   static targets = [
     "rowCheckbox", "selectAll", "count", "reserveButton", "removeButton", "quitButton", "transferButton",
     "purgeButton",
+    "excludeButton", "excludeToggle", "excludeList", "excludeEmpty", "excludeSkipped", "excludeSubmit",
     "reserveModal", "removeModal", "quitModal", "purgeModal",
     "reserveList", "reserveEmpty", "reserveSubmit", "reserveSkipped",
     "removeList", "removeSubmit", "quitList", "quitSubmit", "purgeList", "purgeSubmit",
@@ -44,6 +45,9 @@ export default class extends Controller {
     }
     if (this.hasQuitButtonTarget) this.quitButtonTarget.disabled = selected.length === 0
     if (this.hasPurgeButtonTarget) this.purgeButtonTarget.disabled = selected.length === 0
+    if (this.hasExcludeButtonTarget) {
+      this.excludeButtonTarget.disabled = !selected.some((checkbox) => checkbox.dataset.excludeEligible === "true")
+    }
     if (this.hasTransferButtonTarget) {
       // 未开课的班级没有可选的转出课次，转出保持禁用，学员改走「移出」
       const transferAvailable = this.transferButtonTarget.dataset.transferAvailable !== "false"
@@ -89,6 +93,22 @@ export default class extends Controller {
     this.renderList(this.quitListTarget, selected)
     if (this.hasQuitSubmitTarget) this.quitSubmitTarget.disabled = selected.length === 0
     this.quitModalTarget.showModal()
+  }
+
+  // 排除预留统计：只把本学期未排除的学员带进抽屉，已排除 / 审批中的列出提示
+  openExclude() {
+    const selected = this.selected()
+    const eligible = selected.filter((checkbox) => checkbox.dataset.excludeEligible === "true")
+    if (this.hasExcludeListTarget) this.renderList(this.excludeListTarget, eligible)
+    if (this.hasExcludeEmptyTarget) this.excludeEmptyTarget.classList.toggle("hidden", eligible.length > 0)
+    if (this.hasExcludeSubmitTarget) this.excludeSubmitTarget.disabled = eligible.length === 0
+    if (this.hasExcludeSkippedTarget) {
+      const skipped = selected.filter((checkbox) => checkbox.dataset.excludeEligible !== "true")
+      this.excludeSkippedTarget.textContent = skipped.length > 0
+        ? `以下 ${skipped.length} 名学员本学期已排除或审批中，将跳过：${skipped.map((checkbox) => checkbox.dataset.studentName).join("、")}`
+        : ""
+    }
+    if (this.hasExcludeToggleTarget) this.excludeToggleTarget.checked = true
   }
 
   openMakeup(event) {

@@ -7,6 +7,14 @@ module KlassDetailContext
       @klass_students = @sk.klass_students
         .includes(student: [ :grade, :day_school ], transfer_source_klass: [ :grade, :subject ])
         .to_a
+      # 本学期已排除 / 审批中的学员，考勤页行内标记并跳过重复发起
+      @exclusion_by_student_id = if Current.semester && @sk.semester_id == Current.semester.id
+        StudentExclusion.active
+          .where(semester_id: @sk.semester_id, student_id: @klass_students.map(&:student_id))
+          .index_by(&:student_id)
+      else
+        {}
+      end
       @courses = @sk.courses.order(:seq).to_a
       # 手机端展示「全部课次已结束」标记
       @klass_ended = @courses.all?(&:started?)
