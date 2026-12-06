@@ -1654,9 +1654,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path
 
     assert_response :success
-    # 全校规模统计卡仍不显示，但业务汇总卡按可见班级展示：在班 2 人，纯新 1 人
+    # 全校规模统计卡仍不显示，业务汇总卡按可见班级展示，且年级主任只看到比率、不显示人数
     assert_select "p", text: "已开课次", count: 0
-    assert_select "div[data-filter-summary='new']", text: /1\s*人.*50\.00%/m
+    assert_select "div[data-filter-summary='new']", text: /50\.00%/
+    assert_select "div[data-filter-summary='new']", text: /\d+\s*人/, count: 0
+    assert_select "p", text: /筛选班级汇总.*?\d+\s*人/m, count: 0
   end
 
   test "grade director can open another director's class in the same grade" do

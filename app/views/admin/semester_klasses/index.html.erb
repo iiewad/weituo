@@ -43,7 +43,9 @@
   </div>
 <% end %>
 
-<p class="mb-1.5 text-xs text-base-content/50">筛选班级汇总 · 在班 <%= @filter_summary[:active_count] %> 人（按学员去重）</p>
+<p class="mb-1.5 text-xs text-base-content/50">
+  筛选班级汇总 · <% if grade_director? %>比率按在班学员去重<% else %>在班 <%= @filter_summary[:active_count] %> 人（按学员去重）<% end %>
+</p>
   <%
     summary_cards = [
       [ "reserved", "预留", @filter_summary[:reserve_count], @filter_summary[:reserve_rate], "primary", "预留率",
@@ -61,16 +63,21 @@
       <% pct = (rate * 100).round(2) %>
       <div class="wt-surface flex items-center justify-between gap-3 px-3 py-2.5"
            data-filter-summary="<%= key %>" title="<%= hint %>">
-        <div class="min-w-0">
-          <p class="text-[11px] text-base-content/50"><%= label %></p>
-          <p class="mt-0.5 text-lg font-semibold leading-tight">
-            <%= count %><span class="ml-1 text-xs font-normal text-base-content/50">人</span>
-          </p>
-        </div>
-        <div class="shrink-0 text-right">
-          <p class="text-[11px] text-base-content/50"><%= rate_label %></p>
-          <p class="mt-0.5 text-sm font-semibold text-<%= color %>"><%= number_with_precision(pct, precision: 2) %>%</p>
-        </div>
+        <% if grade_director? %>
+          <p class="text-xs text-base-content/50"><%= label %></p>
+          <p class="shrink-0 text-sm font-semibold text-<%= color %>"><%= number_with_precision(pct, precision: 2) %>%</p>
+        <% else %>
+          <div class="min-w-0">
+            <p class="text-[11px] text-base-content/50"><%= label %></p>
+            <p class="mt-0.5 text-lg font-semibold leading-tight">
+              <%= count %><span class="ml-1 text-xs font-normal text-base-content/50">人</span>
+            </p>
+          </div>
+          <div class="shrink-0 text-right">
+            <p class="text-[11px] text-base-content/50"><%= rate_label %></p>
+            <p class="mt-0.5 text-sm font-semibold text-<%= color %>"><%= number_with_precision(pct, precision: 2) %>%</p>
+          </div>
+        <% end %>
       </div>
     <% end %>
   </div>
@@ -80,7 +87,9 @@
     <div class="mb-2.5 flex flex-wrap items-center gap-2">
       <h2 class="text-sm font-semibold"><%= grade.name %></h2>
       <span class="badge badge-ghost badge-sm"><%= sks.size %> 个班</span>
-      <span class="text-xs text-base-content/50">在班 <%= sks.sum { |sk| @active_counts.fetch(sk.id, 0) } %> 人</span>
+      <% unless grade_director? %>
+        <span class="text-xs text-base-content/50">在班 <%= sks.sum { |sk| @active_counts.fetch(sk.id, 0) } %> 人</span>
+      <% end %>
     </div>
 
     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
