@@ -15,6 +15,8 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "按年级进度", response.body
     assert_select "td", text: /88 \/ 100/
     assert_match students(:student_7_1).name, response.body
+    # 行带稳定 id，保存成绩后由 Turbo Stream 就地替换
+    assert_select "tr#exam_score_row_#{students(:student_7_1).id}"
     # 「修正」是按需加载的抽屉，不再跳转编辑页
     assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
   end
@@ -57,6 +59,9 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[name='scores[1][score]']"
+    # 头部展示学员总分与录入状态
+    assert_select "span.badge", text: "已录"
+    assert_select "p", text: "总分"
     # 满分是 100/120/150 单选，已录的 100 自动选中
     assert_select "input[type=radio][name='scores[1][full_score]'][value='100'][checked]"
     assert_select "input[type=radio][name='scores[1][full_score]'][value='120']"
@@ -96,6 +101,29 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     record = exam_records(:record_1).reload
     assert_equal BigDecimal("92"), record.exam_scores.find_by(subject_id: 1).score
     assert_equal 1, record.class_rank
+  end
+
+  test "update from the drawer responds with turbo streams instead of a page visit" do
+    patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
+      params: { scores: { "1" => { score: "92", full_score: "100" } } },
+      headers: turbo_frame_headers
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_match %(target="exam_score_row_#{students(:student_7_1).id}"), response.body
+    assert_match "已更新 #{students(:student_7_1).name} 的成绩", response.body
+    assert_equal BigDecimal("92"), exam_records(:record_1).reload.exam_scores.find_by(subject_id: 1).score
+  end
+
+  test "update over turbo stream keeps the drawer open with errors" do
+    patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
+      params: { scores: { "1" => { score: "101", full_score: "100" } } },
+      headers: turbo_frame_headers
+
+    assert_response :unprocessable_entity
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_match "分数不能大于满分", response.body
+    assert_match %(target="exam-score-drawer-frame-#{students(:student_7_1).id}"), response.body
   end
 
   test "update shows validation errors" do
@@ -222,6 +250,13 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def turbo_frame_headers(student = students(:student_7_1))
+      {
+        "Turbo-Frame" => "exam-score-drawer-frame-#{student.id}",
+        "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml"
+      }
+    end
+
     def create_grade8_class_with_student
       klass = SemesterKlass.create!(
         campuse: campuses(:campuse_1), semester: semesters(:semester_current),

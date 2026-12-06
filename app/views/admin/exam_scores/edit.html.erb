@@ -6,7 +6,7 @@
   <%= link_to "返回成绩页", admin_exam_scores_path(@exam), class: "btn btn-xs btn-ghost" %>
 <% end %>
 
-<div class="wt-surface mx-auto max-w-2xl p-5">
+<div class="mx-auto max-w-2xl">
   <%= render "admin/exam_scores/form", exam: @exam, student: @student, subjects: @subjects,
         full_scores: @full_scores, score_grade_id: @score_grade_id, values: @values,
         class_rank: @class_rank, grade_rank: @grade_rank, errors: @errors %>

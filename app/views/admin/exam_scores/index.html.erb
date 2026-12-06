@@ -119,7 +119,8 @@
   </div>
 <% end %>
 
-<% score_text = ->(value) { value.nil? ? "—" : number_with_precision(value, precision: 2, strip_insignificant_zeros: true) } %>
+<%# Turbo Stream 保存成绩后就地显示提示，不整页跳转 %>
+<div id="flash"></div>
 
 <div class="wt-surface overflow-x-auto">
   <table class="table table-sm">
@@ -138,40 +139,8 @@
     </thead>
     <tbody>
       <% @students.each do |student| %>
-        <% record = @records[student.id] %>
-        <tr class="hover:bg-base-200/40">
-          <td>
-            <div class="font-medium"><%= student.name %></div>
-            <div class="text-xs text-base-content/50">
-              <%= (record&.grade || student.grade)&.name %>
-              <% if student.day_school %><span> · <%= student.day_school.name %></span><% end %>
-              <% if student.day_school_class_name.present? %><span> · <%= student.day_school_class_name %></span><% end %>
-            </div>
-          </td>
-          <% @subjects.each do |subject| %>
-            <% row = record&.score_for(subject.id) %>
-            <td class="text-center <%= "text-base-content/30" unless row %>">
-              <%= row ? "#{score_text.call(row.score)} / #{score_text.call(row.full_score)}" : "—" %>
-              <% if row&.converted_score %>
-                <div class="text-[10px] text-base-content/40">折算 <%= score_text.call(row.converted_score) %> / <%= score_text.call(row.converted_full_score) %></div>
-              <% end %>
-            </td>
-          <% end %>
-          <td class="text-center font-medium"><%= record ? score_text.call(record.total_score) : "—" %></td>
-          <td class="text-center"><%= record&.class_rank || "—" %></td>
-          <td class="text-center"><%= record&.grade_rank || "—" %></td>
-          <td class="text-center text-xs text-base-content/60"><%= record&.updated_at&.strftime("%m-%d %H:%M") || "—" %></td>
-          <% if access.can?(:edit_exam_scores) %>
-            <td class="text-right">
-              <%= render "admin/shared/drawer", item: student,
-                    drawer_id: "drawer-exam-score-#{student.id}",
-                    button_name: "修正", button_class: "btn btn-xs btn-outline btn-primary",
-                    drawer_width: "180",
-                    drawer_src: drawer_admin_exam_score_path(@exam, student),
-                    drawer_frame_id: exam_score_drawer_frame_id(student) %>
-            </td>
-          <% end %>
-        </tr>
+        <%= render "admin/exam_scores/row", exam: @exam, student: student,
+              record: @records[student.id], subjects: @subjects %>
       <% end %>
     </tbody>
   </table>

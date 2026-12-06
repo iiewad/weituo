@@ -47,7 +47,22 @@ class Admin::ExamScoresController < AdminController
     )
 
     if submission.save
-      redirect_to admin_exam_scores_path(@exam), notice: "已更新 #{@student.name} 的成绩"
+      if turbo_frame_request?
+        # 抽屉里保存：只替换该学员所在行并提示，抽屉随整行替换一起关闭，不整页跳转
+        @record = ExamRecord.includes(:exam_scores).find(submission.record.id)
+        @subjects = Current.campuse.subjects.order(:code, :name)
+        flash.now[:notice] = "已更新 #{@student.name} 的成绩"
+        render turbo_stream: [
+          turbo_stream.replace(
+            "exam_score_row_#{@student.id}",
+            partial: "admin/exam_scores/row",
+            locals: { exam: @exam, student: @student, record: @record, subjects: @subjects }
+          ),
+          turbo_stream.update("flash", partial: "admin/shared/alert")
+        ]
+      else
+        redirect_to admin_exam_scores_path(@exam), notice: "已更新 #{@student.name} 的成绩"
+      end
     else
       @errors = submission.errors
       @values = score_values_from_params
@@ -57,7 +72,15 @@ class Admin::ExamScoresController < AdminController
       @full_scores = @exam.full_score_map
       @class_rank = params[:class_rank]
       @grade_rank = params[:grade_rank]
-      render :edit, status: :unprocessable_entity
+
+      if turbo_frame_request?
+        # 校验失败：把抽屉里的表单换成带错误的版本，抽屉保持打开
+        @drawer_frame_id = helpers.exam_score_drawer_frame_id(@student)
+        render turbo_stream: turbo_stream.replace(@drawer_frame_id, template: "admin/exam_scores/drawer"),
+          status: :unprocessable_entity
+      else
+        render :edit, status: :unprocessable_entity
+      end
     end
   end
 
