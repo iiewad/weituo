@@ -90,6 +90,35 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
     assert_match "88", response.body
   end
 
+  test "locks the full score and hides subjects without a default" do
+    ExamFullScore.create!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+    # 已经录过英语也要拿掉：没填满分的科目不再出现在表单里
+    exam_records(:record_1).exam_scores.create!(subject: subjects(:eng), score: 70, full_score: 100)
+    unlock!
+
+    get score_entry_student_path(students(:student_7_1))
+
+    assert_response :success
+    assert_select "input[name='scores[1][score]']"
+    assert_select "input[type=hidden][name='scores[1][full_score]'][value='120']"
+    assert_select "input[name='scores[2][score]']", count: 0
+    assert_no_match "m-score-full__option", response.body
+    assert_match "满分已由老师预设", response.body
+  end
+
+  test "ignores a tampered full score when the exam has a default" do
+    ExamFullScore.create!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+    unlock!
+
+    post submit_score_entry_student_path(students(:student_7_1)), params: {
+      scores: { "1" => { score: "110", full_score: "150" } }
+    }
+
+    assert_redirected_to score_entry_path
+    record = ExamRecord.find_by!(exam: exams(:exam_current), student: students(:student_7_1))
+    assert_equal BigDecimal("120"), record.exam_scores.find_by(subject_id: 1).full_score
+  end
+
   test "rejects a student outside the exam cohort" do
     unlock!
 

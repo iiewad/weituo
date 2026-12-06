@@ -5,11 +5,14 @@ class Exam < ApplicationRecord
 
   has_many :exam_records, dependent: :destroy
   has_many :exam_scores, through: :exam_records
+  has_many :exam_full_scores, dependent: :destroy
 
   validates :name, presence: true, uniqueness: { scope: [ :campuse_id, :semester_id ] }
   validate :semester_belongs_to_campuse
 
   after_save :apply_current_flag
+  # 新考试沿用上一场考试的默认满分，避免每场都重新录一遍
+  after_create :copy_full_scores_from_previous_exam
 
   scope :recent, -> { order(created_at: :desc, id: :desc) }
 
@@ -20,6 +23,33 @@ class Exam < ApplicationRecord
 
   def activate!
     update!(current: true)
+  end
+
+  # [[grade_id, subject_id] => full_score]，表单渲染前一次查出传给视图
+  def full_score_map
+    exam_full_scores.pluck(:grade_id, :subject_id, :full_score)
+      .each_with_object({}) { |(grade_id, subject_id, full_score), map| map[[ grade_id, subject_id ]] = full_score }
+  end
+
+  def full_score_for(grade_id, subject_id)
+    full_score_map[[ grade_id.to_i, subject_id.to_i ]]
+  end
+
+  # 第二个满分（折算目标），没配置返回 nil
+  def converted_full_score_for(grade_id, subject_id)
+    exam_full_scores.find_by(grade_id: grade_id, subject_id: subject_id)&.converted_full_score
+  end
+
+  def full_scores_configured?
+    full_score_map.any?
+  end
+
+  # 平板/修正表单只展示配置了默认满分的科目；没填满分的科目直接不出现
+  # 没有配置默认满分时退回校区全部科目，保持旧考试的录入方式
+  def subjects_for(grade_id)
+    return campuse.subjects.order(:code, :name) unless full_scores_configured?
+
+    campuse.subjects.where(id: exam_full_scores.where(grade_id: grade_id).select(:subject_id)).order(:code, :name)
   end
 
   # 本场考试的应录名单：该学期在班学员，加上已经提交过成绩的学员
@@ -35,6 +65,16 @@ class Exam < ApplicationRecord
   end
 
   private
+    def copy_full_scores_from_previous_exam
+      source = Exam.where(campuse_id: campuse_id).where.not(id: id)
+        .order(created_at: :desc, id: :desc).first
+      return if source.nil?
+
+      source.exam_full_scores.find_each do |row|
+        exam_full_scores.create!(grade_id: row.grade_id, subject_id: row.subject_id, full_score: row.full_score)
+      end
+    end
+
     def apply_current_flag
       return unless current?
 

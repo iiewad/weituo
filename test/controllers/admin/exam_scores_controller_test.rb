@@ -55,6 +55,19 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='scores[1][score]']"
   end
 
+  test "edit locks the full score once a default is configured" do
+    ExamFullScore.create!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+    # 已经录过英语也要拿掉：没填满分的科目不再出现在表单里
+    exam_records(:record_1).exam_scores.create!(subject: subjects(:eng), score: 70, full_score: 100)
+
+    get edit_admin_exam_score_path(exams(:exam_current), students(:student_7_1))
+
+    assert_response :success
+    assert_select "input[type=hidden][name='scores[1][full_score]'][value='120']"
+    assert_select "input[type=radio][name='scores[1][full_score]']", count: 0
+    assert_select "input[name='scores[2][score]']", count: 0
+  end
+
   test "update corrects a score" do
     patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)), params: {
       scores: { "1" => { score: "92", full_score: "100" } },

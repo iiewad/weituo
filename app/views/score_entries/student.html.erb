@@ -22,29 +22,45 @@
     </div>
   <% end %>
 
+  <% if @subjects.empty? %>
+    <div class="m-block m-score-errors">老师还没有配置本次考试的科目满分，请联系老师。</div>
+  <% end %>
+
   <div class="weui-cells weui-cells_form">
     <% @subjects.each do |subject| %>
-      <% value = @values[subject.id] || {} %>
+      <%
+        value = @values[subject.id] || {}
+        full_score = @full_scores[[ @score_grade_id, subject.id ]]
+      %>
       <div class="weui-cell m-score-subject">
         <div class="weui-cell__hd"><label class="weui-label"><%= subject.name %></label></div>
         <div class="weui-cell__bd m-score-inputs">
           <%= number_field_tag "scores[#{subject.id}][score]", value[:score], class: "weui-input",
                 step: "0.1", min: 0, inputmode: "decimal", placeholder: "分数" %>
           <span class="m-score-sep">/</span>
-          <div class="m-score-full">
-            <% [ 100, 120, 150 ].each do |full_score| %>
-              <label class="m-score-full__option">
-                <%= radio_button_tag "scores[#{subject.id}][full_score]", full_score,
-                      value[:full_score].to_f == full_score %>
-                <span><%= full_score %></span>
-              </label>
+          <% if full_score.present? %>
+            <%# 满分由后台按年级/科目预设，学员不可修改 %>
+            <span class="m-score-full__fixed"><%= full_score_text(full_score) %></span>
+            <%= hidden_field_tag "scores[#{subject.id}][full_score]", full_score_text(full_score) %>
+            <% if value[:converted_score].present? %>
+              <span class="m-score-converted">折算 <%= full_score_text(value[:converted_score]) %> / <%= full_score_text(value[:converted_full_score]) %></span>
             <% end %>
-            <label class="m-score-full__option m-score-full__clear">
-              <%= radio_button_tag "scores[#{subject.id}][full_score]", "",
-                    value.key?(:full_score) && value[:full_score].blank? %>
-              <span>清除</span>
-            </label>
-          </div>
+          <% else %>
+            <div class="m-score-full">
+              <% [ 100, 120, 150 ].each do |preset| %>
+                <label class="m-score-full__option">
+                  <%= radio_button_tag "scores[#{subject.id}][full_score]", preset,
+                        value[:full_score].to_f == preset %>
+                  <span><%= preset %></span>
+                </label>
+              <% end %>
+              <label class="m-score-full__option m-score-full__clear">
+                <%= radio_button_tag "scores[#{subject.id}][full_score]", "",
+                      value.key?(:full_score) && value[:full_score].blank? %>
+                <span>清除</span>
+              </label>
+            </div>
+          <% end %>
         </div>
       </div>
     <% end %>
@@ -67,7 +83,13 @@
     </div>
   </div>
 
-  <div class="m-form-tip">只填自己考了的科目，没考的留空；分数与满分要一起填。提交后还可以再次修改。</div>
+  <div class="m-form-tip">
+    <% if @exam.full_scores_configured? %>
+      只填自己考了的科目，没考的留空；满分已由老师预设，不用自己填。提交后还可以再次修改。
+    <% else %>
+      只填自己考了的科目，没考的留空；分数与满分要一起填。提交后还可以再次修改。
+    <% end %>
+  </div>
 
   <div class="m-form-actions">
     <%= submit_tag "保存成绩", class: "weui-btn weui-btn_primary" %>

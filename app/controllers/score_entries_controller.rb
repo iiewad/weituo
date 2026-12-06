@@ -46,8 +46,7 @@ class ScoreEntriesController < ApplicationController
   def student
     set_exam!(alert: "当前没有开放的成绩收集") or return
     @student = @exam.cohort.includes(:grade, :day_school).find(params[:id])
-    @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
-    @subjects = @campuse.subjects.order(:code, :name)
+    load_score_form
     @values = score_values_from_record(@record)
     @class_rank = @record&.class_rank
     @grade_rank = @record&.grade_rank
@@ -68,7 +67,7 @@ class ScoreEntriesController < ApplicationController
       redirect_to score_entry_path, notice: "#{@student.name} 的成绩已保存"
     else
       @errors = submission.errors
-      @subjects = @campuse.subjects.order(:code, :name)
+      load_score_form
       @values = score_values_from_params
       @class_rank = params[:class_rank]
       @grade_rank = params[:grade_rank]
@@ -112,13 +111,25 @@ class ScoreEntriesController < ApplicationController
       @exam.present?
     end
 
+    # 满分按考试配置带出且不可改，所以平板只显示这一年级配置过的科目
+    def load_score_form
+      @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
+      # 有成绩单时按快照年级取默认满分，学员升年级后不会换成本年级的配置
+      @score_grade_id = @record&.grade_id || @student.grade_id
+      @subjects = @exam.subjects_for(@score_grade_id)
+      @full_scores = @exam.full_score_map
+    end
+
     def pin_digest(pin)
       Digest::SHA256.hexdigest("score_entry:#{pin}")
     end
 
     def score_values_from_record(record)
       (record&.exam_scores || []).each_with_object({}) do |row, values|
-        values[row.subject_id] = { score: row.score, full_score: row.full_score }
+        values[row.subject_id] = {
+          score: row.score, full_score: row.full_score,
+          converted_score: row.converted_score, converted_full_score: row.converted_full_score
+        }
       end
     end
 

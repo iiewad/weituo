@@ -120,6 +120,9 @@
             <% row = record&.score_for(subject.id) %>
             <td class="text-center <%= "text-base-content/30" unless row %>">
               <%= row ? "#{score_text.call(row.score)} / #{score_text.call(row.full_score)}" : "—" %>
+              <% if row&.converted_score %>
+                <div class="text-[10px] text-base-content/40">折算 <%= score_text.call(row.converted_score) %> / <%= score_text.call(row.converted_full_score) %></div>
+              <% end %>
             </td>
           <% end %>
           <td class="text-center font-medium"><%= record ? score_text.call(record.total_score) : "—" %></td>

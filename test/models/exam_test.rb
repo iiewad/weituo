@@ -59,4 +59,29 @@ class ExamTest < ActiveSupport::TestCase
 
     assert_includes exams(:exam_current).cohort.pluck(:id), students(:student_7_1).id
   end
+
+  test "a new exam copies the default full scores of the previous exam" do
+    ExamFullScore.create!(
+      exam: exams(:exam_previous), grade: grades(:grade_7), subject: subjects(:math), full_score: 120
+    )
+
+    exam = Exam.create!(campuse: campuses(:campuse_1), semester: semesters(:semester_current), name: "月考")
+
+    assert exam.full_scores_configured?
+    assert_equal BigDecimal("120"), exam.full_score_for(grades(:grade_7).id, subjects(:math).id)
+  end
+
+  test "subjects_for lists only the subjects configured for the grade" do
+    exam = exams(:exam_current)
+    ExamFullScore.create!(exam: exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+
+    assert_equal [ subjects(:math) ], exam.subjects_for(grades(:grade_7).id).to_a
+  end
+
+  test "subjects_for falls back to every campus subject when nothing is configured" do
+    exam = exams(:exam_current)
+
+    assert_equal exam.campuse.subjects.order(:code, :name).to_a,
+      exam.subjects_for(grades(:grade_7).id).to_a
+  end
 end

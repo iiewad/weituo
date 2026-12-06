@@ -789,6 +789,23 @@ body {
   gap: 4px;
 }
 
+.m-score-converted {
+  width: 100%;
+  text-align: right;
+  font-size: 11px;
+  color: #999;
+}
+
+.m-score-full__fixed {
+  flex-shrink: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #f2f3f5;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
 .m-score-full__option {
   position: relative;
   cursor: pointer;

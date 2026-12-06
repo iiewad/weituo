@@ -107,6 +107,7 @@ Rails.application.routes.draw do
     resources :exams, only: [ :index, :create, :update, :destroy ] do
       collection { patch :update_pin }
       member { patch :activate }
+      resource :full_scores, only: [ :show, :update ], controller: "exam_full_scores"
       resources :scores, only: [ :index, :edit, :update ], controller: "exam_scores" do
         collection { get :export }
         member { get :drawer }

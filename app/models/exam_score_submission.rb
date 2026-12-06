@@ -28,7 +28,11 @@ class ExamScoreSubmission
 
       keep_ids = @valid_rows.map do |subject_id, values|
         row = @record.exam_scores.find_or_initialize_by(subject_id: subject_id)
-        row.update!(score: values[:score], full_score: values[:full_score])
+        row.update!(
+          score: values[:score], full_score: values[:full_score],
+          converted_score: converted_score(values),
+          converted_full_score: values[:converted_full_score]
+        )
         row.id
       end
 
@@ -50,6 +54,16 @@ class ExamScoreSubmission
   private
     def validate_rows
       subject_ids = exam.campuse.subjects.pluck(:id).to_set
+      locked = exam.full_scores_configured?
+      # 已录入过的成绩单以快照年级为准：学员中途升年级后仍按原年级的满分
+      grade_id = ExamRecord.find_by(exam: exam, student: student)&.grade_id || student.grade_id
+      # 该年级的录入满分与折算满分一次取出，避免逐科查询
+      defaults = if locked
+        exam.exam_full_scores.where(grade_id: grade_id)
+          .pluck(:subject_id, :full_score, :converted_full_score).index_by(&:first)
+      else
+        {}
+      end
 
       @rows.each do |raw_subject_id, values|
         subject_id = raw_subject_id.to_i
@@ -57,12 +71,22 @@ class ExamScoreSubmission
         next unless values.is_a?(Hash) || values.is_a?(ActionController::Parameters)
 
         raw_score = values[:score].to_s.strip
-        raw_full = values[:full_score].to_s.strip
-        next if raw_score.blank? && raw_full.blank?
 
-        if raw_score.blank? || raw_full.blank?
-          @errors << "请填写完整分数与满分"
-          next
+        if locked
+          # 有默认满分配置时，满分只认考试配置，提交上来的满分一律忽略；
+          # 未配置的年级/科目本次不收集，直接跳过
+          default = defaults[subject_id]
+          next if default.nil? || raw_score.blank?
+
+          raw_full = default[1].to_s
+        else
+          raw_full = values[:full_score].to_s.strip
+          next if raw_score.blank? && raw_full.blank?
+
+          if raw_score.blank? || raw_full.blank?
+            @errors << "请填写完整分数与满分"
+            next
+          end
         end
 
         score = decimal(raw_score)
@@ -77,7 +101,10 @@ class ExamScoreSubmission
         elsif score > full_score
           @errors << "分数不能大于满分"
         else
-          @valid_rows[subject_id] = { score: score, full_score: full_score }
+          @valid_rows[subject_id] = {
+            score: score, full_score: full_score,
+            converted_full_score: locked ? default[2] : nil
+          }
         end
       end
 
@@ -86,6 +113,15 @@ class ExamScoreSubmission
 
     def decimal(value)
       BigDecimal(value.to_s, exception: false)
+    end
+
+    # 按第一个满分录入，折算成第二个满分制下的成绩（保留 2 位小数）
+    def converted_score(values)
+      full = values[:full_score]
+      converted_full = values[:converted_full_score]
+      return nil if full.blank? || full.zero? || converted_full.blank?
+
+      (values[:score] * converted_full / full).round(2)
     end
 
     def parse_rank(value, label)

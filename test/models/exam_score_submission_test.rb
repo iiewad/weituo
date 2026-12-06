@@ -83,6 +83,93 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
     assert_equal BigDecimal("85"), record.exam_scores.first.score
   end
 
+  test "uses the configured full score and ignores the submitted one" do
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+
+    submission = build_submission(rows: { 1 => { score: "110", full_score: "90" } })
+
+    assert submission.save, submission.errors.join("；")
+    assert_equal BigDecimal("120"), submission.record.exam_scores.first.full_score
+  end
+
+  test "only requires a score once a default full score is configured" do
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+
+    submission = build_submission(rows: { 1 => { score: "88", full_score: "" } })
+
+    assert submission.save, submission.errors.join("；")
+    assert_equal BigDecimal("88"), submission.record.exam_scores.first.score
+  end
+
+  test "skips subjects without a configured full score when defaults exist" do
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+
+    submission = build_submission(rows: { 2 => { score: "88", full_score: "100" } })
+
+    assert_not submission.save
+    assert_includes submission.errors, "请至少填写一科成绩"
+  end
+
+  test "uses the snapshot grade for the default full score after promotion" do
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_8), subject: subjects(:math), full_score: 150)
+    assert build_submission(rows: { 1 => { score: "80" } }).save
+
+    @student.update!(grade_id: grades(:grade_8).id)
+    submission = build_submission(rows: { 1 => { score: "90" } })
+
+    assert submission.save, submission.errors.join("；")
+    assert_equal BigDecimal("100"), submission.record.exam_scores.first.full_score
+  end
+
+  test "converts the score into the second full score" do
+    ExamFullScore.create!(
+      exam: @exam, grade: grades(:grade_7), subject: subjects(:math),
+      full_score: 100, converted_full_score: 150
+    )
+
+    submission = build_submission(rows: { 1 => { score: "80" } })
+
+    assert submission.save, submission.errors.join("；")
+    row = submission.record.exam_scores.first
+    assert_equal BigDecimal("120"), row.converted_score
+    assert_equal BigDecimal("150"), row.converted_full_score
+  end
+
+  test "rounds the converted score to two decimals" do
+    ExamFullScore.create!(
+      exam: @exam, grade: grades(:grade_7), subject: subjects(:math),
+      full_score: 110, converted_full_score: 150
+    )
+
+    submission = build_submission(rows: { 1 => { score: "87" } })
+
+    assert submission.save, submission.errors.join("；")
+    assert_equal BigDecimal("118.64"), submission.record.exam_scores.first.converted_score
+  end
+
+  test "leaves the converted score empty without a second full score" do
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+
+    submission = build_submission(rows: { 1 => { score: "80" } })
+
+    assert submission.save, submission.errors.join("；")
+    assert_nil submission.record.exam_scores.first.converted_score
+  end
+
+  test "drops recorded subjects once they no longer have a configured full score" do
+    # 旧方式录入两科，配置只剩数学后重新提交，英语成绩被清掉
+    assert build_submission(rows: {
+      1 => { score: "80", full_score: "100" }, 2 => { score: "90", full_score: "100" }
+    }).save
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+
+    submission = build_submission(rows: { 1 => { score: "85" } })
+
+    assert submission.save, submission.errors.join("；")
+    assert_equal [ subjects(:math).id ], submission.record.exam_scores.pluck(:subject_id)
+  end
+
   test "keeps the grade snapshot after the student is promoted" do
     build_submission(rows: { 1 => { score: "80", full_score: "100" } }).save
     @student.update!(grade_id: 8)

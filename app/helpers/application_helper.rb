@@ -1,4 +1,10 @@
 module ApplicationHelper
+  # 满分显示成 100 / 105.5 这样的整数优先文本，避免出现 100.0
+  def full_score_text(value)
+    decimal = value.to_d
+    decimal.frac.zero? ? decimal.to_i.to_s : decimal.to_s("F")
+  end
+
   # 班型代码转中文名，忽略无效/已下线的代码
   def genre_labels(codes)
     Array(codes).filter_map { |code| SemesterKlass::GENRE_MAP_REVERSE[code] }

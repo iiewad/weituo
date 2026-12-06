@@ -50,8 +50,11 @@ class Admin::ExamScoresController < AdminController
       redirect_to admin_exam_scores_path(@exam), notice: "已更新 #{@student.name} 的成绩"
     else
       @errors = submission.errors
-      @subjects = Current.campuse.subjects.order(:code, :name)
       @values = score_values_from_params
+      @record = ExamRecord.find_by(exam: @exam, student: @student)
+      @score_grade_id = @record&.grade_id || @student.grade_id
+      @subjects = @exam.subjects_for(@score_grade_id)
+      @full_scores = @exam.full_score_map
       @class_rank = params[:class_rank]
       @grade_rank = params[:grade_rank]
       render :edit, status: :unprocessable_entity
@@ -71,7 +74,10 @@ class Admin::ExamScoresController < AdminController
     def load_score_form
       @student = cohort.includes(:grade, :day_school).find(params[:id])
       @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
-      @subjects = Current.campuse.subjects.order(:code, :name)
+      # 有成绩单时按快照年级取默认满分，学员升年级后不会换成本年级的配置
+      @score_grade_id = @record&.grade_id || @student.grade_id
+      @subjects = @exam.subjects_for(@score_grade_id)
+      @full_scores = @exam.full_score_map
       @values = score_values_from_record(@record)
       @class_rank = @record&.class_rank
       @grade_rank = @record&.grade_rank
@@ -127,7 +133,10 @@ class Admin::ExamScoresController < AdminController
 
     def score_values_from_record(record)
       (record&.exam_scores || []).each_with_object({}) do |row, values|
-        values[row.subject_id] = { score: row.score, full_score: row.full_score }
+        values[row.subject_id] = {
+          score: row.score, full_score: row.full_score,
+          converted_score: row.converted_score, converted_full_score: row.converted_full_score
+        }
       end
     end
 

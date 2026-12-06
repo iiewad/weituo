@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -128,6 +128,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_120000) do
     t.index ["campuse_id"], name: "index_day_schools_on_campuse_id"
   end
 
+  create_table "exam_full_scores", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "exam_id", null: false
+    t.bigint "grade_id", null: false
+    t.bigint "subject_id", null: false
+    t.decimal "full_score", precision: 6, scale: 2, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.decimal "converted_full_score", precision: 6, scale: 2
+    t.index ["exam_id", "grade_id", "subject_id"], name: "index_exam_full_scores_on_exam_id_and_grade_id_and_subject_id", unique: true
+    t.index ["exam_id"], name: "index_exam_full_scores_on_exam_id"
+    t.index ["grade_id"], name: "index_exam_full_scores_on_grade_id"
+    t.index ["subject_id"], name: "index_exam_full_scores_on_subject_id"
+  end
+
   create_table "exam_records", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "exam_id", null: false
     t.bigint "student_id", null: false
@@ -149,6 +163,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_120000) do
     t.decimal "full_score", precision: 6, scale: 2
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.decimal "converted_score", precision: 6, scale: 2
+    t.decimal "converted_full_score", precision: 6, scale: 2
     t.index ["exam_record_id", "subject_id"], name: "index_exam_scores_on_exam_record_id_and_subject_id", unique: true
     t.index ["exam_record_id"], name: "index_exam_scores_on_exam_record_id"
     t.index ["subject_id"], name: "index_exam_scores_on_subject_id"
@@ -490,6 +506,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_120000) do
   add_foreign_key "campuses", "schools"
   add_foreign_key "courses", "semester_klasses"
   add_foreign_key "day_schools", "campuses"
+  add_foreign_key "exam_full_scores", "exams", on_delete: :cascade
+  add_foreign_key "exam_full_scores", "grades", on_delete: :cascade
+  add_foreign_key "exam_full_scores", "subjects", on_delete: :cascade
   add_foreign_key "exam_records", "exams", on_delete: :cascade
   add_foreign_key "exam_records", "grades", on_delete: :nullify
   add_foreign_key "exam_records", "students", on_delete: :cascade
