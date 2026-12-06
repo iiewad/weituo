@@ -8,6 +8,7 @@ class Admin::ExamsController < AdminController
     @current_exam = Exam.current(Current.campuse.id)
     @record_counts = ExamRecord.where(exam_id: @exams.select(:id)).group(:exam_id).count
     @cohort_count = @current_exam&.cohort&.count
+    @progress_rates = progress_rates
     @semesters = Current.campuse.semesters.order(seq: :desc)
     @new_exam = Exam.new(semester: Current.semester, current: true)
   end
@@ -62,6 +63,17 @@ class Admin::ExamsController < AdminController
   end
 
   private
+    # 列表页按角色展示：年级主任按授权年级算比例，其他角色按全校口径（与人数一致）
+    def progress_rates
+      @exams.to_h do |exam|
+        cohort = exam.cohort
+        cohort = cohort.where(grade_id: allowed_grade_ids) if grade_director?
+        total = cohort.count
+        done = exam.exam_records.where(student_id: cohort.select(:id)).count
+        [ exam.id, total.zero? ? 0 : (done * 100.0 / total).round(1) ]
+      end
+    end
+
     def exam_params
       params.require(:exam).permit(:name, :semester_id, :current)
     end

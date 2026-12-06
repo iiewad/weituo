@@ -11,6 +11,10 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     assert_match exams(:exam_current).name, response.body
     assert_match exams(:exam_previous).name, response.body
     assert_select ".score-entry-qr svg"
+    assert_select "th", text: "已录", count: 1
+    assert_match /已录\s+\d+\s*\/\s*\d+\s*人/, response.body
+    assert_match /完成率\s+\d+(\.\d+)?%/, response.body
+    assert_no_match /\d+(\.\d+)?%>/, response.body
   end
 
   test "create adds an exam and makes it current" do
@@ -98,6 +102,19 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     get admin_exams_path
     assert_response :success
     assert_select "a[title='成绩收集']"
+  end
+
+  test "grade directors see progress rates instead of student counts on the exam list" do
+    sign_in_as create_grade_director
+
+    get admin_exams_path
+
+    assert_response :success
+    assert_no_match "已录", response.body
+    assert_match /完成率\s+\d+(\.\d+)?%/, response.body
+    assert_no_match /\d+(\.\d+)?%>/, response.body
+    assert_select "th", text: "进度", count: 1
+    assert_select "td", text: /\d+(\.\d+)?%/, minimum: 1
   end
 
   private

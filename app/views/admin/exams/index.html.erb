@@ -24,7 +24,13 @@
         <div>
           <p class="text-lg font-semibold"><%= @current_exam.name %></p>
           <p class="mt-1 text-xs text-base-content/60">
-            <%= @current_exam.semester.name %> · 已录 <%= @record_counts.fetch(@current_exam.id, 0) %> / <%= @cohort_count %> 人
+            <%= @current_exam.semester.name %> ·
+            <% completion_rate = "#{number_with_precision(@progress_rates[@current_exam.id], precision: 1)}%" %>
+            <% if grade_director? %>
+              完成率 <%= completion_rate %>
+            <% else %>
+              已录 <%= @record_counts.fetch(@current_exam.id, 0) %> / <%= @cohort_count %> 人 · 完成率 <%= completion_rate %>
+            <% end %>
           </p>
         </div>
         <div class="score-entry-qr shrink-0 text-center">
@@ -66,7 +72,7 @@
         <th>考试名称</th>
         <th>学期</th>
         <th class="w-20">状态</th>
-        <th class="w-28">已录</th>
+        <th class="w-28"><%= grade_director? ? "进度" : "已录" %></th>
         <th class="text-right">操作</th>
       </tr>
     </thead>
@@ -83,10 +89,13 @@
             <% end %>
           </td>
           <td class="text-base-content/70">
-            <% if exam.current? %>
-              <%= @record_counts.fetch(exam.id, 0) %> / <%= @cohort_count %>
+            <% rate = "#{number_with_precision(@progress_rates[exam.id], precision: 1)}%" %>
+            <% if grade_director? %>
+              <%= rate %>
+            <% elsif exam.current? %>
+              <%= @record_counts.fetch(exam.id, 0) %> / <%= @cohort_count %> · <%= rate %>
             <% else %>
-              <%= @record_counts.fetch(exam.id, 0) %>
+              <%= @record_counts.fetch(exam.id, 0) %> · <%= rate %>
             <% end %>
           </td>
           <td>

@@ -114,7 +114,9 @@ class Admin::ExamScoresController < AdminController
       @grades.map do |grade|
         base = cohort.where(grade_id: grade.id)
         total = base.count
-        { grade: grade, total: total, done: base.where(id: recorded_student_ids).count }
+        done = base.where(id: recorded_student_ids).count
+        { grade: grade, total: total, done: done,
+          rate: total.zero? ? 0 : (done * 100.0 / total).round(1) }
       end
     end
 

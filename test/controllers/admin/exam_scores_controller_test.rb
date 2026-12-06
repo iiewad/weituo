@@ -8,6 +8,9 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match "在班学员", response.body
+    assert_select "p", text: "已录", count: 1
+    assert_select "p", text: "未录", count: 1
+    assert_select "span.badge", text: /\d+\/\d+\s*·\s*\d+(\.\d+)?%/, minimum: 1
     assert_select "td", text: /88 \/ 100/
     assert_match students(:student_7_1).name, response.body
     # 「修正」是按需加载的抽屉，不再跳转编辑页
@@ -89,6 +92,20 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_exam_score_path(exams(:exam_current), students(:student_7_1))
     assert_redirected_to root_path
     assert_match "无权限修改成绩", flash[:alert]
+  end
+
+  test "grade directors see only progress rates, not recorded student counts" do
+    sign_in_as create_grade_director
+
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_select "div.wt-surface", text: /完成率.*按年级进度/m, count: 1
+    assert_select "p", text: "在班学员", count: 0
+    assert_select "p", text: "已录", count: 0
+    assert_select "p", text: "未录", count: 0
+    assert_select "span.badge", text: /七年级\s+\d+(\.\d+)?%/, minimum: 1
+    assert_select "span.badge", text: /七年级\s+\d+\/\d+/, count: 0
   end
 
   test "grade directors can correct scores within authorized grades" do

@@ -11,39 +11,54 @@
   <% end %>
 <% end %>
 
-<div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">在班学员</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @stats[:total] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-1 text-xs text-base-content/40">该考试学期的应录名单</p>
+<% if grade_director? %>
+  <div class="mb-5 wt-surface flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+    <div class="flex shrink-0 items-baseline gap-2">
+      <span class="text-xs text-base-content/50">完成率</span>
+      <span class="text-2xl font-semibold"><%= @completion_rate %>%</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs text-base-content/50">按年级进度</span>
+      <% @grade_stats.each do |row| %>
+        <span class="badge badge-ghost badge-sm"><%= row[:grade].name %> <%= "#{number_with_precision(row[:rate], precision: 1)}%" %></span>
+      <% end %>
+    </div>
   </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">已录</p>
-    <p class="mt-1 text-2xl font-semibold text-success"><%= @stats[:done] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-1 text-xs text-base-content/40">至少填写了一科成绩</p>
+<% else %>
+  <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">在班学员</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @stats[:total] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+      <p class="mt-1 text-xs text-base-content/40">该考试学期的应录名单</p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">已录</p>
+      <p class="mt-1 text-2xl font-semibold text-success"><%= @stats[:done] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+      <p class="mt-1 text-xs text-base-content/40">至少填写了一科成绩</p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">未录</p>
+      <p class="mt-1 text-2xl font-semibold text-warning"><%= @stats[:pending] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+      <p class="mt-1 text-xs text-base-content/40">还需要提醒的学员</p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">完成率</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @completion_rate %>%</p>
+      <p class="mt-1 text-xs text-base-content/40">已录 / 在班</p>
+    </div>
   </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">未录</p>
-    <p class="mt-1 text-2xl font-semibold text-warning"><%= @stats[:pending] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-1 text-xs text-base-content/40">还需要提醒的学员</p>
-  </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">完成率</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @completion_rate %>%</p>
-    <p class="mt-1 text-xs text-base-content/40">已录 / 在班</p>
-  </div>
-</div>
 
-<div class="mb-5 wt-surface p-4">
-  <p class="mb-2 text-xs text-base-content/50">按年级进度</p>
-  <div class="flex flex-wrap gap-2">
-    <% @grade_stats.each do |row| %>
-      <span class="badge badge-ghost badge-sm">
-        <%= row[:grade].name %> <%= row[:done] %>/<%= row[:total] %>
-      </span>
-    <% end %>
+  <div class="mb-5 wt-surface p-4">
+    <p class="mb-2 text-xs text-base-content/50">按年级进度</p>
+    <div class="flex flex-wrap gap-2">
+      <% @grade_stats.each do |row| %>
+        <span class="badge badge-ghost badge-sm">
+          <%= row[:grade].name %> <%= row[:done] %>/<%= row[:total] %> · <%= "#{number_with_precision(row[:rate], precision: 1)}%" %>
+        </span>
+      <% end %>
+    </div>
   </div>
-</div>
+<% end %>
 
 <%= form_with url: admin_exam_scores_path(@exam), method: :get, class: "mb-4 flex flex-wrap items-end gap-3" do %>
   <%= hidden_field_tag :status, @status unless @status == "all" %>
