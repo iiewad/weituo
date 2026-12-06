@@ -49,10 +49,10 @@ class Admin::ExamFullScoresController < AdminController
     # 勾选状态变了要重算 / 清理已有成绩的单科排名，放后台避免保存时卡住
     ExamScoreRankJob.perform_later(@exam.id)
 
-    redirect_to admin_exam_full_scores_path(@exam), notice: "默认满分已保存"
+    redirect_to admin_exam_full_scores_path(@exam), notice: "收集配置已保存"
   rescue ActiveRecord::RecordInvalid => e
     redirect_to admin_exam_full_scores_path(@exam),
-      alert: "默认满分保存失败，#{e.record.errors.full_messages.join("；")}"
+      alert: "收集配置保存失败，#{e.record.errors.full_messages.join("；")}"
   end
 
   private

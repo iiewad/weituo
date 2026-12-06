@@ -40,7 +40,7 @@
                 <div class="flex shrink-0 flex-wrap gap-1">
                   <%= link_to "查看成绩", admin_exam_scores_path(exam), class: "btn btn-xs btn-primary" %>
                   <% if access.can_manage_exam?(exam) %>
-                    <%= link_to "默认满分", admin_exam_full_scores_path(exam), class: "btn btn-xs btn-outline btn-primary" %>
+                    <%= link_to "收集配置", admin_exam_full_scores_path(exam), class: "btn btn-xs btn-outline btn-primary" %>
                   <% end %>
                 </div>
               </div>
@@ -117,7 +117,7 @@
             <div class="flex flex-wrap items-center justify-end gap-1">
               <%= link_to "成绩", admin_exam_scores_path(exam), class: "btn btn-xs btn-outline btn-primary" %>
               <% if access.can_manage_exam?(exam) %>
-                <%= link_to "默认满分", admin_exam_full_scores_path(exam), class: "btn btn-xs btn-ghost" %>
+                <%= link_to "收集配置", admin_exam_full_scores_path(exam), class: "btn btn-xs btn-ghost" %>
                 <% unless exam.current? %>
                   <%= button_to "设为当前", activate_admin_exam_path(exam), method: :patch,
                         class: "btn btn-xs btn-ghost", form: { class: "inline" } %>

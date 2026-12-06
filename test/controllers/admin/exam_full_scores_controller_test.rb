@@ -9,7 +9,7 @@ class Admin::ExamFullScoresControllerTest < ActionDispatch::IntegrationTest
     get admin_exam_full_scores_path(exams(:exam_current))
 
     assert_response :success
-    assert_select "h1", text: "默认满分"
+    assert_select "h1", text: "收集配置"
     assert_select "input[name='full_scores[#{grades(:grade_7).id}][#{subjects(:math).id}]']"
     assert_select "input[name='full_scores[#{grades(:grade_8).id}][#{subjects(:eng).id}]']"
     # 每格可以勾选是否记录单科排名
@@ -52,7 +52,7 @@ class Admin::ExamFullScoresControllerTest < ActionDispatch::IntegrationTest
       converted_full_scores: { grades(:grade_7).id => { subjects(:math).id => "0" } }
     }
 
-    assert_match "默认满分保存失败", flash[:alert]
+    assert_match "收集配置保存失败", flash[:alert]
     assert_equal 0, ExamFullScore.where(exam_id: exams(:exam_current).id).count
   end
 
@@ -64,7 +64,7 @@ class Admin::ExamFullScoresControllerTest < ActionDispatch::IntegrationTest
     } }
 
     assert_redirected_to admin_exam_full_scores_path(exams(:exam_current))
-    assert_match "默认满分保存失败", flash[:alert]
+    assert_match "收集配置保存失败", flash[:alert]
     assert_equal BigDecimal("100"), exams(:exam_current).reload.full_score_for(grades(:grade_7).id, subjects(:math).id)
   end
 
