@@ -33,17 +33,17 @@ class ExamScoreRanks
       scope.to_a
     end
 
-    # 一次 UPDATE ... CASE 写入，避免逐行 update 拖慢平板连续提交
+    # 一次 UPDATE ... CASE 写入，避免逐行 update 拖慢平板连续提交。
+    # 用 Arel 拼 CASE，id 与名次都由 Arel 转义，不把值直接拼进 SQL 字符串。
     def persist(updates)
       return if updates.empty?
 
-      cases = updates.map do |update|
-        rank = update[:subject_rank]
-        "WHEN #{update[:id].to_i} THEN #{rank.nil? ? "NULL" : rank.to_i}"
-      end.join(" ")
-      ExamScore.where(id: updates.map { |update| update[:id] }).update_all(
-        "subject_rank = CASE id #{cases} ELSE NULL END"
-      )
+      rank_case = Arel::Nodes::Case.new(ExamScore.arel_table[:id])
+      updates.each { |update| rank_case.when(update[:id].to_i).then(update[:subject_rank]) }
+      rank_case.else(nil)
+
+      ExamScore.where(id: updates.map { |update| update[:id] })
+        .update_all(subject_rank: rank_case)
     end
 
     def assign_ranks(group, updates)
