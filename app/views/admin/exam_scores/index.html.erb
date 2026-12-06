@@ -2,7 +2,7 @@
 <% content_for :page_subtitle, "#{@exam.semester.name} · #{Current.campuse.name} · 成绩收集进度与明细" %>
 <% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><span><%= @exam.name %></span><% end %>
 
-<% filter_params = { name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence, status: (@status == "all" ? nil : @status) }.compact %>
+<% filter_params = { name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, status: (@status == "all" ? nil : @status) }.compact %>
 <% content_for :page_actions do %>
   <%= link_to admin_exams_path, class: "btn btn-xs btn-ghost" do %>返回考试列表<% end %>
   <% if access.can?(:edit_exam_scores) %>
@@ -76,6 +76,22 @@
     </fieldset>
   <% end %>
 
+  <% if @genres.any? %>
+    <fieldset class="min-w-0 sm:col-span-2 xl:col-span-4">
+      <legend class="text-xs font-medium tracking-wide text-base-content/50">班型</legend>
+      <div class="filter mt-2" role="group" aria-label="班型筛选">
+        <% @genres.each do |name, code| %>
+          <%= check_box_tag "genre_ids[]", code, @genre_codes.include?(code),
+                id: "exam_score_genre_#{code}", class: "btn btn-sm",
+                aria: { label: name },
+                data: { action: "change->filter-form#submit" } %>
+        <% end %>
+        <button type="button" class="btn btn-sm btn-square filter-reset" title="清除班型筛选"
+                data-action="click->filter-form#clearGroup">×</button>
+      </div>
+    </fieldset>
+  <% end %>
+
   <% if @klasses.any? %>
     <fieldset class="min-w-0">
       <legend class="text-xs font-medium tracking-wide text-base-content/50">班级</legend>
@@ -103,11 +119,11 @@
   <fieldset class="min-w-0">
     <legend class="text-xs font-medium tracking-wide text-base-content/50">录入状态</legend>
     <div class="mt-2 flex flex-wrap gap-1">
-      <%= link_to "全部", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence),
+      <%= link_to "全部", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence),
             class: "btn btn-sm #{'btn-primary' if @status == 'all'}" %>
-      <%= link_to "已录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence, status: "done"),
+      <%= link_to "已录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, status: "done"),
             class: "btn btn-sm #{'btn-primary' if @status == 'done'}" %>
-      <%= link_to "未录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence, status: "pending"),
+      <%= link_to "未录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, status: "pending"),
             class: "btn btn-sm #{'btn-primary' if @status == 'pending'}" %>
     </div>
   </fieldset>
@@ -122,7 +138,7 @@
   </fieldset>
 
   <div class="flex items-end justify-end">
-    <% if @name.present? || @grade_ids.any? || @klass_id.present? || @status != "all" %>
+    <% if @name.present? || @grade_ids.any? || @genre_codes.any? || @klass_id.present? || @status != "all" %>
       <%= link_to "清除筛选", admin_exam_scores_path(@exam), class: "btn btn-sm btn-ghost" %>
     <% end %>
   </div>

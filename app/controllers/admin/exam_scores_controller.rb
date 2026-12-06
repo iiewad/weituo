@@ -139,6 +139,10 @@ class Admin::ExamScoresController < AdminController
   private
     def load_exam
       @exam = Current.campuse.exams.includes(:semester, :campuse).find(params[:exam_id])
+      # 考试覆盖年级与年级主任的授权年级没有交集时，等同于看不到这场考试
+      if grade_director? && (@exam.covered_grade_ids & allowed_grade_ids).empty?
+        raise ActiveRecord::RecordNotFound
+      end
     end
 
     # 年级主任的导入模板只列自己分管的学员（管理人按考试所属学期计算）
@@ -178,6 +182,8 @@ class Admin::ExamScoresController < AdminController
       @klasses = filterable_klasses
       # 非法或越权的班级 id 直接忽略，不报错也不过滤
       @klass_id = @klasses.find_by(id: params[:klass_id])&.id
+      @genres = genre_options
+      @genre_codes = Array(params[:genre_ids]).map(&:to_s).select { |code| @genres.value?(code) }.uniq
       @status = params[:status].to_s.presence_in(%w[all done pending]) || "all"
       @name = params[:name].to_s.strip
       @stats = statistics
@@ -190,6 +196,10 @@ class Admin::ExamScoresController < AdminController
       scope = scope.where(grade_id: @grade_ids) if @grade_ids.any?
       if @klass_id
         scope = scope.where(id: KlassStudent.active.where(status: "in", semester_klass_id: @klass_id).select(:student_id))
+      end
+      if @genre_codes.any?
+        genre_klass_ids = @klasses.where(genre: @genre_codes).select(:id)
+        scope = scope.where(id: KlassStudent.active.where(status: "in", semester_klass_id: genre_klass_ids).select(:student_id))
       end
       scope = scope.where("students.name LIKE ?", "%#{Student.sanitize_sql_like(@name)}%") if @name.present?
 
@@ -208,6 +218,12 @@ class Admin::ExamScoresController < AdminController
         .joins(:grade)
         .includes(:grade, :subject, :teacher)
         .order("grades.level ASC, semester_klasses.subject_id ASC, semester_klasses.phase ASC, semester_klasses.seq ASC")
+    end
+
+    # 班型筛选的选项只取考试学期里本人可见班级实际出现的班型
+    def genre_options
+      codes = @klasses.pluck(:genre).uniq
+      SemesterKlass::GENRE_MAP.select { |_name, code| codes.include?(code) }
     end
 
     def recorded_student_ids

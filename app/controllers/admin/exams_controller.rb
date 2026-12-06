@@ -6,14 +6,15 @@ class Admin::ExamsController < AdminController
   before_action :load_managed_exam, only: %i[update destroy activate]
 
   def index
-    @exams = Current.campuse.exams.includes(:semester, :exam_grade_currents).recent
+    @exams = Current.campuse.exams.includes(:semester, :exam_grade_currents).recent.to_a
     @current_exams = Exam.current_exams(Current.campuse.id).includes(:semester).to_a
     if grade_director?
-      # 年级主任的「当前考试」只列覆盖自己授权年级的
+      # 年级主任只看覆盖自己授权年级的考试；点进去也只会出现自己年级的学员
+      @exams.select! { |exam| (exam.covered_grade_ids & access.allowed_grade_ids).any? }
       @current_exams.select! { |exam| (exam.covered_grade_ids & access.allowed_grade_ids).any? }
     end
     @current_cohort_counts = @current_exams.index_with { |exam| exam.cohort.count }
-    @record_counts = ExamRecord.where(exam_id: @exams.select(:id)).group(:exam_id).count
+    @record_counts = ExamRecord.where(exam_id: @exams.map(&:id)).group(:exam_id).count
     @progress_rates = progress_rates
     @semesters = Current.campuse.semesters.order(seq: :desc)
     @new_exam = Exam.new(semester: Current.semester)

@@ -90,14 +90,16 @@ class Exam < ApplicationRecord
     campuse.subjects.where(id: exam_full_scores.where(grade_id: grade_id).select(:subject_id)).order(:code, :name)
   end
 
-  # 本场考试的应录名单：该学期在班学员，加上已经提交过成绩的学员
+  # 本场考试的应录名单：考试覆盖年级里、该学期在班的学员，加上已经提交过成绩的学员
   # （学员提交后退课/转出时成绩仍要能在后台看到，不能从名单里消失）
   def cohort
     base = Student.active.where(campuse_id: campuse_id)
-    in_class = base.where(id: KlassStudent.active.joins(:semester_klass)
-      .where(semester_klasses: { semester_id: semester_id }, status: "in")
-      .select(:student_id))
-    recorded = base.where(id: exam_records.select(:student_id))
+    in_class = base.where(grade_id: covered_grade_ids)
+      .where(id: KlassStudent.active.joins(:semester_klass)
+        .where(semester_klasses: { semester_id: semester_id }, status: "in")
+        .select(:student_id))
+    # 已录学员按成绩单的年级快照判断：学员升年级后历史成绩仍留在这场考试里
+    recorded = base.where(id: exam_records.where(grade_id: covered_grade_ids).select(:student_id))
 
     base.where(id: in_class.select(:id)).or(base.where(id: recorded.select(:id)))
   end

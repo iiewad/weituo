@@ -46,6 +46,28 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_match "当前筛选条件下没有学员", response.body
   end
 
+  test "index filters students by class genre" do
+    klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "XQ", phase: 1, seq: 1, times: 16
+    )
+    KlassStudent.create!(semester_klass: klass, student: students(:student_7_2), status: "in")
+
+    get admin_exam_scores_path(exams(:exam_current)), params: { genre_ids: [ "XQ" ] }
+
+    assert_response :success
+    assert_select "div[aria-label='班型筛选']"
+    assert_match students(:student_7_2).name, response.body
+    assert_no_match students(:student_7_1).name, response.body
+
+    get admin_exam_scores_path(exams(:exam_current)), params: { genre_ids: [ "TG" ] }
+
+    assert_response :success
+    assert_match students(:student_7_1).name, response.body
+    assert_no_match students(:student_7_2).name, response.body
+  end
+
   test "index is limited to the allowed grades" do
     sign_in_as users(:two)
 
@@ -69,6 +91,18 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=radio][name='scores[1][full_score]'][value='120']"
     assert_select "input[type=radio][name='scores[1][full_score]'][value='']"
     assert_match "88", response.body
+  end
+
+  test "grade directors cannot open an exam outside their grades" do
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "八年级月考", grade_ids: [ grades(:grade_8).id ]
+    )
+    sign_in_as create_grade_director
+
+    get admin_exam_scores_path(exam)
+
+    assert_response :not_found
   end
 
   test "drawer renders the score form for a single student" do

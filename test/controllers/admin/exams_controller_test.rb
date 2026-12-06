@@ -117,6 +117,20 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /\d+(\.\d+)?%/, minimum: 1
   end
 
+  test "grade directors only see exams covering their grades" do
+    other_grade_exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "八年级月考", grade_ids: [ grades(:grade_8).id ]
+    )
+    sign_in_as create_grade_director
+
+    get admin_exams_path
+
+    assert_response :success
+    assert_match exams(:exam_current).name, response.body
+    assert_no_match other_grade_exam.name, response.body
+  end
+
   test "grade directors create an exam covering only their grades" do
     sign_in_as create_grade_director
 
