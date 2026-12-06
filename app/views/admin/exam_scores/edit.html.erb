@@ -9,5 +9,5 @@
 <div class="mx-auto max-w-2xl">
   <%= render "admin/exam_scores/form", exam: @exam, student: @student, subjects: @subjects,
         full_scores: @full_scores, score_grade_id: @score_grade_id, values: @values,
-        class_rank: @class_rank, grade_rank: @grade_rank, errors: @errors %>
+        total_score: @total_score, grade_rank: @grade_rank, lock_token: @lock_token, errors: @errors %>
 </div>

@@ -42,8 +42,9 @@ class Admin::ExamScoresController < AdminController
     load_exam
     @student = cohort.includes(:grade, :day_school).find(params[:id])
     submission = ExamScoreSubmission.new(
-      exam: @exam, student: @student, rows: params[:scores],
-      class_rank: params[:class_rank], grade_rank: params[:grade_rank]
+      exam: @exam, student: @student,       rows: params[:scores],
+      total_score: params[:total_score], grade_rank: params[:grade_rank],
+      lock_token: params[:lock_token]
     )
 
     if submission.save
@@ -70,8 +71,10 @@ class Admin::ExamScoresController < AdminController
       @score_grade_id = @record&.grade_id || @student.grade_id
       @subjects = @exam.subjects_for(@score_grade_id)
       @full_scores = @exam.full_score_map
-      @class_rank = params[:class_rank]
+      @total_score = params[:total_score]
       @grade_rank = params[:grade_rank]
+      # 保留旧令牌：抽屉里需关闭重开（重新加载）再提交，避免覆盖别人的修改
+      @lock_token = params[:lock_token]
 
       if turbo_frame_request?
         # 校验失败：把抽屉里的表单换成带错误的版本，抽屉保持打开
@@ -101,8 +104,9 @@ class Admin::ExamScoresController < AdminController
       @score_grade_id = @record&.grade_id || @student.grade_id
       @subjects = @exam.subjects_for(@score_grade_id)
       @full_scores = @exam.full_score_map
+      @lock_token = @record&.updated_at&.iso8601(6)
       @values = score_values_from_record(@record)
-      @class_rank = @record&.class_rank
+      @total_score = @record&.total_score
       @grade_rank = @record&.grade_rank
     end
 
@@ -178,7 +182,8 @@ class Admin::ExamScoresController < AdminController
       (record&.exam_scores || []).each_with_object({}) do |row, values|
         values[row.subject_id] = {
           score: row.score, full_score: row.full_score,
-          converted_score: row.converted_score, converted_full_score: row.converted_full_score
+          converted_score: row.converted_score, converted_full_score: row.converted_full_score,
+          subject_rank: row.subject_rank
         }
       end
     end

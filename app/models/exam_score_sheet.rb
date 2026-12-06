@@ -7,8 +7,10 @@ class ExamScoreSheet
     @subjects = subjects
     # 配了第二个满分的科目，多导出「折算分 / 折算满分」两列
     @converted_subject_ids = exam.exam_full_scores.where.not(converted_full_score: nil).pluck(:subject_id).to_set
+    # 勾选了记排名的科目，多导出「单科排名」一列
+    @ranked_subject_ids = exam.exam_full_scores.where(ranked: true).pluck(:subject_id).to_set
     @headers = [ "年级", "姓名", "日校" ] + subject_headers +
-      [ "总分", "班级排名", "年级排名", "录入时间" ]
+      [ "总分", "年级排名", "录入时间" ]
   end
 
   def to_xlsx
@@ -36,9 +38,9 @@ class ExamScoreSheet
             values << numeric(row&.converted_score)
             values << numeric(row&.converted_full_score)
           end
+          values << row&.subject_rank if ranked_subject?(subject)
         end
         values << numeric(record&.total_score)
-        values << record&.class_rank
         values << record&.grade_rank
         values << record&.updated_at&.strftime("%Y-%m-%d %H:%M")
 
@@ -75,19 +77,26 @@ class ExamScoreSheet
         pane.y_split = 3
         pane.active_pane = :bottom_left
       end
-      widths = @subjects.flat_map { |subject| Array.new(converted_subject?(subject) ? 4 : 2, 9) }
-      sheet.column_widths(*[ 8, 14, 14 ] + widths + [ 8, 8, 8, 16 ])
+      widths = @subjects.flat_map do |subject|
+        Array.new(2 + (converted_subject?(subject) ? 2 : 0) + (ranked_subject?(subject) ? 1 : 0), 9)
+      end
+      sheet.column_widths(*[ 8, 14, 14 ] + widths + [ 8, 8, 16 ])
     end
 
     def subject_headers
       @subjects.flat_map do |subject|
         [ "#{subject.name}分数", "#{subject.name}满分" ] +
-          (converted_subject?(subject) ? [ "#{subject.name}折算分", "#{subject.name}折算满分" ] : [])
+          (converted_subject?(subject) ? [ "#{subject.name}折算分", "#{subject.name}折算满分" ] : []) +
+          (ranked_subject?(subject) ? [ "#{subject.name}单科排名" ] : [])
       end
     end
 
     def converted_subject?(subject)
       @converted_subject_ids.include?(subject.id)
+    end
+
+    def ranked_subject?(subject)
+      @ranked_subject_ids.include?(subject.id)
     end
 
     def numeric(value)

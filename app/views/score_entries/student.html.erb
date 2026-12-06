@@ -14,6 +14,8 @@
 </div>
 
 <%= form_with url: submit_score_entry_student_path(@student), method: :post do %>
+  <%# 打开表单时的成绩单版本，提交时比对，避免并发修改被静默覆盖 %>
+  <%= hidden_field_tag :lock_token, @lock_token %>
   <% if @errors.present? %>
     <div class="m-block m-score-errors">
       <% @errors.uniq.each do |message| %>
@@ -68,10 +70,10 @@
 
   <div class="weui-cells weui-cells_form">
     <div class="weui-cell">
-      <div class="weui-cell__hd"><label class="weui-label">班级排名</label></div>
+      <div class="weui-cell__hd"><label class="weui-label">总分</label></div>
       <div class="weui-cell__bd">
-        <%= number_field_tag :class_rank, @class_rank, class: "weui-input",
-              step: 1, min: 1, inputmode: "numeric", placeholder: "选填" %>
+        <%= number_field_tag :total_score, @total_score, class: "weui-input",
+              step: "0.1", min: 0, inputmode: "decimal", placeholder: "选填" %>
       </div>
     </div>
     <div class="weui-cell">

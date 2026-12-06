@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ExamScoreSubmissionTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @exam = exams(:exam_previous)
     @student = students(:student_7_1)
@@ -12,7 +14,7 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
         1 => { score: "88.5", full_score: "100" },
         2 => { score: "90", full_score: "120" }
       },
-      class_rank: "3", grade_rank: "12"
+      total_score: "178.5", grade_rank: "12"
     )
 
     assert submission.save, submission.errors.join("；")
@@ -20,7 +22,6 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
     assert_equal 2, record.exam_scores.count
     assert_equal BigDecimal("178.5"), record.total_score
     assert_equal 7, record.grade_id
-    assert_equal 3, record.class_rank
     assert_equal 12, record.grade_rank
   end
 
@@ -62,11 +63,25 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
     assert_includes submission.errors, "分数与满分必须是数字"
   end
 
-  test "rank must be a positive integer" do
-    submission = build_submission(rows: { 1 => { score: "80", full_score: "100" } }, class_rank: "0")
+  test "total score must be a number" do
+    submission = build_submission(rows: { 1 => { score: "80", full_score: "100" } }, total_score: "缺考")
 
     assert_not submission.save
-    assert_includes submission.errors, "班级排名必须是正整数"
+    assert_includes submission.errors, "总分必须是数字"
+  end
+
+  test "total score cannot be negative" do
+    submission = build_submission(rows: { 1 => { score: "80", full_score: "100" } }, total_score: "-1")
+
+    assert_not submission.save
+    assert_includes submission.errors, "总分不能为负数"
+  end
+
+  test "rank must be a positive integer" do
+    submission = build_submission(rows: { 1 => { score: "80", full_score: "100" } }, grade_rank: "0")
+
+    assert_not submission.save
+    assert_includes submission.errors, "年级排名必须是正整数"
   end
 
   test "resubmitting overwrites scores and removes cleared subjects" do
@@ -113,7 +128,7 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   test "uses the snapshot grade for the default full score after promotion" do
     ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
     ExamFullScore.create!(exam: @exam, grade: grades(:grade_8), subject: subjects(:math), full_score: 150)
-    assert build_submission(rows: { 1 => { score: "80" } }).save
+    assert build_submission(rows: { 1 => { score: "80", full_score: "100" } }).save
 
     @student.update!(grade_id: grades(:grade_8).id)
     submission = build_submission(rows: { 1 => { score: "90" } })
@@ -157,6 +172,57 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
     assert_nil submission.record.exam_scores.first.converted_score
   end
 
+  test "rejects a stale lock token without touching the record" do
+    assert build_submission(rows: { 1 => { score: "80", full_score: "100" } }).save
+    record = ExamRecord.find_by!(exam: @exam, student: @student)
+    token = record.updated_at.iso8601(6)
+    record.update_columns(updated_at: record.updated_at + 1.second)
+
+    submission = build_submission(rows: { 1 => { score: "90", full_score: "100" } }, lock_token: token)
+
+    assert_not submission.save
+    assert_includes submission.errors, "该学员成绩刚被其他人修改，请刷新后重试"
+    assert_equal BigDecimal("80"), record.reload.exam_scores.find_by(subject_id: 1).score
+  end
+
+  test "accepts a matching lock token" do
+    assert build_submission(rows: { 1 => { score: "80", full_score: "100" } }).save
+    record = ExamRecord.find_by!(exam: @exam, student: @student)
+    token = record.updated_at.iso8601(6)
+
+    submission = build_submission(rows: { 1 => { score: "90", full_score: "100" } }, lock_token: token)
+
+    assert submission.save, submission.errors.join("；")
+    assert_equal BigDecimal("90"), record.reload.exam_scores.find_by(subject_id: 1).score
+  end
+
+  test "bumps the record version on every save" do
+    assert build_submission(rows: { 1 => { score: "80", full_score: "100" } }).save
+    record = ExamRecord.find_by!(exam: @exam, student: @student)
+    stale_time = 1.minute.ago
+    record.update_columns(updated_at: stale_time)
+
+    assert build_submission(rows: { 1 => { score: "85", full_score: "100" } }).save
+
+    assert_operator record.reload.updated_at, :>, stale_time
+  end
+
+  test "recalculates subject ranks after saving when the subject is ranked" do
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100, ranked: true)
+    other_record = ExamRecord.create!(exam: @exam, student: students(:student_7_2), grade: grades(:grade_7))
+    other_score = ExamScore.create!(
+      exam_record: other_record, subject: subjects(:math), score: 95, full_score: 100
+    )
+
+    submission = build_submission(rows: { 1 => { score: "80" } })
+
+    assert_enqueued_with(job: ExamScoreRankJob) { assert submission.save, submission.errors.join("；") }
+    perform_enqueued_jobs only: ExamScoreRankJob
+
+    assert_equal 2, submission.record.exam_scores.find_by(subject_id: 1).subject_rank
+    assert_equal 1, other_score.reload.subject_rank
+  end
+
   test "drops recorded subjects once they no longer have a configured full score" do
     # 旧方式录入两科，配置只剩数学后重新提交，英语成绩被清掉
     assert build_submission(rows: {
@@ -180,10 +246,10 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   private
-    def build_submission(rows:, class_rank: nil, grade_rank: nil)
+    def build_submission(rows:, total_score: nil, grade_rank: nil, lock_token: nil)
       ExamScoreSubmission.new(
         exam: @exam, student: @student, rows: rows,
-        class_rank: class_rank, grade_rank: grade_rank
+        total_score: total_score, grade_rank: grade_rank, lock_token: lock_token
       )
     end
 end

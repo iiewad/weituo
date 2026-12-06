@@ -6,11 +6,8 @@ class ExamRecord < ApplicationRecord
   has_many :exam_scores, dependent: :destroy
 
   validates :student_id, uniqueness: { scope: :exam_id }
+  validates :total_score, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validate :student_belongs_to_exam_campuse
-
-  def total_score
-    exam_scores.sum { |row| row.score.to_d }
-  end
 
   def score_for(subject_id)
     exam_scores.detect { |row| row.subject_id == subject_id }

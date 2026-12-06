@@ -47,8 +47,9 @@ class ScoreEntriesController < ApplicationController
     set_exam!(alert: "当前没有开放的成绩收集") or return
     @student = @exam.cohort.includes(:grade, :day_school).find(params[:id])
     load_score_form
+    @lock_token = @record&.updated_at&.iso8601(6)
     @values = score_values_from_record(@record)
-    @class_rank = @record&.class_rank
+    @total_score = @record&.total_score
     @grade_rank = @record&.grade_rank
   end
 
@@ -59,8 +60,9 @@ class ScoreEntriesController < ApplicationController
     submission = ExamScoreSubmission.new(
       exam: @exam, student: @student,
       rows: params[:scores],
-      class_rank: params[:class_rank],
-      grade_rank: params[:grade_rank]
+      total_score: params[:total_score],
+      grade_rank: params[:grade_rank],
+      lock_token: params[:lock_token]
     )
 
     if submission.save
@@ -68,8 +70,10 @@ class ScoreEntriesController < ApplicationController
     else
       @errors = submission.errors
       load_score_form
+      # 保留旧令牌：确认过冲突提示后要重新打开该学员再提交，避免直接覆盖别人的修改
+      @lock_token = params[:lock_token]
       @values = score_values_from_params
-      @class_rank = params[:class_rank]
+      @total_score = params[:total_score]
       @grade_rank = params[:grade_rank]
       render :student, status: :unprocessable_entity
     end
@@ -128,7 +132,8 @@ class ScoreEntriesController < ApplicationController
       (record&.exam_scores || []).each_with_object({}) do |row, values|
         values[row.subject_id] = {
           score: row.score, full_score: row.full_score,
-          converted_score: row.converted_score, converted_full_score: row.converted_full_score
+          converted_score: row.converted_score, converted_full_score: row.converted_full_score,
+          subject_rank: row.subject_rank
         }
       end
     end

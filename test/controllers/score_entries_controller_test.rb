@@ -106,6 +106,21 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
     assert_match "满分已由老师预设", response.body
   end
 
+  test "rejects a submission made against an outdated record version" do
+    unlock!
+    record = exam_records(:record_1)
+    token = record.updated_at.iso8601(6)
+    record.update_columns(updated_at: record.updated_at + 1.minute)
+
+    post submit_score_entry_student_path(students(:student_7_1)), params: {
+      scores: { "1" => { score: "95", full_score: "100" } }, lock_token: token
+    }
+
+    assert_response :unprocessable_entity
+    assert_match "该学员成绩刚被其他人修改", response.body
+    assert_equal BigDecimal("88"), record.reload.exam_scores.find_by(subject_id: 1).score
+  end
+
   test "ignores a tampered full score when the exam has a default" do
     ExamFullScore.create!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
     unlock!
@@ -132,13 +147,13 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
 
     post submit_score_entry_student_path(students(:student_7_1)), params: {
       scores: { "1" => { score: "95", full_score: "100" } },
-      class_rank: "2", grade_rank: "8"
+      total_score: "182", grade_rank: "8"
     }
 
     assert_redirected_to score_entry_path
     record = exam_records(:record_1).reload
     assert_equal BigDecimal("95"), record.exam_scores.find_by(subject_id: 1).score
-    assert_equal 2, record.class_rank
+    assert_equal BigDecimal("182"), record.total_score
     assert_equal 8, record.grade_rank
   end
 

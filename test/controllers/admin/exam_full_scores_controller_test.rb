@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Admin::ExamFullScoresControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup { sign_in_as users(:one) }
 
   test "show renders the grade and subject matrix" do
@@ -10,6 +12,8 @@ class Admin::ExamFullScoresControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: "默认满分"
     assert_select "input[name='full_scores[#{grades(:grade_7).id}][#{subjects(:math).id}]']"
     assert_select "input[name='full_scores[#{grades(:grade_8).id}][#{subjects(:eng).id}]']"
+    # 每格可以勾选是否记录单科排名
+    assert_select "input[type=checkbox][name='ranked[#{grades(:grade_7).id}][#{subjects(:math).id}]']"
   end
 
   test "show prefills the saved defaults" do
@@ -62,6 +66,33 @@ class Admin::ExamFullScoresControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_exam_full_scores_path(exams(:exam_current))
     assert_match "默认满分保存失败", flash[:alert]
     assert_equal BigDecimal("100"), exams(:exam_current).reload.full_score_for(grades(:grade_7).id, subjects(:math).id)
+  end
+
+  test "update saves the rank checkbox and recalculates existing ranks" do
+    patch admin_exam_full_scores_path(exams(:exam_current)), params: {
+      full_scores: { grades(:grade_7).id => { subjects(:math).id => "100" } },
+      ranked: { grades(:grade_7).id => { subjects(:math).id => "1" } }
+    }
+
+    assert_redirected_to admin_exam_full_scores_path(exams(:exam_current))
+    config = ExamFullScore.find_by!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math)
+    )
+    assert config.ranked?
+    perform_enqueued_jobs only: ExamScoreRankJob
+    assert_equal 1, exam_scores(:score_1).reload.subject_rank
+
+    patch admin_exam_full_scores_path(exams(:exam_current)), params: {
+      full_scores: { grades(:grade_7).id => { subjects(:math).id => "100" } },
+      ranked: { grades(:grade_7).id => { subjects(:math).id => "" } }
+    }
+
+    config = ExamFullScore.find_by!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math)
+    )
+    assert_not config.ranked?
+    perform_enqueued_jobs only: ExamScoreRankJob
+    assert_nil exam_scores(:score_1).reload.subject_rank
   end
 
   test "only super admins can configure full scores" do

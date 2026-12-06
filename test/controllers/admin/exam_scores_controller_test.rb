@@ -59,6 +59,7 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[name='scores[1][score]']"
+    assert_select "input[type=hidden][name=lock_token]"
     # 头部展示学员总分与录入状态
     assert_select "span.badge", text: "已录"
     assert_select "p", text: "总分"
@@ -94,13 +95,13 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   test "update corrects a score" do
     patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)), params: {
       scores: { "1" => { score: "92", full_score: "100" } },
-      class_rank: "1", grade_rank: "5"
+      total_score: "180", grade_rank: "5"
     }
 
     assert_redirected_to admin_exam_scores_path(exams(:exam_current))
     record = exam_records(:record_1).reload
     assert_equal BigDecimal("92"), record.exam_scores.find_by(subject_id: 1).score
-    assert_equal 1, record.class_rank
+    assert_equal BigDecimal("180"), record.total_score
   end
 
   test "update from the drawer responds with turbo streams instead of a page visit" do
@@ -124,6 +125,20 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_equal "text/vnd.turbo-stream.html", response.media_type
     assert_match "分数不能大于满分", response.body
     assert_match %(target="exam-score-drawer-frame-#{students(:student_7_1).id}"), response.body
+  end
+
+  test "update rejects a stale lock token" do
+    record = exam_records(:record_1)
+    token = record.updated_at.iso8601(6)
+    record.update_columns(updated_at: record.updated_at + 1.minute)
+
+    patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
+      params: { scores: { "1" => { score: "92", full_score: "100" } }, lock_token: token },
+      headers: turbo_frame_headers
+
+    assert_response :unprocessable_entity
+    assert_match "该学员成绩刚被其他人修改", response.body
+    assert_equal BigDecimal("88"), record.reload.exam_scores.find_by(subject_id: 1).score
   end
 
   test "update shows validation errors" do

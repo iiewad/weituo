@@ -9,6 +9,7 @@ class Admin::ExamFullScoresController < AdminController
     @converted_full_scores = @exam.exam_full_scores.where.not(converted_full_score: nil)
       .pluck(:grade_id, :subject_id, :converted_full_score)
       .each_with_object({}) { |(grade_id, subject_id, full_score), map| map[[ grade_id, subject_id ]] = full_score }
+    @ranked_keys = @exam.exam_full_scores.where(ranked: true).pluck(:grade_id, :subject_id).to_set
   end
 
   # 整页提交：留空的格子等于删掉该年级这一科（平板不再出现该科）
@@ -20,6 +21,8 @@ class Admin::ExamFullScoresController < AdminController
     rows = {} unless rows.is_a?(ActionController::Parameters)
     converted_rows = params[:converted_full_scores]
     converted_rows = {} unless converted_rows.is_a?(ActionController::Parameters)
+    ranked_rows = params[:ranked]
+    ranked_rows = {} unless ranked_rows.is_a?(ActionController::Parameters)
 
     ExamFullScore.transaction do
       @exam.exam_full_scores.delete_all
@@ -35,11 +38,15 @@ class Admin::ExamFullScoresController < AdminController
 
           @exam.exam_full_scores.create!(
             grade_id: grade_id, subject_id: subject_id, full_score: full_score,
-            converted_full_score: converted_rows.dig(grade_id, subject_id).to_s.strip.presence
+            converted_full_score: converted_rows.dig(grade_id, subject_id).to_s.strip.presence,
+            ranked: ranked_rows.dig(grade_id, subject_id).to_s == "1"
           )
         end
       end
     end
+
+    # 勾选状态变了要重算 / 清理已有成绩的单科排名，放后台避免保存时卡住
+    ExamScoreRankJob.perform_later(@exam.id)
 
     redirect_to admin_exam_full_scores_path(@exam), notice: "默认满分已保存"
   rescue ActiveRecord::RecordInvalid => e

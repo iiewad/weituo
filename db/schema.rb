@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_130000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -136,6 +136,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.decimal "converted_full_score", precision: 6, scale: 2
+    t.boolean "ranked", default: false, null: false
     t.index ["exam_id", "grade_id", "subject_id"], name: "index_exam_full_scores_on_exam_id_and_grade_id_and_subject_id", unique: true
     t.index ["exam_id"], name: "index_exam_full_scores_on_exam_id"
     t.index ["grade_id"], name: "index_exam_full_scores_on_grade_id"
@@ -146,10 +147,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
     t.bigint "exam_id", null: false
     t.bigint "student_id", null: false
     t.bigint "grade_id"
-    t.integer "class_rank"
     t.integer "grade_rank"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.decimal "total_score", precision: 6, scale: 2
     t.index ["exam_id", "student_id"], name: "index_exam_records_on_exam_id_and_student_id", unique: true
     t.index ["exam_id"], name: "index_exam_records_on_exam_id"
     t.index ["grade_id"], name: "index_exam_records_on_grade_id"
@@ -165,6 +166,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
     t.datetime "updated_at", null: false
     t.decimal "converted_score", precision: 6, scale: 2
     t.decimal "converted_full_score", precision: 6, scale: 2
+    t.integer "subject_rank"
     t.index ["exam_record_id", "subject_id"], name: "index_exam_scores_on_exam_record_id_and_subject_id", unique: true
     t.index ["exam_record_id"], name: "index_exam_scores_on_exam_record_id"
     t.index ["subject_id"], name: "index_exam_scores_on_subject_id"

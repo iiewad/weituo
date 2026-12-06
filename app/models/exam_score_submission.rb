@@ -3,12 +3,13 @@
 class ExamScoreSubmission
   attr_reader :exam, :student, :errors, :record
 
-  def initialize(exam:, student:, rows: {}, class_rank: nil, grade_rank: nil)
+  def initialize(exam:, student:, rows: {}, total_score: nil, grade_rank: nil, lock_token: nil)
     @exam = exam
     @student = student
     @rows = rows || {}
+    @lock_token = lock_token.to_s.strip
     @errors = []
-    @class_rank = parse_rank(class_rank, "班级排名")
+    @total_score = parse_total_score(total_score)
     @grade_rank = parse_rank(grade_rank, "年级排名")
     @valid_rows = {}
   end
@@ -18,11 +19,20 @@ class ExamScoreSubmission
     @errors.uniq!
     return false if @errors.any?
 
+    removed_subject_ids = []
+    conflict = false
+
     ExamRecord.transaction do
-      @record = ExamRecord.find_or_initialize_by(exam: exam, student: student)
+      # 锁住该学员的成绩单：学员提交与老师修正并发时，后到的一方拿到的是最新版本
+      @record = ExamRecord.lock.find_or_initialize_by(exam: exam, student: student)
+      if stale_lock?
+        @errors << "该学员成绩刚被其他人修改，请刷新后重试"
+        conflict = true
+        raise ActiveRecord::Rollback
+      end
       # 年级只在首次录入时快照，之后学员升年级不影响历史成绩的归属
       @record.grade_id ||= student.grade_id
-      @record.class_rank = @class_rank
+      @record.total_score = @total_score
       @record.grade_rank = @grade_rank
       @record.save!
 
@@ -39,14 +49,24 @@ class ExamScoreSubmission
       # 清空某科提交等于删除该科成绩，避免留下上一次的旧分数
       scope = ExamScore.where(exam_record_id: @record.id)
       scope = scope.where.not(id: keep_ids) if keep_ids.any?
+      # 被清空的科目也要重算：少一个人，后面同学的名次要前移
+      removed_subject_ids = scope.pluck(:subject_id)
       scope.delete_all
+      # 只改科目分数时成绩单本身没有变更，手动更新版本，让并发提交能识别出冲突
+      @record.touch
     end
 
+    return false if conflict
+
+    # 名次重算是批量写入，放后台等 Solid Queue 处理，不阻塞平板提交
+    if exam.exam_full_scores.where(ranked: true).exists?
+      ExamScoreRankJob.perform_later(exam.id, @valid_rows.keys | removed_subject_ids)
+    end
     true
   rescue ActiveRecord::RecordInvalid => e
     @errors.concat(e.record.errors.full_messages)
     false
-  rescue ActiveRecord::RecordNotUnique
+  rescue ActiveRecord::RecordNotUnique, ActiveRecord::Deadlocked
     @errors << "提交冲突，请重新打开该学员再提交"
     false
   end
@@ -122,6 +142,28 @@ class ExamScoreSubmission
       return nil if full.blank? || full.zero? || converted_full.blank?
 
       (values[:score] * converted_full / full).round(2)
+    end
+
+    # 版本令牌：表单打开时的 updated_at，和数据库不一致说明有人刚改过这张成绩单
+    def stale_lock?
+      @record.persisted? && @lock_token.present? && @record.updated_at.iso8601(6) != @lock_token
+    end
+
+    # 总分是学员自己填的（可选），不做分数相加
+    def parse_total_score(value)
+      raw = value.to_s.strip
+      return nil if raw.blank?
+
+      number = decimal(raw)
+      if number.nil?
+        @errors << "总分必须是数字"
+        nil
+      elsif number.negative?
+        @errors << "总分不能为负数"
+        nil
+      else
+        number
+      end
     end
 
     def parse_rank(value, label)

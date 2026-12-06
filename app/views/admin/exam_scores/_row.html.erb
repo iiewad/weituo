@@ -15,10 +15,12 @@
       <% if row&.converted_score %>
         <div class="text-[10px] text-base-content/40">折算 <%= exam_score_text(row.converted_score) %> / <%= exam_score_text(row.converted_full_score) %></div>
       <% end %>
+      <% if row&.subject_rank %>
+        <div class="text-[10px] text-base-content/50">单科第 <%= row.subject_rank %> 名</div>
+      <% end %>
     </td>
   <% end %>
   <td class="text-center font-medium"><%= record ? exam_score_text(record.total_score) : "—" %></td>
-  <td class="text-center"><%= record&.class_rank || "—" %></td>
   <td class="text-center"><%= record&.grade_rank || "—" %></td>
   <td class="text-center text-xs text-base-content/60"><%= record&.updated_at&.strftime("%m-%d %H:%M") || "—" %></td>
   <% if access.can?(:edit_exam_scores) %>
