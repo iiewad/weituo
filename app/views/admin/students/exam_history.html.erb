@@ -1,0 +1,136 @@
+<turbo-frame id="<%= @drawer_frame_id %>">
+  <% history = @history %>
+  <div class="mx-auto max-w-3xl space-y-3">
+    <header class="rounded-box border border-base-200 bg-base-100 p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-[11px] uppercase tracking-wide text-base-content/40">成绩历史</p>
+          <p class="truncate text-lg font-semibold"><%= @student.name %></p>
+          <p class="mt-1 text-xs text-base-content/60">
+            <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
+          </p>
+        </div>
+        <span class="badge badge-ghost badge-sm shrink-0">参加考试 <%= history.exams_count %> 场</span>
+      </div>
+
+      <div class="mt-3 grid grid-cols-3 gap-2">
+        <div class="rounded-box bg-base-200/60 p-3">
+          <p class="text-[11px] text-base-content/50">最近总分</p>
+          <p class="mt-1 text-lg font-semibold tabular-nums">
+            <%= history.latest_total ? exam_score_text(history.latest_total) : "—" %>
+          </p>
+        </div>
+        <div class="rounded-box bg-base-200/60 p-3">
+          <p class="text-[11px] text-base-content/50">最高总分</p>
+          <p class="mt-1 text-lg font-semibold tabular-nums text-success">
+            <%= history.best_total ? exam_score_text(history.best_total) : "—" %>
+          </p>
+        </div>
+        <div class="rounded-box bg-base-200/60 p-3">
+          <p class="text-[11px] text-base-content/50">最好年级名次</p>
+          <p class="mt-1 text-lg font-semibold tabular-nums">
+            <%= history.best_grade_rank ? "第 #{history.best_grade_rank} 名" : "—" %>
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <% if history.rows.empty? %>
+      <div class="rounded-box border border-base-200 bg-base-100 p-10 text-center text-sm text-base-content/50">
+        这个学员还没有任何考试成绩
+      </div>
+    <% else %>
+      <section class="rounded-box border border-base-200 bg-base-100 p-4">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs font-medium text-base-content/50">总分趋势</p>
+          <span class="text-[10px] text-base-content/40">总分由学员自填，未填的场次不计入</span>
+        </div>
+        <div class="mt-2">
+          <%= exam_score_sparkline(history.total_points.map(&:value)) %>
+        </div>
+        <% if history.total_points.any? %>
+          <div class="mt-1 flex justify-between gap-2 text-[10px] text-base-content/40">
+            <span class="truncate"><%= history.total_points.first.label %></span>
+            <span class="truncate text-right"><%= history.total_points.last.label %></span>
+          </div>
+        <% end %>
+      </section>
+
+      <section class="rounded-box border border-base-200 bg-base-100 px-4 py-2">
+        <p class="border-b border-base-200 py-2 text-xs font-medium text-base-content/50">单科成绩（最近一次）</p>
+        <% if history.subject_trends.empty? %>
+          <p class="py-6 text-center text-xs text-base-content/40">还没有科目成绩</p>
+        <% else %>
+          <div class="divide-y divide-base-200">
+            <% history.subject_trends.each do |trend| %>
+              <div class="flex items-center justify-between gap-3 py-2.5">
+                <div class="min-w-0">
+                  <p class="truncate text-sm"><%= trend.subject.name %></p>
+                  <p class="mt-0.5 text-[11px] text-base-content/40">
+                    最近一次：<%= trend.latest_score ? "#{exam_score_text(trend.latest_score)} / #{exam_score_text(trend.latest_full_score)}" : "—" %>
+                  </p>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <%= exam_score_sparkline(trend.points.map(&:value), width: 120, height: 32,
+                        css_class: "h-8 w-24 text-base-content/40") %>
+                  <%= exam_score_trend_icon(trend.trend) %>
+                </div>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      </section>
+
+      <section class="space-y-2">
+        <p class="px-1 text-xs font-medium text-base-content/50">考试明细</p>
+        <% history.rows.each do |row| %>
+          <div class="rounded-box border border-base-200 bg-base-100 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="truncate text-sm font-semibold"><%= row.exam.name %></p>
+                <p class="mt-0.5 text-[11px] text-base-content/40">
+                  <%= row.semester.name %> · <%= row.record.updated_at.strftime("%Y-%m-%d %H:%M") %>
+                </p>
+              </div>
+              <div class="flex shrink-0 items-baseline gap-3 text-right">
+                <div>
+                  <p class="text-[10px] text-base-content/40">总分</p>
+                  <p class="text-sm font-semibold tabular-nums">
+                    <%= row.total_score ? exam_score_text(row.total_score) : "—" %>
+                  </p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-base-content/40">年级排名</p>
+                  <p class="text-sm tabular-nums"><%= row.grade_rank ? "第 #{row.grade_rank} 名" : "—" %></p>
+                </div>
+              </div>
+            </div>
+
+            <% if row.scores.any? %>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <% row.scores.each do |score| %>
+                  <span class="inline-flex items-center gap-1 rounded-box bg-base-200/60 px-2 py-1 text-[11px]">
+                    <span class="text-base-content/60"><%= score.subject.name %></span>
+                    <span class="font-medium tabular-nums"><%= exam_score_text(score.score) %> / <%= exam_score_text(score.full_score) %></span>
+                    <% if score.converted_score.present? %>
+                      <span class="text-base-content/40">折 <%= exam_score_text(score.converted_score) %></span>
+                    <% end %>
+                    <% if score.subject_rank.present? %>
+                      <span class="badge badge-ghost badge-xs">第 <%= score.subject_rank %> 名</span>
+                    <% end %>
+                  </span>
+                <% end %>
+              </div>
+            <% else %>
+              <p class="mt-2 text-xs text-base-content/40">这次考试还没有科目成绩</p>
+            <% end %>
+          </div>
+        <% end %>
+
+        <% if history.limited? %>
+          <p class="px-1 text-[11px] text-base-content/40">更早的考试没有显示，这里只展示最近 <%= StudentExamHistory::MAX_EXAMS %> 场。</p>
+        <% end %>
+      </section>
+    <% end %>
+  </div>
+</turbo-frame>

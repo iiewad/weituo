@@ -45,6 +45,15 @@ class Admin::StudentsController < AdminController
       end
   end
 
+  # 成绩历史展板：只查当前学员的成绩单，按需加载到抽屉里
+  def exam_history
+    @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
+    @history = StudentExamHistory.new(student: @student)
+    @drawer_frame_id = helpers.student_exam_history_frame_id(@student)
+
+    render layout: false
+  end
+
   # 列表行的详情抽屉按需加载：只查当前学员，避免首屏逐行渲染表单与历史。
   def drawer
     @student = editable_student_scope

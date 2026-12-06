@@ -267,6 +267,29 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.to_html, "9_学生1"
   end
 
+  test "exam history drawer shows total trend and subject scores" do
+    student = students(:student_7_1)
+
+    get exam_history_admin_student_path(student)
+
+    assert_response :success
+    assert_select "turbo-frame#student-exam-history-frame-#{student.id}"
+    text = Nokogiri::HTML(response.body).text
+    assert_includes text, "成绩历史"
+    assert_includes text, "期中考试"
+    assert_includes text, "88 / 100"
+    assert_includes text, "第 12 名"
+    assert_select "svg" # 总分与单科的折线图
+  end
+
+  test "grade directors cannot open exam history for students outside their grades" do
+    sign_in_as create_grade_director
+
+    get exam_history_admin_student_path(students(:student_8_1))
+
+    assert_response :not_found
+  end
+
   test "detail drawer shows exclusion history for every semester" do
     student = students(:student_7_1)
     StudentExclusion.create!(
