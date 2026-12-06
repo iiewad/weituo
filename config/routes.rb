@@ -111,7 +111,11 @@ Rails.application.routes.draw do
       member { patch :activate }
       resource :full_scores, only: [ :show, :update ], controller: "exam_full_scores"
       resources :scores, only: [ :index, :edit, :update ], controller: "exam_scores" do
-        collection { get :export }
+        collection do
+          get :export
+          get :import_template
+          post :import
+        end
         member { get :drawer }
       end
     end

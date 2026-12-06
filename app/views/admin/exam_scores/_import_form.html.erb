@@ -1,0 +1,29 @@
+<%= form_with url: import_admin_exam_scores_path(@exam), method: :post, local: true, multipart: true, class: "space-y-4" do |form| %>
+  <div class="wt-surface p-4">
+    <h3 class="text-sm font-semibold">批量导入成绩</h3>
+    <p class="mt-1 text-xs text-base-content/50">
+      建议先下载导入模板：模板按本场考试的收集配置生成应录名单与科目，已录成绩也会带出，改好后整批上传即可。
+    </p>
+
+    <ul class="mt-2 space-y-1 text-[11px] leading-snug text-base-content/50">
+      <li>· 按「年级 + 姓名」匹配学员；同名学员用模板里的「姓名（序号 N）」或补充日校区分。</li>
+      <li>· 只改填了分数的科目；空白单元格保留原成绩，至少填一科才会导入该行。</li>
+      <li>· 满分以「默认满分」配置为准，模板里的满分会被忽略；未配置的科目不收集。</li>
+      <li>· 总分、年级排名选填；留空保留原值。</li>
+      <li>· 匹配不到、同名多人、分数超出满分或科目未配置的行会跳过，导入后逐条列出。</li>
+    </ul>
+  </div>
+
+  <div class="wt-surface p-4">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-sm font-semibold">Excel 文件</h3>
+      <%= link_to "下载导入模板", import_template_admin_exam_scores_path(@exam, local_assigns[:filter_params]),
+            class: "btn btn-xs btn-ghost text-primary", data: { turbo: false } %>
+    </div>
+    <p class="mt-1 text-xs text-base-content/50">支持 .xlsx，请使用模板生成的文件，不要改动表头。</p>
+    <%= form.file_field :scores_file, accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          class: "file-input file-input-sm mt-3 w-full" %>
+  </div>
+
+  <%= form.button "开始导入", type: "submit", class: "btn btn-primary w-full" %>
+<% end %>

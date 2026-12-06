@@ -2,7 +2,8 @@ class Admin::ExamScoresController < AdminController
   PER_PAGE = 30
 
   before_action -> { require_capability!(:view_exam_scores, message: "无权限访问该页面") }, only: %i[index export]
-  before_action -> { require_capability!(:edit_exam_scores, message: "无权限修改成绩") }, only: %i[edit drawer update]
+  before_action -> { require_capability!(:edit_exam_scores, message: "无权限修改成绩") },
+    only: %i[edit drawer update import_template import]
 
   def index
     load_exam
@@ -23,6 +24,54 @@ class Admin::ExamScoresController < AdminController
     send_data ExamScoreSheet.new(exam: @exam, students: students, records: records, subjects: @subjects).to_xlsx,
       filename: "#{@exam.name}-成绩-#{Current.campuse.name}.xlsx",
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  end
+
+  # 按当前筛选生成导入模板：名单 + 本场考试收集的科目；已录成绩带到模板里，方便核对后整批回传
+  def import_template
+    load_exam
+    load_context
+    students = filtered_roster.includes(:grade, :day_school)
+      .order(:grade_id, :name, :name_seq, :id).to_a
+    students = only_managed_students(students) if grade_director?
+    records = exam_records_for(students.map(&:id))
+
+    send_data ExamScoreImportSheet.new(exam: @exam, students: students, records: records).to_xlsx,
+      filename: "#{@exam.name}-成绩导入模板.xlsx",
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  end
+
+  # 批量导入成绩：只改表格里填了分数的科目，未填的科目与总分/排名保持原值
+  def import
+    load_exam
+
+    unless params[:scores_file].present?
+      redirect_to admin_exam_scores_path(@exam), alert: "请选择要导入的 Excel 文件"
+      return
+    end
+    unless File.extname(params[:scores_file].original_filename.to_s).casecmp?(".xlsx")
+      redirect_to admin_exam_scores_path(@exam), alert: "请上传 .xlsx 格式的 Excel 文件"
+      return
+    end
+
+    students = cohort.includes(:grade, :day_school).to_a
+    begin
+      result = ExamScoreImport.new(exam: @exam, file: params[:scores_file], students: students).call
+    rescue Roo::Error, Zip::Error, Errno::ENOENT
+      redirect_to admin_exam_scores_path(@exam), alert: "Excel 文件读取失败，请使用导入模板重新填写"
+      return
+    end
+
+    message = "导入完成：新增 #{result[:created]} 名、更新 #{result[:updated]} 名学员成绩"
+    message += "，#{result[:skipped]} 行未导入" if result[:skipped].positive?
+    ahoy.track "导入成绩", exam_id: @exam.id, created_count: result[:created],
+      updated_count: result[:updated], skipped_count: result[:skipped],
+      source: "xlsx", channel: analytics_channel
+
+    flash_options = { (result[:created].positive? || result[:updated].positive? ? :notice : :alert) => message }
+    flash_options[:details_token] = FlashDetails.store(result[:failures]) if result[:failures].present?
+    redirect_to admin_exam_scores_path(@exam), flash: flash_options
+  rescue ActiveRecord::ActiveRecordError
+    redirect_to admin_exam_scores_path(@exam), alert: "导入失败，请检查数据后重试"
   end
 
   def edit
@@ -90,6 +139,14 @@ class Admin::ExamScoresController < AdminController
   private
     def load_exam
       @exam = Current.campuse.exams.includes(:semester, :campuse).find(params[:exam_id])
+    end
+
+    # 年级主任的导入模板只列自己分管的学员（管理人按考试所属学期计算）
+    def only_managed_students(students)
+      assignments = GradeDirectorAssignment.for_students(
+        students.map(&:id), campuse: Current.campuse, semester: @exam.semester
+      )
+      students.select { |student| assignments[student.id] == Current.user }
     end
 
     # 应录名单：考试所属学期的在班学员，再按当前账号授权年级过滤

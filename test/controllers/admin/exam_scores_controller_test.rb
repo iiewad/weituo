@@ -1,4 +1,5 @@
 require "test_helper"
+require "tempfile"
 
 class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   setup { sign_in_as users(:one) }
@@ -264,6 +265,66 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "downloads an import template generated from the collection config" do
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
+
+    get import_template_admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_equal "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.media_type
+    assert response.body.start_with?("PK")
+  end
+
+  test "imports scores from an xlsx file" do
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
+    upload, file = build_upload([ "年级", "姓名", "数学分数" ], [ [ "七年级", students(:student_7_1).name, 95 ] ])
+
+    post import_admin_exam_scores_path(exams(:exam_current)), params: { scores_file: upload }
+
+    assert_redirected_to admin_exam_scores_path(exams(:exam_current))
+    assert_equal BigDecimal("95"), exam_records(:record_1).reload.exam_scores.find_by(subject_id: subjects(:math).id).score
+  ensure
+    file&.unlink
+  end
+
+  test "grade directors only get their own students in the import template" do
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
+    director = create_grade_director
+    # 同年级另一位年级主任分管创新班，该班学员不应出现在这位主任的模板里
+    other = create_grade_director(genre: "XQ")
+    klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "XQ", phase: 1, seq: 1, times: 16
+    )
+    KlassStudent.create!(semester_klass: klass, student: students(:student_7_2), status: "in")
+    assert_includes GradeDirectorAssignment.for_students(
+      [ students(:student_7_2).id ], campuse: campuses(:campuse_1), semester: semesters(:semester_current)
+    ).values, other
+
+    sign_in_as director
+    get import_template_admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_equal [ students(:student_7_1).name ], template_names(response.body)
+  end
+
+  test "managers cannot download the import template or import scores" do
+    sign_in_as users(:two)
+
+    get import_template_admin_exam_scores_path(exams(:exam_current))
+    assert_redirected_to root_path
+
+    post import_admin_exam_scores_path(exams(:exam_current))
+    assert_redirected_to root_path
+  end
+
   private
     def turbo_frame_headers(student = students(:student_7_1))
       {
@@ -282,11 +343,36 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
       klass
     end
 
-    def create_grade_director
+    def template_names(body)
+      file = Tempfile.new([ "exam-score-template", ".xlsx" ])
+      file.binmode
+      file.write(body)
+      file.close
+      xlsx = Roo::Excelx.new(file.path)
+      name_col = xlsx.row(1).index("姓名")
+      (2..xlsx.last_row).map { |row| xlsx.row(row)[name_col] }
+    ensure
+      file&.unlink
+    end
+
+    def build_upload(headers, rows)
+      package = Axlsx::Package.new
+      package.workbook.add_worksheet(name: "成绩导入") do |sheet|
+        sheet.add_row(headers)
+        rows.each { |row| sheet.add_row(row) }
+      end
+      file = Tempfile.new([ "exam-score-import", ".xlsx" ])
+      file.binmode
+      file.write(package.to_stream.read)
+      file.close
+      [ Rack::Test::UploadedFile.new(file.path, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), file ]
+    end
+
+    def create_grade_director(genre: "TG")
       user = User.create!(name: "成绩主任#{User.count}", password: "password")
       UserCampuse.create!(
         user:, campuse: campuses(:campuse_1), role: "grade_director",
-        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ genre ]
       )
       user
     end
