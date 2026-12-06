@@ -68,6 +68,37 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_no_match students(:student_7_2).name, response.body
   end
 
+  test "index sorts by a subject score and toggles the direction" do
+    klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "XQ", phase: 1, seq: 1, times: 16
+    )
+    KlassStudent.create!(semester_klass: klass, student: students(:student_7_2), status: "in")
+    record = ExamRecord.create!(
+      exam: exams(:exam_current), student: students(:student_7_2), grade: grades(:grade_7)
+    )
+    record.exam_scores.create!(subject: subjects(:math), score: 70, full_score: 100)
+
+    get admin_exam_scores_path(exams(:exam_current)),
+      params: { sort_subject_id: subjects(:math).id, sort_dir: "asc" }
+
+    assert_response :success
+    assert_select "th a[title='按数学分数排序'] span", text: "▲"
+    rows = css_select("tbody tr").map(&:text)
+    assert_operator rows.index { |row| row.include?(students(:student_7_2).name) },
+      :<, rows.index { |row| row.include?(students(:student_7_1).name) }
+
+    get admin_exam_scores_path(exams(:exam_current)),
+      params: { sort_subject_id: subjects(:math).id, sort_dir: "desc" }
+
+    assert_response :success
+    assert_select "th a[title='按数学分数排序'] span", text: "▼"
+    rows = css_select("tbody tr").map(&:text)
+    assert_operator rows.index { |row| row.include?(students(:student_7_1).name) },
+      :<, rows.index { |row| row.include?(students(:student_7_2).name) }
+  end
+
   test "index is limited to the allowed grades" do
     sign_in_as users(:two)
 

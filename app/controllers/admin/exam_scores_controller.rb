@@ -8,9 +8,13 @@ class Admin::ExamScoresController < AdminController
   def index
     load_exam
     load_context
-    @students = filtered_roster.includes(:grade, :day_school)
+    roster = filtered_roster.includes(:grade, :day_school)
       .order(:grade_id, :name, :name_seq, :id)
-      .page(params[:page]).per(PER_PAGE)
+    @students = if @sort_subject_id
+      paginate_sorted_roster(roster.to_a)
+    else
+      roster.page(params[:page]).per(PER_PAGE)
+    end
     @records = exam_records_for(@students.map(&:id))
   end
 
@@ -184,6 +188,10 @@ class Admin::ExamScoresController < AdminController
       @klass_id = @klasses.find_by(id: params[:klass_id])&.id
       @genres = genre_options
       @genre_codes = Array(params[:genre_ids]).map(&:to_s).select { |code| @genres.value?(code) }.uniq
+      # 各科列头排序：科目必须属于当前校区；方向缺省视为未排序
+      @sort_dir = params[:sort_dir].to_s.presence_in(%w[asc desc])
+      @sort_subject_id = @subjects.find_by(id: params[:sort_subject_id])&.id if @sort_dir
+      @sort_dir = nil if @sort_subject_id.nil?
       @status = params[:status].to_s.presence_in(%w[all done pending]) || "all"
       @name = params[:name].to_s.strip
       @stats = statistics
@@ -218,6 +226,25 @@ class Admin::ExamScoresController < AdminController
         .joins(:grade)
         .includes(:grade, :subject, :teacher)
         .order("grades.level ASC, semester_klasses.subject_id ASC, semester_klasses.phase ASC, semester_klasses.seq ASC")
+    end
+
+    # 按某科分数排序：仍按年级分组，年级内按该科分数排；未录该科的学员排在最后
+    def paginate_sorted_roster(students)
+      scores = ExamScore.joins(:exam_record)
+        .where(exam_records: { exam_id: @exam.id }, subject_id: @sort_subject_id)
+        .pluck("exam_records.student_id", :score).to_h
+      descending = @sort_dir == "desc"
+      ordered = students.sort_by do |student|
+        score = scores[student.id]
+        [
+          student.grade_id,
+          score.nil? ? 1 : 0,
+          score.nil? ? 0 : (descending ? -score.to_d : score.to_d),
+          student.name, student.name_seq.to_i, student.id
+        ]
+      end
+
+      Kaminari.paginate_array(ordered).page(params[:page]).per(PER_PAGE)
     end
 
     # 班型筛选的选项只取考试学期里本人可见班级实际出现的班型

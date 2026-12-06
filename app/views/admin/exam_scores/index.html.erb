@@ -2,7 +2,8 @@
 <% content_for :page_subtitle, "#{@exam.semester.name} · #{Current.campuse.name} · 成绩收集进度与明细" %>
 <% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><span><%= @exam.name %></span><% end %>
 
-<% filter_params = { name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, status: (@status == "all" ? nil : @status) }.compact %>
+<% filter_base_params = { name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, sort_subject_id: @sort_subject_id, sort_dir: @sort_dir }.compact %>
+<% filter_params = filter_base_params.merge(status: (@status == "all" ? nil : @status)).compact %>
 <% content_for :page_actions do %>
   <%= link_to admin_exams_path, class: "btn btn-xs btn-ghost" do %>返回考试列表<% end %>
   <% if access.can?(:edit_exam_scores) %>
@@ -57,6 +58,10 @@
       class: "wt-surface mb-4 grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-4",
       data: { controller: "filter-form" } do %>
   <%= hidden_field_tag :status, @status unless @status == "all" %>
+  <% if @sort_subject_id %>
+    <%= hidden_field_tag :sort_subject_id, @sort_subject_id %>
+    <%= hidden_field_tag :sort_dir, @sort_dir %>
+  <% end %>
 
   <%# 范围：年级按钮直接带完成率，一眼看进度；班级在同一行下面选择 %>
   <% if @grades.any? %>
@@ -119,11 +124,11 @@
   <fieldset class="min-w-0">
     <legend class="text-xs font-medium tracking-wide text-base-content/50">录入状态</legend>
     <div class="mt-2 flex flex-wrap gap-1">
-      <%= link_to "全部", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence),
+      <%= link_to "全部", admin_exam_scores_path(@exam, filter_base_params),
             class: "btn btn-sm #{'btn-primary' if @status == 'all'}" %>
-      <%= link_to "已录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, status: "done"),
+      <%= link_to "已录", admin_exam_scores_path(@exam, filter_base_params.merge(status: "done")),
             class: "btn btn-sm #{'btn-primary' if @status == 'done'}" %>
-      <%= link_to "未录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, status: "pending"),
+      <%= link_to "未录", admin_exam_scores_path(@exam, filter_base_params.merge(status: "pending")),
             class: "btn btn-sm #{'btn-primary' if @status == 'pending'}" %>
     </div>
   </fieldset>
@@ -153,7 +158,19 @@
       <tr>
         <th class="min-w-36">学员</th>
         <% @subjects.each do |subject| %>
-          <th class="text-center"><%= subject.name %></th>
+          <% active_sort = @sort_subject_id == subject.id %>
+          <% sort_params = if active_sort && @sort_dir == "desc"
+                             {}
+                           else
+                             { sort_subject_id: subject.id, sort_dir: (active_sort ? "desc" : "asc") }
+                           end %>
+          <th class="text-center">
+            <%= link_to admin_exam_scores_path(@exam, filter_base_params.except(:sort_subject_id, :sort_dir).merge(sort_params)),
+                  class: "inline-flex items-center gap-1 link link-hover", title: "按#{subject.name}分数排序" do %>
+              <%= subject.name %>
+              <span class="text-[10px] <%= "text-primary" if active_sort %>"><%= active_sort ? (@sort_dir == "asc" ? "▲" : "▼") : "↕" %></span>
+            <% end %>
+          </th>
         <% end %>
         <th class="text-center">总分</th>
         <th class="text-center">年级排名</th>
