@@ -86,7 +86,14 @@ class Admin::ExamScoresController < AdminController
     def load_context
       @grades = Current.campuse.grades.where(id: allowed_grade_ids).order(:level)
       @subjects = Current.campuse.subjects.order(:code, :name)
-      @grade_id = allowed_grade_ids.include?(params[:grade_id].to_i) ? params[:grade_id] : nil
+      # 年级筛选为多选，越权或非法的 id 直接忽略
+      @grade_ids = Array(params[:grade_ids]).filter_map do |raw_id|
+        id = raw_id.to_i
+        id if allowed_grade_ids.include?(id)
+      end.uniq
+      @klasses = filterable_klasses
+      # 非法或越权的班级 id 直接忽略，不报错也不过滤
+      @klass_id = @klasses.find_by(id: params[:klass_id])&.id
       @status = params[:status].to_s.presence_in(%w[all done pending]) || "all"
       @name = params[:name].to_s.strip
       @stats = statistics
@@ -96,7 +103,10 @@ class Admin::ExamScoresController < AdminController
 
     def filtered_roster
       scope = cohort
-      scope = scope.where(grade_id: @grade_id) if @grade_id.present?
+      scope = scope.where(grade_id: @grade_ids) if @grade_ids.any?
+      if @klass_id
+        scope = scope.where(id: KlassStudent.active.where(status: "in", semester_klass_id: @klass_id).select(:student_id))
+      end
       scope = scope.where("students.name LIKE ?", "%#{Student.sanitize_sql_like(@name)}%") if @name.present?
 
       case @status
@@ -104,6 +114,16 @@ class Admin::ExamScoresController < AdminController
       when "pending" then scope.where.not(id: recorded_student_ids)
       else scope
       end
+    end
+
+    # 班级筛选的可选范围与班级管理一致：当前校区 + 授权年级，取考试所属学期的班级
+    # （考试可能是历史学期，不能用 Current.semester 的班级）
+    def filterable_klasses
+      visible_klasses(Current.campuse.semester_klasses)
+        .where(semester_id: @exam.semester_id)
+        .joins(:grade)
+        .includes(:grade, :subject, :teacher)
+        .order("grades.level ASC, semester_klasses.subject_id ASC, semester_klasses.phase ASC, semester_klasses.seq ASC")
     end
 
     def recorded_student_ids

@@ -5,8 +5,25 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = ["duplicate"]
 
+  connect() {
+    this.timeout = null
+  }
+
+  disconnect() {
+    clearTimeout(this.timeout)
+  }
+
   submit() {
+    clearTimeout(this.timeout)
     this.element.requestSubmit()
+  }
+
+  // 输入停顿后自动提交（姓名搜索不再需要「查询」按钮）；中文输入法组词中不提交
+  debounceSubmit(event) {
+    if (event.isComposing) return
+
+    clearTimeout(this.timeout)
+    this.timeout = setTimeout(() => this.element.requestSubmit(), 500)
   }
 
   // 搜索框原生的清除 × 会触发 search 事件，此时值为空，自动提交

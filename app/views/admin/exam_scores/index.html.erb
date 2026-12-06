@@ -2,7 +2,7 @@
 <% content_for :page_subtitle, "#{@exam.semester.name} · #{Current.campuse.name} · 成绩收集进度与明细" %>
 <% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><span><%= @exam.name %></span><% end %>
 
-<% filter_params = { name: @name.presence, grade_id: @grade_id.presence, status: (@status == "all" ? nil : @status) }.compact %>
+<% filter_params = { name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence, status: (@status == "all" ? nil : @status) }.compact %>
 <% content_for :page_actions do %>
   <%= link_to admin_exams_path, class: "btn btn-xs btn-ghost" do %>返回考试列表<% end %>
   <%= link_to export_admin_exam_scores_path(@exam, filter_params), class: "btn btn-xs btn-outline btn-primary", data: { turbo: false } do %>
@@ -16,12 +16,6 @@
     <div class="flex shrink-0 items-baseline gap-2">
       <span class="text-xs text-base-content/50">完成率</span>
       <span class="text-2xl font-semibold"><%= @completion_rate %>%</span>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-xs text-base-content/50">按年级进度</span>
-      <% @grade_stats.each do |row| %>
-        <span class="badge badge-ghost badge-sm"><%= row[:grade].name %> <%= "#{number_with_precision(row[:rate], precision: 1)}%" %></span>
-      <% end %>
     </div>
   </div>
 <% else %>
@@ -48,43 +42,81 @@
     </div>
   </div>
 
-  <div class="mb-5 wt-surface p-4">
-    <p class="mb-2 text-xs text-base-content/50">按年级进度</p>
-    <div class="flex flex-wrap gap-2">
-      <% @grade_stats.each do |row| %>
-        <span class="badge badge-ghost badge-sm">
-          <%= row[:grade].name %> <%= row[:done] %>/<%= row[:total] %> · <%= "#{number_with_precision(row[:rate], precision: 1)}%" %>
-        </span>
-      <% end %>
-    </div>
-  </div>
 <% end %>
 
-<%= form_with url: admin_exam_scores_path(@exam), method: :get, class: "mb-4 flex flex-wrap items-end gap-3" do %>
+<%= form_with url: admin_exam_scores_path(@exam), method: :get,
+      class: "wt-surface mb-4 grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-4",
+      data: { controller: "filter-form" } do %>
   <%= hidden_field_tag :status, @status unless @status == "all" %>
-  <div>
-    <%= label_tag :name, "学员姓名", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= text_field_tag :name, @name, class: "input input-sm w-40", placeholder: "搜索姓名" %>
-  </div>
-  <div>
-    <%= label_tag :grade_id, "年级", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= select_tag :grade_id,
-          options_from_collection_for_select(@grades, :id, :name, @grade_id.presence&.to_i),
-          include_blank: "全部年级", class: "select select-sm w-32",
-          onchange: "this.form.requestSubmit()" %>
-  </div>
-  <div class="flex items-center gap-1 pb-1">
-    <%= link_to "全部", admin_exam_scores_path(@exam, name: @name.presence, grade_id: @grade_id.presence),
-          class: "btn btn-xs #{'btn-primary' if @status == 'all'}" %>
-    <%= link_to "已录", admin_exam_scores_path(@exam, name: @name.presence, grade_id: @grade_id.presence, status: "done"),
-          class: "btn btn-xs #{'btn-primary' if @status == 'done'}" %>
-    <%= link_to "未录", admin_exam_scores_path(@exam, name: @name.presence, grade_id: @grade_id.presence, status: "pending"),
-          class: "btn btn-xs #{'btn-primary' if @status == 'pending'}" %>
-  </div>
-  <%= submit_tag "查询", class: "btn btn-sm btn-primary" %>
-  <% if @name.present? || @grade_id.present? || @status != "all" %>
-    <%= link_to "清除筛选", admin_exam_scores_path(@exam), class: "btn btn-xs btn-ghost" %>
+
+  <%# 范围：年级按钮直接带完成率，一眼看进度；班级在同一行下面选择 %>
+  <% if @grades.any? %>
+    <fieldset class="min-w-0 sm:col-span-2 xl:col-span-4">
+      <legend class="text-xs font-medium tracking-wide text-base-content/50">年级 · 完成率</legend>
+      <div class="filter mt-2" role="group" aria-label="年级筛选">
+        <% @grade_stats.each do |row| %>
+          <% rate = number_with_precision(row[:rate], precision: 1) %>
+          <%= check_box_tag "grade_ids[]", row[:grade].id, @grade_ids.include?(row[:grade].id),
+                id: "exam_score_grade_#{row[:grade].id}", class: "btn btn-sm",
+                aria: { label: "#{row[:grade].name} #{rate}%" },
+                data: { action: "change->filter-form#submit" } %>
+        <% end %>
+        <button type="button" class="btn btn-sm btn-square filter-reset" title="清除年级筛选"
+                data-action="click->filter-form#clearGroup">×</button>
+      </div>
+    </fieldset>
   <% end %>
+
+  <% if @klasses.any? %>
+    <fieldset class="min-w-0">
+      <legend class="text-xs font-medium tracking-wide text-base-content/50">班级</legend>
+      <%# 可搜索下拉：真实 select 由 search-select 控制器隐藏，选中后写回并自动提交 %>
+      <div class="mt-2" data-controller="search-select">
+        <%= select_tag :klass_id,
+              options_from_collection_for_select(@klasses, :id, ->(klass) { "#{klass.name} · #{klass.teacher&.name}" }, @klass_id),
+              include_blank: "全部班级", class: "select select-sm w-full",
+              data: { search_select_target: "select" },
+              onchange: "this.form.requestSubmit()" %>
+        <div class="relative">
+          <input type="text" class="input input-sm w-full pr-8" autocomplete="off" placeholder="搜索班级"
+                 data-search-select-target="input"
+                 data-action="focus->search-select#open input->search-select#filter keydown->search-select#keydown blur->search-select#close">
+          <button type="button" class="absolute right-1.5 top-1/2 hidden -translate-y-1/2 rounded-full px-1 text-sm leading-none text-base-content/70 transition hover:text-base-content"
+                  title="清空班级筛选" aria-label="清空班级筛选"
+                  data-search-select-target="clear" data-action="click->search-select#clear">×</button>
+          <div class="absolute z-30 mt-1 hidden max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
+               data-search-select-target="results" data-action="pointerdown->search-select#pick"></div>
+        </div>
+      </div>
+    </fieldset>
+  <% end %>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">录入状态</legend>
+    <div class="mt-2 flex flex-wrap gap-1">
+      <%= link_to "全部", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence),
+            class: "btn btn-sm #{'btn-primary' if @status == 'all'}" %>
+      <%= link_to "已录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence, status: "done"),
+            class: "btn btn-sm #{'btn-primary' if @status == 'done'}" %>
+      <%= link_to "未录", admin_exam_scores_path(@exam, name: @name.presence, grade_ids: @grade_ids.presence, klass_id: @klass_id.presence, status: "pending"),
+            class: "btn btn-sm #{'btn-primary' if @status == 'pending'}" %>
+    </div>
+  </fieldset>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">学员姓名</legend>
+    <%# 输入停顿或回车即搜索，不需要「查询」按钮 %>
+    <div class="mt-2">
+      <%= search_field_tag :name, @name, class: "input input-sm w-full", placeholder: "输入姓名自动搜索",
+            data: { action: "input->filter-form#debounceSubmit search->filter-form#submit" } %>
+    </div>
+  </fieldset>
+
+  <div class="flex items-end justify-end">
+    <% if @name.present? || @grade_ids.any? || @klass_id.present? || @status != "all" %>
+      <%= link_to "清除筛选", admin_exam_scores_path(@exam), class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  </div>
 <% end %>
 
 <% score_text = ->(value) { value.nil? ? "—" : number_with_precision(value, precision: 2, strip_insignificant_zeros: true) } %>

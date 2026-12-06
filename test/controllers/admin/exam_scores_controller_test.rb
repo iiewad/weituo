@@ -10,11 +10,29 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_match "在班学员", response.body
     assert_select "p", text: "已录", count: 1
     assert_select "p", text: "未录", count: 1
-    assert_select "span.badge", text: /\d+\/\d+\s*·\s*\d+(\.\d+)?%/, minimum: 1
+    # 年级进度写在筛选按钮的文案里（不单独占一块「按年级进度」）
+    assert_match /aria-label="七年级 \d+(\.\d+)?%"/, response.body
+    assert_no_match "按年级进度", response.body
     assert_select "td", text: /88 \/ 100/
     assert_match students(:student_7_1).name, response.body
     # 「修正」是按需加载的抽屉，不再跳转编辑页
     assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
+  end
+
+  test "name search submits automatically without a query button" do
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_select "input[type=search][name=name][data-action*='debounceSubmit']"
+    assert_select "input[type=submit]", count: 0
+    assert_select "button", text: "查询", count: 0
+  end
+
+  test "index filters by name" do
+    get admin_exam_scores_path(exams(:exam_current)), params: { name: "7_学生1" }
+
+    assert_response :success
+    assert_match students(:student_7_1).name, response.body
   end
 
   test "index filters pending students" do
@@ -96,6 +114,67 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_equal "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.media_type
   end
 
+  test "index offers the exam semester classes as a class filter" do
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_select "select[name=klass_id] option", text: /#{semester_klasses(:sk_math_2).name}/
+    assert_select "select[name=klass_id] option", text: /#{semester_klasses(:sk_math_3).name}/
+    # 其他学期的班级不出现
+    assert_select "select[name=klass_id] option", text: /#{semester_klasses(:sk_math_1).name}/, count: 0
+  end
+
+  test "index filters the roster by class" do
+    KlassStudent.create!(
+      semester_klass: semester_klasses(:sk_math_3), student: students(:student_7_2), status: "in"
+    )
+
+    get admin_exam_scores_path(exams(:exam_current)), params: { klass_id: semester_klasses(:sk_math_3).id }
+
+    assert_response :success
+    assert_match students(:student_7_2).name, response.body
+    assert_no_match students(:student_7_1).name, response.body
+  end
+
+  test "index ignores a class outside the exam semester" do
+    get admin_exam_scores_path(exams(:exam_current)), params: { klass_id: semester_klasses(:sk_math_1).id }
+
+    assert_response :success
+    assert_match students(:student_7_1).name, response.body
+  end
+
+  test "index filters the roster by the selected grades" do
+    create_grade8_class_with_student
+
+    get admin_exam_scores_path(exams(:exam_current)), params: { grade_ids: [ grades(:grade_8).id ] }
+
+    assert_response :success
+    assert_match students(:student_8_1).name, response.body
+    assert_no_match students(:student_7_1).name, response.body
+  end
+
+  test "grade directors only see classes of authorized grades" do
+    grade8_klass = create_grade8_class_with_student
+
+    sign_in_as create_grade_director
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    assert_select "select[name=klass_id] option", text: /#{grade8_klass.name}/, count: 0
+
+    # 越权班级 id 被忽略，仍按授权年级展示
+    get admin_exam_scores_path(exams(:exam_current)), params: { klass_id: grade8_klass.id }
+    assert_response :success
+    assert_no_match students(:student_8_1).name, response.body
+    assert_match students(:student_7_1).name, response.body
+
+    # 越权年级 id 同样被忽略
+    get admin_exam_scores_path(exams(:exam_current)), params: { grade_ids: [ grades(:grade_8).id ] }
+    assert_response :success
+    assert_no_match students(:student_8_1).name, response.body
+    assert_match students(:student_7_1).name, response.body
+  end
+
   test "managers can view scores but cannot edit them" do
     sign_in_as users(:two)
 
@@ -113,12 +192,12 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     get admin_exam_scores_path(exams(:exam_current))
 
     assert_response :success
-    assert_select "div.wt-surface", text: /完成率.*按年级进度/m, count: 1
+    assert_select "div.wt-surface", text: /完成率/, count: 1
     assert_select "p", text: "在班学员", count: 0
     assert_select "p", text: "已录", count: 0
     assert_select "p", text: "未录", count: 0
-    assert_select "span.badge", text: /七年级\s+\d+(\.\d+)?%/, minimum: 1
-    assert_select "span.badge", text: /七年级\s+\d+\/\d+/, count: 0
+    assert_match /aria-label="七年级 \d+(\.\d+)?%"/, response.body
+    assert_no_match /七年级\s+\d+\/\d+/, response.body
   end
 
   test "grade directors can correct scores within authorized grades" do
@@ -143,6 +222,16 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def create_grade8_class_with_student
+      klass = SemesterKlass.create!(
+        campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+        grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+        genre: "TG", phase: 1, seq: 1, times: 16
+      )
+      KlassStudent.create!(semester_klass: klass, student: students(:student_8_1), status: "in")
+      klass
+    end
+
     def create_grade_director
       user = User.create!(name: "成绩主任#{User.count}", password: "password")
       UserCampuse.create!(
