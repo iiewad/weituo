@@ -3,8 +3,7 @@ class Admin::StudentsController < AdminController
 
   before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
 
-  PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ].freeze
-  DEFAULT_PER_PAGE = 30
+  PER_PAGE = 30
 
   def index
     @q = Student.ransack(params[:q])
@@ -23,12 +22,9 @@ class Admin::StudentsController < AdminController
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
     base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
-    @per_page = PER_PAGE_OPTIONS.include?(params[:per_page].to_i) ? params[:per_page].to_i : DEFAULT_PER_PAGE
-    @per_page_options = PER_PAGE_OPTIONS
-
-    @students = base.includes(:grade, :day_school, :guardians)
+    @students = base.includes(:grade, :day_school, :in_semester)
     @students = apply_filter(@students, params[:filter]) if params[:filter].present?
-    @students = @students.page(params[:page]).per(@per_page)
+    @students = @students.page(params[:page]).per(PER_PAGE)
 
     @filter_counts = filter_counts(scoped) unless grade_director?
     student_ids = @students.map(&:id)
@@ -43,6 +39,16 @@ class Admin::StudentsController < AdminController
       else
         GradeDirectorAssignment.for_students(student_ids, campuse: Current.campuse, semester: Current.semester)
       end
+  end
+
+  # 班级历史抽屉：跨学期班级与考勤汇总，从学员详情里拆出来按需加载
+  def klass_history
+    @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
+    @history = klass_student_history([ @student.id ])[@student.id] || []
+    @attendance_stats = attendance_stats_for(@history)
+    @drawer_frame_id = helpers.student_klass_history_frame_id(@student)
+
+    render layout: false
   end
 
   # 成绩历史展板：只查当前学员的成绩单，按需加载到抽屉里
@@ -64,8 +70,6 @@ class Admin::StudentsController < AdminController
     @semesters = Current.campuse.semesters.order(seq: :desc)
     @drawer_frame_id = helpers.student_drawer_frame_id(@student)
 
-    @history = klass_student_history([ @student.id ])[@student.id] || []
-    @attendance_stats = attendance_stats_for(@history)
     @exclusions = StudentExclusion
       .where(campuse_id: Current.campuse.id, student_id: @student.id)
       .joins(:semester)
@@ -226,7 +230,6 @@ class Admin::StudentsController < AdminController
         filter: params[:filter].presence,
         manager: @manager_filter.presence,
         duplicate: ("1" if @duplicate_only),
-        per_page: params[:per_page].presence,
         q: q
       }.compact
     end

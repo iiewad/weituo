@@ -3,6 +3,10 @@ module Admin::StudentsHelper
     "student-drawer-frame-#{student.id}"
   end
 
+  def student_klass_history_frame_id(student)
+    "student-klass-history-frame-#{student.id}"
+  end
+
   def student_exam_history_frame_id(student)
     "student-exam-history-frame-#{student.id}"
   end

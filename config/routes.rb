@@ -88,6 +88,7 @@ Rails.application.routes.draw do
     resources :students, only: [ :index, :create, :update ] do
       member do
         get :drawer
+        get :klass_history
         get :exam_history
         delete :destroy
         patch :restore

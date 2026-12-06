@@ -84,7 +84,7 @@ class StudentsTest < ApplicationSystemTestCase
     assert_equal students(:student_9_2), Student.find_by!(name: "推荐新生").referrer
   end
 
-  test "学员详情抽屉展示基本信息与历史班级" do
+  test "学员详情抽屉展示基本信息" do
     sign_in
     visit admin_students_path
 
@@ -93,13 +93,26 @@ class StudentsTest < ApplicationSystemTestCase
 
     drawer = find("#drawer-student-detail-#{student.id}", visible: :all).ancestor(".drawer-end")
     within(drawer) do
+      assert_text "监护人"
+      assert_no_text "班级信息"
+      assert_selector "input[value='#{guardians(:g_1).phone}']"
+    end
+  end
+
+  test "学员班级历史抽屉展示历史班级" do
+    sign_in
+    visit admin_students_path
+
+    student = students(:student_7_1)
+    within("#student-row-#{student.id}") { find("label.btn", text: "班级", exact_text: true).click }
+
+    drawer = find("#drawer-student-klass-history-#{student.id}", visible: :all).ancestor(".drawer-end")
+    within(drawer) do
       assert_text "班级信息"
       assert_text semester_klasses(:sk_math_1).name
       assert_text semester_klasses(:sk_math_2).name
       assert_text "在班"
       assert_text "当前学期"
-      assert_text "监护人"
-      assert_selector "input[value='#{guardians(:g_1).phone}']"
     end
   end
 end

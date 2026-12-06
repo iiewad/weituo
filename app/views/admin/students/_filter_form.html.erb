@@ -2,7 +2,6 @@
       class: "wt-surface grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-3",
       data: { controller: "filter-form" } do |f| %>
   <%= hidden_field_tag :filter, params[:filter] if params[:filter].present? %>
-  <%= hidden_field_tag :per_page, @per_page if @per_page.present? %>
 
   <fieldset class="min-w-0">
     <legend class="text-xs font-medium tracking-wide text-base-content/50">姓名搜索</legend>
@@ -57,7 +56,7 @@
           aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区内姓名重复的全部学员",
           data: { action: "click->filter-form#toggleDuplicate" } %>
     <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only %>
-      <%= link_to "重置", admin_students_path(per_page: @per_page), class: "btn btn-sm btn-ghost" %>
+      <%= link_to "重置", admin_students_path, class: "btn btn-sm btn-ghost" %>
     <% end %>
   </div>
 <% end %>

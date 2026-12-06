@@ -1,0 +1,13 @@
+<turbo-frame id="<%= @drawer_frame_id %>">
+  <div class="mx-auto max-w-3xl space-y-3">
+    <header class="rounded-box border border-base-200 bg-base-100 p-4">
+      <p class="text-[11px] uppercase tracking-wide text-base-content/40">班级历史</p>
+      <p class="truncate text-lg font-semibold"><%= @student.name %></p>
+      <p class="mt-1 text-xs text-base-content/60">
+        <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
+      </p>
+    </header>
+
+    <%= render "admin/students/klass_history", history: @history, attendance_stats: @attendance_stats %>
+  </div>
+</turbo-frame>

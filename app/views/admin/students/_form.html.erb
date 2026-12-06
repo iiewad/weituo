@@ -162,10 +162,8 @@
   </div>
 <% end %>
 
-<% if local_assigns[:history] %>
+<% if local_assigns.key?(:exclusions) %>
   <div class="mt-4">
-    <%= render "admin/students/detail", item: item, history: history,
-          attendance_stats: local_assigns[:attendance_stats],
-          exclusions: local_assigns[:exclusions] || [], embedded: true %>
+    <%= render "admin/students/detail", item: item, exclusions: local_assigns[:exclusions] || [], embedded: true %>
   </div>
 <% end %>

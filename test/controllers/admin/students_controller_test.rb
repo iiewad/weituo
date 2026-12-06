@@ -8,6 +8,28 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "index shows the enrollment semester instead of guardians" do
+    student = students(:student_7_1)
+    student.update!(in_semester: semesters(:semester_current))
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "th", text: "入学学期"
+    assert_select "th", text: "监护人", count: 0
+    assert_select "tr#student-row-#{student.id} td", text: semesters(:semester_current).name
+  end
+
+  test "index shows the day school class under the day school" do
+    student = students(:student_7_1)
+    student.update!(day_school_class_name: "三中 1 班")
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id} td", text: /三中 1 班/
+  end
+
   test "index marks approved and pending exclusions" do
     approved = students(:student_7_1)
     StudentExclusion.create!(
@@ -37,20 +59,11 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{student.id} span[aria-label='已排除']", count: 0
   end
 
-  test "index supports changing page size and keeps filters" do
-    get admin_students_path(q: { name_cont: "7_学生1" }, filter: "in_class", per_page: 50)
+  test "index keeps filters in pagination links" do
+    get admin_students_path(q: { name_cont: "7_学生1" }, filter: "in_class", page: 1)
 
     assert_response :success
-    assert_select "select#students-per-page option[selected][value='50']"
-    assert_select "input[name='per_page'][value='50']"
-    assert_select "a[href*='per_page=50'][href*='filter=in_class']", minimum: 1
-  end
-
-  test "index falls back to the default page size" do
-    get admin_students_path(per_page: 999)
-
-    assert_response :success
-    assert_select "select#students-per-page option[selected][value='30']"
+    assert_select "a[href*='filter=in_class']", minimum: 1
   end
 
   test "index keeps the filter and quick filter state after searching" do
@@ -197,12 +210,11 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     )
     sign_in_as director
 
-    get admin_students_path(filter: "in_class", manager: "mine", per_page: 50)
+    get admin_students_path(filter: "in_class", manager: "mine")
 
     assert_response :success
     assert_select "input[name='manager[]'][value='mine'][checked][aria-label='只看我管理的']"
     assert_select "form input[name='filter'][value='in_class']"
-    assert_select "form input[name='per_page'][value='50']"
     assert_select "div.filter[aria-label='年级筛选']", count: 0
     assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox']", count: 1
     assert_select "div.filter button.filter-reset", count: 0
@@ -220,7 +232,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     second = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_8))
     unique = Student.create!(name: "不重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
 
-    get admin_students_path(duplicate: "1", per_page: 50)
+    get admin_students_path(duplicate: "1")
 
     assert_response :success
     assert_select "tr#student-row-#{first.id}"
@@ -228,7 +240,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{unique.id}", count: 0
     assert_select "button[aria-pressed='true']", text: "重名检查"
     assert_select "input#duplicate-hidden[name='duplicate'][value='1']"
-    assert_select "a[href*='duplicate=1'][href*='per_page=50']", minimum: 1
+    assert_select "a[href*='duplicate=1']", minimum: 1
   end
 
   test "index duplicate button ignores soft-deleted students" do
@@ -243,7 +255,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{deleted.id}", count: 0
   end
 
-  test "index renders a detail drawer with the student's class history" do
+  test "detail drawer shows the student's profile without class history" do
     student = students(:student_7_1)
     student.update!(remark: "家长要求每节课反馈")
     klass_student = klass_students(:ks_1)
@@ -257,14 +269,39 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#student-drawer-frame-#{student.id}"
     drawer = Nokogiri::HTML(response.body)
-    assert_includes drawer.text, "班级信息"
-    assert_includes drawer.text, semester_klasses(:sk_math_1).name
-    assert_includes drawer.text, semester_klasses(:sk_math_2).name
-    assert_includes drawer.text, "在班"
-    assert_includes drawer.text, "当前学期"
-    assert_includes drawer.text, "考勤 1 次 · 出勤 1"
+    assert_includes drawer.text, "监护人"
     assert_includes drawer.text, "家长要求每节课反馈"
+    assert_not_includes drawer.text, "班级信息"
     assert_includes drawer.to_html, "9_学生1"
+  end
+
+  test "class history drawer lists classes and attendance by semester" do
+    student = students(:student_7_1)
+    Attendance.create!(
+      course: semester_klasses(:sk_math_1).courses.first,
+      klass_student: klass_students(:ks_1),
+      status: "normal"
+    )
+
+    get klass_history_admin_student_path(student)
+
+    assert_response :success
+    assert_select "turbo-frame#student-klass-history-frame-#{student.id}"
+    drawer = Nokogiri::HTML(response.body).text
+    assert_includes drawer, "班级信息"
+    assert_includes drawer, semester_klasses(:sk_math_1).name
+    assert_includes drawer, semester_klasses(:sk_math_2).name
+    assert_includes drawer, "在班"
+    assert_includes drawer, "当前学期"
+    assert_includes drawer, "考勤 1 次 · 出勤 1"
+  end
+
+  test "grade directors cannot open class history for students outside their grades" do
+    sign_in_as create_grade_director
+
+    get klass_history_admin_student_path(students(:student_8_1))
+
+    assert_response :not_found
   end
 
   test "exam history drawer shows total trend and subject scores" do
@@ -316,11 +353,11 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.text, "已撤销"
   end
 
-  test "detail drawer shows every semester's classes" do
+  test "class history drawer shows every semester's classes" do
     student = students(:student_7_1)
 
     # 学员班级历史不随当前学期过滤，更早 / 更晚学期都要看到
-    get drawer_admin_student_path(student)
+    get klass_history_admin_student_path(student)
 
     assert_response :success
     drawer = Nokogiri::HTML(response.body)
@@ -328,7 +365,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.text, semester_klasses(:sk_math_2).name
   end
 
-  test "detail drawer shows a class newer than the flagged current semester" do
+  test "class history drawer shows a class newer than the flagged current semester" do
     student = students(:student_7_1)
     next_klass = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_next),
@@ -338,7 +375,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     KlassStudent.create!(semester_klass: next_klass, student: student, status: "in")
 
     # 班级比 current 标记（semester_current, seq=2）更新（semester_next, seq=3）也要展示
-    get drawer_admin_student_path(student)
+    get klass_history_admin_student_path(student)
 
     assert_response :success
     drawer = Nokogiri::HTML(response.body)
@@ -978,12 +1015,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index query count does not grow with the number of students" do
-    baseline = count_queries { get admin_students_path(per_page: 100) }
+    baseline = count_queries { get admin_students_path }
     assert_response :success
 
     80.times { |i| Student.create!(name: "压测#{i}", campuse: campuses(:campuse_1), grade: grades(:grade_7)) }
 
-    expanded = count_queries { get admin_students_path(per_page: 100) }
+    expanded = count_queries { get admin_students_path }
     assert_response :success
     assert_operator expanded - baseline, :<=, 2
   end
