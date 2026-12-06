@@ -117,6 +117,67 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /\d+(\.\d+)?%/, minimum: 1
   end
 
+  test "grade directors create an exam covering only their grades" do
+    sign_in_as create_grade_director
+
+    assert_difference -> { Exam.count }, 1 do
+      post admin_exams_path, params: {
+        exam: { name: "七年级月考", semester_id: semesters(:semester_current).id, current: "1" }
+      }
+    end
+
+    exam = Exam.find_by!(name: "七年级月考")
+    assert_equal [ grades(:grade_7).id ], exam.covered_grade_ids
+    assert exam.current_for?(grades(:grade_7).id)
+    assert_not exam.current_for?(grades(:grade_8).id)
+  end
+
+  test "grade directors cannot manage exams outside their grades" do
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "八年级月考", grade_ids: [ grades(:grade_8).id ]
+    )
+
+    sign_in_as create_grade_director
+
+    patch activate_admin_exam_path(exam)
+    assert_redirected_to admin_exams_path
+    assert_match "无权限管理该考试", flash[:alert]
+    assert_not exam.reload.current?
+
+    assert_no_difference -> { Exam.count } do
+      delete admin_exam_path(exam)
+    end
+  end
+
+  test "grade directors can activate an exam covering their grades" do
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "七年级月考", grade_ids: [ grades(:grade_7).id ]
+    )
+
+    sign_in_as create_grade_director
+    patch activate_admin_exam_path(exam)
+
+    assert_redirected_to admin_exams_path
+    assert_equal exam, Exam.current_for(campuses(:campuse_1).id, grades(:grade_7).id)
+    # 其他年级的当前考试不受影响
+    assert_equal exams(:exam_current), Exam.current_for(campuses(:campuse_1).id, grades(:grade_8).id)
+  end
+
+  test "managers cannot create exams" do
+    sign_in_as users(:two)
+
+    assert_no_difference -> { Exam.count } do
+      post admin_exams_path, params: {
+        exam: { name: "月考", semester_id: semesters(:semester_current).id }
+      }
+    end
+
+    assert_redirected_to admin_exams_path
+    assert_match "无权限新建考试", flash[:alert]
+  end
+
   private
     def create_grade_director
       user = User.create!(name: "成绩主任#{User.count}", password: "password")

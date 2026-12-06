@@ -95,11 +95,60 @@ class Admin::ExamFullScoresControllerTest < ActionDispatch::IntegrationTest
     assert_nil exam_scores(:score_1).reload.subject_rank
   end
 
-  test "only super admins can configure full scores" do
+  test "managers cannot configure full scores" do
     sign_in_as users(:two)
 
     get admin_exam_full_scores_path(exams(:exam_current))
-    assert_redirected_to root_path
-    assert_match "只有超级管理员", flash[:alert]
+    assert_redirected_to admin_exams_path
+    assert_match "无权限管理该考试", flash[:alert]
   end
+
+  test "grade directors only see and save their own grades" do
+    sign_in_as create_grade_director
+
+    get admin_exam_full_scores_path(exams(:exam_current))
+    assert_response :success
+    assert_select "input[name='full_scores[#{grades(:grade_7).id}][#{subjects(:math).id}]']"
+    assert_select "input[name='full_scores[#{grades(:grade_8).id}][#{subjects(:math).id}]']", count: 0
+
+    # 其他年级已配好的配置不会被这次保存删掉
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_8), subject: subjects(:math), full_score: 150
+    )
+
+    patch admin_exam_full_scores_path(exams(:exam_current)), params: {
+      full_scores: {
+        grades(:grade_7).id => { subjects(:math).id => "120" },
+        grades(:grade_8).id => { subjects(:math).id => "999" }
+      }
+    }
+
+    assert_redirected_to admin_exam_full_scores_path(exams(:exam_current))
+    exam = exams(:exam_current).reload
+    assert_equal BigDecimal("120"), exam.full_score_for(grades(:grade_7).id, subjects(:math).id)
+    assert_equal BigDecimal("150"), exam.full_score_for(grades(:grade_8).id, subjects(:math).id)
+  end
+
+  test "grade directors cannot open configs for exams outside their grades" do
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "八年级月考", grade_ids: [ grades(:grade_8).id ]
+    )
+
+    sign_in_as create_grade_director
+
+    get admin_exam_full_scores_path(exam)
+    assert_redirected_to admin_exams_path
+    assert_match "无权限管理该考试", flash[:alert]
+  end
+
+  private
+    def create_grade_director
+      user = User.create!(name: "满分主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
 end

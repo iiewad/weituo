@@ -1,14 +1,14 @@
-<% content_for :title, "#{@exam.name} · 成绩收集" %>
+<% content_for :title, "成绩收集" %>
 <% content_for :head do %>
   <meta name="turbo-cache-control" content="no-cache">
   <meta name="robots" content="noindex">
 <% end %>
 
-<%= render "score_entries/topbar", campuse: @campuse, exam: @exam, unlocked: true %>
+<%= render "score_entries/topbar", campuse: @campuse, unlocked: true %>
 
 <div class="m-block m-score-exam">
-  <div class="m-score-exam__name"><%= @exam.name %></div>
-  <div class="m-score-exam__meta"><%= @exam.semester.name %> · 输入姓名找到自己后录入成绩</div>
+  <div class="m-score-exam__name"><%= @current_exams.map(&:name).uniq.join(" / ") %></div>
+  <div class="m-score-exam__meta">输入姓名找到自己，进入本年级的当前考试</div>
 </div>
 
 <%= form_with url: score_entry_path, method: :get, class: "m-search", data: { controller: "student-search" } do %>
@@ -20,7 +20,7 @@
 <% if @name_query.blank? %>
   <div class="m-empty">
     输入姓名后选择自己
-    <div class="m-empty__hint">找到自己后填写各科分数与满分，可重复提交修改</div>
+    <div class="m-empty__hint">找到自己后填写各科分数，可重复提交修改</div>
   </div>
 <% elsif @students.blank? %>
   <div class="m-empty">

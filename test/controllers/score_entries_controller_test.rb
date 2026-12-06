@@ -52,7 +52,7 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
 
   test "shows the closed message when there is no current exam" do
     unlock!
-    exams(:exam_current).update!(current: false)
+    exams(:exam_current).exam_grade_currents.delete_all
 
     get score_entry_path
 
@@ -159,8 +159,8 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
 
   test "submit creates a record when none exists" do
     unlock!
-    exams(:exam_current).update!(current: false)
-    exams(:exam_previous).update!(current: true)
+    exams(:exam_current).exam_grade_currents.delete_all
+    exams(:exam_previous).activate!
 
     assert_difference -> { ExamRecord.count }, 1 do
       post submit_score_entry_student_path(students(:student_7_1)), params: {
@@ -186,14 +186,44 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
 
   test "student page redirects when there is no current exam" do
     unlock!
-    exams(:exam_current).update!(current: false)
+    exams(:exam_current).exam_grade_currents.delete_all
 
     get score_entry_student_path(students(:student_7_1))
 
     assert_redirected_to score_entry_path
   end
 
+  test "students enter the current exam of their own grade" do
+    create_grade8_class_with_student
+    grade8_exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "八年级月考", grade_ids: [ grades(:grade_8).id ]
+    )
+    grade8_exam.activate!
+
+    unlock!
+    get score_entry_path, params: { name: "8_学生1" }
+
+    assert_response :success
+    assert_match students(:student_8_1).name, response.body
+    assert_equal grade8_exam, Exam.current_for(campuses(:campuse_1).id, grades(:grade_8).id)
+
+    get score_entry_student_path(students(:student_8_1))
+    assert_response :success
+    assert_select "input[name='scores[1][score]']"
+  end
+
   private
+    def create_grade8_class_with_student
+      klass = SemesterKlass.create!(
+        campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+        grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+        genre: "TG", phase: 1, seq: 1, times: 16
+      )
+      KlassStudent.create!(semester_klass: klass, student: students(:student_8_1), status: "in")
+      klass
+    end
+
     def unlock!(pin = "1234")
       post unlock_score_entry_path, params: { pin: pin }
     end

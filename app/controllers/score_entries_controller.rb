@@ -12,19 +12,19 @@ class ScoreEntriesController < ApplicationController
     @campuse = score_entry_campuse
     return render :locked if @campuse.nil?
 
-    @exam = Exam.current(@campuse.id)
-    return render :closed if @exam.nil?
+    @current_exams = current_exams
+    return render :closed if @current_exams.empty?
 
     @name_query = params[:name].to_s.strip
     return if @name_query.blank?
 
-    @students = @exam.cohort
+    @students = searchable_students
       .where("students.name LIKE ?", "%#{Student.sanitize_sql_like(@name_query)}%")
       .includes(:grade, :day_school)
       .order(:name, :name_seq, :id)
       .limit(30)
       .to_a
-    @records = ExamRecord.where(exam: @exam, student_id: @students.map(&:id))
+    @records = ExamRecord.where(exam_id: current_exams.map(&:id), student_id: @students.map(&:id))
       .index_by(&:student_id)
   end
 
@@ -44,8 +44,9 @@ class ScoreEntriesController < ApplicationController
   end
 
   def student
-    set_exam!(alert: "当前没有开放的成绩收集") or return
-    @student = @exam.cohort.includes(:grade, :day_school).find(params[:id])
+    require_current_exams! or return
+    @student = searchable_students.includes(:grade, :day_school).find(params[:id])
+    set_grade_exam! or return
     load_score_form
     @lock_token = @record&.updated_at&.iso8601(6)
     @values = score_values_from_record(@record)
@@ -54,8 +55,9 @@ class ScoreEntriesController < ApplicationController
   end
 
   def submit
-    set_exam!(alert: "当前没有开放的成绩收集") or return
-    @student = @exam.cohort.includes(:grade, :day_school).find(params[:id])
+    require_current_exams! or return
+    @student = searchable_students.includes(:grade, :day_school).find(params[:id])
+    set_grade_exam! or return
 
     submission = ExamScoreSubmission.new(
       exam: @exam, student: @student,
@@ -109,9 +111,27 @@ class ScoreEntriesController < ApplicationController
       redirect_to score_entry_path, alert: "口令已失效，请重新输入" if @campuse.nil?
     end
 
-    def set_exam!(alert:)
-      @exam = Exam.current(@campuse.id)
-      redirect_to score_entry_path, alert: alert if @exam.nil?
+    def require_current_exams!
+      return true if current_exams.any?
+
+      redirect_to score_entry_path, alert: "当前没有开放的成绩收集"
+      false
+    end
+
+    # 当前考试按年级独立：同校区可能同时有多场，搜学员时先都纳入
+    def current_exams
+      @current_exams ||= Exam.current_exams(@campuse.id).to_a
+    end
+
+    # 可搜到的学员 = 各年级当前考试应录名单的并集
+    def searchable_students
+      @searchable_students ||= Student.where(id: current_exams.flat_map { |exam| exam.cohort.pluck(:id) })
+    end
+
+    # 学员属于哪个年级，就进哪个年级的当前考试
+    def set_grade_exam!
+      @exam = Exam.current_for(@campuse.id, @student.grade_id)
+      redirect_to score_entry_path, alert: "本年级当前没有开放的成绩收集" if @exam.nil?
       @exam.present?
     end
 

@@ -1,0 +1,17 @@
+grade7_current:
+  id: 1
+  campuse_id: 1
+  grade_id: 7
+  exam_id: 1
+
+grade8_current:
+  id: 2
+  campuse_id: 1
+  grade_id: 8
+  exam_id: 1
+
+grade9_current:
+  id: 3
+  campuse_id: 1
+  grade_id: 9
+  exam_id: 1

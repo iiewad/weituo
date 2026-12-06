@@ -6,23 +6,61 @@ class Exam < ApplicationRecord
   has_many :exam_records, dependent: :destroy
   has_many :exam_scores, through: :exam_records
   has_many :exam_full_scores, dependent: :destroy
+  has_many :exam_grade_currents, dependent: :destroy
 
-  validates :name, presence: true, uniqueness: { scope: [ :campuse_id, :semester_id ] }
+  validates :name, presence: true
   validate :semester_belongs_to_campuse
+  validate :covered_grades_belong_to_campuse
+  validate :name_unique_within_covered_grades
 
-  after_save :apply_current_flag
   # 新考试沿用上一场考试的默认满分，避免每场都重新录一遍
   after_create :copy_full_scores_from_previous_exam
 
   scope :recent, -> { order(created_at: :desc, id: :desc) }
 
-  # 每个校区通过 exams.current 标记唯一确定当前收集的考试（与学期同一套做法）
-  def self.current(campuse_id)
-    where(campuse_id: campuse_id, current: true).first
+  # 考试覆盖的年级：管理员新建默认全校，年级主任只覆盖授权年级
+  def covered_grade_ids
+    Array(grade_ids).map(&:to_i).uniq
+  end
+
+  def covered_grades
+    return Grade.none if campuse.blank?
+
+    campuse.grades.where(id: covered_grade_ids).order(:level, :name)
+  end
+
+  def covered_grade_names
+    covered_grades.pluck(:name)
+  end
+
+  # 当前考试按年级各自独立：同校区同一年级的当前考试唯一
+  def current_grade_ids
+    exam_grade_currents.map(&:grade_id)
+  end
+
+  def current?
+    current_grade_ids.any?
+  end
+
+  def current_for?(grade_id)
+    current_grade_ids.include?(grade_id.to_i)
   end
 
   def activate!
-    update!(current: true)
+    transaction do
+      covered_grade_ids.each do |grade_id|
+        ExamGradeCurrent.where(campuse_id: campuse_id, grade_id: grade_id).delete_all
+        exam_grade_currents.create!(campuse_id: campuse_id, grade_id: grade_id)
+      end
+    end
+  end
+
+  def self.current_for(campuse_id, grade_id)
+    ExamGradeCurrent.includes(:exam).find_by(campuse_id: campuse_id, grade_id: grade_id)&.exam
+  end
+
+  def self.current_exams(campuse_id)
+    where(id: ExamGradeCurrent.where(campuse_id: campuse_id).select(:exam_id))
   end
 
   # [[grade_id, subject_id] => full_score]，表单渲染前一次查出传给视图
@@ -70,20 +108,35 @@ class Exam < ApplicationRecord
         .order(created_at: :desc, id: :desc).first
       return if source.nil?
 
-      source.exam_full_scores.find_each do |row|
+      # 只沿用本场考试覆盖年级的配置，避免把别的年级带进来
+      source.exam_full_scores.where(grade_id: covered_grade_ids).find_each do |row|
         exam_full_scores.create!(grade_id: row.grade_id, subject_id: row.subject_id, full_score: row.full_score)
       end
-    end
-
-    def apply_current_flag
-      return unless current?
-
-      campuse.exams.where.not(id: id).update_all(current: false)
     end
 
     def semester_belongs_to_campuse
       return if campuse.blank? || semester.blank?
 
       errors.add(:semester_id, "与校区不一致") if semester.campuse_id != campuse_id
+    end
+
+    def covered_grades_belong_to_campuse
+      return if campuse.blank?
+
+      ids = covered_grade_ids
+      errors.add(:grade_ids, "至少覆盖一个年级") if ids.empty?
+      return if ids.empty?
+
+      errors.add(:grade_ids, "包含不属于当前校区的年级") if campuse.grades.where(id: ids).count != ids.size
+    end
+
+    # 同名考试只要覆盖年级有交集就算重复
+    def name_unique_within_covered_grades
+      return if name.blank? || campuse.blank? || semester.blank? || covered_grade_ids.empty?
+
+      conflict = Exam.where(campuse_id: campuse_id, semester_id: semester_id)
+        .where.not(id: id).where(name: name)
+        .any? { |other| (other.covered_grade_ids & covered_grade_ids).any? }
+      errors.add(:name, "在本年级已存在同名考试") if conflict
     end
 end

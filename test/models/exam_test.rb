@@ -1,49 +1,91 @@
 require "test_helper"
 
 class ExamTest < ActiveSupport::TestCase
-  test "activating an exam clears the previous current exam in the same campus" do
+  test "activating an exam makes it current for its covered grades" do
     exam = exams(:exam_previous)
 
     exam.activate!
 
     assert exam.reload.current?
+    assert exam.current_for?(grades(:grade_7).id)
     assert_not exams(:exam_current).reload.current?
-    assert_equal exam, Exam.current(campuses(:campuse_1).id)
+    assert_equal exam, Exam.current_for(campuses(:campuse_1).id, grades(:grade_7).id)
   end
 
-  test "deleting the current exam leaves the campus without a current exam" do
+  test "deleting the current exam removes it from current exams" do
     exams(:exam_current).destroy!
 
-    assert_nil Exam.current(campuses(:campuse_1).id)
+    assert_nil Exam.current_for(campuses(:campuse_1).id, grades(:grade_7).id)
+    assert_empty Exam.current_exams(campuses(:campuse_1).id)
   end
 
-  test "name is unique within a campus and semester" do
+  test "name is unique when covered grades overlap" do
     duplicate = Exam.new(
       campuse: campuses(:campuse_1),
       semester: semesters(:semester_current),
-      name: exams(:exam_current).name
+      name: exams(:exam_current).name,
+      grade_ids: [ grades(:grade_7).id ]
     )
 
     assert_not duplicate.valid?
     assert duplicate.errors[:name].any?
   end
 
+  test "the same name can be used when covered grades do not overlap" do
+    Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "月考", grade_ids: [ grades(:grade_7).id ]
+    )
+
+    other_grade = Exam.new(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "月考", grade_ids: [ grades(:grade_8).id ]
+    )
+
+    assert other_grade.valid?, other_grade.errors.full_messages.join("；")
+  end
+
   test "the same name can be used in another semester" do
     exam = Exam.new(
       campuse: campuses(:campuse_1),
       semester: semesters(:semester_previous),
-      name: exams(:exam_current).name
+      name: exams(:exam_current).name,
+      grade_ids: [ grades(:grade_7).id ]
     )
 
-    assert exam.valid?
+    assert exam.valid?, exam.errors.full_messages.join("；")
   end
 
   test "semester must belong to the same campus" do
     other_campuse = Campuse.create!(name: "第二校区", school: schools(:school_1))
-    exam = Exam.new(campuse: other_campuse, semester: semesters(:semester_current), name: "跨校区考试")
+    exam = Exam.new(
+      campuse: other_campuse, semester: semesters(:semester_current),
+      name: "跨校区考试", grade_ids: [ grades(:grade_7).id ]
+    )
 
     assert_not exam.valid?
     assert_includes exam.errors[:semester_id], "与校区不一致"
+  end
+
+  test "an exam must cover at least one grade" do
+    exam = Exam.new(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "无年级考试", grade_ids: []
+    )
+
+    assert_not exam.valid?
+    assert_includes exam.errors[:grade_ids], "至少覆盖一个年级"
+  end
+
+  test "covered grades must belong to the campus" do
+    other_campuse = Campuse.create!(name: "第二校区", school: schools(:school_1))
+    exam = Exam.new(
+      campuse: other_campuse, semester: semesters(:semester_current),
+      name: "跨校区年级", grade_ids: [ grades(:grade_7).id ]
+    )
+
+    assert_not exam.valid?
+    assert_includes exam.errors[:grade_ids], "包含不属于当前校区的年级"
   end
 
   test "cohort only includes in-class students of the exam semester" do
@@ -60,15 +102,22 @@ class ExamTest < ActiveSupport::TestCase
     assert_includes exams(:exam_current).cohort.pluck(:id), students(:student_7_1).id
   end
 
-  test "a new exam copies the default full scores of the previous exam" do
+  test "a new exam copies the default full scores of the previous exam within its grades" do
     ExamFullScore.create!(
       exam: exams(:exam_previous), grade: grades(:grade_7), subject: subjects(:math), full_score: 120
     )
+    ExamFullScore.create!(
+      exam: exams(:exam_previous), grade: grades(:grade_8), subject: subjects(:math), full_score: 150
+    )
 
-    exam = Exam.create!(campuse: campuses(:campuse_1), semester: semesters(:semester_current), name: "月考")
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "月考", grade_ids: [ grades(:grade_7).id ]
+    )
 
     assert exam.full_scores_configured?
     assert_equal BigDecimal("120"), exam.full_score_for(grades(:grade_7).id, subjects(:math).id)
+    assert_nil exam.full_score_for(grades(:grade_8).id, subjects(:math).id)
   end
 
   test "subjects_for lists only the subjects configured for the grade" do

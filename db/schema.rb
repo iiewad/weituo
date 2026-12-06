@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_140000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -143,6 +143,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_130000) do
     t.index ["subject_id"], name: "index_exam_full_scores_on_subject_id"
   end
 
+  create_table "exam_grade_currents", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.bigint "grade_id", null: false
+    t.bigint "exam_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["campuse_id", "grade_id"], name: "index_exam_grade_currents_on_campuse_id_and_grade_id", unique: true
+    t.index ["campuse_id"], name: "index_exam_grade_currents_on_campuse_id"
+    t.index ["exam_id"], name: "index_exam_grade_currents_on_exam_id"
+    t.index ["grade_id"], name: "index_exam_grade_currents_on_grade_id"
+  end
+
   create_table "exam_records", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "exam_id", null: false
     t.bigint "student_id", null: false
@@ -176,13 +188,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_130000) do
     t.bigint "campuse_id", null: false
     t.bigint "semester_id", null: false
     t.string "name", null: false
-    t.boolean "current", default: false, null: false
     t.bigint "created_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["campuse_id", "current"], name: "index_exams_on_campuse_id_and_current"
+    t.json "grade_ids"
     t.index ["campuse_id", "semester_id"], name: "index_exams_on_campuse_id_and_semester_id"
     t.index ["campuse_id"], name: "index_exams_on_campuse_id"
+    t.index ["campuse_id"], name: "index_exams_on_campuse_id_and_current"
     t.index ["created_by_id"], name: "index_exams_on_created_by_id"
     t.index ["semester_id"], name: "index_exams_on_semester_id"
   end
@@ -511,6 +523,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_130000) do
   add_foreign_key "exam_full_scores", "exams", on_delete: :cascade
   add_foreign_key "exam_full_scores", "grades", on_delete: :cascade
   add_foreign_key "exam_full_scores", "subjects", on_delete: :cascade
+  add_foreign_key "exam_grade_currents", "campuses", on_delete: :cascade
+  add_foreign_key "exam_grade_currents", "exams", on_delete: :cascade
+  add_foreign_key "exam_grade_currents", "grades", on_delete: :cascade
   add_foreign_key "exam_records", "exams", on_delete: :cascade
   add_foreign_key "exam_records", "grades", on_delete: :nullify
   add_foreign_key "exam_records", "students", on_delete: :cascade

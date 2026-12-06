@@ -95,6 +95,19 @@ class AdminAccess
     @allowed_genre_codes ||= grade_director? && user && campuse ? user.genre_ids_by_campuse(campuse.id) : []
   end
 
+  # 成绩收集：管理员可管全部考试；年级主任只能管覆盖了自己授权年级的考试
+  def can_create_exams?
+    admin? || grade_director?
+  end
+
+  def can_manage_exam?(exam)
+    return false if exam.blank?
+    return true if admin?
+    return false unless grade_director?
+
+    (exam.covered_grade_ids & allowed_grade_ids).any?
+  end
+
   # 班级在同年级内共享：年级主任能看到并操作授权年级内的全部班级，
   # grade_director_id 只保留归属标签与审计，不再限制可见性。
   def visible_klasses(scope)

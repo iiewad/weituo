@@ -1,9 +1,10 @@
 # 每场考试的「年级 × 科目 → 默认满分」配置：平板与后台修正都按它带出满分。
+# 管理员看到考试覆盖的全部年级；年级主任只看自己授权年级（也只改这些行）。
 class Admin::ExamFullScoresController < AdminController
-  before_action -> { require_capability!(:manage_exams, message: "只有超级管理员可以配置默认满分") }
+  before_action :load_exam
+  before_action :authorize_exam_management!
 
   def show
-    load_exam
     load_matrix
     @full_scores = @exam.full_score_map
     @converted_full_scores = @exam.exam_full_scores.where.not(converted_full_score: nil)
@@ -12,9 +13,8 @@ class Admin::ExamFullScoresController < AdminController
     @ranked_keys = @exam.exam_full_scores.where(ranked: true).pluck(:grade_id, :subject_id).to_set
   end
 
-  # 整页提交：留空的格子等于删掉该年级这一科（平板不再出现该科）
+  # 只重建当前账号可见年级的配置，其他年级的配置保持不动
   def update
-    load_exam
     load_matrix
 
     rows = params[:full_scores]
@@ -23,9 +23,10 @@ class Admin::ExamFullScoresController < AdminController
     converted_rows = {} unless converted_rows.is_a?(ActionController::Parameters)
     ranked_rows = params[:ranked]
     ranked_rows = {} unless ranked_rows.is_a?(ActionController::Parameters)
+    grade_ids = @grades.map(&:id)
 
     ExamFullScore.transaction do
-      @exam.exam_full_scores.delete_all
+      @exam.exam_full_scores.where(grade_id: grade_ids).delete_all
 
       rows.each do |grade_id, subject_values|
         next unless subject_values.is_a?(ActionController::Parameters)
@@ -56,11 +57,23 @@ class Admin::ExamFullScoresController < AdminController
 
   private
     def load_exam
-      @exam = Current.campuse.exams.includes(:semester).find(params[:exam_id])
+      @exam = Current.campuse.exams.find(params[:exam_id])
+    end
+
+    # 与考试管理同口径：管理员全部，年级主任只能管覆盖了自己授权年级的考试
+    def authorize_exam_management!
+      return if access.can_manage_exam?(@exam)
+
+      redirect_to admin_exams_path, alert: "无权限管理该考试"
     end
 
     def load_matrix
-      @grades = Current.campuse.grades.order(:level, :name)
+      ids = if grade_director?
+        @exam.covered_grade_ids & access.allowed_grade_ids
+      else
+        @exam.covered_grade_ids
+      end
+      @grades = Current.campuse.grades.where(id: ids).order(:level, :name)
       @subjects = Current.campuse.subjects.order(:code, :name)
     end
 end

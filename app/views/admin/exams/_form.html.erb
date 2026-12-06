@@ -1,4 +1,11 @@
 <% persisted = item.persisted? %>
+<% coverage_names = if persisted
+     item.covered_grade_names
+   elsif grade_director?
+     Current.campuse.grades.where(id: access.allowed_grade_ids).order(:level).pluck(:name)
+   else
+     Current.campuse.grades.order(:level).pluck(:name)
+   end %>
 <%= form_with model: item, url: persisted ? admin_exam_path(item) : admin_exams_path,
       method: persisted ? :patch : :post, namespace: "exam_#{item.id || "new"}", local: true do |f| %>
   <div class="form-control mb-3">
@@ -17,10 +24,20 @@
     <% end %>
   </div>
 
+  <div class="rounded-box bg-base-200/60 px-3 py-2 text-xs text-base-content/60">
+    覆盖年级：<%= coverage_names.presence&.join("、") || "未设置" %>
+    <% unless persisted %>
+      <p class="mt-1 text-base-content/40">
+        <%= grade_director? ? "年级主任新建的考试只覆盖自己的授权年级。" : "管理员新建的考试覆盖当前校区全部年级。" %>
+      </p>
+    <% end %>
+  </div>
+
   <% unless persisted %>
-    <label class="label cursor-pointer justify-start gap-2">
-      <%= f.check_box :current, class: "checkbox checkbox-sm checkbox-primary" %>
-      <span class="label-text">保存并设为当前考试</span>
+    <label class="label mt-3 cursor-pointer justify-start gap-2">
+      <%= check_box_tag "exam[current]", "1", true, id: "exam_current_#{item.id || "new"}",
+            class: "checkbox checkbox-sm checkbox-primary" %>
+      <span class="label-text">保存并设为当前考试（本年级）</span>
     </label>
   <% end %>
 
