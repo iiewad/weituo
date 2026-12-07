@@ -18,7 +18,7 @@ class Admin::AuditLogsController < AdminController
     scope = scope.where(campuse_id: @campuse.id) if @campuse
     scope = scope.where(user_id: @director.id) if @director
 
-    @logs = scope.includes(:user, :actor, :campuse, semester_klass: :semester)
+    @logs = scope.includes(:user, :actor, :campuse, semester_klass: [ :semester, :grade, :subject ])
       .recent
       .page(params[:page]).per(PER_PAGE)
     @grades_by_id = Grade.where(campuse_id: @campuses.select(:id)).index_by(&:id)
