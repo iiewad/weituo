@@ -12,7 +12,7 @@ class Attendance < ApplicationRecord
   validates :klass_student_id, uniqueness: { scope: :course_id }
   # 只有已开课课次才有考勤；所有事件统一加守卫，防止异常数据绕过界面直接改写
   STARTED_GUARD = -> { course.started? }
-  aasm column: :status do
+  aasm column: :status, enum: true do
     state :absent
     state :normal, initial: true
     state :filled
