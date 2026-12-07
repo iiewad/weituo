@@ -492,7 +492,7 @@ DEPENDENCIES
   mysql2 (~> 0.5)
   propshaft
   puma (>= 5.0)
-  rails (~> 8.1.2)
+  rails (~> 8.1.4)
   ransack
   redcarpet
   roo (~> 4.0)
