@@ -16,6 +16,11 @@
     </div>
 
     <div>
+      <%= f.label :entry_date, "入校日期", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= f.date_field :entry_date, class: "input input-sm w-full" %>
+    </div>
+
+    <div>
       <%= f.label :subject_id, "科目", class: "mb-1 block text-xs font-medium text-base-content/60" %>
       <%= f.select :subject_id, (@subjects || Current.campuse.subjects.order(:id)).map { |subject| [subject.name, subject.id] }, { prompt: "请选择科目" }, class: "select select-sm w-full", required: true %>
     </div>

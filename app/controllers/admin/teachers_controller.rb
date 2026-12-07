@@ -68,6 +68,6 @@ class Admin::TeachersController < AdminController
 
   private
     def teacher_params
-      params.require(:teacher).permit(:name, :phone, :subject_id)
+      params.require(:teacher).permit(:name, :phone, :subject_id, :entry_date)
     end
 end

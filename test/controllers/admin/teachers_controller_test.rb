@@ -125,6 +125,18 @@ class Admin::TeachersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_teachers_path
   end
 
+  test "create saves the optional entry date" do
+    post admin_teachers_path, params: { teacher: { name: "入职老师", subject_id: subjects(:math).id, entry_date: "2026-09-01" } }
+
+    assert_equal Date.new(2026, 9, 1), Teacher.find_by!(name: "入职老师").entry_date
+  end
+
+  test "create leaves the entry date blank when omitted" do
+    post admin_teachers_path, params: { teacher: { name: "未填日期老师", subject_id: subjects(:math).id } }
+
+    assert_nil Teacher.find_by!(name: "未填日期老师").entry_date
+  end
+
   test "create always uses the current campus regardless of submitted campuse_id" do
     other = Campuse.create!(name: "第二校区", school: schools(:school_1))
 
