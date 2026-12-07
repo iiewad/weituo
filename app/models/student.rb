@@ -50,6 +50,10 @@ class Student < ApplicationRecord
     [ "name", "grade_id" ]
   end
 
+  def self.ransackable_associations(auth_object = nil)
+    []
+  end
+
   # 同名学员的辅助区分信息：同校区同名按建档顺序累加序号，仅重名时展示。
   def identity_suffix
     "序号 #{name_seq}" if name_seq.to_i > 1
