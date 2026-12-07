@@ -35,7 +35,7 @@ jobs:
       DATABASE_URL: mysql2://root@127.0.0.1:3306/weituo_test
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install MySQL client headers
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends default-libmysqlclient-dev
