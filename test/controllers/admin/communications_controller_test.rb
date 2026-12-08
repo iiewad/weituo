@@ -143,6 +143,31 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_communication_timeline_path(not_enrolled)
   end
 
+  test "keyword filter matches student names" do
+    get admin_communications_path, params: { keyword: @student.name }
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "td", text: /#{students(:student_8_1).identity_label}/, count: 0
+  end
+
+  test "keyword filter matches note summaries" do
+    other = students(:student_7_3)
+    enroll_in_current_semester(other)
+    CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone", summary: "约定周末补课"
+    )
+    CommunicationNote.create!(
+      student: other, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "wechat", summary: "反馈课堂表现"
+    )
+
+    get admin_communications_path, params: { keyword: "补课" }
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "td", text: /#{other.identity_label}/, count: 0
+  end
+
   test "grade director cannot view students outside authorized grades" do
     director = create_director(grade_ids: [ grades(:grade_8).id ])
     sign_in_as director

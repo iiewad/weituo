@@ -1,0 +1,2 @@
+# 故意留空：让 fixtures 在每个用例前清空 communication_notes，
+# 避免 test 库跑过 db:seed 后残留的演示记录影响断言。

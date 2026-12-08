@@ -6,6 +6,7 @@ class Admin::CommunicationsController < AdminController
   before_action -> { require_capability!(:view_communication_ledger, message: "无权限访问该页面") }
 
   def index
+    @keyword = params[:keyword].to_s.strip.presence
     @grade_id = params[:grade_id].presence
     @klass_id = params[:klass_id].presence
     @director_id = params[:director_id].presence
@@ -81,11 +82,21 @@ class Admin::CommunicationsController < AdminController
 
     def filtered_students
       scope = roster_students.includes(:grade, :campuse)
+      scope = apply_keyword(scope)
       scope = scope.where(grade_id: @grade_id) if @grade_id
       scope = scope.where(id: klass_student_ids) if @klass_id
       scope = scope.where(id: managed_student_ids) if @director_id
       scope = scope.where.not(id: contacted_recently_ids) if @only_no_contact
       scope.order(:name, :name_seq, :id)
+    end
+
+    # 关键词同时命中学员姓名与沟通要点（要点按本校区全部记录匹配，跨学期）
+    def apply_keyword(scope)
+      return scope if @keyword.blank?
+
+      pattern = "%#{Student.sanitize_sql_like(@keyword)}%"
+      matched_ids = visible_notes.where("summary LIKE ?", pattern).distinct.pluck(:student_id)
+      scope.where(id: matched_ids).or(scope.where("students.name LIKE ?", pattern))
     end
 
     def klass_student_ids

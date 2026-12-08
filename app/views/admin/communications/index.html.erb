@@ -3,27 +3,59 @@
 
 <%= render "stats" %>
 
-<div class="wt-surface mb-4 p-3">
-  <%= form_with url: admin_communications_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
+<%= form_with url: admin_communications_path, method: :get,
+      class: "wt-surface mb-4 grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-4",
+      data: { controller: "filter-form" } do %>
+  <%# 关键词：输入后点「查找」或回车提交（不做输入即刷新，避免长句搜索频繁请求） %>
+  <div class="min-w-0 sm:col-span-2 xl:col-span-4">
+    <%= label_tag :keyword, "关键词", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <div class="flex gap-2">
+      <%= search_field_tag :keyword, @keyword, placeholder: "搜学员姓名或沟通要点…",
+            class: "input input-sm w-full",
+            data: { action: "search->filter-form#submit" } %>
+      <%= submit_tag "查找", class: "btn btn-sm btn-primary shrink-0" %>
+    </div>
+  </div>
+
+  <div class="min-w-0">
+    <%= label_tag :grade_id, "年级", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= select_tag :grade_id,
           options_for_select([ [ "全部年级", "" ] ] + @grade_options.map { |grade| [ grade.name, grade.id ] }, @grade_id),
-          class: "select select-sm rounded-field", aria: { label: "年级" } %>
+          class: "select select-sm w-full",
+          data: { action: "change->filter-form#submit" } %>
+  </div>
+
+  <div class="min-w-0">
+    <%= label_tag :klass_id, "班级", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= select_tag :klass_id,
           options_for_select([ [ "全部班级", "" ] ] + @klass_options.map { |klass| [ klass.name, klass.id ] }, @klass_id),
-          class: "select select-sm rounded-field", aria: { label: "班级" } %>
+          class: "select select-sm w-full",
+          data: { action: "change->filter-form#submit" } %>
+  </div>
+
+  <div class="min-w-0">
+    <%= label_tag :director_id, "管理人", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= select_tag :director_id,
           options_for_select([ [ "全部管理人", "" ] ] + @director_options, @director_id),
-          class: "select select-sm rounded-field", aria: { label: "管理人" } %>
-    <label class="label cursor-pointer gap-2 rounded-field px-2 text-sm">
-      <%= check_box_tag :only_no_contact, "1", @only_no_contact, class: "checkbox checkbox-sm" %>
-      仅看近 30 天未沟通
-    </label>
-    <%= submit_tag "查找", class: "btn btn-sm btn-primary" %>
-    <% if @grade_id || @klass_id || @director_id || @only_no_contact %>
+          class: "select select-sm w-full",
+          data: { action: "change->filter-form#submit" } %>
+  </div>
+
+  <div class="flex items-end justify-end">
+    <% if @keyword.present? || @grade_id || @klass_id || @director_id || @only_no_contact %>
       <%= link_to "重置", admin_communications_path, class: "btn btn-sm btn-ghost" %>
     <% end %>
-  <% end %>
-</div>
+  </div>
+
+  <div class="flex items-center gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-4">
+    <label class="label cursor-pointer gap-2 text-sm">
+      <%= check_box_tag :only_no_contact, "1", @only_no_contact, class: "checkbox checkbox-sm",
+            data: { action: "change->filter-form#submit" } %>
+      仅看近 30 天未沟通
+    </label>
+    <span class="text-xs text-base-content/50">共 <%= @students.total_count %> 名学员</span>
+  </div>
+<% end %>
 
 <div class="wt-surface overflow-x-auto">
   <table class="table table-sm">
@@ -85,7 +117,7 @@
       collection: @students,
       page_url: ->(page) {
         admin_communications_path(
-          grade_id: @grade_id.presence, klass_id: @klass_id.presence,
+          keyword: @keyword.presence, grade_id: @grade_id.presence, klass_id: @klass_id.presence,
           director_id: @director_id.presence, only_no_contact: @only_no_contact ? "1" : nil,
           per_page: @per_page, page: page
         )

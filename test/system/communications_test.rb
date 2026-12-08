@@ -1,0 +1,56 @@
+require "application_system_test_case"
+
+class CommunicationsTest < ApplicationSystemTestCase
+  setup do
+    sign_in
+    @student = students(:student_7_1)
+    @classmate = students(:student_7_3)
+    [ @student, @classmate ].each do |student|
+      KlassStudent.find_or_create_by!(semester_klass: semester_klasses(:sk_math_2), student:) { |ks| ks.status = "in" }
+    end
+    # 八年级当前学期班级：让年级筛选有可选的对照数据
+    grade_8_klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), grade: grades(:grade_8),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", seq: 1, times: 1
+    )
+    KlassStudent.create!(semester_klass: grade_8_klass, student: students(:student_8_1), status: "in")
+
+    CommunicationNote.create!(
+      student: @student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone", summary: "约定周末补课"
+    )
+    CommunicationNote.create!(
+      student: @classmate, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 2.days.ago, channel: "wechat", summary: "反馈课堂表现"
+    )
+  end
+
+  test "关键词点查找后筛选姓名与沟通要点" do
+    visit admin_communications_path
+
+    fill_in "关键词", with: "补课"
+    click_button "查找"
+
+    assert_text "7_学生1"
+    assert_no_text "7_学生3"
+  end
+
+  test "年级下拉选择后自动提交" do
+    visit admin_communications_path
+
+    select "八年级", from: "年级"
+
+    assert_text "8_学生1"
+    assert_no_text "7_学生1"
+    assert_link "重置"
+  end
+
+  test "仅看近 30 天未沟通勾选后自动提交" do
+    visit admin_communications_path
+
+    check "仅看近 30 天未沟通"
+
+    assert_text "8_学生1"
+    assert_no_text "7_学生1"
+  end
+end

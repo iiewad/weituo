@@ -12,7 +12,7 @@ puts "清空现有数据…"
   ActionText::RichText,
   GradeDirectorAuditLog, GradeDirectorScope, GradeDirectorSyncRun,
   Attendance, Reservation, KlassStudent, Course, SemesterKlass,
-  StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
+  CommunicationNote, StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
   DaySchool, ExamScore, ExamRecord, Exam, Semester,
   UserCampuse, McpCall, McpToken, Session, User,
   Subject, Grade,
@@ -424,6 +424,64 @@ create_exclusion.call(
   reason: "<div>误登记的排除记录，已撤销。</div>"
 )
 
+puts "创建家校沟通记录…"
+# 台账名单是「当前学期在班」学员：给大部分在班学员造 1–3 条记录，
+# 每 4 人留 1 人从未沟通（台账里显示「未沟通」），另给少量退课学员补历史记录演示跨学期时间线。
+communication_templates = [
+  [ "wechat", "微信同步本月出勤与作业完成情况，提醒家长每天检查打卡。" ],
+  [ "phone", "电话回访：学员近期缺勤两次，已确认原因并约定周末补课。" ],
+  [ "meeting", "到校面谈：沟通阶段测评结果与下一阶段学习计划。" ],
+  [ "other", "课后当面沟通，交代本周复习重点与下次课前准备。" ],
+  [ "wechat", "微信反馈课堂表现，家长表示会配合督促课后练习。" ],
+  [ "phone", "电话沟通续报意向，家长希望先看期末成绩再决定。" ]
+]
+
+campuses.each_with_index do |campuse, campus_index|
+  semester = current_semester_by[campuse.id]
+  previous_semester = semesters_by[campuse.id][1]
+  in_class_ids = KlassStudent.active.joins(:semester_klass)
+    .where(semester_klasses: { semester_id: semester.id, campuse_id: campuse.id }, status: "in")
+    .distinct.pluck(:student_id)
+  roster = Student.where(id: in_class_ids).order(:id).to_a
+  managers = campus_index.zero? ? [ admin, user1 ] : [ admin, user2 ]
+  director_grade_id = campus_index.zero? ? grades_by[campuse.id].first.id : nil
+
+  roster.each_with_index do |student, index|
+    next if index % 4 == 3
+
+    (1 + (index % 3)).times do |note_index|
+      channel, summary = communication_templates[(index + note_index) % communication_templates.size]
+      days_ago = index % 3 == 2 ? rng.rand(40..90) : rng.rand(0..25)
+      happened_at = days_ago.days.ago.change(min: rng.rand(0..59))
+      author = if director_grade_id && student.grade_id == director_grade_id && note_index.zero?
+        director
+      else
+        managers[(index + note_index) % managers.size]
+      end
+
+      CommunicationNote.create!(
+        student:, campuse:, author:, happened_at:, channel:, summary:,
+        semester: days_ago > 30 ? previous_semester : semester,
+        guardian: student.guardians.order(:id).first
+      )
+    end
+  end
+
+  # 退课学员的历史记录：不在台账名单里，但能从学员列表的「沟通」抽屉进入时间线查看
+  leaver_ids = KlassStudent.active.joins(:semester_klass)
+    .where(semester_klasses: { semester_id: semester.id, campuse_id: campuse.id }, status: "out")
+    .distinct.pluck(:student_id)
+  Student.where(id: leaver_ids).order(:id).first(3).each_with_index do |student, index|
+    channel, summary = communication_templates[(index + 2) % communication_templates.size]
+    CommunicationNote.create!(
+      student:, campuse:, author: managers[index % managers.size],
+      happened_at: rng.rand(45..80).days.ago, channel:,
+      summary: "退课前沟通：#{summary}", semester: previous_semester,
+      guardian: student.guardians.order(:id).first
+    )
+  end
+end
+
 puts <<~SUMMARY
   种子数据已生成：
     学校 #{School.count} 所 / 校区 #{Campuse.count} 个 / 学期 #{Semester.count} 个
@@ -432,6 +490,7 @@ puts <<~SUMMARY
     班级 #{SemesterKlass.count} 个 / 课次 #{Course.count} 节 / 考勤 #{Attendance.count} 条
     预留 #{Reservation.count} 条（当前学期 #{current_count} 条、已生成 #{current_generated} 条；下学期 #{next_count} 条、已生成 #{next_generated} 条）
     特殊学员排除 #{StudentExclusion.count} 条（已通过 #{StudentExclusion.approved.count} 条 · 待审批 #{StudentExclusion.pending.count} 条）
+    家校沟通记录 #{CommunicationNote.count} 条（近 30 天 #{CommunicationNote.where("happened_at >= ?", 30.days.ago).count} 条）
   账号：admin、user1、user2、user3、director（密码 password）；pending 为未授权账号。
-  提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)} 的预留，在顶栏切换学期后可查看并生成班级；排除审核页可体验发起、审批与撤销。
+  提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)} 的预留，在顶栏切换学期后可查看并生成班级；排除审核页可体验发起、审批与撤销；沟通台账可按「仅看近 30 天未沟通」筛出待回访学员。
 SUMMARY
