@@ -110,25 +110,31 @@ class Student < ApplicationRecord
       .exists?
   end
 
-  # 转入时把目标班入班课次（before_seq）之前、已开课的课次标记为「转入」，表示这些课次学员尚未
-  # 转入本班、未在本班就读；源班的真实考勤保留在源班，不再复制到目标班。
-  # 已有真实考勤的行保留；曾被转出覆盖的行（正常 / 缺课 / 请假等）按转出前的快照恢复，
-  # 只有没有真实考勤的缺口 / 退课 / 转出行才改为「转入」。
+  # 转入时对齐目标班课次：入班课次之前的已开课次标记为「转入」（表示这些课次学员尚未
+  # 转入本班、未在本班就读）；入班课次及之后保留真实考勤。两类都会恢复此前转出覆盖的真实考勤
+  # （status_before_transfer 快照），所以反向转回原班时原班真实考勤不会因为曾被标「转出」而丢失。
   def mark_transferred_in_attendances(to_klass, before_seq:)
     to_ks = to_klass.klass_students.find_by(student_id: id)
     return if to_ks.blank?
 
-    to_klass.courses.where("seq < ?", before_seq).find_each do |course|
+    to_klass.courses.find_each do |course|
       next unless course.started?
 
       row = course.attendances.find_or_initialize_by(klass_student_id: to_ks.id)
-      next if row.persisted? && !row.status.in?(%w[quit transfer])
-
       previous = row.persisted? ? row.status_before_transfer : nil
-      if previous.present? && Attendance::RESTORABLE_BEFORE_TRANSFER.include?(previous)
+      restorable = previous.present? && Attendance::RESTORABLE_BEFORE_TRANSFER.include?(previous)
+
+      if course.seq < before_seq
+        next if row.persisted? && !row.transfer? && !row.quit?
+
+        if restorable
+          row.update!(status: previous, status_before_transfer: nil)
+        else
+          row.update!(status: "transfer_in")
+        end
+      elsif restorable && row.transfer?
+        # 入班课次及之后的转出点（原班真实上过的课次）按快照恢复
         row.update!(status: previous, status_before_transfer: nil)
-      else
-        row.update!(status: "transfer_in")
       end
     end
   end

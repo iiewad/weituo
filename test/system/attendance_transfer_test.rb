@@ -35,17 +35,20 @@ class AttendanceTransferTest < ApplicationSystemTestCase
     click_button "确认转出"
 
     assert_text "已将"
-    # 源班该课次是真实考勤，转出后保留原状态，转出点记在 transfer_target_klass_id
-    assert_equal "normal", attendance.reload.status
+    # 源班该课次本身记为「转出」，被覆盖的真实考勤留在快照，转出目标记在 transfer_target_klass_id
+    assert_equal "transfer", attendance.reload.status
+    assert_equal "normal", attendance.status_before_transfer
     assert_equal target.id, attendance.reload.transfer_target_klass_id
     assert_equal "transfer", klass_students(:ks_2).reload.status
     target_ks = target.klass_students.find_by!(student_id: students(:student_7_1).id)
-    assert_equal "transfer_in", target_first.attendances.find_by!(klass_student_id: target_ks.id).status
+    # 源班第 1 课转出：目标班也从第 1 课起上课，没有「转入」行
+    assert_equal 1, target_ks.transfer_in_seq
+    assert_equal "normal", target_first.attendances.find_by!(klass_student_id: target_ks.id).status
 
-    # 目标班页面：入班前课次格显示「入」
+    # 目标班页面：入班课次起正常显示
     visit admin_semester_klass_path(target)
     within(find("tr#klass_student_#{target_ks.id}")) do
-      assert_selector "[data-attendance-card-target='trigger']", text: "入"
+      assert_selector "[data-attendance-card-target='trigger']", text: "√"
     end
   end
 

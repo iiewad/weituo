@@ -793,7 +793,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     put transfer_batch_admin_semester_klass_klass_students_path(sk),
       params: { ids: [ ks.id ], course_id: course.id, target_semester_klass_id: target.id }
 
-    assert_equal "normal", attendance.reload.status
+    # 转出课次本身记为「转出」，转出目标记录在其中
+    assert_equal "transfer", attendance.reload.status
     assert_equal target.id, attendance.transfer_target_klass_id
 
     get admin_semester_klass_path(sk)

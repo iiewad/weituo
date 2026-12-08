@@ -277,7 +277,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_nil attendance.reload.marked_by
   end
 
-  test "transfer preserves source attendance and enrolls the student in the target class" do
+  test "transfer marks the source lesson as transfer and enrolls the student in the target class" do
     attendance = prepared_attendance
     target = semester_klasses(:sk_math_3)
 
@@ -287,13 +287,14 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     )
 
     assert_redirected_to admin_semester_klass_path(attendance.course.semester_klass)
-    assert_equal "normal", attendance.reload.status
+    # 源班转出课次本身记为「转出」，被覆盖的真实考勤留在快照里供反向转回恢复
+    assert_equal "transfer", attendance.reload.status
     assert_equal target.id, attendance.transfer_target_klass_id
     assert_equal "transfer", klass_students(:ks_2).reload.status
     assert target.klass_students.exists?(student_id: students(:student_7_1).id)
   end
 
-  test "transfer marks earlier started target courses as transfer_in and keeps source attendance in the source" do
+  test "transfer aligns the entry course and marks earlier started target courses as transfer_in" do
     source = semester_klasses(:sk_math_2)
     source.courses.order(:seq).limit(3).each(&:start!)
     ks = klass_students(:ks_2)
@@ -311,22 +312,48 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_semester_klass_path(source)
     target_ks = target.klass_students.find_by!(student_id: ks.student_id)
-    # 目标班入班前已开课次统一标记「转入」，不再沿用源班考勤
+    # 目标班入班课次之前已开课次统一标记「转入」，不再沿用源班考勤
     assert_equal "transfer_in", target.courses.find_by!(seq: 1).attendances.find_by!(klass_student_id: target_ks.id).status
     assert_equal "transfer_in", target.courses.find_by!(seq: 2).attendances.find_by!(klass_student_id: target_ks.id).status
     assert_nil target.courses.find_by!(seq: 3).attendances.find_by(klass_student_id: target_ks.id)
-    # 源班真实考勤原样保留在源班
+    # 源班真实考勤原样保留：转出课次之前的课次不变，转出课次本身记为「转出」
     assert_equal "personal_leave", source.courses.find_by!(seq: 1).attendances.find_by!(klass_student_id: ks.id).status
     assert_equal "absent", source.courses.find_by!(seq: 2).attendances.find_by!(klass_student_id: ks.id).status
-    # 转入来源与入班课次记录在目标班报名上：入班课次按源班转出课次（第 3 课）对齐为第 4 课
+    assert_equal "transfer", transfer_attendance.reload.status
+    # 转入来源与入班课次记录在目标班报名上：入班课次按源班转出课次（第 3 课）同序号对齐为第 3 课
     assert_equal source, target_ks.reload.transfer_source_klass
-    assert_equal 4, target_ks.transfer_in_seq
+    assert_equal 3, target_ks.transfer_in_seq
 
     # 入班前的课次后补开课时标记「转入」，入班课次起正常出勤
     target.courses.find_by!(seq: 3).start!
-    assert_equal "transfer_in", target.courses.find_by!(seq: 3).attendances.find_by!(klass_student_id: target_ks.id).status
+    assert_equal "normal", target.courses.find_by!(seq: 3).attendances.find_by!(klass_student_id: target_ks.id).status
     target.courses.find_by!(seq: 4).start!
     assert_equal "normal", target.courses.find_by!(seq: 4).attendances.find_by!(klass_student_id: target_ks.id).status
+  end
+
+  test "transferring out on lesson 4 shows transfer in the source and transfer_in only before lesson 4 in the target" do
+    source = semester_klasses(:sk_math_2)
+    source.courses.order(:seq).limit(5).each(&:start!)
+    ks = klass_students(:ks_2)
+    source_row_4 = source.courses.find_by!(seq: 4).attendances.find_by!(klass_student_id: ks.id)
+    target = semester_klasses(:sk_math_3)
+    target.courses.order(:seq).limit(5).each(&:start!)
+
+    transfer_to(source_row_4, target)
+
+    # 源班第 4 课本身记为「转出」
+    assert_equal "transfer", source_row_4.reload.status
+    # 目标班入班课次同序号对齐为第 4 课：第 1-3 课「转入」，第 4 课起正常
+    target_ks = target.klass_students.find_by!(student_id: ks.student_id)
+    assert_equal 4, target_ks.transfer_in_seq
+    (1..3).each do |seq|
+      row = target.courses.find_by!(seq: seq).attendances.find_by!(klass_student_id: target_ks.id)
+      assert_equal "transfer_in", row.status, "目标班第 #{seq} 课应为转入"
+    end
+    (4..5).each do |seq|
+      row = target.courses.find_by!(seq: seq).attendances.find_by!(klass_student_id: target_ks.id)
+      assert_equal "normal", row.status, "目标班第 #{seq} 课应正常出勤"
+    end
   end
 
   test "transfer into a fresh class marks later-started courses before the entry as transfer_in" do
@@ -336,17 +363,17 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     transfer_attendance = source.courses.find_by!(seq: 3).attendances.find_by!(klass_student_id: ks.id)
     target = semester_klasses(:sk_math_3)
 
-    # 先转入全新目标班（入班课次按源班转出课次对齐为第 4 课），再批量补开第 1-5 课
+    # 先转入全新目标班（入班课次按源班转出课次同序号对齐为第 3 课），再批量补开第 1-5 课
     transfer_to(transfer_attendance, target)
     target_ks = target.klass_students.find_by!(student_id: ks.student_id)
-    assert_equal 4, target_ks.transfer_in_seq
+    assert_equal 3, target_ks.transfer_in_seq
 
     target.courses.order(:seq).limit(5).each(&:start!)
-    (1..3).each do |seq|
+    (1..2).each do |seq|
       row = target.courses.find_by!(seq: seq).attendances.find_by!(klass_student_id: target_ks.id)
       assert_equal "transfer_in", row.status, "第 #{seq} 课应为转入"
     end
-    (4..5).each do |seq|
+    (3..5).each do |seq|
       row = target.courses.find_by!(seq: seq).attendances.find_by!(klass_student_id: target_ks.id)
       assert_equal "normal", row.status, "第 #{seq} 课应正常出勤"
     end
@@ -363,12 +390,13 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     )
 
     assert_redirected_to admin_semester_klass_path(attendance.course.semester_klass)
-    assert_equal "normal", attendance.reload.status
+    assert_equal "transfer", attendance.reload.status
     assert_equal "transfer", klass_students(:ks_2).reload.status
     target_ks = target.klass_students.find_by!(student_id: students(:student_7_1).id)
     assert_equal target.id, attendance.transfer_target_klass_id
-    assert_equal 2, target_ks.transfer_in_seq
-    assert_equal "transfer_in", target.courses.find_by!(seq: 1).attendances.find_by!(klass_student_id: target_ks.id).status
+    # 源班第 1 课转出，目标班也从第 1 课起算，第 1 课起正常出勤
+    assert_equal 1, target_ks.transfer_in_seq
+    assert_equal "normal", target.courses.find_by!(seq: 1).attendances.find_by!(klass_student_id: target_ks.id).status
     assert_equal "normal", target.courses.find_by!(seq: 2).attendances.find_by!(klass_student_id: target_ks.id).status
   end
 
@@ -440,11 +468,12 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_semester_klass_path(class_b)
     assert_equal "in", ks.reload.status
-    # 原班转出前是真实考勤，转回时恢复原状态，不改成「转入」
+    # 原班 A 第 1 课曾转出，转回时按快照恢复为真实考勤
     assert_equal "normal", a_transfer_row.reload.status
     assert_equal "transfer", b_ks.reload.status
-    # B 班第 2 课是真实出勤，转回时不覆盖
-    assert_equal "normal", b_transfer_row.reload.status
+    # B 班第 2 课是转出点，本身记为「转出」，快照保留真实出勤供再次转回
+    assert_equal "transfer", b_transfer_row.reload.status
+    assert_equal "normal", b_transfer_row.status_before_transfer
     assert_equal class_a.id, b_transfer_row.transfer_target_klass_id
   end
 
@@ -457,20 +486,22 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     a_first.start!
     transfer_to(a_first.attendances.find_by!(klass_student_id: ks.id), class_b)
 
-    # B 班入班课次对齐为第 2 课：第 1 课后补开课标记「转入」，第 2 课起正常出勤
+    # B 班入班课次与源班转出课次同序号对齐为第 1 课：第 1 课起正常出勤
     b_first = class_b.courses.find_by!(seq: 1)
     b_second = class_b.courses.find_by!(seq: 2)
     [ b_first, b_second ].each(&:start!)
     b_ks = class_b.klass_students.find_by!(student_id: ks.student_id)
-    assert_equal "transfer_in", b_first.attendances.find_by!(klass_student_id: b_ks.id).status
+    assert_equal 1, b_ks.transfer_in_seq
+    assert_equal "normal", b_first.attendances.find_by!(klass_student_id: b_ks.id).status
     transfer_to(b_second.attendances.find_by!(klass_student_id: b_ks.id), class_a)
     assert_equal "in", ks.reload.status
 
-    # 回到 A 班入班课次对齐为第 3 课：第 2 课后补开课标记「转入」，第 3 课起正常出勤
+    # 回到 A 班入班课次对齐为第 2 课：A 第 1 课是转出点，按快照恢复为正常出勤
     a_second = class_a.courses.find_by!(seq: 2)
     a_third = class_a.courses.find_by!(seq: 3)
     [ a_second, a_third ].each(&:start!)
-    assert_equal "transfer_in", a_second.attendances.find_by!(klass_student_id: ks.id).status
+    assert_equal "normal", a_first.attendances.find_by!(klass_student_id: ks.id).status
+    assert_equal "normal", a_second.attendances.find_by!(klass_student_id: ks.id).status
     transfer_to(a_third.attendances.find_by!(klass_student_id: ks.id), class_b)
 
     assert_equal "transfer", ks.reload.status
@@ -490,7 +521,9 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     a_second_row = a_second.attendances.find_by!(klass_student_id: ks.id)
 
     transfer_to(a_second_row, class_b)
-    assert_equal "normal", a_second_row.reload.status
+    # 转出点本身记为「转出」，真实状态留在快照
+    assert_equal "transfer", a_second_row.reload.status
+    assert_equal "normal", a_second_row.status_before_transfer
     assert_equal "sick_leave", a_first_row.reload.status
 
     b_first = class_b.courses.find_by!(seq: 1)
@@ -498,11 +531,12 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     b_third = class_b.courses.find_by!(seq: 3)
     [ b_first, b_second, b_third ].each(&:start!)
     b_ks = class_b.klass_students.find_by!(student_id: ks.student_id)
-    # B 班入班课次对齐为第 3 课：第 1、2 课后补开课标记「转入」，第 3 课起正常出勤
+    # B 班入班课次对齐为第 2 课：第 1 课标记「转入」，第 2 课起正常出勤
     assert_equal "transfer_in", b_first.attendances.find_by!(klass_student_id: b_ks.id).status
+    assert_equal "normal", b_second.attendances.find_by!(klass_student_id: b_ks.id).status
     b_third.attendances.find_by!(klass_student_id: b_ks.id).mark_absent!
 
-    # 从 B 第 3 课转回 A：入班课次对齐为第 4 课，A 第 1、2 课是入班前已开课次，标记「转入（来自 B）」
+    # 从 B 第 3 课转回 A：入班课次对齐为第 3 课，A 第 1、2 课是入班前已开课次
     transfer_to(b_third.attendances.find_by!(klass_student_id: b_ks.id), class_a)
 
     # A 第 1 课的真实考勤（病假）原样保留，A 第 2 课按转出前的快照恢复为正常
@@ -510,7 +544,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "normal", a_second_row.reload.status
     assert_equal "in", ks.reload.status
     assert_equal class_b, ks.reload.transfer_source_klass
-    assert_equal 4, ks.transfer_in_seq
+    assert_equal 3, ks.transfer_in_seq
   end
 
   test "transfer rejects a class where the student already quit" do

@@ -69,7 +69,7 @@ class Attendance < ApplicationRecord
       after do
         # 记录被转出覆盖前的真实考勤，反向转回原班时用来恢复
         previous = status_before_last_save
-        update_column(:status_before_transfer, previous) if previous.present? && previous != "transfer"
+        update_column(:status_before_transfer, previous) if Attendance::RESTORABLE_BEFORE_TRANSFER.include?(previous)
 
         # 报名可能已归档（历史数据 / 并发移出），取不到时不阻塞考勤级联
         ks = KlassStudent.active.find_by(
