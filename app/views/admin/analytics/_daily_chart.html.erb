@@ -1,0 +1,20 @@
+<div class="wt-surface mb-4 p-4">
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="text-sm font-semibold">每日访问趋势</h2>
+    <span class="text-xs text-base-content/40">峰值 <%= @max_daily %> 次 / 天</span>
+  </div>
+  <div class="mt-4 flex h-28 items-end gap-0.5 overflow-x-auto pb-1">
+    <% @daily_series.each_with_index do |(date, count), _index| %>
+      <% height = [ (@max_daily.zero? ? 2 : (count.to_f * 64 / @max_daily).round), 2 ].max %>
+      <div class="group flex min-w-2 flex-1 flex-col items-center justify-end gap-1"
+           title="<%= date %>：<%= count %> 次">
+        <span class="text-[9px] leading-none text-base-content/50"><%= count.positive? ? count : "" %></span>
+        <span class="block w-full rounded-t bg-primary/70 transition-colors group-hover:bg-primary"
+              style="height: <%= height %>px"></span>
+        <span class="text-[9px] leading-none text-base-content/40">
+          <%= date.day == 1 || date.wday == 1 ? date.strftime("%m-%d") : "" %>
+        </span>
+      </div>
+    <% end %>
+  </div>
+</div>

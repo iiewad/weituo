@@ -1,0 +1,51 @@
+<div class="mb-4 grid gap-3 lg:grid-cols-2">
+  <div class="wt-surface p-4">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-sm font-semibold">访问最多账号</h2>
+      <span class="text-xs text-base-content/40">按访问次数排序 · 前 10 名</span>
+    </div>
+    <% if @top_users.any? %>
+      <% max_count = @top_users.map(&:last).max.to_i %>
+      <ul class="mt-3 space-y-3">
+        <% @top_users.each.with_index(1) do |(user, count), index| %>
+          <li class="flex items-center gap-3">
+            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold <%= index <= 3 ? "bg-primary/15 text-primary" : "bg-base-200 text-base-content/50" %>"><%= index %></span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2 text-sm">
+                <span class="truncate font-medium"><%= user.name %></span>
+                <span class="shrink-0 text-xs text-base-content/50"><%= count %> 次</span>
+              </div>
+              <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-base-200">
+                <span class="block h-1.5 rounded-full bg-primary" style="width: <%= (count * 100.0 / max_count).round %>%"></span>
+              </div>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p class="py-10 text-center text-xs text-base-content/40">暂无访问记录</p>
+    <% end %>
+  </div>
+
+  <div class="wt-surface p-4">
+    <h2 class="text-sm font-semibold">事件分布</h2>
+    <% if @event_counts.any? %>
+      <% max_count = @event_counts.map(&:last).max.to_i %>
+      <ul class="mt-3 space-y-3">
+        <% @event_counts.each do |name, count| %>
+          <li>
+            <div class="flex items-center justify-between gap-2 text-sm">
+              <span class="badge badge-ghost badge-sm"><%= name %></span>
+              <span class="text-xs text-base-content/50"><%= count %> 次</span>
+            </div>
+            <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-base-200">
+              <span class="block h-1.5 rounded-full bg-secondary" style="width: <%= (count * 100.0 / max_count).round %>%"></span>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <p class="py-10 text-center text-xs text-base-content/40">暂无业务事件</p>
+    <% end %>
+  </div>
+</div>

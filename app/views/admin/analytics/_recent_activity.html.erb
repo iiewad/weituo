@@ -1,0 +1,66 @@
+<%# locals: visits_page_url:, events_page_url: %>
+
+<div class="wt-surface overflow-hidden">
+  <div class="border-b border-base-200 px-4 py-3 text-sm font-semibold">最近访问</div>
+  <% if @recent_visits.any? %>
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+          <tr><th>时间</th><th>账号</th><th>浏览器</th><th>设备</th></tr>
+        </thead>
+        <tbody>
+          <% @recent_visits.each do |visit| %>
+            <tr class="hover:bg-base-200/40">
+              <td class="whitespace-nowrap text-xs text-base-content/60"><%= beijing_time(visit.started_at) %></td>
+              <td class="whitespace-nowrap"><%= visit.user&.name || "未登录" %></td>
+              <td class="whitespace-nowrap text-xs text-base-content/70"><%= visit.browser.presence || "—" %></td>
+              <td class="whitespace-nowrap text-xs text-base-content/70"><%= visit.device_type.presence || "—" %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% else %>
+    <p class="py-10 text-center text-xs text-base-content/40">暂无符合条件的访问记录</p>
+  <% end %>
+</div>
+<%= render "admin/shared/pagination", collection: @recent_visits,
+      page_url: visits_page_url, aria_label: "最近访问分页" %>
+
+<div class="wt-surface mt-4 overflow-hidden">
+  <div class="border-b border-base-200 px-4 py-3 text-sm font-semibold">最近业务事件</div>
+  <% if @recent_events.any? %>
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+          <tr><th>时间</th><th>账号</th><th>事件</th><th>属性</th></tr>
+        </thead>
+        <tbody>
+          <% @recent_events.each do |event| %>
+            <% props = event.properties.is_a?(Hash) ? event.properties : {} %>
+            <tr class="hover:bg-base-200/40">
+              <td class="whitespace-nowrap text-xs text-base-content/60"><%= beijing_time(event.time) %></td>
+              <td class="whitespace-nowrap"><%= event.user&.name || "—" %></td>
+              <td class="whitespace-nowrap"><span class="badge badge-ghost badge-sm"><%= event.name %></span></td>
+              <td class="max-w-80" title="<%= event.properties.to_json %>">
+                <% if props.any? %>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <% props.first(3).each do |key, value| %>
+                      <span class="badge badge-ghost badge-xs whitespace-nowrap"><%= key %>: <%= value %></span>
+                    <% end %>
+                  </div>
+                <% else %>
+                  <span class="text-xs text-base-content/40">—</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% else %>
+    <p class="py-10 text-center text-xs text-base-content/40">暂无符合条件的业务事件</p>
+  <% end %>
+</div>
+<%= render "admin/shared/pagination", collection: @recent_events,
+      page_url: events_page_url, aria_label: "最近业务事件分页" %>

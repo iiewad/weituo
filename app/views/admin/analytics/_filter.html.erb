@@ -1,0 +1,30 @@
+<div class="wt-surface mb-4 p-3">
+  <%= form_with url: admin_analytics_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
+    <div>
+      <%= label_tag :days, "时间范围", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= select_tag :days,
+            options_for_select([ [ "近 7 天", 7 ], [ "近 30 天", 30 ], [ "近 90 天", 90 ] ], @days),
+            class: "select select-sm w-full max-w-32 rounded-field",
+            onchange: "this.form.requestSubmit()" %>
+    </div>
+    <div>
+      <%= label_tag :user_id, "账号", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= select_tag :user_id,
+            options_for_select(@users.map { |user| [ user.name, user.id ] }, @user&.id),
+            include_blank: "全部账号",
+            class: "select select-sm w-full max-w-40 rounded-field",
+            onchange: "this.form.requestSubmit()" %>
+    </div>
+    <div>
+      <%= label_tag :event_name, "业务事件", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= select_tag :event_name,
+            options_for_select(@event_names.map { |name| [ name, name ] }, @event_name),
+            include_blank: "全部事件",
+            class: "select select-sm w-full max-w-40 rounded-field",
+            onchange: "this.form.requestSubmit()" %>
+    </div>
+    <% if @user || @event_name.present? || @days != 30 %>
+      <%= link_to "重置", admin_analytics_path, class: "btn btn-xs btn-ghost" %>
+    <% end %>
+  <% end %>
+</div>

@@ -1,0 +1,17 @@
+<div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  <% cards = [
+       { label: "访问次数", value: @visit_count, unit: "次", footnote: "近 #{@days} 天" },
+       { label: "独立访客", value: @visitor_count, unit: "个", footnote: "按浏览器访客标识去重" },
+       { label: "识别账号", value: @identified_user_count, unit: "人", footnote: "已关联登录账号" },
+       { label: "业务事件", value: @event_count, unit: "个", footnote: "登录、教务与导出操作" }
+     ] %>
+  <% cards.each do |card| %>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50"><%= card[:label] %></p>
+      <p class="mt-1 text-2xl font-semibold">
+        <%= card[:value] %><span class="ml-1 text-sm font-normal text-base-content/50"><%= card[:unit] %></span>
+      </p>
+      <p class="mt-1 text-xs text-base-content/40"><%= card[:footnote] %></p>
+    </div>
+  <% end %>
+</div>
