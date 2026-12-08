@@ -100,11 +100,11 @@
                       title="把所选学员从本学期预留统计中排除，不影响考勤与预留表"
                       disabled>排除预留统计</button>
             <% end %>
-            <% if access.admin? %>
-              <%# 管理员数据修正入口：连同考勤彻底删除报名，仅用于纠正错误报名 %>
+            <% if access.owns_klass?(@sk) %>
+              <%# 管理员 / 经理 / 班级负责人的数据修正入口：连同考勤彻底删除报名，仅用于纠正错误报名 %>
               <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
                       data-attendance-select-target="purgeButton" data-action="attendance-select#openPurge"
-                      title="仅管理员：永久删除所选学员在本班的报名与考勤，不可恢复"
+                      title="永久删除所选学员在本班的报名与考勤，不可恢复"
                       disabled>硬删除</button>
             <% end %>
           </div>
@@ -280,7 +280,7 @@
 <%= render "admin/semester_klasses/reserve_modal" %>
 <%= render "admin/semester_klasses/remove_modal" %>
 <%= render "admin/semester_klasses/quit_modal" %>
-<%= render "admin/semester_klasses/purge_modal" if access.admin? %>
+<%= render "admin/semester_klasses/purge_modal" if access.owns_klass?(@sk) %>
 <%= render "admin/semester_klasses/exclusion_drawer" if exclusion_available %>
 <%= render "admin/semester_klasses/makeup_modal" %>
 <%= render "admin/semester_klasses/course_date_modal" %>

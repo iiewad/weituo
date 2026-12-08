@@ -138,17 +138,47 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "已硬删除 1 名学员", flash[:notice]
   end
 
-  test "purge_batch is limited to admins" do
-    sign_in_as users(:two)
+  test "purge_batch is open to managers" do
+    manager = create_grade7_manager
+    sign_in_as manager
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)
+
+    assert_difference -> { KlassStudent.unscoped.count }, -1 do
+      delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已硬删除 1 名学员", flash[:notice]
+  end
+
+  test "purge_batch lets a grade director delete students of a class they own" do
+    director = create_grade7_director
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: director)
+    ks = klass_students(:ks_2)
+    sign_in_as director
+
+    assert_difference -> { KlassStudent.unscoped.count }, -1 do
+      delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
+    end
+
+    assert_match "已硬删除 1 名学员", flash[:notice]
+  end
+
+  test "purge_batch is denied for a grade director who does not own the class" do
+    director = create_grade7_director
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: users(:one))
+    ks = klass_students(:ks_2)
+    sign_in_as director
 
     assert_no_difference -> { KlassStudent.unscoped.count } do
       delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
     end
 
-    assert_redirected_to root_path
-    assert_match "只有超级管理员可以执行此操作", flash[:alert]
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "只能硬删除自己负责的班级的学员", flash[:alert]
   end
 
   test "quit_batch quits the selected students from the chosen course" do
@@ -272,4 +302,23 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "跳过 1 名状态不符的学员", flash[:notice]
     assert_equal "in", ks.reload.status
   end
+
+  private
+    def create_grade7_manager
+      user = User.create!(name: "硬删除经理#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "manager",
+        grade_ids: [ grades(:grade_7).id ]
+      )
+      user
+    end
+
+    def create_grade7_director
+      user = User.create!(name: "硬删除主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+      )
+      user
+    end
 end

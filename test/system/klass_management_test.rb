@@ -130,8 +130,34 @@ class KlassManagementTest < ApplicationSystemTestCase
     assert_nil KlassStudent.find_by(id: ks.id)
   end
 
-  test "非管理员看不到硬删除入口" do
-    sign_in(name: "user2")
+  test "管理员能看到硬删除入口" do
+    sign_in
+    visit admin_semester_klass_path(semester_klasses(:sk_math_2))
+
+    assert_selector "button[data-attendance-select-target='purgeButton']"
+  end
+
+  test "授权年级内的经理也能看到硬删除入口" do
+    manager = User.create!(name: "硬删除经理#{SecureRandom.hex(4)}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    sign_in(name: manager.name)
+
+    visit admin_semester_klass_path(semester_klasses(:sk_math_2))
+
+    assert_selector "button[data-attendance-select-target='purgeButton']"
+  end
+
+  test "不负责该班级的年级主任看不到硬删除入口" do
+    director = User.create!(name: "系统测试主任#{SecureRandom.hex(4)}", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sign_in(name: director.name)
+
     visit admin_semester_klass_path(semester_klasses(:sk_math_2))
 
     assert_no_selector "button[data-attendance-select-target='purgeButton']"

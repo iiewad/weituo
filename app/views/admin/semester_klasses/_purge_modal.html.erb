@@ -12,7 +12,7 @@
       <div class="flex flex-wrap gap-1" data-attendance-select-target="purgeList"
            data-input-name="ids[]" data-value-key="ks"></div>
       <p class="rounded-box border border-error/30 bg-error/5 p-2 text-[11px] leading-snug text-error">
-        仅限管理员纠正错误报名：将永久删除所选学员在本班的报名记录及该报名的全部考勤，无法恢复；学员档案与其他班级不受影响。日常调整名单请使用「退课」或「转出」。
+        仅用于纠正错误报名：将永久删除所选学员在本班的报名记录及该报名的全部考勤，无法恢复；学员档案与其他班级不受影响。日常调整名单请使用「退课」或「转出」。
       </p>
       <%= form.submit "确认硬删除", class: "btn btn-error w-full", disabled: true, data: { attendance_select_target: "purgeSubmit" } %>
     <% end %>

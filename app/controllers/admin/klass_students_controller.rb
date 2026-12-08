@@ -1,9 +1,7 @@
 class Admin::KlassStudentsController < AdminController
   include KlassTransferTargets
 
-  # 硬删除是管理员 / 超管的数据修正入口，普通移出只做归档
-  before_action :require_admin, only: :purge_batch
-
+  # 普通移出只做归档；硬删除是管理员 / 经理 / 班级负责人的数据修正入口
   def destroy
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     return if removal_blocked?
@@ -26,9 +24,15 @@ class Admin::KlassStudentsController < AdminController
     redirect_to admin_semester_klass_path(@sk), notice: "已移出 #{klass_students.size} 名学员，历史考勤已保留"
   end
 
-  # 管理员硬删除：连同考勤彻底删除报名记录（含已移出 / 已转出），不可恢复
+  # 硬删除：连同考勤彻底删除报名记录（含已移出 / 已转出），不可恢复。
+  # 管理员 / 经理可删授权年级内的班级；年级主任只能删自己负责的班级（与删除班级同口径）
   def purge_batch
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    unless access.owns_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "只能硬删除自己负责的班级的学员"
+      return
+    end
+
     klass_students = @sk.all_klass_students.where(id: params[:ids]).to_a
     if klass_students.empty?
       redirect_to admin_semester_klass_path(@sk), alert: "请选择要硬删除的学员"
