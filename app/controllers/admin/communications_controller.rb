@@ -1,0 +1,150 @@
+class Admin::CommunicationsController < AdminController
+  PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ]
+  DEFAULT_PER_PAGE = 30
+  RECENT_DAYS = 30
+
+  before_action -> { require_capability!(:view_communication_ledger, message: "无权限访问该页面") }
+
+  def index
+    @grade_id = params[:grade_id].presence
+    @klass_id = params[:klass_id].presence
+    @director_id = params[:director_id].presence
+    @only_no_contact = params[:only_no_contact].present?
+    @per_page = per_page_param
+
+    load_grade_options
+    load_klass_options
+    load_director_options
+
+    @students = filtered_students.page(params[:page]).per(@per_page)
+    load_stats
+    load_last_notes(@students)
+    @managers = GradeDirectorAssignment.for_students(
+      @students.map(&:id), campuse: Current.campuse, semester: Current.semester
+    )
+  end
+
+  def timeline
+    @student = visible_students.find(params[:student_id])
+    @notes = @student.communication_notes.recent.includes(:author, :guardian)
+    @note = CommunicationNote.new(student: @student, happened_at: Time.current)
+    @guardians = @student.guardians.order(:id)
+    @managers = GradeDirectorAssignment.for_students(
+      [ @student.id ], campuse: Current.campuse, semester: Current.semester
+    )
+  end
+
+  def create
+    @student = visible_students.find(params[:communication_note][:student_id])
+    @note = CommunicationNote.new(note_params)
+    @note.campuse = Current.campuse
+    @note.semester = Current.semester
+    @note.author = Current.user
+
+    if @note.save
+      redirect_to admin_communication_timeline_path(@student), notice: "已添加沟通记录"
+    else
+      redirect_to admin_communication_timeline_path(@student), alert: "保存失败，#{@note.errors.full_messages.join("；")}"
+    end
+  end
+
+  def destroy
+    note = visible_notes.find(params[:id])
+    raise ActiveRecord::RecordNotFound unless note.author_id == Current.user.id || access.admin? || access.manager?
+
+    note.destroy!
+    redirect_to admin_communication_timeline_path(note.student_id), notice: "已删除沟通记录"
+  end
+
+  private
+    # 时间线与增删按「当前校区 + 授权年级」取学员：沟通记录跨学期保留，
+    # 退课 / 未入班 / 已删除的学员也要能查看与补录（与学员列表的沟通抽屉同口径）。
+    def visible_students
+      access.editable_students(Student)
+    end
+
+    # 台账名单 = 当前校区 + 当前学期在班 + 授权年级，排除学员不剔除
+    def roster_students
+      return Student.none unless Current.semester
+
+      in_current_semester = KlassStudent.active
+        .joins(:semester_klass)
+        .where(semester_klasses: { semester_id: Current.semester.id, campuse_id: Current.campuse.id }, status: "in")
+        .select(:student_id)
+
+      access.editable_students(Student).active.where(id: in_current_semester)
+    end
+
+    def visible_notes
+      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: visible_students.select(:id))
+    end
+
+    def filtered_students
+      scope = roster_students.includes(:grade, :campuse)
+      scope = scope.where(grade_id: @grade_id) if @grade_id
+      scope = scope.where(id: klass_student_ids) if @klass_id
+      scope = scope.where(id: managed_student_ids) if @director_id
+      scope = scope.where.not(id: contacted_recently_ids) if @only_no_contact
+      scope.order(:name, :name_seq, :id)
+    end
+
+    def klass_student_ids
+      SemesterKlass.where(id: @klass_id, semester_id: Current.semester.id).joins(:klass_students)
+        .merge(KlassStudent.active.where(status: "in")).select(:student_id)
+    end
+
+    def managed_student_ids
+      GradeDirectorAssignment.for_students(
+        roster_students.ids, campuse: Current.campuse, semester: Current.semester
+      ).select { |_student_id, director| director.id == @director_id.to_i }.keys
+    end
+
+    def contacted_recently_ids
+      visible_notes.where("happened_at >= ?", RECENT_DAYS.days.ago).select(:student_id)
+    end
+
+    def load_grade_options
+      @grade_options = Current.campuse.grades.where(id: allowed_grade_ids).order(:level)
+    end
+
+    def load_klass_options
+      @klass_options = Current.semester ? access.visible_klasses(
+        SemesterKlass.where(campuse_id: Current.campuse.id, semester_id: Current.semester.id)
+      ).includes(:grade, :subject, :teacher).order(:grade_id, :seq) : SemesterKlass.none
+    end
+
+    def load_director_options
+      @director_options = UserCampuse.student_managers.where(campuse_id: Current.campuse.id)
+        .joins(:user).where(users: { archived_at: nil }).includes(:user)
+        .map { |uc| [ uc.user.name, uc.user_id ] }
+        .uniq
+    end
+
+    def load_stats
+      roster_ids = roster_students.ids
+      contacted_ids = visible_notes.where("happened_at >= ?", RECENT_DAYS.days.ago)
+        .distinct.pluck(:student_id)
+      @stats = {
+        roster_count: roster_ids.size,
+        contacted_count: (roster_ids & contacted_ids).size,
+        no_contact_count: roster_ids.size - (roster_ids & contacted_ids).size
+      }
+    end
+
+    def load_last_notes(students)
+      notes = visible_notes.where(student_id: students.map(&:id)).recent.includes(:author)
+      @last_note_by_student = notes.group_by(&:student_id).transform_values(&:first)
+      cutoff = RECENT_DAYS.days.ago
+      @counts_by_student = notes.group_by(&:student_id).transform_values do |student_notes|
+        student_notes.count { |note| note.happened_at >= cutoff }
+      end
+    end
+
+    def note_params
+      params.require(:communication_note).permit(:student_id, :guardian_id, :happened_at, :channel, :summary)
+    end
+
+    def per_page_param
+      PER_PAGE_OPTIONS.include?(params[:per_page].to_i) ? params[:per_page].to_i : DEFAULT_PER_PAGE
+    end
+end

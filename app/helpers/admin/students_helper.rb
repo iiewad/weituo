@@ -11,6 +11,10 @@ module Admin::StudentsHelper
     "student-exam-history-frame-#{student.id}"
   end
 
+  def student_communication_frame_id(student)
+    "student-communication-frame-#{student.id}"
+  end
+
   # 成绩历史展板的折线图：只用数值数组，空数据给出占位文案
   def exam_score_sparkline(values, width: 320, height: 80, css_class: "w-full text-primary")
     values = Array(values).map { |value| value.to_d }

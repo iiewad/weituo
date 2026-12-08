@@ -9,6 +9,7 @@ class AdminAccess
       generate_reservation_classes manage_klasses create_klass copy_klass
       manage_students import_students search_all_students
       view_student_exclusions request_student_exclusion review_student_exclusion
+      view_communication_ledger
     ].freeze,
     "manager" => %i[
       manage_semesters manage_grade_subjects manage_day_schools manage_users
@@ -17,12 +18,14 @@ class AdminAccess
       manage_klasses create_klass copy_klass manage_students
       import_students
       view_student_exclusions request_student_exclusion review_student_exclusion
+      view_communication_ledger
     ].freeze,
     "grade_director" => %i[
       view_exam_scores edit_exam_scores view_reservations generate_reservation_classes
       manage_referrals
       manage_klasses create_klass manage_students import_students
       view_student_exclusions request_student_exclusion
+      view_communication_ledger
     ].freeze
   }.freeze
 
@@ -52,7 +55,8 @@ class AdminAccess
     search_all_students: "全校区搜索学员",
     view_student_exclusions: "排除名单",
     request_student_exclusion: "发起排除申请",
-    review_student_exclusion: "排除审批"
+    review_student_exclusion: "排除审批",
+    view_communication_ledger: "沟通台账"
   }.freeze
 
   def self.module_labels_for(role)

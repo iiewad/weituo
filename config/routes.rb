@@ -80,6 +80,13 @@ Rails.application.routes.draw do
         patch :revoke
       end
     end
+    resources :communications, only: [ :index, :create ] do
+      member do
+        delete :destroy
+      end
+    end
+    # 时间线按学员定位：/admin/communications/:student_id
+    get "communications/:student_id", to: "communications#timeline", as: :communication_timeline
     resources :day_schools, only: [ :index, :create, :update, :destroy ] do
       collection do
         post :import
@@ -90,6 +97,7 @@ Rails.application.routes.draw do
         get :drawer
         get :klass_history
         get :exam_history
+        get :communication_history
         delete :destroy
         patch :restore
       end
@@ -177,7 +185,11 @@ Rails.application.routes.draw do
       end
     end
 
-    resources :students, only: [ :index, :new, :create, :show, :edit, :update ]
+    resources :students, only: [ :index, :new, :create, :show, :edit, :update ] do
+      member do
+        post :notes
+      end
+    end
   end
 
   resource :session

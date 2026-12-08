@@ -60,6 +60,15 @@ class Admin::StudentsController < AdminController
     render layout: false
   end
 
+  # 沟通记录抽屉：只查当前学员的沟通时间线，按需加载到抽屉里
+  def communication_history
+    @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
+    @notes = @student.communication_notes.recent.includes(:author, :guardian)
+    @drawer_frame_id = helpers.student_communication_frame_id(@student)
+
+    render layout: false
+  end
+
   # 列表行的详情抽屉按需加载：只查当前学员，避免首屏逐行渲染表单与历史。
   def drawer
     @student = editable_student_scope

@@ -115,6 +115,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_130000) do
     t.index ["school_id"], name: "index_campuses_on_school_id"
   end
 
+  create_table "communication_notes", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "student_id", null: false
+    t.bigint "campuse_id", null: false
+    t.bigint "semester_id", null: false
+    t.bigint "author_id"
+    t.bigint "guardian_id"
+    t.datetime "happened_at", null: false
+    t.string "channel", null: false
+    t.text "summary", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["author_id"], name: "index_communication_notes_on_author_id"
+    t.index ["campuse_id", "happened_at"], name: "index_communication_notes_on_campuse_id_and_happened_at"
+    t.index ["campuse_id"], name: "index_communication_notes_on_campuse_id"
+    t.index ["guardian_id"], name: "index_communication_notes_on_guardian_id"
+    t.index ["semester_id"], name: "index_communication_notes_on_semester_id"
+    t.index ["student_id", "happened_at"], name: "index_communication_notes_on_student_id_and_happened_at"
+    t.index ["student_id"], name: "index_communication_notes_on_student_id"
+  end
+
   create_table "courses", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "semester_klass_id"
     t.integer "seq", null: false
@@ -519,6 +539,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_130000) do
   add_foreign_key "attendances", "semester_klasses", column: "transfer_target_klass_id", on_delete: :nullify
   add_foreign_key "attendances", "users", column: "marked_by_id", on_delete: :nullify
   add_foreign_key "campuses", "schools"
+  add_foreign_key "communication_notes", "campuses"
+  add_foreign_key "communication_notes", "guardians"
+  add_foreign_key "communication_notes", "semesters"
+  add_foreign_key "communication_notes", "students"
+  add_foreign_key "communication_notes", "users", column: "author_id", on_delete: :nullify
   add_foreign_key "courses", "semester_klasses"
   add_foreign_key "day_schools", "campuses"
   add_foreign_key "exam_full_scores", "exams", on_delete: :cascade

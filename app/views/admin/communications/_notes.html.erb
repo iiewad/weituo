@@ -1,0 +1,36 @@
+<% deletable = local_assigns.fetch(:deletable, false) %>
+<% empty_hint = local_assigns.fetch(:empty_hint, "还没有沟通记录") %>
+<% if notes.empty? %>
+  <div class="py-12 text-center text-sm text-base-content/50"><%= empty_hint %></div>
+<% else %>
+  <ol class="mt-4 space-y-6">
+    <% notes.group_by { |note| note.happened_at.strftime("%Y-%m-%d") }.each do |date, day_notes| %>
+      <li>
+        <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-base-content/40"><%= date %></p>
+        <div class="space-y-3 border-l-2 border-base-200 pl-4">
+          <% day_notes.each do |note| %>
+            <div class="flex items-start justify-between gap-3" id="note-<%= note.id %>">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                  <span class="badge badge-primary badge-sm"><%= note.channel_label %></span>
+                  <% if note.guardian %>
+                    <span class="badge badge-ghost badge-sm"><%= note.guardian.name %><%= note.guardian.relationship.present? ? " · #{note.guardian.relationship}" : "" %></span>
+                  <% end %>
+                  <span class="text-xs text-base-content/40"><%= note.happened_at.strftime("%H:%M") %></span>
+                </div>
+                <p class="mt-1 whitespace-pre-line text-sm"><%= note.summary %></p>
+                <p class="mt-1 text-xs text-base-content/40">记录人：<%= note.author&.name || "—" %></p>
+              </div>
+              <% if deletable && (note.author_id == Current.user.id || access.admin? || access.manager?) %>
+                <%= button_to "删除", admin_communication_path(note), method: :delete,
+                      form: { class: "shrink-0" },
+                      class: "btn btn-xs btn-ghost text-error",
+                      data: { turbo_confirm: "确定删除这条沟通记录？" } %>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      </li>
+    <% end %>
+  </ol>
+<% end %>

@@ -256,4 +256,62 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".m-form-errors"
     assert_equal "7_学生2", student.reload.name
   end
+
+  test "notes saves a communication note with the current context" do
+    student = students(:student_7_1)
+
+    assert_difference -> { CommunicationNote.count }, 1 do
+      post notes_mobile_student_path(student), params: { communication_note: {
+        happened_at: Time.current.iso8601, channel: "phone", summary: "电话回访"
+      } }
+    end
+
+    assert_redirected_to mobile_student_path(student)
+    note = CommunicationNote.order(:id).last
+    assert_equal "电话回访", note.summary
+    assert_equal student, note.student
+    assert_equal users(:one), note.author
+    assert_equal semesters(:semester_current).id, note.semester_id
+    assert_equal campuses(:campuse_1).id, note.campuse_id
+  end
+
+  test "notes rejects a blank summary" do
+    student = students(:student_7_1)
+
+    assert_no_difference -> { CommunicationNote.count } do
+      post notes_mobile_student_path(student), params: { communication_note: {
+        happened_at: Time.current.iso8601, channel: "phone", summary: ""
+      } }
+    end
+
+    assert_redirected_to mobile_student_path(student)
+    assert_match "保存失败", flash[:alert]
+  end
+
+  test "notes is not reachable for students outside the account's grades" do
+    sign_in_as users(:two)
+
+    assert_no_difference -> { CommunicationNote.count } do
+      post notes_mobile_student_path(students(:student_7_1)), params: { communication_note: {
+        happened_at: Time.current.iso8601, channel: "phone", summary: "越权记录"
+      } }
+    end
+
+    assert_response :not_found
+  end
+
+  test "show lists recent communication notes" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "meeting", summary: "面谈家长"
+    )
+
+    get mobile_student_path(student)
+
+    assert_response :success
+    assert_select ".m-section-title", text: "沟通记录"
+    assert_select ".m-section-title", text: "登记沟通"
+    assert_includes response.body, "面谈家长"
+  end
 end

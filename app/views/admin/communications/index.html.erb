@@ -1,0 +1,93 @@
+<% content_for :page_title, "沟通台账" %>
+<% content_for :page_subtitle, "家校沟通记录 · #{Current.campuse&.name} · #{Current.semester&.name}" %>
+
+<%= render "stats" %>
+
+<div class="wt-surface mb-4 p-3">
+  <%= form_with url: admin_communications_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
+    <%= select_tag :grade_id,
+          options_for_select([ [ "全部年级", "" ] ] + @grade_options.map { |grade| [ grade.name, grade.id ] }, @grade_id),
+          class: "select select-sm rounded-field", aria: { label: "年级" } %>
+    <%= select_tag :klass_id,
+          options_for_select([ [ "全部班级", "" ] ] + @klass_options.map { |klass| [ klass.name, klass.id ] }, @klass_id),
+          class: "select select-sm rounded-field", aria: { label: "班级" } %>
+    <%= select_tag :director_id,
+          options_for_select([ [ "全部管理人", "" ] ] + @director_options, @director_id),
+          class: "select select-sm rounded-field", aria: { label: "管理人" } %>
+    <label class="label cursor-pointer gap-2 rounded-field px-2 text-sm">
+      <%= check_box_tag :only_no_contact, "1", @only_no_contact, class: "checkbox checkbox-sm" %>
+      仅看近 30 天未沟通
+    </label>
+    <%= submit_tag "查找", class: "btn btn-sm btn-primary" %>
+    <% if @grade_id || @klass_id || @director_id || @only_no_contact %>
+      <%= link_to "重置", admin_communications_path, class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  <% end %>
+</div>
+
+<div class="wt-surface overflow-x-auto">
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th>学员</th>
+        <th>年级</th>
+        <th>管理人</th>
+        <th>最近沟通</th>
+        <th>近 30 天</th>
+        <th>最近一条</th>
+        <th class="text-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @students.each do |student| %>
+        <% last_note = @last_note_by_student[student.id] %>
+        <tr class="hover:bg-base-200/40">
+          <td>
+            <div class="flex items-center gap-2">
+              <span class="font-medium"><%= student.identity_label %></span>
+              <span class="badge badge-ghost badge-sm"><%= student.grade&.name || "—" %></span>
+            </div>
+          </td>
+          <td class="whitespace-nowrap"><%= student.grade&.name || "—" %></td>
+          <td class="whitespace-nowrap"><%= @managers[student.id]&.name || "—" %></td>
+          <td class="whitespace-nowrap text-sm">
+            <% if last_note %>
+              <%= last_note.happened_at.strftime("%Y-%m-%d") %>
+            <% else %>
+              <span class="badge badge-warning badge-sm">未沟通</span>
+            <% end %>
+          </td>
+          <td class="whitespace-nowrap text-sm"><%= @counts_by_student[student.id].to_i %></td>
+          <td class="max-w-xs">
+            <% if last_note %>
+              <p class="truncate text-sm" title="<%= last_note.summary %>">
+                <span class="badge badge-ghost badge-xs mr-1"><%= last_note.channel_label %></span>
+                <%= truncate(last_note.summary, length: 30) %>
+              </p>
+            <% else %>
+              <span class="text-sm text-base-content/40">暂无记录</span>
+            <% end %>
+          </td>
+          <td class="text-right">
+            <%= link_to "沟通记录", admin_communication_timeline_path(student),
+                  class: "btn btn-xs btn-ghost" %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <% if @students.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">没有符合条件的学员</div>
+  <% end %>
+</div>
+
+<%= render "admin/shared/pagination",
+      collection: @students,
+      page_url: ->(page) {
+        admin_communications_path(
+          grade_id: @grade_id.presence, klass_id: @klass_id.presence,
+          director_id: @director_id.presence, only_no_contact: @only_no_contact ? "1" : nil,
+          per_page: @per_page, page: page
+        )
+      },
+      aria_label: "沟通台账分页" %>

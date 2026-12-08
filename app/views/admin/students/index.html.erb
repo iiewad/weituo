@@ -126,6 +126,13 @@
                   drawer_src: exam_history_admin_student_path(student),
                   drawer_frame_id: student_exam_history_frame_id(student) %>
             <%= render "admin/shared/drawer", item: student,
+                  drawer_id: "drawer-student-communication-#{student.id}",
+                  button_name: "沟通",
+                  button_class: "btn btn-xs btn-ghost",
+                  drawer_width: "240",
+                  drawer_src: communication_history_admin_student_path(student),
+                  drawer_frame_id: student_communication_frame_id(student) %>
+            <%= render "admin/shared/drawer", item: student,
                   drawer_id: "drawer-student-detail-#{student.id}",
                   button_name: "详情",
                   button_class: "btn btn-xs btn-ghost",

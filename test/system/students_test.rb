@@ -115,4 +115,26 @@ class StudentsTest < ApplicationSystemTestCase
       assert_text "当前学期"
     end
   end
+
+  test "学员沟通记录抽屉展示沟通时间线" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone", summary: "电话回访"
+    )
+
+    sign_in
+    visit admin_students_path
+
+    within("#student-row-#{student.id}") { find("label.btn", text: "沟通", exact_text: true).click }
+
+    drawer = find("#drawer-student-communication-#{student.id}", visible: :all).ancestor(".drawer-end")
+    within(drawer) do
+      assert_text "沟通记录"
+      assert_text "电话回访"
+      assert_text "共 1 条"
+      assert_no_button "删除"
+      assert_link "登记 / 删除记录"
+    end
+  end
 end

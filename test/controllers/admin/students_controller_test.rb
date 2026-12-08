@@ -327,6 +327,33 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "communication history drawer lists the student's notes" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone", summary: "电话回访"
+    )
+
+    get communication_history_admin_student_path(student)
+
+    assert_response :success
+    assert_select "turbo-frame#student-communication-frame-#{student.id}"
+    text = Nokogiri::HTML(response.body).text
+    assert_includes text, "沟通记录"
+    assert_includes text, "电话回访"
+    assert_includes text, "共 1 条"
+    assert_select "a[href='#{admin_communication_timeline_path(student)}']"
+    assert_select "form[action='#{admin_communication_path(CommunicationNote.last)}']", count: 0
+  end
+
+  test "grade directors cannot open communication history for students outside their grades" do
+    sign_in_as create_grade_director
+
+    get communication_history_admin_student_path(students(:student_8_1))
+
+    assert_response :not_found
+  end
+
   test "detail drawer shows exclusion history for every semester" do
     student = students(:student_7_1)
     StudentExclusion.create!(

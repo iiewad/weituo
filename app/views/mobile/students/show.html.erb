@@ -124,6 +124,62 @@
   </div>
 <% end %>
 
+<div class="m-section-title">沟通记录</div>
+<% if @communication_notes.empty? %>
+  <div class="weui-cells">
+    <div class="weui-cell"><div class="weui-cell__bd">暂无沟通记录</div></div>
+  </div>
+<% else %>
+  <div class="weui-cells">
+    <% @communication_notes.each do |note| %>
+      <div class="weui-cell">
+        <div class="weui-cell__bd">
+          <div>
+            <%= note.channel_label %>
+            <% if note.guardian %>
+              · <%= note.guardian.name %>
+            <% end %>
+            · <%= note.happened_at.strftime("%Y-%m-%d %H:%M") %>
+          </div>
+          <div class="m-student-row__meta" style="white-space: pre-line;"><%= note.summary %></div>
+          <div class="m-student-row__meta">记录人：<%= note.author&.name || "—" %></div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+
+<div class="m-section-title">登记沟通</div>
+<div class="weui-cells weui-cells_form">
+  <%= form_with model: @note, url: notes_mobile_student_path(@student), local: true do |f| %>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">时间</label></div>
+      <div class="weui-cell__bd"><%= f.datetime_local_field :happened_at, class: "weui-input", required: true %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">方式</label></div>
+      <div class="weui-cell__bd">
+        <%= f.select :channel, CommunicationNote::CHANNELS.map { |value, label| [ label, value ] }, {}, class: "weui-select" %>
+      </div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">家长</label></div>
+      <div class="weui-cell__bd">
+        <%= f.collection_select :guardian_id, @guardians, :id, :name, include_blank: "不指定", class: "weui-select" %>
+      </div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">要点</label></div>
+      <div class="weui-cell__bd"><%= f.text_area :summary, rows: 3, class: "weui-textarea", required: true, placeholder: "沟通了什么" %></div>
+    </div>
+    <div class="weui-cell weui-cell_active">
+      <div class="weui-cell__bd">
+        <%= f.submit "保存记录", class: "weui-btn weui-btn_primary" %>
+      </div>
+    </div>
+  <% end %>
+</div>
+
 <div class="m-section-title">班级记录</div>
 <% if @klass_students.empty? %>
   <div class="weui-cells">

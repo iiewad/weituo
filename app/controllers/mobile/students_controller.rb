@@ -66,6 +66,8 @@ class Mobile::StudentsController < MobileController
       .joins(:semester)
       .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
+    @communication_notes = @student.communication_notes.recent.includes(:author, :guardian).first(5)
+    @note = CommunicationNote.new(student: @student, happened_at: Time.current)
   end
 
   def edit
@@ -89,10 +91,30 @@ class Mobile::StudentsController < MobileController
     end
   end
 
+  # 手机端快速补录沟通记录：来自学员详情页的内联表单
+  def notes
+    @student = mobile_student_scope.find(params[:id])
+    @note = CommunicationNote.new(note_params)
+    @note.student = @student
+    @note.campuse = Current.campuse
+    @note.semester = Current.semester
+    @note.author = Current.user
+
+    if @note.save
+      redirect_to mobile_student_path(@student), notice: "已添加沟通记录"
+    else
+      redirect_to mobile_student_path(@student), alert: "保存失败，#{@note.errors.full_messages.join("；")}"
+    end
+  end
+
   private
     # 手机端按「当前校区 + 授权年级」取学员，越权直接 404（比桌面只校验校区更严格）
     def mobile_student_scope
       Student.active.where(campuse_id: Current.campuse.id, grade_id: allowed_grade_ids)
+    end
+
+    def note_params
+      params.require(:communication_note).permit(:guardian_id, :happened_at, :channel, :summary)
     end
 
     def set_form_options

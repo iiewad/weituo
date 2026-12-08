@@ -24,6 +24,7 @@ class Student < ApplicationRecord
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :grade, optional: true
   belongs_to :in_semester, class_name: "Semester", optional: true
+  has_many :communication_notes, dependent: :destroy
   has_many :guardians, dependent: :destroy
   has_many :klass_students, -> { active }
   has_many :all_klass_students, class_name: "KlassStudent", dependent: :destroy
