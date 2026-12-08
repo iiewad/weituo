@@ -1,16 +1,17 @@
-<%# 成绩修正表单：桌面行内抽屉与独立编辑页共用 %>
+<%# 成绩修正表单：桌面行内抽屉与独立编辑页共用。科目较多，用紧凑的响应式网格排布 %>
 <% entered_count = values.values.count { |value| value[:score].present? } %>
-<div class="mx-auto max-w-2xl space-y-3">
+<%
+  # 有预设满分时科目按「分数 / 满分」并排；没有预设时满分是 100/120/150 单选，需要更多横向空间
+  preset_configured = exam.full_scores_configured?
+%>
+<div class="mx-auto max-w-3xl space-y-3" data-controller="exam-score-form">
   <header class="rounded-box border border-base-200 bg-base-100 p-4">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <p class="truncate text-lg font-semibold"><%= student.name %></p>
-          <% if entered_count.positive? %>
-            <span class="badge badge-soft badge-success badge-sm shrink-0">已录</span>
-          <% else %>
-            <span class="badge badge-ghost badge-sm shrink-0">未录</span>
-          <% end %>
+          <span class="badge <%= entered_count.positive? ? "badge-soft badge-success" : "badge-ghost" %> badge-sm shrink-0"
+                data-exam-score-form-target="badge"><%= entered_count.positive? ? "已录" : "未录" %></span>
         </div>
         <p class="mt-1 text-xs text-base-content/60">
           <%= [ student.grade&.name, student.day_school&.name, student.day_school_class_name ].compact.join(" · ") %>
@@ -21,7 +22,9 @@
         <p class="text-xl font-semibold tabular-nums">
           <%= total_score.present? ? exam_score_text(total_score) : "—" %>
         </p>
-        <p class="text-[11px] text-base-content/40">已录 <%= entered_count %> / <%= subjects.size %> 科</p>
+        <p class="text-[11px] text-base-content/40">
+          已录 <span data-exam-score-form-target="entered"><%= entered_count %></span> / <%= subjects.size %> 科
+        </p>
       </div>
     </div>
   </header>
@@ -38,13 +41,17 @@
       </div>
     <% end %>
 
-    <section class="rounded-box border border-base-200 bg-base-100 px-4 py-2">
-      <p class="border-b border-base-200 py-2 text-xs font-medium text-base-content/50">各科成绩</p>
+    <section class="rounded-box border border-base-200 bg-base-100 p-3">
+      <div class="mb-2 flex items-center justify-between px-1">
+        <p class="text-xs font-medium text-base-content/50">各科成绩</p>
+        <p class="text-[11px] text-base-content/40">分数留空即不录该科</p>
+      </div>
 
       <% if subjects.empty? %>
-        <p class="py-6 text-center text-sm text-base-content/50">本次考试还没有配置科目满分，请先在「收集配置」里填写。</p>
+        <p class="py-8 text-center text-sm text-base-content/50">本次考试还没有配置科目满分，请先在「收集配置」里填写。</p>
       <% else %>
-        <div class="divide-y divide-base-200">
+        <%# 科目多时用网格排布：满分已预设时每格更省空间，可排三列；否则满分单选需要两列 %>
+        <div class="grid gap-2 <%= preset_configured ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2" %>">
           <% subjects.each do |subject| %>
             <%
               value = values[subject.id] || {}
@@ -54,43 +61,49 @@
               # 有默认满分配置时满分锁定、不给选项；没有配置时才沿用 100 / 120 / 150 单选
               full_score_options = presets + (current_full && !presets.include?(current_full) ? [ current_full ] : [])
             %>
-            <div class="flex items-center justify-between gap-3 py-2.5">
-              <div class="min-w-0">
-                <p class="truncate text-sm"><%= subject.name %></p>
+            <div class="rounded-box border border-base-200 bg-base-100 p-2.5">
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="truncate text-sm font-medium"><%= subject.name %></span>
                 <% if value[:converted_score].present? %>
-                  <p class="mt-0.5 text-[11px] text-base-content/40">
+                  <span class="shrink-0 text-[11px] text-base-content/40">
                     折算 <%= full_score_text(value[:converted_score]) %> / <%= full_score_text(value[:converted_full_score]) %>
-                  </p>
+                  </span>
                 <% end %>
-                <div class="mt-1 flex items-center gap-1.5 text-[11px] text-base-content/50">
-                  <span>日校排名</span>
-                  <%= number_field_tag "scores[#{subject.id}][subject_rank]", value[:subject_rank],
-                        class: "input input-xs w-16 text-right tabular-nums", step: 1, min: 1,
-                        inputmode: "numeric", placeholder: "选填",
-                        aria: { label: "#{subject.name}日校单科排名" } %>
-                </div>
               </div>
 
-              <div class="flex shrink-0 items-center gap-1.5">
+              <div class="mt-2 flex items-center gap-1.5">
                 <%= number_field_tag "scores[#{subject.id}][score]", value[:score],
-                      class: "input input-sm w-20 text-right tabular-nums", step: "0.1", min: 0,
-                      placeholder: "分数", aria: { label: "#{subject.name}分数" } %>
+                      class: "input input-sm w-full text-right tabular-nums", step: "0.1", min: 0,
+                      placeholder: "分数", inputmode: "decimal",
+                      data: { exam_score_form_target: "score field",
+                              action: "input->exam-score-form#refresh keydown->exam-score-form#nextOnEnter" },
+                      aria: { label: "#{subject.name}分数" } %>
                 <% if locked_full %>
-                  <span class="w-12 text-xs text-base-content/40">/ <%= full_score_text(locked_full) %></span>
+                  <span class="shrink-0 text-xs text-base-content/40">/ <%= full_score_text(locked_full) %></span>
                   <%= hidden_field_tag "scores[#{subject.id}][full_score]", full_score_text(locked_full) %>
                 <% else %>
-                  <span class="text-base-content/40">/</span>
-                  <div class="flex flex-wrap items-center gap-1">
+                  <span class="shrink-0 text-base-content/40">/</span>
+                  <div class="join shrink-0">
                     <% full_score_options.each do |full_score| %>
                       <%= radio_button_tag "scores[#{subject.id}][full_score]", full_score,
-                            current_full == full_score, class: "btn btn-xs",
+                            current_full == full_score, class: "btn btn-xs join-item",
                             aria: { label: full_score.to_s.sub(/\.0\z/, "") } %>
                     <% end %>
                     <%= radio_button_tag "scores[#{subject.id}][full_score]", "",
-                          value.key?(:full_score) && value[:full_score].blank?, class: "btn btn-xs btn-ghost",
+                          value.key?(:full_score) && value[:full_score].blank?, class: "btn btn-xs join-item btn-ghost",
                           aria: { label: "清除" } %>
                   </div>
                 <% end %>
+              </div>
+
+              <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-base-content/50">
+                <span class="whitespace-nowrap">日校排名</span>
+                <%= number_field_tag "scores[#{subject.id}][subject_rank]", value[:subject_rank],
+                      class: "input input-xs w-16 text-right tabular-nums", step: 1, min: 1,
+                      inputmode: "numeric", placeholder: "选填",
+                      data: { exam_score_form_target: "field", exam_score_optional: "true",
+                              action: "keydown->exam-score-form#nextOnEnter" },
+                      aria: { label: "#{subject.name}日校单科排名" } %>
               </div>
             </div>
           <% end %>
@@ -104,26 +117,34 @@
         <div>
           <%= label_tag :total_score, "总分", class: "mb-1 block text-xs text-base-content/60" %>
           <%= number_field_tag :total_score, total_score, class: "input input-sm w-full text-right tabular-nums",
-                min: 0, step: "0.1", inputmode: "decimal", placeholder: "未填" %>
+                min: 0, step: "0.1", inputmode: "decimal", placeholder: "未填",
+                data: { exam_score_form_target: "field",
+                        action: "keydown->exam-score-form#nextOnEnter" } %>
         </div>
         <div>
           <%= label_tag :grade_rank, "年级排名", class: "mb-1 block text-xs text-base-content/60" %>
           <%= number_field_tag :grade_rank, grade_rank, class: "input input-sm w-full text-right tabular-nums",
-                min: 1, step: 1, placeholder: "未填" %>
+                min: 1, step: 1, placeholder: "未填",
+                data: { exam_score_form_target: "field",
+                        action: "keydown->exam-score-form#nextOnEnter" } %>
         </div>
       </div>
     </section>
 
     <p class="mt-3 text-xs text-base-content/50">
       日校排名是年级管理员按日校口径手工填写的单科名次，留空即清除。
-      <% if exam.full_scores_configured? %>
+      <% if preset_configured %>
         满分按考试预设自动带出、不能修改；清空某科分数再保存会删除该科成绩。
       <% else %>
         满分选 100 / 120 / 150；把某科分数清空、满分选「清除」再保存会删除该科成绩。
       <% end %>
     </p>
 
-    <div class="mt-4 flex items-center justify-end gap-2">
+    <%# 科目多时面板会很长，保存条吸附在面板底部，不用滚到最后才能提交 %>
+    <div class="sticky bottom-0 -mx-1 mt-3 flex items-center justify-end gap-2 border-t border-base-200 bg-base-200/95 px-1 py-3 backdrop-blur">
+      <span class="mr-auto text-[11px] text-base-content/40">
+        已录 <span data-exam-score-form-target="entered"><%= entered_count %></span> / <%= subjects.size %> 科
+      </span>
       <%= link_to "取消", admin_exam_scores_path(exam), class: "btn btn-ghost btn-sm" %>
       <%= submit_tag "保存成绩", class: "btn btn-primary btn-sm" %>
     </div>
