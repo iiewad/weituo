@@ -63,6 +63,10 @@
               </label>
             </div>
           <% end %>
+          <%# 日校单科排名由年级管理员按日校口径录入，学员可选填 %>
+          <%= number_field_tag "scores[#{subject.id}][subject_rank]", value[:subject_rank],
+                class: "weui-input m-score-rank", step: 1, min: 1,
+                inputmode: "numeric", placeholder: "日校排名" %>
         </div>
       </div>
     <% end %>
@@ -86,10 +90,11 @@
   </div>
 
   <div class="m-form-tip">
+    只填自己考了的科目，没考的留空；日校排名按日校口径选填。
     <% if @exam.full_scores_configured? %>
-      只填自己考了的科目，没考的留空；满分已由老师预设，不用自己填。提交后还可以再次修改。
+      满分已由老师预设，不用自己填。提交后还可以再次修改。
     <% else %>
-      只填自己考了的科目，没考的留空；分数与满分要一起填。提交后还可以再次修改。
+      分数与满分要一起填。提交后还可以再次修改。
     <% end %>
   </div>
 

@@ -104,7 +104,7 @@
             <tr><th>年级</th><th>科目</th><th class="w-32">课次</th></tr>
           </thead>
           <tbody>
-            <% @grade_subjects.includes(:grade, :subject).sort_by { |grade_subject| [ grade_subject.grade.level, grade_subject.subject.name ] }.each do |grade_subject| %>
+            <% @grade_subjects.includes(:grade, :subject).sort_by { |grade_subject| [ grade_subject.grade.level, grade_subject.subject.position.to_i, grade_subject.subject.code.to_s ] }.each do |grade_subject| %>
               <tr>
                 <td><%= grade_subject.grade.name %></td>
                 <td><%= grade_subject.subject.name %></td>
@@ -165,13 +165,15 @@
   <div class="wt-surface p-4">
     <div class="mb-3 flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">科目字典</h2>
-      <span class="text-xs text-base-content/50">被教师 / 班级 / 组合使用的科目不可删除</span>
+      <span class="text-xs text-base-content/50">排序号决定成绩录入与导出的科目顺序；被教师 / 班级 / 组合使用的科目不可删除</span>
     </div>
 
     <div class="space-y-1.5">
       <% @subjects.each do |subject| %>
         <div class="flex flex-wrap items-center gap-2 rounded-box border border-base-300 px-2.5 py-1.5">
           <%= form_with model: subject, url: admin_subject_path(subject), method: :patch, class: "flex flex-1 flex-wrap items-center gap-2" do |form| %>
+            <%= form.number_field :position, class: "input input-sm w-16", min: 0, step: 1,
+                  aria: { label: "科目排序号" }, title: "成绩录入与导出的科目顺序" %>
             <%= form.text_field :code, class: "input input-sm w-24", required: true, aria: { label: "科目编码" } %>
             <%= form.text_field :name, class: "input input-sm min-w-24 flex-1", required: true, aria: { label: "科目名称" } %>
             <%= form.submit "保存", class: "btn btn-xs btn-ghost" %>
@@ -185,6 +187,10 @@
 
     <%= form_with url: admin_subjects_path, method: :post, class: "mt-3 flex flex-wrap items-end gap-2 border-t border-base-200 pt-3" do |form| %>
       <%= hidden_field_tag "semester_id", @semester.id, id: nil %>
+      <div>
+        <%= form.label :position, "排序号", class: "mb-1 block text-xs text-base-content/60" %>
+        <%= form.number_field :position, name: "subject[position]", class: "input input-sm w-16", min: 0, step: 1, value: 0 %>
+      </div>
       <div>
         <%= form.label :code, "编码", class: "mb-1 block text-xs text-base-content/60" %>
         <%= form.text_field :code, name: "subject[code]", class: "input input-sm w-24", placeholder: "如：PHY", required: true %>

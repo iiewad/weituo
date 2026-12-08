@@ -4,15 +4,15 @@ class ExamScoreSubmission
   attr_reader :exam, :student, :errors, :record
 
   # replace_missing: 表单提交（默认）会删除表格里清空的科目；批量导入只改填了分数的科目，保留其他科目。
-  # enqueue_rank: 批量导入统一在最后重算一次名次，避免逐行入队。
+  # 单科排名是年级管理员手动录入的日校排名：行里带 subject_rank 才写入（空值即清空），
+  # 不带则保留原值，避免旧模板/旧表单把已有排名清掉。
   def initialize(exam:, student:, rows: {}, total_score: nil, grade_rank: nil, lock_token: nil,
-    replace_missing: true, enqueue_rank: true)
+    replace_missing: true)
     @exam = exam
     @student = student
     @rows = rows || {}
     @lock_token = lock_token.to_s.strip
     @replace_missing = replace_missing
-    @enqueue_rank = enqueue_rank
     @errors = []
     @total_score = parse_total_score(total_score)
     @grade_rank = parse_rank(grade_rank, "年级排名")
@@ -24,7 +24,6 @@ class ExamScoreSubmission
     @errors.uniq!
     return false if @errors.any?
 
-    removed_subject_ids = []
     conflict = false
 
     ExamRecord.transaction do
@@ -43,11 +42,13 @@ class ExamScoreSubmission
 
       keep_ids = @valid_rows.map do |subject_id, values|
         row = @record.exam_scores.find_or_initialize_by(subject_id: subject_id)
-        row.update!(
+        attributes = {
           score: values[:score], full_score: values[:full_score],
           converted_score: converted_score(values),
           converted_full_score: values[:converted_full_score]
-        )
+        }
+        attributes[:subject_rank] = values[:subject_rank] if values[:subject_rank_given]
+        row.update!(attributes)
         row.id
       end
 
@@ -56,8 +57,6 @@ class ExamScoreSubmission
       if @replace_missing
         scope = ExamScore.where(exam_record_id: @record.id)
         scope = scope.where.not(id: keep_ids) if keep_ids.any?
-        # 被清空的科目也要重算：少一个人，后面同学的名次要前移
-        removed_subject_ids = scope.pluck(:subject_id)
         scope.delete_all
       end
       # 只改科目分数时成绩单本身没有变更，手动更新版本，让并发提交能识别出冲突
@@ -65,11 +64,6 @@ class ExamScoreSubmission
     end
 
     return false if conflict
-
-    # 名次重算是批量写入，放后台等 Solid Queue 处理，不阻塞平板提交
-    if @enqueue_rank && exam.exam_full_scores.where(ranked: true).exists?
-      ExamScoreRankJob.perform_later(exam.id, @valid_rows.keys | removed_subject_ids)
-    end
     true
   rescue ActiveRecord::RecordInvalid => e
     @errors.concat(e.record.errors.full_messages)
@@ -131,7 +125,9 @@ class ExamScoreSubmission
         else
           @valid_rows[subject_id] = {
             score: score, full_score: full_score,
-            converted_full_score: locked ? default[2] : nil
+            converted_full_score: locked ? default[2] : nil,
+            subject_rank: parse_rank(values[:subject_rank], "日校单科排名"),
+            subject_rank_given: values.key?(:subject_rank)
           }
         end
       end

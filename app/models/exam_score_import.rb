@@ -1,14 +1,14 @@
 # 成绩批量导入：读取按「收集配置」生成的模板，按「年级 + 姓名」匹配学员，
 # 只更新表格里填了分数的科目（未填的科目和总分/排名保留原值），复用 ExamScoreSubmission 的口径校验。
+# 日校单科排名只在单元格填写时写入，留空表示不改动已有排名。
 class ExamScoreImport
-  attr_reader :failures, :subject_ids
+  attr_reader :failures
 
   def initialize(exam:, file:, students:)
     @exam = exam
     @file = file
     @students = students
     @failures = []
-    @subject_ids = Set.new
     @created = 0
     @updated = 0
     @skipped = 0
@@ -32,9 +32,6 @@ class ExamScoreImport
     index_students
     rows.each_with_index { |row, index| import_row(row, index + 2) }
 
-    if @subject_ids.any? && @exam.exam_full_scores.where(ranked: true).exists?
-      ExamScoreRankJob.perform_later(@exam.id, @subject_ids.to_a)
-    end
     result
   end
 
@@ -59,10 +56,12 @@ class ExamScoreImport
         match = label.match(/\A(.+?)分数\z/)
         next if match.nil?
 
-        subject = subjects_by_name[match[1].strip]
+        name = match[1].strip
+        subject = subjects_by_name[name]
         next if subject.nil?
 
-        [ subject, index, header.index("#{match[1].strip}满分") ]
+        { subject: subject, score: index, full: header.index("#{name}满分"),
+          rank: header.index("#{name}日校单科排名") }
       end
 
       if @score_columns.empty?
@@ -84,7 +83,7 @@ class ExamScoreImport
       name = cell(row, @name_col)
       return if name.blank?
 
-      filled = @score_columns.any? { |_, index, _| cell(row, index).present? }
+      filled = @score_columns.any? { |column| cell(row, column[:score]).present? }
       return unless filled
 
       student = find_student(row, name)
@@ -103,13 +102,12 @@ class ExamScoreImport
       submission = ExamScoreSubmission.new(
         exam: @exam, student: student, rows: scores,
         total_score: cell(row, @total_col).presence || record&.total_score,
-        grade_rank: rank_value(row) || record&.grade_rank,
-        replace_missing: false, enqueue_rank: false
+        grade_rank: rank_value(row, @rank_col) || record&.grade_rank,
+        replace_missing: false
       )
 
       if submission.save
         record ? @updated += 1 : @created += 1
-        @subject_ids.merge(scores.keys)
       else
         skip(row_number, name, submission.errors.join("；"))
       end
@@ -159,19 +157,25 @@ class ExamScoreImport
       Student.split_trailing_digits(text)
     end
 
+    # 单科排名是年级管理员在日校口径下手工录入的名次：只有填了分数且填了排名才写入，
+    # 空着表示不改动已有排名（批量导入只改表格里明确填写的部分）
     def score_rows(row, student, record)
       score_grade_id = record&.grade_id || student.grade_id
       collected_ids = if @exam.full_scores_configured?
         @exam.exam_full_scores.where(grade_id: score_grade_id).pluck(:subject_id).to_set
       end
 
-      @score_columns.each_with_object({}) do |(subject, score_index, full_index), scores|
-        score = cell(row, score_index)
+      @score_columns.each_with_object({}) do |column, scores|
+        subject = column[:subject]
+        score = cell(row, column[:score])
         next if score.blank?
         next if collected_ids && !collected_ids.include?(subject.id)
 
-        scores[subject.id] = { score: score }
-        scores[subject.id][:full_score] = cell(row, full_index) unless @exam.full_scores_configured?
+        values = { score: score }
+        values[:full_score] = cell(row, column[:full]) unless @exam.full_scores_configured?
+        rank = rank_value(row, column[:rank])
+        values[:subject_rank] = rank if rank.present?
+        scores[subject.id] = values
       end
     end
 
@@ -182,8 +186,8 @@ class ExamScoreImport
     end
 
     # Excel 可能把名次存成 12.0 这样的数值，先还原成整数文本再交给 ExamScoreSubmission 校验
-    def rank_value(row)
-      raw = cell(row, @rank_col)
+    def rank_value(row, column)
+      raw = cell(row, column)
       return nil if raw.blank?
 
       number = BigDecimal(raw, exception: false)

@@ -104,7 +104,7 @@ class Admin::ExamScoresController < AdminController
       if turbo_frame_request?
         # 抽屉里保存：只替换该学员所在行并提示，抽屉随整行替换一起关闭，不整页跳转
         @record = ExamRecord.includes(:exam_scores).find(submission.record.id)
-        @subjects = Current.campuse.subjects.order(:code, :name)
+        @subjects = exam_subjects
         flash.now[:notice] = "已更新 #{@student.name} 的成绩"
         render turbo_stream: [
           turbo_stream.replace(
@@ -177,7 +177,7 @@ class Admin::ExamScoresController < AdminController
 
     def load_context
       @grades = Current.campuse.grades.where(id: allowed_grade_ids).order(:level)
-      @subjects = Current.campuse.subjects.order(:code, :name)
+      @subjects = exam_subjects
       # 年级筛选为多选，越权或非法的 id 直接忽略
       @grade_ids = Array(params[:grade_ids]).filter_map do |raw_id|
         id = raw_id.to_i
@@ -197,6 +197,16 @@ class Admin::ExamScoresController < AdminController
       @stats = statistics
       @completion_rate = @stats[:total].zero? ? 0 : (@stats[:done] * 100.0 / @stats[:total]).round(1)
       @grade_stats = grade_statistics
+    end
+
+    # 明细、导出与排序都只看收集过的科目：有满分配置时取各年级配置的并集，
+    # 没配置的科目不在这次收集中，不显示空列；没有任何配置的旧考试退回校区全部科目
+    def exam_subjects
+      return Current.campuse.subjects.ordered unless @exam.full_scores_configured?
+
+      Current.campuse.subjects
+        .where(id: @exam.exam_full_scores.select(:subject_id))
+        .ordered
     end
 
     def filtered_roster
@@ -295,7 +305,9 @@ class Admin::ExamScoresController < AdminController
       scores.to_unsafe_h.each_with_object({}) do |(subject_id, values), result|
         next unless values.is_a?(ActionController::Parameters) || values.is_a?(Hash)
 
-        result[subject_id.to_i] = { score: values[:score], full_score: values[:full_score] }
+        result[subject_id.to_i] = {
+          score: values[:score], full_score: values[:full_score], subject_rank: values[:subject_rank]
+        }
       end
     end
 end

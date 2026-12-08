@@ -4,6 +4,7 @@ class ExamScore < ApplicationRecord
 
   validates :score, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validates :full_score, numericality: { greater_than: 0 }, allow_nil: true
+  validates :subject_rank, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :score_not_greater_than_full_score
   validate :subject_belongs_to_exam_campuse
 

@@ -62,9 +62,13 @@
                     折算 <%= full_score_text(value[:converted_score]) %> / <%= full_score_text(value[:converted_full_score]) %>
                   </p>
                 <% end %>
-                <% if value[:subject_rank].present? %>
-                  <p class="mt-0.5 text-[11px] text-base-content/50">单科第 <%= value[:subject_rank] %> 名</p>
-                <% end %>
+                <div class="mt-1 flex items-center gap-1.5 text-[11px] text-base-content/50">
+                  <span>日校排名</span>
+                  <%= number_field_tag "scores[#{subject.id}][subject_rank]", value[:subject_rank],
+                        class: "input input-xs w-16 text-right tabular-nums", step: 1, min: 1,
+                        inputmode: "numeric", placeholder: "选填",
+                        aria: { label: "#{subject.name}日校单科排名" } %>
+                </div>
               </div>
 
               <div class="flex shrink-0 items-center gap-1.5">
@@ -111,6 +115,7 @@
     </section>
 
     <p class="mt-3 text-xs text-base-content/50">
+      日校排名是年级管理员按日校口径手工填写的单科名次，留空即清除。
       <% if exam.full_scores_configured? %>
         满分按考试预设自动带出、不能修改；清空某科分数再保存会删除该科成绩。
       <% else %>

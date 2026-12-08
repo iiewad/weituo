@@ -207,20 +207,33 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
     assert_operator record.reload.updated_at, :>, stale_time
   end
 
-  test "recalculates subject ranks after saving when the subject is ranked" do
-    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100, ranked: true)
-    other_record = ExamRecord.create!(exam: @exam, student: students(:student_7_2), grade: grades(:grade_7))
-    other_score = ExamScore.create!(
-      exam_record: other_record, subject: subjects(:math), score: 95, full_score: 100
-    )
+  test "saves a manually entered day-school subject rank" do
+    assert build_submission(rows: { 1 => { score: "80", full_score: "100", subject_rank: "5" } }).save
 
-    submission = build_submission(rows: { 1 => { score: "80" } })
+    assert_equal 5, ExamRecord.find_by!(exam: @exam, student: @student).exam_scores.find_by(subject_id: 1).subject_rank
+  end
 
-    assert_enqueued_with(job: ExamScoreRankJob) { assert submission.save, submission.errors.join("；") }
-    perform_enqueued_jobs only: ExamScoreRankJob
+  test "clears the subject rank when the key is present but blank" do
+    assert build_submission(rows: { 1 => { score: "80", full_score: "100", subject_rank: "5" } }).save
 
-    assert_equal 2, submission.record.exam_scores.find_by(subject_id: 1).subject_rank
-    assert_equal 1, other_score.reload.subject_rank
+    assert build_submission(rows: { 1 => { score: "85", full_score: "100", subject_rank: "" } }).save
+
+    assert_nil ExamRecord.find_by!(exam: @exam, student: @student).exam_scores.find_by(subject_id: 1).subject_rank
+  end
+
+  test "keeps the subject rank when the key is omitted" do
+    assert build_submission(rows: { 1 => { score: "80", full_score: "100", subject_rank: "7" } }).save
+
+    assert build_submission(rows: { 1 => { score: "85", full_score: "100" } }).save
+
+    assert_equal 7, ExamRecord.find_by!(exam: @exam, student: @student).exam_scores.find_by(subject_id: 1).subject_rank
+  end
+
+  test "rejects a non positive subject rank" do
+    submission = build_submission(rows: { 1 => { score: "80", full_score: "100", subject_rank: "0" } })
+
+    assert_not submission.save
+    assert_includes submission.errors, "日校单科排名必须是正整数"
   end
 
   test "drops recorded subjects once they no longer have a configured full score" do

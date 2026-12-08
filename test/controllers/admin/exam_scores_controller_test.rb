@@ -170,6 +170,14 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_equal BigDecimal("180"), record.total_score
   end
 
+  test "update saves the day-school subject rank and renders it in the row" do
+    patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
+      params: { scores: { "1" => { score: "92", full_score: "100", subject_rank: "6" } } }
+
+    assert_redirected_to admin_exam_scores_path(exams(:exam_current))
+    assert_equal 6, exam_records(:record_1).reload.exam_scores.find_by(subject_id: 1).subject_rank
+  end
+
   test "update from the drawer responds with turbo streams instead of a page visit" do
     patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
       params: { scores: { "1" => { score: "92", full_score: "100" } } },
@@ -221,6 +229,53 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.media_type
+  end
+
+  test "index orders subject columns by the subject position" do
+    # 同序号时按编码排（ENG 在 MATH 前）；把数学的排序号调小后应排到前面
+    subjects(:eng).update!(position: 2)
+    subjects(:math).update!(position: 1)
+
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    headers = css_select("thead th").map(&:text)
+    assert_operator headers.index { |text| text.include?("数学") },
+      :<, headers.index { |text| text.include?("英语") }
+  end
+
+  test "index only shows subjects with a full score config" do
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
+    # 英语有历史成绩但没有本次收集配置，不应出现在明细列里
+    exam_records(:record_1).exam_scores.create!(subject: subjects(:eng), score: 70, full_score: 100)
+
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    headers = css_select("thead th").map(&:text)
+    assert(headers.any? { |text| text.include?("数学") })
+    assert(headers.none? { |text| text.include?("英语") })
+  end
+
+  test "export only includes subjects with a full score config" do
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
+
+    get export_admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    file = Tempfile.new([ "exam-scores", ".xlsx" ])
+    file.binmode
+    file.write(response.body)
+    file.close
+    headers = Roo::Excelx.new(file.path).row(3)
+    assert_includes headers, "数学分数"
+    assert_not_includes headers, "英语分数"
+  ensure
+    file&.unlink
   end
 
   test "index offers the exam semester classes as a class filter" do

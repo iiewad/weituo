@@ -45,6 +45,6 @@ class Admin::SubjectsController < AdminController
     end
 
     def subject_params
-      params.require(:subject).permit(:code, :name)
+      params.require(:subject).permit(:code, :name, :position)
     end
 end

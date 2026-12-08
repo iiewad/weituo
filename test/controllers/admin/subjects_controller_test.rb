@@ -30,6 +30,21 @@ class Admin::SubjectsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "生物学", subject.name
   end
 
+  test "update saves the ordering position" do
+    subject = subjects(:math)
+
+    patch admin_subject_path(subject), params: { subject: { position: "3" } }
+
+    assert_redirected_to admin_grade_subjects_path
+    assert_equal 3, subject.reload.position
+  end
+
+  test "create saves the ordering position" do
+    post admin_subjects_path, params: { subject: { code: "BIO", name: "生物", position: "2" } }
+
+    assert_equal 2, Subject.find_by!(code: "BIO").position
+  end
+
   test "cannot delete a subject used by teachers" do
     subject = subjects(:math)
     assert Teacher.exists?(subject_id: subject.id)

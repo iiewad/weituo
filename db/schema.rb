@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_130000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -136,7 +136,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.decimal "converted_full_score", precision: 6, scale: 2
-    t.boolean "ranked", default: false, null: false
     t.index ["exam_id", "grade_id", "subject_id"], name: "index_exam_full_scores_on_exam_id_and_grade_id_and_subject_id", unique: true
     t.index ["exam_id"], name: "index_exam_full_scores_on_exam_id"
     t.index ["grade_id"], name: "index_exam_full_scores_on_grade_id"
@@ -472,6 +471,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120000) do
     t.string "code", null: false
     t.string "name", null: false
     t.bigint "campuse_id", null: false
+    t.integer "position", default: 0, null: false
     t.index ["campuse_id", "code"], name: "index_subjects_on_campuse_id_and_code", unique: true
     t.index ["campuse_id", "name"], name: "index_subjects_on_campuse_id_and_name", unique: true
   end

@@ -85,9 +85,9 @@ class Exam < ApplicationRecord
   # 平板/修正表单只展示配置了默认满分的科目；没填满分的科目直接不出现
   # 没有配置默认满分时退回校区全部科目，保持旧考试的录入方式
   def subjects_for(grade_id)
-    return campuse.subjects.order(:code, :name) unless full_scores_configured?
+    return campuse.subjects.ordered unless full_scores_configured?
 
-    campuse.subjects.where(id: exam_full_scores.where(grade_id: grade_id).select(:subject_id)).order(:code, :name)
+    campuse.subjects.where(id: exam_full_scores.where(grade_id: grade_id).select(:subject_id)).ordered
   end
 
   # 本场考试的应录名单：考试覆盖年级里、该学期在班的学员，加上已经提交过成绩的学员

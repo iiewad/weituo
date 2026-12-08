@@ -4,7 +4,7 @@ class Admin::GradeSubjectsController < AdminController
 
   def index
     @grades = Current.campuse.grades.order(:level).to_a
-    @subjects = Current.campuse.subjects.order(:id).to_a
+    @subjects = Current.campuse.subjects.ordered.to_a
     @grade_subjects = current_grade_subjects
     @enabled = @grade_subjects.pluck(:grade_id, :subject_id)
     @times_by_combination = @grade_subjects.pluck(:grade_id, :subject_id, :times)

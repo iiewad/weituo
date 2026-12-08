@@ -2,15 +2,13 @@ require "test_helper"
 require "tempfile"
 
 class ExamScoreImportTest < ActiveSupport::TestCase
-  include ActiveJob::TestHelper
-
   setup do
     @exam = exams(:exam_current)
     @student = students(:student_7_1)
     @record = exam_records(:record_1)
     ExamFullScore.create!(
       exam: @exam, grade: grades(:grade_7), subject: subjects(:math),
-      full_score: 100, ranked: true
+      full_score: 100
     )
   end
 
@@ -18,10 +16,7 @@ class ExamScoreImportTest < ActiveSupport::TestCase
     @record.exam_scores.create!(subject: subjects(:eng), score: 70, full_score: 100)
     file = build_file([ "年级", "姓名", "日校", "数学分数" ], [ [ "七年级", @student.name, "三中", 95 ] ])
 
-    result = nil
-    assert_enqueued_with(job: ExamScoreRankJob, args: [ @exam.id, [ subjects(:math).id ] ]) do
-      result = ExamScoreImport.new(exam: @exam, file: file, students: cohort).call
-    end
+    result = ExamScoreImport.new(exam: @exam, file: file, students: cohort).call
 
     assert_equal 0, result[:created]
     assert_equal 1, result[:updated]
@@ -32,6 +27,33 @@ class ExamScoreImportTest < ActiveSupport::TestCase
     assert_equal BigDecimal("70"), @record.exam_scores.find_by(subject_id: subjects(:eng).id).score
   ensure
     file&.unlink
+  end
+
+  test "imports the day-school subject rank and keeps the existing one when blank" do
+    file = build_file(
+      [ "年级", "姓名", "数学分数", "数学日校单科排名" ],
+      [ [ "七年级", @student.name, 95, 4 ] ]
+    )
+
+    result = ExamScoreImport.new(exam: @exam, file: file, students: cohort).call
+
+    assert_equal 1, result[:updated]
+    score = @record.reload.exam_scores.find_by(subject_id: subjects(:math).id)
+    assert_equal BigDecimal("95"), score.score
+    assert_equal 4, score.subject_rank
+
+    blank = build_file(
+      [ "年级", "姓名", "数学分数", "数学日校单科排名" ],
+      [ [ "七年级", @student.name, 96, nil ] ]
+    )
+    ExamScoreImport.new(exam: @exam, file: blank, students: cohort).call
+
+    score = @record.reload.exam_scores.find_by(subject_id: subjects(:math).id)
+    assert_equal BigDecimal("96"), score.score
+    assert_equal 4, score.subject_rank
+  ensure
+    file&.unlink
+    blank&.unlink
   end
 
   test "creates a record for a student without scores" do

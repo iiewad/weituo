@@ -775,6 +775,11 @@ body {
   text-align: right;
 }
 
+.m-score-inputs .m-score-rank {
+  flex: 0 0 72px;
+  width: 72px;
+}
+
 .m-score-sep {
   color: #c8c9cc;
 }

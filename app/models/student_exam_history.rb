@@ -15,14 +15,14 @@ class StudentExamHistory
     @limit = limit
   end
 
-  # 新到旧排序的考试记录；每场的科目按科目编码排序
+  # 新到旧排序的考试记录；每场的科目按科目排序号排序
   def rows
     @rows ||= records.map do |record|
       Row.new(
         exam: record.exam,
         semester: record.exam.semester,
         record: record,
-        scores: record.exam_scores.sort_by { |score| [ score.subject.code.to_s, score.subject.name.to_s ] },
+        scores: record.exam_scores.sort_by { |score| [ score.subject.position.to_i, score.subject.code.to_s, score.subject.name.to_s ] },
         total_score: record.total_score,
         grade_rank: record.grade_rank
       )
@@ -85,7 +85,8 @@ class StudentExamHistory
     end
 
     def subjects
-      rows.flat_map(&:scores).map(&:subject).uniq.sort_by { |subject| [ subject.code.to_s, subject.name.to_s ] }
+      rows.flat_map(&:scores).map(&:subject).uniq
+        .sort_by { |subject| [ subject.position.to_i, subject.code.to_s, subject.name.to_s ] }
     end
 
     def trend_of(values)

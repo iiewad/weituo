@@ -87,7 +87,20 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[name='scores[1][score]']"
     assert_select "input[name='scores[2][score]']"
+    # 平板也支持手工录入日校单科排名
+    assert_select "input[name='scores[1][subject_rank]']"
     assert_match "88", response.body
+  end
+
+  test "submit saves the manually entered day-school subject rank" do
+    unlock!
+
+    post submit_score_entry_student_path(students(:student_7_1)), params: {
+      scores: { "1" => { score: "95", full_score: "100", subject_rank: "4" } }
+    }
+
+    assert_redirected_to score_entry_path
+    assert_equal 4, exam_records(:record_1).reload.exam_scores.find_by(subject_id: 1).subject_rank
   end
 
   test "locks the full score and hides subjects without a default" do

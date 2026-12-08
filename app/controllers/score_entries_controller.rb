@@ -165,7 +165,9 @@ class ScoreEntriesController < ApplicationController
       scores.to_unsafe_h.each_with_object({}) do |(subject_id, values), result|
         next unless values.is_a?(ActionController::Parameters) || values.is_a?(Hash)
 
-        result[subject_id.to_i] = { score: values[:score], full_score: values[:full_score] }
+        result[subject_id.to_i] = {
+          score: values[:score], full_score: values[:full_score], subject_rank: values[:subject_rank]
+        }
       end
     end
 end

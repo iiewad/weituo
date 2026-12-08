@@ -1,5 +1,5 @@
 <% content_for :page_title, "收集配置" %>
-<% content_for :page_subtitle, "#{@exam.name} · #{@exam.semester.name} · 按年级和科目设置收集时的满分、折算与排名" %>
+<% content_for :page_subtitle, "#{@exam.name} · #{@exam.semester.name} · 按年级和科目设置收集时的满分与折算" %>
 <% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><span>收集配置</span><% end %>
 
 <% content_for :page_actions do %>
@@ -8,7 +8,7 @@
 
 <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
   <span class="badge badge-soft badge-primary badge-sm">说明</span>
-  <span>每格上面是「录入满分」，平板按它录分数；下面是「折算满分」，填了就会按比例自动折算出该满分制下的成绩（保留 2 位小数）。勾选「记排名」才会按年级计算并记录该科单科排名（同分同名次）。某年级某科没有录入满分，代表这次不收集该科，平板上不会出现。</span>
+  <span>每格上面是「录入满分」，平板按它录分数；下面是「折算满分」，填了就会按比例自动折算出该满分制下的成绩（保留 2 位小数）。单科排名不在系统里计算，由年级管理员按日校口径在修正表单、平板录入页或成绩导入模板里手工填写。某年级某科没有录入满分，代表这次不收集该科，平板上不会出现。</span>
 </div>
 
 <%= form_with url: admin_exam_full_scores_path(@exam), method: :patch, local: true,
@@ -42,12 +42,6 @@
                         converted_full_score && full_score_text(converted_full_score),
                         class: "input input-xs w-20 text-xs", step: "any", min: 0.01,
                         inputmode: "decimal", placeholder: "折算" %>
-                  <label class="flex cursor-pointer items-center gap-1 text-[10px] text-base-content/50"
-                         title="勾选后按年级计算并记录该科单科排名">
-                    <%= check_box_tag "ranked[#{grade.id}][#{subject.id}]", "1",
-                          @ranked_keys.include?([ grade.id, subject.id ]), class: "checkbox checkbox-xs" %>
-                    记排名
-                  </label>
                 </div>
               </td>
             <% end %>
