@@ -57,6 +57,16 @@ class Teacher < ApplicationRecord
     "#{subject.name} #{name}"
   end
 
+  # 入校时长（满月计算），返回 [年, 月]
+  def entry_years_and_months
+    return if entry_date.blank?
+
+    today = Date.current
+    months = (today.year - entry_date.year) * 12 + (today.month - entry_date.month)
+    months -= 1 if today.day < entry_date.day
+    [ months, 0 ].max.divmod(12)
+  end
+
   def archived?
     archived_at.present?
   end

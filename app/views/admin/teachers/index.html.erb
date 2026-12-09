@@ -20,6 +20,7 @@
         <th>电话</th>
         <th>科目</th>
         <th>入校日期</th>
+        <th>入校年数</th>
         <th class="text-right">操作</th>
       </tr>
     </thead>
@@ -39,6 +40,7 @@
           <td class="text-base-content/70"><%= teacher.phone.presence || "—" %></td>
           <td><span class="badge badge-outline badge-primary badge-sm"><%= teacher.subject&.name || "—" %></span></td>
           <td class="text-base-content/70"><%= teacher.entry_date ? teacher.entry_date.strftime("%Y-%m-%d") : "—" %></td>
+          <td class="text-base-content/70"><%= teacher.entry_years_and_months&.then { |years, months| "#{years}年#{months}个月" } || "—" %></td>
           <td class="text-right">
             <div class="flex items-center justify-end gap-1">
               <%= render "admin/shared/drawer", item: teacher, drawer_id: "drawer-teacher-#{teacher.id}", button_name: "编辑", drawer_width: "180", drawer_content: "admin/teachers/form" %>
