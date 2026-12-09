@@ -16,6 +16,24 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /#{@student.identity_label}/
   end
 
+  test "grade director sees rates instead of in-class student counts" do
+    director = User.create!(name: "沟通年级主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: @campuse, role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sign_in_as director
+
+    get admin_communications_path
+
+    assert_response :success
+    assert_match "近 30 天沟通覆盖率", response.body
+    assert_match "近 30 天未沟通占比", response.body
+    assert_no_match "在班学员", response.body
+    assert_no_match "近 30 天有沟通", response.body
+    assert_no_match "名学员", response.body
+  end
+
   test "index excludes students not in current semester" do
     not_enrolled = students(:student_7_2)
     get admin_communications_path

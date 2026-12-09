@@ -53,7 +53,9 @@
             data: { action: "change->filter-form#submit" } %>
       仅看近 30 天未沟通
     </label>
-    <span class="text-xs text-base-content/50">共 <%= @students.total_count %> 名学员</span>
+    <% unless grade_director? %>
+      <span class="text-xs text-base-content/50">共 <%= @students.total_count %> 名学员</span>
+    <% end %>
   </div>
 <% end %>
 

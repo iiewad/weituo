@@ -1,17 +1,36 @@
-<div class="mb-5 grid gap-3 sm:grid-cols-3">
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">在班学员</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @stats[:roster_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-1 text-xs text-base-content/40">当前学期在班 · 授权范围内</p>
+<% if access.grade_director? %>
+  <%# 年级主任只看比率，不显示在班学员绝对人数 %>
+  <% roster = @stats[:roster_count]
+     contacted_rate = roster.zero? ? 0 : (@stats[:contacted_count] * 100.0 / roster).round(1)
+     no_contact_rate = roster.zero? ? 0 : (@stats[:no_contact_count] * 100.0 / roster).round(1) %>
+  <div class="mb-5 grid gap-3 sm:grid-cols-2">
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">近 30 天沟通覆盖率</p>
+      <p class="mt-1 text-2xl font-semibold"><%= contacted_rate %>%</p>
+      <p class="mt-1 text-xs text-base-content/40">已沟通 / 当前学期在班 · 授权范围内</p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">近 30 天未沟通占比</p>
+      <p class="mt-1 text-2xl font-semibold"><%= no_contact_rate %>%</p>
+      <p class="mt-1 text-xs text-base-content/40">可勾选「仅看未沟通」筛选</p>
+    </div>
   </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">近 30 天有沟通</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @stats[:contacted_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-1 text-xs text-base-content/40">手动登记的沟通记录</p>
+<% else %>
+  <div class="mb-5 grid gap-3 sm:grid-cols-3">
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">在班学员</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @stats[:roster_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+      <p class="mt-1 text-xs text-base-content/40">当前学期在班 · 授权范围内</p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">近 30 天有沟通</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @stats[:contacted_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+      <p class="mt-1 text-xs text-base-content/40">手动登记的沟通记录</p>
+    </div>
+    <div class="wt-surface p-4">
+      <p class="text-xs text-base-content/50">近 30 天未沟通</p>
+      <p class="mt-1 text-2xl font-semibold"><%= @stats[:no_contact_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+      <p class="mt-1 text-xs text-base-content/40">可勾选「仅看未沟通」筛选</p>
+    </div>
   </div>
-  <div class="wt-surface p-4">
-    <p class="text-xs text-base-content/50">近 30 天未沟通</p>
-    <p class="mt-1 text-2xl font-semibold"><%= @stats[:no_contact_count] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-    <p class="mt-1 text-xs text-base-content/40">可勾选「仅看未沟通」筛选</p>
-  </div>
-</div>
+<% end %>
