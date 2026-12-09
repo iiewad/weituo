@@ -135,7 +135,10 @@
       <div class="weui-cell">
         <div class="weui-cell__bd">
           <div>
-            <%= note.channel_label %>
+            <span class="m-channel-label">
+              <%= communication_channel_icon(note.channel, size: 14) %>
+              <%= note.channel_label %>
+            </span>
             <% if note.guardian %>
               · <%= note.guardian.name %>
             <% end %>

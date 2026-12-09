@@ -95,7 +95,10 @@
           <td class="max-w-xs">
             <% if last_note %>
               <p class="truncate text-sm" title="<%= last_note.summary %>">
-                <span class="badge badge-ghost badge-xs mr-1"><%= last_note.channel_label %></span>
+                <span class="badge badge-ghost badge-xs mr-1 gap-1">
+                  <%= communication_channel_icon(last_note.channel, size: 12) %>
+                  <%= last_note.channel_label %>
+                </span>
                 <%= truncate(last_note.summary, length: 30) %>
               </p>
             <% else %>

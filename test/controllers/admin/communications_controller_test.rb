@@ -49,6 +49,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     get admin_communication_timeline_path(@student)
     assert_response :success
     assert_select "p", text: /电话回访/
+    # 沟通方式带图标（微信 / 电话 / 面谈 / 其他）
+    assert_select "span.badge svg[aria-hidden='true']", minimum: 1
   end
 
   test "create adds a note and redirects to timeline" do

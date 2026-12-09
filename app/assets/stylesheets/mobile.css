@@ -405,6 +405,12 @@ body {
 }
 
 /* 详情 / 表单 */
+.m-channel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .m-value-link {
   color: var(--m-link);
   text-decoration: none;
