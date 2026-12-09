@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>报价方案</title>
+<style>
+  @font-face {
+    font-family: "DocCJK";
+    src: url("file:///mnt/c/Windows/Fonts/msyh.ttc") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: "DocCJK";
+    src: url("file:///mnt/c/Windows/Fonts/msyhbd.ttc") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+  }
+  @page { size: A4; margin: 16mm 15mm 17mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "DocCJK", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 10pt;
+    line-height: 1.72;
+    color: #1f2937;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  h1 {
+    font-size: 19pt;
+    text-align: center;
+    margin: 0 0 1mm;
+    letter-spacing: 0.5px;
+  }
+  blockquote {
+    margin: 5mm 0 7mm;
+    padding: 4mm 5mm;
+    background: #f5f8fd;
+    border-left: 4px solid #2f6fed;
+    border-radius: 3px;
+    font-size: 9.2pt;
+    color: #374151;
+  }
+  blockquote p { margin: 0; }
+  h2 {
+    font-size: 13pt;
+    margin: 7mm 0 3mm;
+    padding-left: 3mm;
+    border-left: 4px solid #2f6fed;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 10.8pt;
+    margin: 5mm 0 2mm;
+    color: #0f172a;
+    page-break-after: avoid;
+  }
+  p { margin: 2mm 0; }
+  ul, ol { margin: 2mm 0 3mm; padding-left: 6mm; }
+  li { margin: 1.2mm 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2.5mm 0 4mm;
+    font-size: 9pt;
+  }
+  thead { display: table-header-group; }
+  th {
+    background: #eaf1fb;
+    color: #0f172a;
+    font-weight: 600;
+    text-align: left;
+  }
+  th, td {
+    border: 1px solid #d6dee9;
+    padding: 2mm 2.4mm;
+    vertical-align: top;
+  }
+  tr { page-break-inside: avoid; }
+  hr {
+    border: none;
+    border-top: 1px solid #e5e7eb;
+    margin: 6mm 0;
+  }
+  pre, code { font-family: "DocCJK", "DejaVu Sans Mono", monospace; }
+  strong { color: #0f172a; }
+  a { color: #2f6fed; text-decoration: none; }
+</style>
+</head>
+<body>
+<h1>项目上线验收确认单</h1>
+
+<blockquote>
+<p>项目：维拓教务管理系统<br>
+原合同：2024 年签订（尾款 14,800 元）<br>
+本次结算：10,000 元（上线验收通过后结清）；余 4,800 元另行结算<br>
+验收阶段：系统正式上线与试用<br>
+确认单编号：C2026120601</p>
+</blockquote>
+
+<hr>
+
+<h2>一、目的与适用范围</h2>
+
+<p>原合同系统经实施与整改，已具备正式上线条件，主要功能近期已获学校正向反馈。双方同意按本单完成上线验收后，<strong>先行结清 10,000 元</strong>；余 4,800 元作为家校沟通台账（仅限年级主任或管理员手动录入）功能的 P0 尾款，另按 P0 验收结算，不在本单结算范围。</p>
+
+<p>本单用于<strong>双方共同确认项目上线验收事项及完成情况</strong>，作为项目上线验收与先行结清 10,000 元尾款的依据。</p>
+
+<p>适用范围：</p>
+
+<ul>
+<li>仅限<strong>原合同功能范围内</strong>的上线验收事项与遗留交互问题（布局、提示、操作路径、字段展示、报错文案等）。</li>
+<li>不含新增功能、业务流程变更、数据口径调整、历史数据迁移。</li>
+<li>不含本次新报价中的企微存档接入内容。</li>
+</ul>
+
+<hr>
+
+<h2>二、事项分级</h2>
+
+<table><thead>
+<tr>
+<th>级别</th>
+<th>定义</th>
+<th>验收要求</th>
+</tr>
+</thead><tbody>
+<tr>
+<td>A 阻断</td>
+<td>未完成将影响上线或日常使用</td>
+<td>上线前必须完成</td>
+</tr>
+<tr>
+<td>B 严重不便</td>
+<td>可临时绕过，但不影响上线</td>
+<td>上线阶段完成</td>
+</tr>
+<tr>
+<td>C 体验优化</td>
+<td>不影响上线与使用，影响效率或观感</td>
+<td>视工作量纳入本期或转后续</td>
+</tr>
+</tbody></table>
+
+<hr>
+
+<h2>三、上线验收事项清单（双方共同确认）</h2>
+
+<p>填写要求：每条写清「在哪个页面、做什么操作、现状是什么、期望什么结果」，尽量附截图或录屏。</p>
+
+<blockquote>
+<p><strong>验收结论以甲方逐条勾选为准。</strong> 实施方填写的「处理方式」与下方汇总数字仅供参考，最终以双方签字确认的勾选结果为准。</p>
+</blockquote>
+
+<table><thead>
+<tr>
+<th>序号</th>
+<th>模块</th>
+<th>事项描述（现状）</th>
+<th>期望结果</th>
+<th>级别</th>
+<th>处理方式</th>
+<th>验收结论</th>
+</tr>
+</thead><tbody>
+<tr>
+<td>1</td>
+<td>学员信息管理/导入</td>
+<td>七年级学员信息导入（含数据清洗，整理）</td>
+<td>七年级学员信息完整进入系统</td>
+<td>A</td>
+<td>手动</td>
+<td></td>
+</tr>
+<tr>
+<td>2</td>
+<td>学员信息管理/导入</td>
+<td>八年级学员信息导入（含数据清洗，整理)</td>
+<td>八年级学员信息完整进入系统</td>
+<td>A</td>
+<td>手动</td>
+<td></td>
+</tr>
+<tr>
+<td>3</td>
+<td>学员信息管理/导入</td>
+<td>九年级学员信息导入（含数据清洗，整理)</td>
+<td>九年级学员信息完整进入系统</td>
+<td>A</td>
+<td>手动</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td>班级管理</td>
+<td>七年级26暑/秋班级信息导入</td>
+<td>七年级暑/秋班级进系统（不包含考勤数据）</td>
+<td>A</td>
+<td>手动</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td>日校管理</td>
+<td>根据实际数据维护日校</td>
+<td>正常</td>
+<td>A</td>
+<td>手动</td>
+<td></td>
+</tr>
+<tr>
+<td>6</td>
+<td>运营指导</td>
+<td>指导各年级主任进行系统运营指导以及各个事项的答疑</td>
+<td>运营人员能无障碍使用系统</td>
+<td>C</td>
+<td>微信沟通或腾讯会议</td>
+<td></td>
+</tr>
+<tr>
+<td>7</td>
+<td>班级管理</td>
+<td>开历史班级交互逻辑优化</td>
+<td>正常</td>
+<td>B</td>
+<td>整改</td>
+<td></td>
+</tr>
+<tr>
+<td>8</td>
+<td>用户管理</td>
+<td>年级主任以及管理员账号信息维护以及权限配置</td>
+<td>正常</td>
+<td>A</td>
+<td>手动</td>
+<td></td>
+</tr>
+<tr>
+<td>9</td>
+<td>学员信息/班级管理</td>
+<td>希望收紧年级主任权限的总览卡片不显示具体人员数量信息</td>
+<td>对年级主任隐藏人员数量</td>
+<td>A</td>
+<td>细分权限</td>
+<td></td>
+</tr>
+<tr>
+<td>10</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody></table>
+
+<p>常见模块参考：登录与导航、学员管理、班级管理、考勤、预留与报表、导出、手机端、其他。</p>
+
+<p>附页：如事项较多，可另附《上线验收事项附页》，附页需双方签字确认，与本单同等有效。</p>
+
+<hr>
+
+<h2>四、验收与遗留事项处理规则</h2>
+
+<ol>
+<li>本单经双方确认后，开发方在<strong>项目上线阶段</strong>逐项完成，并逐条演示或提供截图。</li>
+<li>验收按行勾选「通过 / 不通过」；不通过项需注明原因。</li>
+<li><strong>清单内</strong>且属于原合同功能范围的事项，本期不另收费。</li>
+<li><strong>超出清单</strong>，或属于新增功能、业务规则变更、数据口径调整的，按标准价另行报价，先确认工作量后执行。</li>
+<li>本单事项不改变原合同已确认的业务流程与数据结构；确需变更的，单独书面确认。</li>
+<li>本单确认后新提出的口头反馈，不纳入本次上线验收与 10,000 元结算条件。</li>
+<li>未列入本单的事项，不构成 10,000 元支付的前提。</li>
+</ol>
+
+<hr>
+
+<h2>五、上线验收结论</h2>
+
+<table><thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead><tbody>
+<tr>
+<td>本单验收事项总数</td>
+<td><strong>8</strong> 项</td>
+</tr>
+<tr>
+<td><strong>本次结算金额</strong></td>
+<td><strong>10,000 元</strong></td>
+</tr>
+<tr>
+<td>验收通过</td>
+<td><strong>8</strong> 项</td>
+</tr>
+<tr>
+<td>转后续</td>
+<td><strong>0</strong> 项</td>
+</tr>
+<tr>
+<td>不通过</td>
+<td><strong>0</strong> 项</td>
+</tr>
+</tbody></table>
+
+<blockquote>
+<p>以上汇总数字以甲方逐条勾选结果为准。</p>
+
+<p>余 4,800 元为家校沟通台账 P0 尾款，另按 P0 验收结算，不在本单结算范围。</p>
+</blockquote>
+
+<p>结论（勾选一项）：</p>
+
+<ul>
+<li>[ ] <strong>通过</strong>：本单事项完成，项目上线验收通过，原合同尾款 <strong>10,000 元</strong>于验收后 5 个工作日内结清；余 4,800 元另按家校沟通台账 P0 验收结算。</li>
+<li>[ ] <strong>部分通过</strong>：通过项按上表执行，未通过项另附清单与处理计划，<strong>10,000 元</strong>按双方另行约定支付。</li>
+<li>[ ] <strong>不通过</strong>：列明原因，双方另行协商上线验收时间。</li>
+</ul>
+
+<hr>
+
+<h2>六、签字确认</h2>
+
+<table><thead>
+<tr>
+<th>角色</th>
+<th>签字 / 盖章</th>
+<th>日期</th>
+</tr>
+</thead><tbody>
+<tr>
+<td>学校代表</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>开发方代表</td>
+<td></td>
+<td></td>
+</tr>
+</tbody></table>
+
+<hr>
+
+<h2>附：填写示例（正式填写时删除本行）</h2>
+
+<table><thead>
+<tr>
+<th>序号</th>
+<th>模块</th>
+<th>事项描述（现状）</th>
+<th>期望结果</th>
+<th>级别</th>
+<th>处理方式</th>
+<th>验收结论</th>
+</tr>
+</thead><tbody>
+<tr>
+<td>示例</td>
+<td>班级管理→考勤</td>
+<td>点击「缺课」后弹窗遮挡学员姓名，需滚动才能确认是谁</td>
+<td>弹窗不遮挡学员姓名，可直接确认</td>
+<td>B</td>
+<td>整改</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>示例</td>
+<td>学员管理→列表</td>
+<td>学员列表没有年级筛选，每次要翻页找</td>
+<td>增加年级筛选，默认全部</td>
+<td>B</td>
+<td>整改</td>
+<td>通过</td>
+</tr>
+</tbody></table>
+
+</body>
+</html>

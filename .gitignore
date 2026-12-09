@@ -36,3 +36,7 @@
 
 /app/assets/builds/*
 !/app/assets/builds/.keep
+
+# 交付物导出（PDF / zip），不入库
+/docs/wecom_delivery/exports/
+/docs/security/exports/

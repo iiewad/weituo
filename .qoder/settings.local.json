@@ -16,7 +16,13 @@
       "Bash(ruby -rjson -e 'c = JSON.parse\\(File.read\\(\".qoder/settings.json\"\\)\\); puts \"valid JSON\"; cmd = c.dig\\(\"hooks\", \"PostToolUse\", 0, \"hooks\", 0, \"command\"\\); File.write\\(\"/tmp/hook_cmd.sh\", cmd\\)' && echo '{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"app/models/current.rb\"}}' | bash /tmp/hook_cmd.sh; echo \"exit:$?\"; rm /tmp/hook_cmd.sh)",
       "Bash(cat /etc/os-release | head -3; apt-cache policy gh 2>/dev/null | head -5; sudo -n true 2>&1 && echo \"sudo-ok\")",
       "Bash(bin/rails test 2>&1 | tail -30)",
-      "Bash(bin/rubocop --format simple 2>&1 | tail -20)"
+      "Bash(bin/rubocop --format simple 2>&1 | tail -20)",
+      "Bash(grep -n \"campuse\" db/schema.rb | head -50)",
+      "Bash(cat app/models/school.rb; echo ---; cat app/views/admin/schools/index.html.erb; echo ---; cat app/views/admin/schools/_form.html.erb | head -100)",
+      "Bash(cat test/fixtures/campuses.yml test/models/campuse_test.rb; head -30 test/fixtures/students.yml; grep -n \"删除校区\\\\|校区管理\" docs/user_guide.md | head)",
+      "Bash(sed -n 1,40p app/models/reservation.rb; head -12 test/fixtures/semesters.yml test/fixtures/subjects.yml test/fixtures/grades.yml test/fixtures/day_schools.yml test/fixtures/semester_klasses.yml)",
+      "Bash(grep -n \"GENRE_MAP\" app/models/semester_klass.rb | head -3)",
+      "Bash(bin/rails test test/models/campuse_test.rb test/models/student_test.rb test/models/reservation_test.rb 2>&1 | tail -20)"
     ]
   }
 }
