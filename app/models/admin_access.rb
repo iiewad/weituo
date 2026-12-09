@@ -56,7 +56,7 @@ class AdminAccess
     view_student_exclusions: "排除名单",
     request_student_exclusion: "发起排除申请",
     review_student_exclusion: "排除审批",
-    view_communication_ledger: "沟通台账"
+    view_communication_ledger: "家校沟通"
   }.freeze
 
   def self.module_labels_for(role)
