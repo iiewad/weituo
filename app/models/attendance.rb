@@ -77,11 +77,12 @@ class Attendance < ApplicationRecord
           student_id: klass_student.student_id
         )
         ks.mark_transfer! if ks && ks.status.in?([ "in", "out" ])
-        # 只给没有考勤记录的后续已开课课次补「转出」标记；
-        # 已有真实考勤（正常 / 缺课 / 请假 / 补课 / 退课）的行保留原记录，不覆盖。
+        # 后续已开课的课次补「转出」标记：没有考勤记录的行，以及开课时自动生成、
+        # 从未人工录入的空行（默认「正常」且无操作人）都按缺口处理；
+        # 已有真实考勤（人工录入过 / 缺课 / 请假 / 补课 / 退课）的行保留原记录，不覆盖。
         course.semester_klass.courses.where("seq > ? AND start_date IS NOT NULL", course.seq).each do |c|
           attendance = c.attendances.find_or_create_by!(klass_student: klass_student)
-          next unless attendance.previously_new_record?
+          next unless attendance.previously_new_record? || attendance.unmarked_default?
 
           attendance.update!(status: "transfer")
         end
@@ -104,6 +105,12 @@ class Attendance < ApplicationRecord
     "transfer"       => { label: "转", name: "转出", color: "neutral" },
     "transfer_in"    => { label: "入", name: "转入", color: "neutral" }
   }.freeze
+
+  # 开课时自动生成、从未人工录入的空行：默认「正常」且没有操作人。
+  # 这类行不代表真实出勤，转出 / 转入级联时按缺口处理。
+  def unmarked_default?
+    normal? && marked_by_id.nil?
+  end
 
   def status_meta
     STATUS_META[status] || {}

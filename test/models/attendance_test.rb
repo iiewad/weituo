@@ -81,6 +81,29 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_equal "transfer", third.attendances.find_by!(klass_student: klass_students(:ks_1)).status
   end
 
+  test "mark transfer turns later untouched attendance rows into transfer" do
+    klass = semester_klasses(:sk_math_1)
+    ks = klass_students(:ks_1)
+    # 班级已开课至第 3 课：开课自动生成空行（默认 normal、无操作人），没有人工录入
+    (1..3).each { |seq| klass.courses.find_by!(seq: seq).start! }
+
+    klass.courses.find_by!(seq: 2).attendances.find_by!(klass_student_id: ks.id).mark_transfer!
+
+    assert_equal "transfer", klass.courses.find_by!(seq: 3).attendances.find_by!(klass_student_id: ks.id).status
+  end
+
+  test "mark transfer preserves manually marked later attendance" do
+    klass = semester_klasses(:sk_math_1)
+    ks = klass_students(:ks_1)
+    (1..3).each { |seq| klass.courses.find_by!(seq: seq).start! }
+    later = klass.courses.find_by!(seq: 3).attendances.find_by!(klass_student_id: ks.id)
+    later.update!(marked_by: users(:one))
+
+    klass.courses.find_by!(seq: 2).attendances.find_by!(klass_student_id: ks.id).mark_transfer!
+
+    assert_equal "normal", later.reload.status
+  end
+
   test "a cascade failure rolls back the quit status and enrollment" do
     course = courses(:sk_1_course_1)
     later = courses(:sk_1_course_2)
