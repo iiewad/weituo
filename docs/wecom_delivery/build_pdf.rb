@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require "redcarpet"
 
 abort "usage: ruby build_quote_pdf.rb <input.md> <output.html> [title]" if ARGV[0].nil? || ARGV[1].nil?
