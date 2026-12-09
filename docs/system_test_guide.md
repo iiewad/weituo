@@ -365,7 +365,7 @@ bin/dev                        # 启动 Rails + Tailwind watcher
 | ID | 步骤 | 预期结果 |
 | --- | --- | --- |
 | O1 | `ai_admin` 在账号设置创建 MCP 令牌 | 令牌只显示一次（`wtmcp_...`）；离开页面无法再查看；可吊销 |
-| O2 | 用令牌请求 `POST /mcp`，body `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`，Header `Accept: application/json, text/event-stream` | 返回统计报表与运营数据共 35 个工具 |
+| O2 | 用令牌请求 `POST /mcp`，body `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`，Header `Accept: application/json, text/event-stream` | 返回统计报表与运营数据共 38 个工具 |
 | O3 | 不带头或带错误令牌请求 | 401，`WWW-Authenticate: Bearer realm="weituo-mcp"`，错误信息「无效或已过期的访问令牌」 |
 | O4 | 用 `ai_director` 的令牌调用 `get_report_summary` 与 `get_class_reservations` | 统计总表类工具被拒；班级预留类工具可用；返回数据限授权年级 |
 | O5 | 吊销令牌后再次请求 | 立即 401 |
