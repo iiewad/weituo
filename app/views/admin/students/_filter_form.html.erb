@@ -48,14 +48,25 @@
     </div>
   </fieldset>
 
-  <div class="flex items-center justify-between gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-3">
-    <%= hidden_field_tag :duplicate, (@duplicate_only ? "1" : ""),
-          id: "duplicate-hidden", data: { filter_form_target: "duplicate" } %>
-    <%= button_tag "重名检查", type: "button",
-          class: "btn btn-sm #{@duplicate_only ? "btn-primary" : "btn-outline"}",
-          aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区内姓名重复的全部学员",
-          data: { action: "click->filter-form#toggleDuplicate" } %>
-    <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only %>
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">沟通评价</legend>
+    <div class="filter mt-2" role="group" aria-label="沟通评价筛选">
+      <%= check_box_tag :communication, "has", @communication_only, id: "communication_filter_has",
+            class: "btn btn-sm", aria: { label: "仅看有沟通评价" },
+            data: { action: "change->filter-form#submit" } %>
+    </div>
+  </fieldset>
+
+  <div class="flex flex-wrap items-center justify-between gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-3">
+    <div class="flex flex-wrap items-center gap-4">
+      <%= hidden_field_tag :duplicate, (@duplicate_only ? "1" : ""),
+            id: "duplicate-hidden", data: { filter_form_target: "duplicate" } %>
+      <%= button_tag "重名检查", type: "button",
+            class: "btn btn-sm #{@duplicate_only ? "btn-primary" : "btn-outline"}",
+            aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区内姓名重复的全部学员",
+            data: { action: "click->filter-form#toggleDuplicate" } %>
+    </div>
+    <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only || @communication_only %>
       <%= link_to "重置", admin_students_path, class: "btn btn-sm btn-ghost" %>
     <% end %>
   </div>

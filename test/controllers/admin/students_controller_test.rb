@@ -59,6 +59,64 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{student.id} span[aria-label='已排除']", count: 0
   end
 
+  test "index filters to students with communication evaluations" do
+    student = students(:student_7_1)
+    other = students(:student_7_2)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "有沟通记录", parent_feedback: "", school_plan: "", score: 3
+    )
+
+    get admin_students_path(communication: "has")
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id}"
+    assert_select "tr#student-row-#{other.id}", count: 0
+  end
+
+  test "student names use the latest communication evaluation color" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 2.days.ago, channel: "phone",
+      student_issue: "旧评价", parent_feedback: "", school_plan: "", score: 1
+    )
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "新评价", parent_feedback: "", school_plan: "", score: 4
+    )
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "span[style*='#166534']", text: student.name
+    assert_select "span[style*='#991b1b']", text: student.name, count: 0
+  end
+
+  test "communication action button colors its text by the latest evaluation" do
+    student = students(:student_7_1)
+    other = students(:student_7_2)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "需要预警", parent_feedback: "", school_plan: "", score: 2
+    )
+    CommunicationNote.create!(
+      student: other, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "成绩波动", parent_feedback: "", school_plan: "", score: 4
+    )
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id} label.drawer-button span[style*='#6b21a8']", text: "沟通"
+    assert_select "tr#student-row-#{other.id} label.drawer-button span[style*='#166534']", text: "沟通"
+    assert_select "tr#student-row-#{other.id} label.drawer-button", text: "沟通"
+  end
+
   test "index keeps filters in pagination links" do
     get admin_students_path(q: { name_cont: "7_学生1" }, filter: "in_class", page: 1)
 
@@ -141,6 +199,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='manager[]'][value='mine'][aria-label='只看我管理的']"
     assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox'][checked]", count: 0
     assert_select "input[name='manager[]'][value='unassigned']", count: 0
+    assert_select "fieldset legend", text: "沟通评价"
+    assert_select "div.filter[aria-label='沟通评价筛选'] input#communication_filter_has[name='communication'][value='has']"
   end
 
   test "grade director manager filter ignores unassigned and manager ids" do

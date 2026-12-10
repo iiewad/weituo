@@ -20,6 +20,8 @@ class Admin::StudentsController < AdminController
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
     @duplicate_only = params[:duplicate] == "1"
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
+    @communication_only = params[:communication] == "has"
+    scoped = scoped.where(id: communication_note_student_ids) if @communication_only
     base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
     @students = base.includes(:grade, :day_school, :in_semester)
@@ -28,6 +30,7 @@ class Admin::StudentsController < AdminController
 
     @filter_counts = filter_counts(scoped) unless grade_director?
     student_ids = @students.map(&:id)
+    @communication_scores = latest_communication_scores(student_ids)
     @exclusions_by_student = StudentExclusion.active
       .where(campuse_id: Current.campuse.id, student_id: student_ids, semester_id: Current.semester&.id)
       .includes(:rich_text_reason)
@@ -225,6 +228,17 @@ class Admin::StudentsController < AdminController
   end
 
   private
+    def communication_note_student_ids
+      CommunicationNote.where(campuse_id: Current.campuse.id).where.not(score: nil).select(:student_id)
+    end
+
+    # 学员姓名按最近一次沟通评价的颜色显示（跨学期，只取有评价的记录，按 happened_at 排序）
+    def latest_communication_scores(student_ids)
+      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids).where.not(score: nil).recent
+        .pluck(:student_id, :score)
+        .each_with_object({}) { |(student_id, score), scores| scores[student_id] ||= score }
+    end
+
     # 只能操作授权年级内的学员；年级主任与管理员共用该范围
     def editable_student_scope
       access.editable_students(Student)
@@ -239,6 +253,7 @@ class Admin::StudentsController < AdminController
         filter: params[:filter].presence,
         manager: @manager_filter.presence,
         duplicate: ("1" if @duplicate_only),
+        communication: ("has" if @communication_only),
         q: q
       }.compact
     end
