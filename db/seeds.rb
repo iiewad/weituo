@@ -428,12 +428,12 @@ puts "创建家校沟通记录…"
 # 台账名单是「当前学期在班」学员：给大部分在班学员造 1–3 条记录，
 # 每 4 人留 1 人从未沟通（台账里显示「未沟通」），另给少量退课学员补历史记录演示跨学期时间线。
 communication_templates = [
-  [ "wechat", "微信同步本月出勤与作业完成情况，提醒家长每天检查打卡。" ],
-  [ "phone", "电话回访：学员近期缺勤两次，已确认原因并约定周末补课。" ],
-  [ "meeting", "到校面谈：沟通阶段测评结果与下一阶段学习计划。" ],
-  [ "other", "课后当面沟通，交代本周复习重点与下次课前准备。" ],
-  [ "wechat", "微信反馈课堂表现，家长表示会配合督促课后练习。" ],
-  [ "phone", "电话沟通续报意向，家长希望先看期末成绩再决定。" ]
+  [ "wechat", "本月出勤与作业完成情况有下滑", "家长表示会每天检查作业打卡", "每天作业打卡，两周后回访" ],
+  [ "phone", "近期连续两次缺勤", "家长确认是校内活动冲突", "安排周末补课并同步课堂重点" ],
+  [ "meeting", "阶段测评成绩波动较大", "家长希望了解薄弱科目", "制定下一阶段学习计划并跟踪" ],
+  [ "other", "课堂注意力不集中", "家长反映近期作息不规律", "调整座位并每日反馈课堂状态" ],
+  [ "wechat", "课后练习完成质量一般", "家长表示会配合督促", "布置分层练习，下次课前检查" ],
+  [ "phone", "沟通续报意向", "家长希望先看期末成绩再决定", "成绩出来后再次回访确认" ]
 ]
 
 campuses.each_with_index do |campuse, campus_index|
@@ -450,7 +450,7 @@ campuses.each_with_index do |campuse, campus_index|
     next if index % 4 == 3
 
     (1 + (index % 3)).times do |note_index|
-      channel, summary = communication_templates[(index + note_index) % communication_templates.size]
+      channel, issue, feedback, plan = communication_templates[(index + note_index) % communication_templates.size]
       days_ago = index % 3 == 2 ? rng.rand(40..90) : rng.rand(0..25)
       happened_at = days_ago.days.ago.change(min: rng.rand(0..59))
       author = if director_grade_id && student.grade_id == director_grade_id && note_index.zero?
@@ -460,7 +460,9 @@ campuses.each_with_index do |campuse, campus_index|
       end
 
       CommunicationNote.create!(
-        student:, campuse:, author:, happened_at:, channel:, summary:,
+        student:, campuse:, author:, happened_at:, channel:,
+        student_issue: issue, parent_feedback: feedback, school_plan: plan,
+        score: ((index + note_index) % 5) + 1,
         semester: days_ago > 30 ? previous_semester : semester,
         guardian: student.guardians.order(:id).first
       )
@@ -472,11 +474,12 @@ campuses.each_with_index do |campuse, campus_index|
     .where(semester_klasses: { semester_id: semester.id, campuse_id: campuse.id }, status: "out")
     .distinct.pluck(:student_id)
   Student.where(id: leaver_ids).order(:id).first(3).each_with_index do |student, index|
-    channel, summary = communication_templates[(index + 2) % communication_templates.size]
+    channel, issue, feedback, plan = communication_templates[(index + 2) % communication_templates.size]
     CommunicationNote.create!(
       student:, campuse:, author: managers[index % managers.size],
       happened_at: rng.rand(45..80).days.ago, channel:,
-      summary: "退课前沟通：#{summary}", semester: previous_semester,
+      student_issue: "退课前沟通：#{issue}", parent_feedback: feedback, school_plan: plan,
+      score: ((index + 2) % 5) + 1, semester: previous_semester,
       guardian: student.guardians.order(:id).first
     )
   end
