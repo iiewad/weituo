@@ -4,7 +4,8 @@
 <% submit_label = local_assigns.fetch(:submit_label, "保存记录") %>
 <% cancel_path = local_assigns[:cancel_path] %>
 
-<%= form_with model: note, url: url, class: "grid gap-3 md:grid-cols-2" do |f| %>
+<%= form_with model: note, url: url, class: "grid gap-3 md:grid-cols-2",
+      data: { turbo_frame: "_top" } do |f| %>
   <%= f.hidden_field :student_id, value: note.student_id %>
   <div>
     <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>

@@ -55,9 +55,13 @@
                 <% if (editable || deletable) && can_modify %>
                   <div class="flex shrink-0 items-center gap-1">
                     <% if editable %>
-                      <%= link_to "编辑", edit_admin_communication_path(note),
-                            class: "btn btn-xs btn-ghost",
-                            data: { turbo_frame: "note-#{note.id}" } %>
+                      <%= render "admin/shared/drawer", item: note,
+                            drawer_id: "drawer-communication-edit-#{note.id}",
+                            button_name: "编辑",
+                            button_class: "btn btn-xs btn-ghost",
+                            drawer_width: "260",
+                            drawer_src: edit_admin_communication_path(note),
+                            drawer_frame_id: "communication-edit-frame-#{note.id}" %>
                     <% end %>
                     <% if deletable %>
                       <%= button_to "删除", admin_communication_path(note), method: :delete,

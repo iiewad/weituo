@@ -52,7 +52,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     # 沟通方式带图标（微信 / 电话 / 面谈 / 其他）
     assert_select "span.badge svg[aria-hidden='true']", minimum: 1
     assert_select "turbo-frame#note-#{note.id}"
-    assert_select "a", text: "编辑"
+    assert_select "label.drawer-button", text: "编辑"
+    assert_select "label.drawer-button", text: "添加沟通记录"
     assert_select "span.badge", text: /3 · 固定后进生/
   end
 
@@ -142,7 +143,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_communication_path(note)
 
     assert_response :success
-    assert_select "turbo-frame#note-#{note.id}"
+    assert_select "turbo-frame#communication-edit-frame-#{note.id}"
     assert_select "textarea[name='communication_note[student_issue]']", text: /原问题/
     assert_select "input[type='radio'][name='communication_note[score]']", count: 5
     assert_select "input[type='radio'][name='communication_note[score]'][value='3'][checked]", count: 1
@@ -202,7 +203,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_response :unprocessable_entity
-    assert_select "turbo-frame#note-#{note.id}"
+    assert_select "turbo-frame#communication-edit-frame-#{note.id}"
     assert_equal "原问题", note.reload.student_issue
   end
 

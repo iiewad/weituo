@@ -2,19 +2,18 @@
 <% content_for :page_subtitle, "#{@student.grade&.name} · 管理人 #{@managers[@student.id]&.name || "—"}" %>
 
 <% content_for :page_actions do %>
+  <%= render "admin/shared/drawer", item: @student,
+        drawer_id: "drawer-communication-new",
+        button_name: "添加沟通记录",
+        button_class: "btn btn-sm btn-primary",
+        drawer_width: "260",
+        drawer_content: "admin/communications/form",
+        drawer_locals: { note: @note, guardians: @guardians, url: admin_communications_path, submit_label: "保存记录" } %>
   <%= link_to "返回台账", admin_communications_path, class: "btn btn-xs btn-ghost" %>
 <% end %>
-
-<div class="wt-surface mb-4 p-4">
-  <h2 class="text-sm font-semibold">添加沟通记录</h2>
-  <div class="mt-3">
-    <%= render "admin/communications/form",
-          note: @note, guardians: @guardians, url: admin_communications_path, submit_label: "保存记录" %>
-  </div>
-</div>
 
 <div class="wt-surface p-4">
   <h2 class="text-sm font-semibold">沟通时间线</h2>
   <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: true,
-        empty_hint: "还没有沟通记录，用上方表单登记第一条。" %>
+        empty_hint: "还没有沟通记录，点右上角「添加沟通记录」登记第一条。" %>
 </div>
