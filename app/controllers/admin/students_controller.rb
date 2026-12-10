@@ -20,8 +20,8 @@ class Admin::StudentsController < AdminController
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
     @duplicate_only = params[:duplicate] == "1"
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
-    @communication_only = params[:communication] == "has"
-    scoped = scoped.where(id: communication_note_student_ids) if @communication_only
+    @warning_only = params[:warning] == "1"
+    scoped = scoped.where(id: warning_student_ids) if @warning_only
     base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
     @students = base.includes(:grade, :day_school, :in_semester)
@@ -228,15 +228,21 @@ class Admin::StudentsController < AdminController
   end
 
   private
-    def communication_note_student_ids
-      CommunicationNote.where(campuse_id: Current.campuse.id).where.not(score: nil).select(:student_id)
+    # 只看最近一次沟通仍处于预警档（1 / 2）的学员；最新一次未评价或 3-5 档都视为已解除。
+    def warning_student_ids
+      latest_scores = CommunicationNote.where(campuse_id: Current.campuse.id).recent
+        .pluck(:student_id, :score)
+        .each_with_object({}) { |(student_id, score), latest| latest[student_id] = score unless latest.key?(student_id) }
+      latest_scores.select do |_student_id, score|
+        score.present? && score <= CommunicationNote::WARNING_SCORE_MAX
+      end.keys
     end
 
-    # 学员姓名按最近一次沟通评价的颜色显示（跨学期，只取有评价的记录，按 happened_at 排序）
+    # 学员姓名与「沟通」按钮按最近一次沟通的评价显示颜色：最新一次不是预警（含未评分的历史记录）即不再标色
     def latest_communication_scores(student_ids)
-      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids).where.not(score: nil).recent
+      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids).recent
         .pluck(:student_id, :score)
-        .each_with_object({}) { |(student_id, score), scores| scores[student_id] ||= score }
+        .each_with_object({}) { |(student_id, score), scores| scores[student_id] = score unless scores.key?(student_id) }
     end
 
     # 只能操作授权年级内的学员；年级主任与管理员共用该范围
@@ -253,7 +259,7 @@ class Admin::StudentsController < AdminController
         filter: params[:filter].presence,
         manager: @manager_filter.presence,
         duplicate: ("1" if @duplicate_only),
-        communication: ("has" if @communication_only),
+        warning: ("1" if @warning_only),
         q: q
       }.compact
     end

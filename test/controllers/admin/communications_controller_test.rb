@@ -76,12 +76,12 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @campuse.id, note.campuse_id
   end
 
-  test "create accepts a note with only one section filled" do
+  test "create accepts one section and no evaluation" do
     assert_difference "CommunicationNote.count", 1 do
       post admin_communications_path, params: {
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
-          student_issue: "只记录学生问题", parent_feedback: "", school_plan: "", score: 4
+          student_issue: "只记录学生问题", parent_feedback: "", school_plan: "", score: ""
         }
       }
     end
@@ -90,6 +90,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "只记录学生问题", note.student_issue
     assert_equal "", note.parent_feedback
     assert_equal "", note.school_plan
+    assert_nil note.score
   end
 
   test "timeline only renders the filled sections" do
@@ -146,6 +147,19 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type='radio'][name='communication_note[score]']", count: 5
     assert_select "input[type='radio'][name='communication_note[score]'][value='3'][checked]", count: 1
     assert_select "a", text: "取消"
+  end
+
+  test "edit leaves all evaluation options unchecked when score is blank" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "未评价", parent_feedback: "", school_plan: "", score: nil
+    )
+
+    get edit_admin_communication_path(note)
+
+    assert_response :success
+    assert_select "input[type='radio'][name='communication_note[score]'][checked]", count: 0
   end
 
   test "update edits the note and keeps its author and student" do
@@ -371,11 +385,11 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       author: @admin, happened_at: 2.days.ago, channel: "wechat",
       student_issue: "旧问题", parent_feedback: "旧反馈", school_plan: "旧方案", score: 1
     )
-    # 最近一次已回到「成绩波动大」，不再预警
+    # 最近一次未评价，也视为正常并解除预警
     CommunicationNote.create!(
       student: other, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.hour.ago, channel: "phone",
-      student_issue: "已改善", parent_feedback: "家长认可", school_plan: "保持", score: 4
+      student_issue: "已改善", parent_feedback: "家长认可", school_plan: "保持", score: nil
     )
 
     get admin_communications_path, params: { only_warning: "1" }

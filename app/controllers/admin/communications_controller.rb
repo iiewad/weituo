@@ -152,7 +152,7 @@ class Admin::CommunicationsController < AdminController
     def warning_student_ids
       latest_scores = visible_notes.where(student_id: roster_students.ids).recent
         .pluck(:student_id, :score)
-        .each_with_object({}) { |(student_id, score), latest| latest[student_id] ||= score }
+        .each_with_object({}) { |(student_id, score), latest| latest[student_id] = score unless latest.key?(student_id) }
       latest_scores.select { |_student_id, score| score.present? && score <= CommunicationNote::WARNING_SCORE_MAX }.keys
     end
 

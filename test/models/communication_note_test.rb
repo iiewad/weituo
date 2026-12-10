@@ -20,12 +20,17 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     assert_equal [ "整体问题大", "久学不进步，退步", "固定后进生", "成绩波动大", "持续关注" ], labels
   end
 
-  test "requires at least one section, score and happened_at" do
-    note = build_note(student_issue: "", parent_feedback: "", school_plan: "", score: nil, happened_at: nil)
+  test "requires at least one section and happened_at" do
+    note = build_note(student_issue: "", parent_feedback: "", school_plan: "", happened_at: nil)
     assert_not note.valid?
     assert_includes note.errors[:base], "学生问题、家长反馈、学校处理方案至少填写一项"
-    assert_not_empty note.errors[:score]
     assert_not_empty note.errors[:happened_at]
+  end
+
+  test "allows a blank evaluation" do
+    note = build_note(score: nil)
+    assert note.valid?
+    assert_equal "未评分", note.score_label
   end
 
   test "accepts a note with only one section filled" do

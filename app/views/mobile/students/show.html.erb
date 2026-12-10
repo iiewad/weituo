@@ -208,8 +208,7 @@
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <% CommunicationNote::SCORES.each do |value, label| %>
             <label style="display: flex; align-items: center; gap: 6px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 8px;">
-              <%= f.radio_button :score, value, style: "margin: 0;",
-                    required: value == CommunicationNote::SCORES.keys.first %>
+              <%= f.radio_button :score, value, style: "margin: 0;" %>
               <span style="color: <%= communication_score_color(value) %>; font-size: 13px; font-weight: 600;">
                 <%= value %> · <%= label %>
               </span>

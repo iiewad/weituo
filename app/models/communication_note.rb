@@ -26,7 +26,8 @@ class CommunicationNote < ApplicationRecord
 
   validates :channel, inclusion: { in: CHANNELS.keys }
   validates :happened_at, presence: true
-  validates :score, presence: true, inclusion: { in: SCORES.keys }
+  # 评价可选：未评价（nil）是正常状态，用于信息还没形成判断时先记录沟通内容。
+  validates :score, inclusion: { in: SCORES.keys }, allow_nil: true
   validate :at_least_one_section_present
   validate :guardian_belongs_to_student
   validate :happened_at_not_in_future

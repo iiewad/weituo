@@ -59,20 +59,51 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{student.id} span[aria-label='已排除']", count: 0
   end
 
-  test "index filters to students with communication evaluations" do
-    student = students(:student_7_1)
-    other = students(:student_7_2)
+  test "index filters to warning students" do
+    warning = students(:student_7_1)
+    normal = students(:student_7_2)
     CommunicationNote.create!(
-      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      student: warning, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      student_issue: "有沟通记录", parent_feedback: "", school_plan: "", score: 3
+      student_issue: "需要预警", parent_feedback: "", school_plan: "", score: 2
+    )
+    CommunicationNote.create!(
+      student: normal, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "成绩波动", parent_feedback: "", school_plan: "", score: 4
     )
 
-    get admin_students_path(communication: "has")
+    get admin_students_path(warning: "1")
 
     assert_response :success
-    assert_select "tr#student-row-#{student.id}"
-    assert_select "tr#student-row-#{other.id}", count: 0
+    assert_select "tr#student-row-#{warning.id}"
+    assert_select "tr#student-row-#{normal.id}", count: 0
+  end
+
+  test "warning filter excludes students whose warning was cleared" do
+    cleared = students(:student_7_1)
+    normal = students(:student_7_2)
+    CommunicationNote.create!(
+      student: cleared, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 2.days.ago, channel: "phone",
+      student_issue: "旧预警", parent_feedback: "", school_plan: "", score: 2
+    )
+    CommunicationNote.create!(
+      student: cleared, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "已解除", parent_feedback: "", school_plan: "", score: nil
+    )
+    CommunicationNote.create!(
+      student: normal, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "成绩波动", parent_feedback: "", school_plan: "", score: 4
+    )
+
+    get admin_students_path(warning: "1")
+
+    assert_response :success
+    assert_select "tr#student-row-#{cleared.id}", count: 0
+    assert_select "tr#student-row-#{normal.id}", count: 0
   end
 
   test "student names use the latest communication evaluation color" do
@@ -93,6 +124,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "span[style*='#166534']", text: student.name
     assert_select "span[style*='#991b1b']", text: student.name, count: 0
+    assert_select "tr#student-row-#{student.id} label.drawer-button span[style*='#166534']", text: "沟通"
+    assert_select "tr#student-row-#{student.id} label.drawer-button span[style*='#991b1b']", count: 0
   end
 
   test "communication action button colors its text by the latest evaluation" do
@@ -199,8 +232,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='manager[]'][value='mine'][aria-label='只看我管理的']"
     assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox'][checked]", count: 0
     assert_select "input[name='manager[]'][value='unassigned']", count: 0
-    assert_select "fieldset legend", text: "沟通评价"
-    assert_select "div.filter[aria-label='沟通评价筛选'] input#communication_filter_has[name='communication'][value='has']"
+    assert_select "fieldset legend", text: "沟通预警"
+    assert_select "div.filter[aria-label='沟通预警筛选'] input#warning_filter_only[name='warning'][value='1']"
   end
 
   test "grade director manager filter ignores unassigned and manager ids" do

@@ -49,10 +49,10 @@
   </fieldset>
 
   <fieldset class="min-w-0">
-    <legend class="text-xs font-medium tracking-wide text-base-content/50">沟通评价</legend>
-    <div class="filter mt-2" role="group" aria-label="沟通评价筛选">
-      <%= check_box_tag :communication, "has", @communication_only, id: "communication_filter_has",
-            class: "btn btn-sm", aria: { label: "仅看有沟通评价" },
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">沟通预警</legend>
+    <div class="filter mt-2" role="group" aria-label="沟通预警筛选">
+      <%= check_box_tag :warning, "1", @warning_only, id: "warning_filter_only",
+            class: "btn btn-sm", aria: { label: "仅看预警学员" },
             data: { action: "change->filter-form#submit" } %>
     </div>
   </fieldset>
@@ -66,7 +66,7 @@
             aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区内姓名重复的全部学员",
             data: { action: "click->filter-form#toggleDuplicate" } %>
     </div>
-    <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only || @communication_only %>
+    <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only || @warning_only %>
       <%= link_to "重置", admin_students_path, class: "btn btn-sm btn-ghost" %>
     <% end %>
   </div>

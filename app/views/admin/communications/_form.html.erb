@@ -24,13 +24,12 @@
     <div class="flex flex-wrap gap-2">
       <% CommunicationNote::SCORES.each do |value, label| %>
         <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-          <%= f.radio_button :score, value, class: "radio radio-sm",
-                required: value == CommunicationNote::SCORES.keys.first %>
+          <%= f.radio_button :score, value, class: "radio radio-sm" %>
           <%= communication_score_badge(value) %>
         </label>
       <% end %>
     </div>
-    <p class="mt-1 text-xs text-base-content/40">最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
+    <p class="mt-1 text-xs text-base-content/40">评价可不填，留空即视为未评价；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
   </div>
   <div class="md:col-span-2">
     <p class="text-xs text-base-content/40">学生问题、家长反馈、学校处理方案至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。</p>
