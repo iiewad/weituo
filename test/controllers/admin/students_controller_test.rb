@@ -59,9 +59,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{student.id} span[aria-label='已排除']", count: 0
   end
 
-  test "index filters to warning students" do
+  test "index filters to students whose latest communication has an evaluation" do
     warning = students(:student_7_1)
     normal = students(:student_7_2)
+    no_note = students(:student_7_3)
     CommunicationNote.create!(
       student: warning, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
@@ -77,10 +78,11 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "tr#student-row-#{warning.id}"
-    assert_select "tr#student-row-#{normal.id}", count: 0
+    assert_select "tr#student-row-#{normal.id}"
+    assert_select "tr#student-row-#{no_note.id}", count: 0
   end
 
-  test "warning filter excludes students whose warning was cleared" do
+  test "evaluation filter excludes students whose latest communication has no evaluation" do
     cleared = students(:student_7_1)
     normal = students(:student_7_2)
     CommunicationNote.create!(
@@ -103,7 +105,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "tr#student-row-#{cleared.id}", count: 0
-    assert_select "tr#student-row-#{normal.id}", count: 0
+    assert_select "tr#student-row-#{normal.id}"
   end
 
   test "student names use the latest communication evaluation color" do
