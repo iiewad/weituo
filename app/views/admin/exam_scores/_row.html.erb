@@ -25,12 +25,23 @@
   <td class="text-center text-xs text-base-content/60"><%= record&.updated_at&.strftime("%m-%d %H:%M") || "—" %></td>
   <% if access.can?(:edit_exam_scores) %>
     <td class="text-right">
-      <%= render "admin/shared/drawer", item: student,
-            drawer_id: "drawer-exam-score-#{student.id}",
-            button_name: "修正", button_class: "btn btn-xs btn-outline btn-primary",
-            drawer_width: "220",
-            drawer_src: drawer_admin_exam_score_path(exam, student),
-            drawer_frame_id: exam_score_drawer_frame_id(student) %>
+      <% communication_drawer_src = record ?
+            communication_history_admin_student_path(student, exam_record_id: record.id) :
+            communication_history_admin_student_path(student) %>
+      <div class="flex justify-end gap-1">
+        <%= render "admin/shared/drawer", item: student,
+              drawer_id: "drawer-exam-score-communication-#{student.id}",
+              button_name: "沟通", button_class: "btn btn-xs btn-ghost",
+              drawer_width: "240",
+              drawer_src: communication_drawer_src,
+              drawer_frame_id: student_communication_frame_id(student) %>
+        <%= render "admin/shared/drawer", item: student,
+              drawer_id: "drawer-exam-score-#{student.id}",
+              button_name: "修正", button_class: "btn btn-xs btn-outline btn-primary",
+              drawer_width: "220",
+              drawer_src: drawer_admin_exam_score_path(exam, student),
+              drawer_frame_id: exam_score_drawer_frame_id(student) %>
+      </div>
     </td>
   <% end %>
 </tr>

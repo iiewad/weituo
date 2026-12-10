@@ -1,0 +1,85 @@
+<div class="flex items-start justify-between gap-3">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      <span class="badge badge-primary badge-sm gap-1">
+        <%= communication_channel_icon(note.channel, size: 14) %>
+        <%= note.channel_label %>
+      </span>
+      <% if note.guardian %>
+        <span class="badge badge-ghost badge-sm"><%= note.guardian.name %><%= note.guardian.relationship.present? ? " · #{note.guardian.relationship}" : "" %></span>
+      <% end %>
+      <%= communication_score_badge(note.score) %>
+      <% if note.warning? %>
+        <span class="badge badge-error badge-sm">预警</span>
+      <% end %>
+    </div>
+    <% if note.exam_record %>
+      <div class="mt-2 rounded-box border border-base-200 bg-base-200/40 px-3 py-2 text-xs">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="badge badge-outline badge-xs">关联成绩</span>
+          <span class="font-medium"><%= note.exam_record.exam&.name %></span>
+          <% if note.exam_record.exam&.semester %>
+            <span class="text-base-content/50"><%= note.exam_record.exam.semester.name %></span>
+          <% end %>
+          <% if note.exam_record.total_score.present? %>
+            <span>总分 <span class="font-semibold"><%= communication_exam_score_text(note.exam_record.total_score) %></span></span>
+          <% end %>
+          <% if note.exam_record.grade_rank.present? %>
+            <span>年级第 <%= note.exam_record.grade_rank %> 名</span>
+          <% end %>
+        </div>
+        <% if note.exam_record.exam_scores.any? %>
+          <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-base-content/60">
+            <% note.exam_record.exam_scores.sort_by { |row| [ row.subject.position.to_i, row.subject.name ] }.each do |row| %>
+              <span>
+                <%= row.subject.name %> <%= communication_exam_score_text(row.score) %><%= " / #{communication_exam_score_text(row.full_score)}" if row.full_score.present? %>
+              </span>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+    <% if [ note.student_issue, note.parent_feedback, note.school_plan ].any?(&:present?) %>
+      <dl class="mt-2 space-y-2">
+        <% if note.student_issue.present? %>
+          <div>
+            <dt class="text-xs font-medium text-base-content/50">学生存在的问题</dt>
+            <dd class="whitespace-pre-line text-sm"><%= note.student_issue %></dd>
+          </div>
+        <% end %>
+        <% if note.parent_feedback.present? %>
+          <div>
+            <dt class="text-xs font-medium text-base-content/50">家长的反馈</dt>
+            <dd class="whitespace-pre-line text-sm"><%= note.parent_feedback %></dd>
+          </div>
+        <% end %>
+        <% if note.school_plan.present? %>
+          <div>
+            <dt class="text-xs font-medium text-base-content/50">学校处理方案</dt>
+            <dd class="whitespace-pre-line text-sm"><%= note.school_plan %></dd>
+          </div>
+        <% end %>
+      </dl>
+    <% end %>
+    <p class="mt-1 text-xs text-base-content/40">记录人：<%= note.author&.name || "—" %></p>
+  </div>
+  <% if (editable || deletable) && can_modify %>
+    <div class="flex shrink-0 items-center gap-1">
+      <% if editable %>
+        <%= render "admin/shared/drawer", item: note,
+              drawer_id: "drawer-communication-edit-#{note.id}",
+              button_name: "编辑",
+              button_class: "btn btn-xs btn-ghost",
+              drawer_width: "260",
+              drawer_src: edit_admin_communication_path(note),
+              drawer_frame_id: "communication-edit-frame-#{note.id}" %>
+      <% end %>
+      <% if deletable %>
+        <%= button_to "删除", admin_communication_path(note), method: :delete,
+              form: { class: "shrink-0" },
+              class: "btn btn-xs btn-ghost text-error",
+              data: { turbo_confirm: "确定删除这条沟通记录？" } %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

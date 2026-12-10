@@ -3,10 +3,14 @@
 <% url = local_assigns.fetch(:url) %>
 <% submit_label = local_assigns.fetch(:submit_label, "保存记录") %>
 <% cancel_path = local_assigns[:cancel_path] %>
+<% exam_records = local_assigns.fetch(:exam_records, []) %>
+<% source = local_assigns[:source] %>
+<% form_frame = local_assigns.fetch(:form_frame, "_top") %>
 
 <%= form_with model: note, url: url, class: "grid gap-3 md:grid-cols-2",
-      data: { turbo_frame: "_top" } do |f| %>
+      data: (form_frame ? { turbo_frame: form_frame } : {}) do |f| %>
   <%= f.hidden_field :student_id, value: note.student_id %>
+  <%= hidden_field_tag :from, source if source.present? %>
   <div>
     <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.datetime_local_field :happened_at, class: "input input-sm w-full rounded-field", required: true %>
@@ -31,6 +35,13 @@
       <% end %>
     </div>
     <p class="mt-1 text-xs text-base-content/40">评价可不填，留空即视为未评价；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
+  </div>
+  <div class="md:col-span-2">
+    <%= f.label :exam_record_id, "关联成绩（可选）", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.collection_select :exam_record_id, exam_records, :id,
+          ->(record) { communication_exam_record_option(record) },
+          { include_blank: "不关联成绩" }, class: "select select-sm w-full rounded-field" %>
+    <p class="mt-1 text-xs text-base-content/40">只列出该学员已有的考试成绩，可不关联。</p>
   </div>
   <div class="md:col-span-2">
     <p class="text-xs text-base-content/40">学生问题、家长反馈、学校处理方案至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。</p>

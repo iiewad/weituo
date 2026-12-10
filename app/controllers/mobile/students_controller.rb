@@ -66,8 +66,10 @@ class Mobile::StudentsController < MobileController
       .joins(:semester)
       .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
-    @communication_notes = @student.communication_notes.recent.includes(:author, :guardian).first(5)
-    @note = CommunicationNote.new(student: @student, happened_at: Time.current)
+    @communication_notes = @student.communication_notes.recent
+      .includes(:author, :guardian, exam_record: :exam).first(5)
+    @exam_records = exam_records_for(@student)
+    @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
   end
 
   def edit
@@ -115,8 +117,14 @@ class Mobile::StudentsController < MobileController
 
     def note_params
       params.require(:communication_note).permit(
-        :guardian_id, :happened_at, :channel, :student_issue, :parent_feedback, :school_plan, :score
+        :guardian_id, :happened_at, :channel, :student_issue, :parent_feedback, :school_plan, :score,
+        :exam_record_id
       )
+    end
+
+    def exam_records_for(student)
+      student.exam_records.includes(exam: :semester).joins(:exam)
+        .order("exams.created_at DESC, exam_records.id DESC")
     end
 
     def set_form_options

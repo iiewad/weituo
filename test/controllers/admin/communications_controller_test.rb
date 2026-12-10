@@ -44,17 +44,22 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
   test "timeline shows student notes and creation form" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "电话回访", parent_feedback: "家长反馈：电话回访", school_plan: "学校方案：电话回访", score: 3
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "电话回访", parent_feedback: "家长反馈：电话回访", school_plan: "学校方案：电话回访",
+      score: 3, exam_record: exam_records(:record_1)
     )
     get admin_communication_timeline_path(@student)
     assert_response :success
     assert_select "dd", text: /电话回访/, minimum: 1
     # 沟通方式带图标（微信 / 电话 / 面谈 / 其他）
     assert_select "span.badge svg[aria-hidden='true']", minimum: 1
-    assert_select "turbo-frame#note-#{note.id}"
+    assert_select "ul.timeline li#note-#{note.id}"
     assert_select "label.drawer-button", text: "编辑"
     assert_select "label.drawer-button", text: "添加沟通记录"
     assert_select "span.badge", text: /3 · 固定后进生/
+    assert_select "span.badge", text: "关联成绩"
+    assert_match "期中考试", response.body
+    assert_match "178.5", response.body
   end
 
   test "create adds a note and redirects to timeline" do
@@ -75,6 +80,35 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal users(:one), note.author
     assert_equal @semester.id, note.semester_id
     assert_equal @campuse.id, note.campuse_id
+  end
+
+  test "create optionally associates an exam record" do
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          student_issue: "关联成绩", parent_feedback: "", school_plan: "", score: 3,
+          exam_record_id: exam_records(:record_1).id
+        }
+      }
+    end
+
+    assert_equal exam_records(:record_1), CommunicationNote.last.exam_record
+  end
+
+  test "create from the communication drawer returns to the drawer" do
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        from: "drawer",
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          student_issue: "抽屉登记", parent_feedback: "", school_plan: "", score: 3
+        }
+      }
+    end
+
+    assert_redirected_to communication_history_admin_student_path(@student)
+    assert_equal "抽屉登记", CommunicationNote.last.student_issue
   end
 
   test "create accepts one section and no evaluation" do
@@ -147,6 +181,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "textarea[name='communication_note[student_issue]']", text: /原问题/
     assert_select "input[type='radio'][name='communication_note[score]']", count: 5
     assert_select "input[type='radio'][name='communication_note[score]'][value='3'][checked]", count: 1
+    assert_select "select[name='communication_note[exam_record_id]'] option", text: /期中考试/
     assert_select "a", text: "取消"
   end
 

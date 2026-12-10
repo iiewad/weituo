@@ -439,7 +439,21 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes text, "共 1 条"
     assert_select "a[href='#{admin_communication_timeline_path(student)}']"
     assert_select "form[action='#{admin_communication_path(CommunicationNote.last)}']", count: 0
-    assert_select "a", text: "编辑", count: 0
+    assert_select "form[action='#{admin_communications_path}'] textarea[name='communication_note[student_issue]']"
+    assert_select "details summary", text: /登记沟通/
+    assert_select "ul.timeline li#note-#{CommunicationNote.last.id}"
+    assert_select "select[name='communication_note[exam_record_id]'] option[selected]", count: 0
+    assert_select "a", text: "编辑 / 删除记录"
+  end
+
+  test "communication drawer preselects the exam record passed from the scores page" do
+    student = students(:student_7_1)
+    record = exam_records(:record_1)
+
+    get communication_history_admin_student_path(student, exam_record_id: record.id)
+
+    assert_response :success
+    assert_select "select[name='communication_note[exam_record_id]'] option[selected][value='#{record.id}']"
   end
 
   test "grade directors cannot open communication history for students outside their grades" do

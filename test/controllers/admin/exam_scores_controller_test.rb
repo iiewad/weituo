@@ -18,8 +18,10 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_match students(:student_7_1).name, response.body
     # 行带稳定 id，保存成绩后由 Turbo Stream 就地替换
     assert_select "tr#exam_score_row_#{students(:student_7_1).id}"
-    # 「修正」是按需加载的抽屉，不再跳转编辑页
+    # 「修正」与「沟通」都是按需加载的抽屉
     assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
+    assert_select "div[data-drawer-lazy-src-value='#{communication_history_admin_student_path(students(:student_7_1), exam_record_id: exam_records(:record_1).id)}']"
+    assert_select "label.drawer-button", text: "沟通"
   end
 
   test "name search submits automatically without a query button" do

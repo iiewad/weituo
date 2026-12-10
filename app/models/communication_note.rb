@@ -17,12 +17,14 @@ class CommunicationNote < ApplicationRecord
     5 => "持续关注"
   }.freeze
   WARNING_SCORE_MAX = 2
+  DEFAULT_TIME_ZONE = "Asia/Shanghai"
 
   belongs_to :student
   belongs_to :campuse
   belongs_to :semester
   belongs_to :author, class_name: "User", optional: true
   belongs_to :guardian, optional: true
+  belongs_to :exam_record, optional: true
 
   validates :channel, inclusion: { in: CHANNELS.keys }
   validates :happened_at, presence: true
@@ -30,10 +32,18 @@ class CommunicationNote < ApplicationRecord
   validates :score, inclusion: { in: SCORES.keys }, allow_nil: true
   validate :at_least_one_section_present
   validate :guardian_belongs_to_student
+  validate :exam_record_belongs_to_student
   validate :happened_at_not_in_future
 
   scope :recent, -> { order(happened_at: :desc, id: :desc) }
   scope :warning, -> { where(score: 1..WARNING_SCORE_MAX) }
+
+  # 登记表单默认带出北京时间；happened_at 仍按现有口径存储为无时区的墙上时间，
+  # 因此取北京时区的年月日时分，再按 UTC 墙上时间返回，避免被数据库转成 UTC 后回显少 8 小时。
+  def self.default_happened_at
+    now = Time.current.in_time_zone(DEFAULT_TIME_ZONE)
+    Time.utc(now.year, now.month, now.day, now.hour, now.min, now.sec)
+  end
 
   def channel_label
     CHANNELS.fetch(channel, channel)
@@ -60,6 +70,13 @@ class CommunicationNote < ApplicationRecord
       return if guardian.student_id == student_id
 
       errors.add(:guardian, "不属于该学员")
+    end
+
+    def exam_record_belongs_to_student
+      return if exam_record.blank? || student.blank?
+      return if exam_record.student_id == student_id
+
+      errors.add(:exam_record, "不属于该学员")
     end
 
     def happened_at_not_in_future

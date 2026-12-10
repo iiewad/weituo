@@ -1,25 +1,85 @@
 <turbo-frame id="<%= @drawer_frame_id %>">
-  <div class="mx-auto max-w-3xl space-y-3">
-    <header class="rounded-box border border-base-200 bg-base-100 p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-[11px] uppercase tracking-wide text-base-content/40">沟通记录</p>
-          <p class="truncate text-lg font-semibold"><%= @student.name %></p>
-          <p class="mt-1 text-xs text-base-content/60">
-            <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
-          </p>
-        </div>
-        <span class="badge badge-ghost badge-sm shrink-0">共 <%= @notes.size %> 条</span>
+  <% latest_note = @notes.first %>
+  <div class="mx-auto max-w-3xl space-y-4">
+    <% if flash[:notice].present? || flash[:alert].present? %>
+      <div class="alert <%= flash[:alert].present? ? "alert-error" : "alert-success" %>">
+        <span><%= flash[:alert].presence || flash[:notice] %></span>
       </div>
+    <% end %>
 
-      <div class="mt-3">
-        <%= link_to "登记 / 删除记录", admin_communication_timeline_path(@student),
-              class: "btn btn-xs btn-primary", data: { turbo_frame: "_top" } %>
+    <header class="wt-surface overflow-hidden">
+      <div class="h-1.5" style="background-color: <%= latest_note&.score.present? ? communication_score_color(latest_note.score) : "var(--color-base-300)" %>;"></div>
+      <div class="p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+              <%= @student.name.to_s.first %>
+            </div>
+            <div class="min-w-0">
+              <p class="truncate text-lg font-semibold"><%= @student.name %></p>
+              <p class="mt-0.5 text-xs text-base-content/60">
+                <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
+              </p>
+            </div>
+          </div>
+          <span class="badge badge-ghost badge-sm shrink-0">共 <%= @notes.size %> 条</span>
+        </div>
+
+        <div class="mt-3 grid gap-2 sm:grid-cols-2">
+          <div class="rounded-box bg-base-200/50 px-3 py-2">
+            <p class="text-[11px] text-base-content/40">最近沟通</p>
+            <p class="mt-0.5 text-sm font-medium">
+              <%= latest_note ? latest_note.happened_at.strftime("%Y-%m-%d %H:%M") : "暂无记录" %>
+            </p>
+          </div>
+          <div class="rounded-box bg-base-200/50 px-3 py-2">
+            <p class="text-[11px] text-base-content/40">最近评价</p>
+            <div class="mt-1 flex flex-wrap items-center gap-1">
+              <% if latest_note %>
+                <%= communication_score_badge(latest_note.score) %>
+                <% if latest_note.warning? %>
+                  <span class="badge badge-error badge-sm">预警</span>
+                <% end %>
+              <% else %>
+                <span class="text-sm text-base-content/50">—</span>
+              <% end %>
+            </div>
+          </div>
+        </div>
       </div>
     </header>
 
-    <div class="wt-surface p-4">
-      <%= render "admin/communications/notes", notes: @notes %>
-    </div>
+    <details class="group rounded-box border border-dashed border-base-300 bg-base-100">
+      <summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span class="grid h-6 w-6 place-items-center rounded-full bg-primary/10 text-primary">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+        </span>
+        登记沟通
+        <span class="ml-auto text-xs font-normal text-base-content/40">展开填写</span>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-base-content/40 transition group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+        </svg>
+      </summary>
+      <div class="border-t border-base-200 p-4">
+        <%= render "admin/communications/form",
+              note: @note, guardians: @guardians, exam_records: @exam_records,
+              url: admin_communications_path, submit_label: "登记沟通",
+              source: "drawer", form_frame: nil %>
+      </div>
+    </details>
+
+    <section class="wt-surface">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-4 py-3">
+        <h3 class="text-sm font-semibold">沟通记录</h3>
+        <%= link_to "编辑 / 删除记录", admin_communication_timeline_path(@student),
+              class: "btn btn-xs btn-ghost", data: { turbo_frame: "_top" } %>
+      </div>
+      <div class="p-4">
+        <%= render "admin/communications/notes", notes: @notes,
+              empty_hint: "还没有沟通记录，展开上方「登记沟通」记录第一条。" %>
+      </div>
+    </section>
   </div>
 </turbo-frame>

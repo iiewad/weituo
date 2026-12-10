@@ -262,7 +262,9 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_difference -> { CommunicationNote.count }, 1 do
       post notes_mobile_student_path(student), params: { communication_note: {
-        happened_at: Time.current.iso8601, channel: "phone", student_issue: "电话回访", parent_feedback: "家长反馈：电话回访", school_plan: "学校方案：电话回访", score: 3
+        happened_at: Time.current.iso8601, channel: "phone",
+        student_issue: "电话回访", parent_feedback: "家长反馈：电话回访", school_plan: "学校方案：电话回访",
+        score: 3, exam_record_id: exam_records(:record_1).id
       } }
     end
 
@@ -270,6 +272,7 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     note = CommunicationNote.order(:id).last
     assert_equal "电话回访", note.student_issue
     assert_equal 3, note.score
+    assert_equal exam_records(:record_1), note.exam_record
     assert_equal student, note.student
     assert_equal users(:one), note.author
     assert_equal semesters(:semester_current).id, note.semester_id
@@ -305,7 +308,9 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     student = students(:student_7_1)
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
-      author: users(:one), happened_at: 1.day.ago, channel: "meeting", student_issue: "面谈家长", parent_feedback: "家长反馈：面谈家长", school_plan: "学校方案：面谈家长", score: 3
+      author: users(:one), happened_at: 1.day.ago, channel: "meeting",
+      student_issue: "面谈家长", parent_feedback: "家长反馈：面谈家长", school_plan: "学校方案：面谈家长",
+      score: 3, exam_record: exam_records(:record_1)
     )
 
     get mobile_student_path(student)
@@ -314,5 +319,6 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".m-section-title", text: "沟通记录"
     assert_select ".m-section-title", text: "登记沟通"
     assert_includes response.body, "面谈家长"
+    assert_includes response.body, "关联成绩"
   end
 end

@@ -4,78 +4,53 @@
 <% if notes.empty? %>
   <div class="py-12 text-center text-sm text-base-content/50"><%= empty_hint %></div>
 <% else %>
-  <ol class="mt-4 space-y-6">
-    <% notes.group_by { |note| note.happened_at.strftime("%Y-%m-%d") }.each do |date, day_notes| %>
-      <li>
-        <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-base-content/40"><%= date %></p>
-        <div class="space-y-3 border-l-2 border-base-200 pl-4">
-          <% day_notes.each do |note| %>
-            <turbo-frame id="note-<%= note.id %>" class="block">
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                  <span class="badge badge-primary badge-sm gap-1">
-                    <%= communication_channel_icon(note.channel, size: 14) %>
-                    <%= note.channel_label %>
-                  </span>
-                  <% if note.guardian %>
-                    <span class="badge badge-ghost badge-sm"><%= note.guardian.name %><%= note.guardian.relationship.present? ? " · #{note.guardian.relationship}" : "" %></span>
-                  <% end %>
-                  <%= communication_score_badge(note.score) %>
-                  <% if note.warning? %>
-                    <span class="badge badge-error badge-sm">预警</span>
-                  <% end %>
-                  <span class="text-xs text-base-content/40"><%= note.happened_at.strftime("%H:%M") %></span>
-                </div>
-                <% if [ note.student_issue, note.parent_feedback, note.school_plan ].any?(&:present?) %>
-                  <dl class="mt-2 space-y-2">
-                    <% if note.student_issue.present? %>
-                      <div>
-                        <dt class="text-xs font-medium text-base-content/50">学生存在的问题</dt>
-                        <dd class="whitespace-pre-line text-sm"><%= note.student_issue %></dd>
-                      </div>
-                    <% end %>
-                    <% if note.parent_feedback.present? %>
-                      <div>
-                        <dt class="text-xs font-medium text-base-content/50">家长的反馈</dt>
-                        <dd class="whitespace-pre-line text-sm"><%= note.parent_feedback %></dd>
-                      </div>
-                    <% end %>
-                    <% if note.school_plan.present? %>
-                      <div>
-                        <dt class="text-xs font-medium text-base-content/50">学校处理方案</dt>
-                        <dd class="whitespace-pre-line text-sm"><%= note.school_plan %></dd>
-                      </div>
-                    <% end %>
-                  </dl>
-                <% end %>
-                <p class="mt-1 text-xs text-base-content/40">记录人：<%= note.author&.name || "—" %></p>
-              </div>
-                <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
-                <% if (editable || deletable) && can_modify %>
-                  <div class="flex shrink-0 items-center gap-1">
-                    <% if editable %>
-                      <%= render "admin/shared/drawer", item: note,
-                            drawer_id: "drawer-communication-edit-#{note.id}",
-                            button_name: "编辑",
-                            button_class: "btn btn-xs btn-ghost",
-                            drawer_width: "260",
-                            drawer_src: edit_admin_communication_path(note),
-                            drawer_frame_id: "communication-edit-frame-#{note.id}" %>
-                    <% end %>
-                    <% if deletable %>
-                      <%= button_to "删除", admin_communication_path(note), method: :delete,
-                            form: { class: "shrink-0" },
-                            class: "btn btn-xs btn-ghost text-error",
-                            data: { turbo_confirm: "确定删除这条沟通记录？" } %>
-                    <% end %>
-                  </div>
-                <% end %>
-              </div>
-            </turbo-frame>
-          <% end %>
-        </div>
+  <% notes = notes.to_a %>
+  <ul class="timeline timeline-vertical mt-4">
+    <% notes.each_with_index do |note, index| %>
+      <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
+      <% note_color = note.score.present? ? communication_score_color(note.score) : "var(--color-base-300)" %>
+      <% box_on_start = index.even? %>
+      <li id="note-<%= note.id %>">
+        <% if index.positive? %>
+          <hr style="background-color: <%= note_color %>;" />
+        <% end %>
+
+        <% if box_on_start %>
+          <div class="timeline-start w-full">
+            <div class="timeline-box w-full">
+              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify %>
+            </div>
+          </div>
+          <div class="timeline-middle">
+            <span class="block h-3.5 w-3.5 rounded-full ring-4 ring-base-100" style="background-color: <%= note_color %>;"></span>
+          </div>
+          <div class="timeline-end mb-1 text-left md:mb-0">
+            <time class="text-xs font-medium text-base-content/60" datetime="<%= note.happened_at.iso8601 %>">
+              <%= note.happened_at.strftime("%Y-%m-%d") %>
+            </time>
+            <div class="text-[11px] text-base-content/40"><%= note.happened_at.strftime("%H:%M") %></div>
+          </div>
+        <% else %>
+          <div class="timeline-start mb-1 text-right md:mb-0">
+            <time class="text-xs font-medium text-base-content/60" datetime="<%= note.happened_at.iso8601 %>">
+              <%= note.happened_at.strftime("%Y-%m-%d") %>
+            </time>
+            <div class="text-[11px] text-base-content/40"><%= note.happened_at.strftime("%H:%M") %></div>
+          </div>
+          <div class="timeline-middle">
+            <span class="block h-3.5 w-3.5 rounded-full ring-4 ring-base-100" style="background-color: <%= note_color %>;"></span>
+          </div>
+          <div class="timeline-end w-full">
+            <div class="timeline-box w-full">
+              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify %>
+            </div>
+          </div>
+        <% end %>
+
+        <% if index < notes.size - 1 %>
+          <hr style="background-color: <%= note_color %>;" />
+        <% end %>
       </li>
     <% end %>
-  </ol>
+  </ul>
 <% end %>

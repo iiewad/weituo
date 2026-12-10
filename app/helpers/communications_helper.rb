@@ -42,4 +42,16 @@ module CommunicationsHelper
   def communication_score_color(score)
     SCORE_TEXT_COLORS.fetch(score, "inherit")
   end
+
+  def communication_exam_score_text(value)
+    return "—" if value.blank?
+
+    number_with_precision(value, precision: 2, strip_insignificant_zeros: true)
+  end
+
+  def communication_exam_record_option(record)
+    parts = [ record.exam&.name, record.exam&.semester&.name ]
+    parts << (record.total_score.present? ? "总分 #{communication_exam_score_text(record.total_score)}" : "未录总分")
+    parts.compact.join(" · ")
+  end
 end

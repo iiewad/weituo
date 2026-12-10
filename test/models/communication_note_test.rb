@@ -27,6 +27,12 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     assert_not_empty note.errors[:happened_at]
   end
 
+  test "default happened_at uses the Beijing wall clock" do
+    travel_to Time.utc(2026, 12, 10, 3, 0, 0) do
+      assert_equal Time.utc(2026, 12, 10, 11, 0, 0), CommunicationNote.default_happened_at
+    end
+  end
+
   test "allows a blank evaluation" do
     note = build_note(score: nil)
     assert note.valid?
@@ -57,6 +63,17 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     assert build_note(score: 1).warning?
     assert build_note(score: 2).warning?
     assert_not build_note(score: 3).warning?
+  end
+
+  test "accepts an exam record belonging to the student" do
+    note = build_note(exam_record: exam_records(:record_1))
+    assert note.valid?
+  end
+
+  test "rejects an exam record from another student" do
+    note = build_note(student: students(:student_7_2), exam_record: exam_records(:record_1))
+    assert_not note.valid?
+    assert_includes note.errors[:exam_record], "不属于该学员"
   end
 
   test "rejects invalid channel" do

@@ -66,7 +66,13 @@ class Admin::StudentsController < AdminController
   # 沟通记录抽屉：只查当前学员的沟通时间线，按需加载到抽屉里
   def communication_history
     @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
-    @notes = @student.communication_notes.recent.includes(:author, :guardian)
+    @notes = @student.communication_notes.recent.includes(
+      :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
+    )
+    @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
+    @note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id]) if params[:exam_record_id].present?
+    @guardians = @student.guardians.order(:id)
+    @exam_records = communication_exam_records(@student)
     @drawer_frame_id = helpers.student_communication_frame_id(@student)
 
     render layout: false
@@ -237,6 +243,11 @@ class Admin::StudentsController < AdminController
     end
 
     # 学员姓名与「沟通」按钮按最近一次沟通的评价显示颜色：最新一次不是预警（含未评分的历史记录）即不再标色
+    def communication_exam_records(student)
+      student.exam_records.includes(exam: :semester).joins(:exam)
+        .order("exams.created_at DESC, exam_records.id DESC")
+    end
+
     def latest_communication_scores(student_ids)
       CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids).recent
         .pluck(:student_id, :score)

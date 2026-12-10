@@ -28,9 +28,12 @@ class Admin::CommunicationsController < AdminController
 
   def timeline
     @student = visible_students.find(params[:student_id])
-    @notes = @student.communication_notes.recent.includes(:author, :guardian)
-    @note = CommunicationNote.new(student: @student, happened_at: Time.current)
+    @notes = @student.communication_notes.recent.includes(
+      :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
+    )
+    @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
     load_guardians(@student)
+    load_exam_records(@student)
     @managers = GradeDirectorAssignment.for_students(
       [ @student.id ], campuse: Current.campuse, semester: Current.semester
     )
@@ -43,22 +46,30 @@ class Admin::CommunicationsController < AdminController
     @note.semester = Current.semester
     @note.author = Current.user
 
-    if @note.save
-      redirect_to admin_communication_timeline_path(@student), notice: "已添加沟通记录"
+    if params[:from] == "drawer"
+      destination = communication_history_admin_student_path(@student)
     else
-      redirect_to admin_communication_timeline_path(@student), alert: "保存失败，#{@note.errors.full_messages.join("；")}"
+      destination = admin_communication_timeline_path(@student)
+    end
+
+    if @note.save
+      redirect_to destination, notice: "已添加沟通记录"
+    else
+      redirect_to destination, alert: "保存失败，#{@note.errors.full_messages.join("；")}"
     end
   end
 
   def edit
     @note = editable_note
     load_guardians(@note.student)
+    load_exam_records(@note.student)
   end
 
   def update
     @note = editable_note
     @note.assign_attributes(note_params.except(:student_id))
     load_guardians(@note.student)
+    load_exam_records(@note.student)
 
     if @note.save
       redirect_to admin_communication_timeline_path(@note.student_id, anchor: "note-#{@note.id}"),
@@ -86,6 +97,11 @@ class Admin::CommunicationsController < AdminController
 
     def load_guardians(student)
       @guardians = student.guardians.order(:id)
+    end
+
+    def load_exam_records(student)
+      @exam_records = student.exam_records.includes(exam: :semester).joins(:exam)
+        .order("exams.created_at DESC, exam_records.id DESC")
     end
 
     # 时间线与增删按「当前校区 + 授权年级」取学员：沟通记录跨学期保留，
@@ -196,7 +212,7 @@ class Admin::CommunicationsController < AdminController
     def note_params
       params.require(:communication_note).permit(
         :student_id, :guardian_id, :happened_at, :channel,
-        :student_issue, :parent_feedback, :school_plan, :score
+        :student_issue, :parent_feedback, :school_plan, :score, :exam_record_id
       )
     end
 

@@ -8,7 +8,8 @@
         button_class: "btn btn-sm btn-primary",
         drawer_width: "260",
         drawer_content: "admin/communications/form",
-        drawer_locals: { note: @note, guardians: @guardians, url: admin_communications_path, submit_label: "保存记录" } %>
+        drawer_locals: { note: @note, guardians: @guardians, exam_records: @exam_records,
+                        url: admin_communications_path, submit_label: "保存记录" } %>
   <%= link_to "返回台账", admin_communications_path, class: "btn btn-xs btn-ghost" %>
 <% end %>
 
