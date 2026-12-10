@@ -52,7 +52,7 @@
 - **没有**：起止日期、寒暑/春秋标识、上课节奏。
 
 ### 2.5 MCP 侧
-- 38 个工具全部只读（docs/mcp_usage.md），无写工具；McpApi::Server::INSTRUCTIONS 明确「只读接口」。
+- 40 个工具全部只读（docs/mcp_usage.md），无写工具；McpApi::Server::INSTRUCTIONS 明确「只读接口」。
 - 令牌绑定「账号 + 单校区」，权限由 AdminAccess 能力推导；McpController 无状态、60 次/分钟限流、mcp_calls 审计 90 天。
 - 写工具需要新增：能力校验、幂等键、审计字段、令牌读写范围，不能直接复用现有只读语义。
 

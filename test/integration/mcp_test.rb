@@ -40,6 +40,7 @@ class McpTest < ActionDispatch::IntegrationTest
       list_courses get_course_attendance get_student_schedule get_teacher_workload
       get_attendance_summary get_absentees list_attendances get_makeup_summary
       get_reservation_details list_student_exclusions
+      list_communication_notes get_student_communications
       list_exams get_exam_scores get_student_exam_scores
       list_semesters list_grade_subjects list_day_schools list_campus_users
       list_teachers get_teacher_detail
@@ -52,7 +53,7 @@ class McpTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     names = response.parsed_body.dig("result", "tools").map { |tool| tool["name"] }
-    assert_equal 38, names.size
+    assert_equal 40, names.size
     assert_includes names, "get_class_attendance"
   end
 

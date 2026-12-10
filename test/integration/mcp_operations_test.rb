@@ -282,6 +282,35 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     assert_equal 32, detail.dig("data", "courses").size
   end
 
+  test "communication notes expose content, evaluation and exam link" do
+    student = students(:student_7_1)
+    note = CommunicationNote.create!(
+      student:, campuse: @campuse, semester: semesters(:semester_current),
+      author: @user, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "作业拖延", parent_feedback: "家长希望多督促", school_plan: "每日打卡",
+      score: 2, exam_record: exam_records(:record_1)
+    )
+
+    list = tool_payload(rpc("tools/call", params: {
+      name: "list_communication_notes",
+      arguments: { student_id: student.id, warning_only: true }
+    }))
+    row = list.dig("data", "rows", 0)
+    assert_equal note.id, row["note_id"]
+    assert_equal "作业拖延", row["student_issue"]
+    assert_equal 2, row["score"]
+    assert row["warning"]
+    assert_equal "期中考试", row.dig("exam", "exam")
+    assert_equal 1, list.dig("data", "summary", "total")
+
+    history = tool_payload(rpc("tools/call", params: {
+      name: "get_student_communications", arguments: { student_id: student.id }
+    }))
+    assert_equal 1, history.dig("data", "summary", "total")
+    assert_equal 2, history.dig("data", "summary", "latest_score")
+    assert_equal "作业拖延", history.dig("data", "notes", 0, "student_issue")
+  end
+
   test "export_class_attendance returns a signed download link" do
     original_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new
