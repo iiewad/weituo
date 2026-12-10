@@ -12,13 +12,46 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     note = build_note
     assert note.valid?
     assert_equal "微信", note.channel_label
+    assert_equal "成绩波动大", note.score_label
   end
 
-  test "requires summary and happened_at" do
-    note = build_note(summary: "", happened_at: nil)
+  test "score labels follow the evaluation standard" do
+    labels = (1..5).map { |score| build_note(score: score).score_label }
+    assert_equal [ "整体问题大", "久学不进步，退步", "固定后进生", "成绩波动大", "持续关注" ], labels
+  end
+
+  test "requires at least one section, score and happened_at" do
+    note = build_note(student_issue: "", parent_feedback: "", school_plan: "", score: nil, happened_at: nil)
     assert_not note.valid?
-    assert_not_empty note.errors[:summary]
+    assert_includes note.errors[:base], "学生问题、家长反馈、学校处理方案至少填写一项"
+    assert_not_empty note.errors[:score]
     assert_not_empty note.errors[:happened_at]
+  end
+
+  test "accepts a note with only one section filled" do
+    assert build_note(student_issue: "只有学生问题", parent_feedback: "", school_plan: "").valid?
+    assert build_note(student_issue: "", parent_feedback: "只有家长反馈", school_plan: "").valid?
+    assert build_note(student_issue: "", parent_feedback: "", school_plan: "只有学校方案").valid?
+  end
+
+  test "treats whitespace-only sections as blank" do
+    note = build_note(student_issue: "  ", parent_feedback: "", school_plan: "")
+    assert_not note.valid?
+    assert_includes note.errors[:base], "学生问题、家长反馈、学校处理方案至少填写一项"
+  end
+
+  test "rejects score outside 1 to 5" do
+    [ 0, 6 ].each do |score|
+      note = build_note(score: score)
+      assert_not note.valid?
+      assert_not_empty note.errors[:score]
+    end
+  end
+
+  test "warning only for scores at or below two" do
+    assert build_note(score: 1).warning?
+    assert build_note(score: 2).warning?
+    assert_not build_note(score: 3).warning?
   end
 
   test "rejects invalid channel" do
@@ -55,7 +88,10 @@ class CommunicationNoteTest < ActiveSupport::TestCase
         author: @author,
         happened_at: Time.current,
         channel: "wechat",
-        summary: "沟通了本月学习情况"
+        student_issue: "作业完成率下降",
+        parent_feedback: "家长希望多督促",
+        school_plan: "课后单独辅导并每日打卡",
+        score: 4
       )
       attributes.each { |key, value| note.assign_attributes(key => value) }
       note

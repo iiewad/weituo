@@ -44,13 +44,16 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
   test "timeline shows student notes and creation form" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "phone", summary: "电话回访"
+      author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "电话回访", parent_feedback: "家长反馈：电话回访", school_plan: "学校方案：电话回访", score: 3
     )
     get admin_communication_timeline_path(@student)
     assert_response :success
-    assert_select "p", text: /电话回访/
+    assert_select "dd", text: /电话回访/, minimum: 1
     # 沟通方式带图标（微信 / 电话 / 面谈 / 其他）
     assert_select "span.badge svg[aria-hidden='true']", minimum: 1
+    assert_select "turbo-frame#note-#{note.id}"
+    assert_select "a", text: "编辑"
+    assert_select "span.badge", text: /3 · 固定后进生/
   end
 
   test "create adds a note and redirects to timeline" do
@@ -58,24 +61,58 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       post admin_communications_path, params: {
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601,
-          channel: "wechat", summary: "微信沟通"
+          channel: "wechat", student_issue: "微信沟通", parent_feedback: "家长反馈：微信沟通", school_plan: "学校方案：微信沟通", score: 3
         }
       }
     end
     assert_redirected_to admin_communication_timeline_path(@student)
     note = CommunicationNote.last
-    assert_equal "微信沟通", note.summary
+    assert_equal "微信沟通", note.student_issue
+    assert_equal "家长反馈：微信沟通", note.parent_feedback
+    assert_equal "学校方案：微信沟通", note.school_plan
+    assert_equal 3, note.score
     assert_equal users(:one), note.author
     assert_equal @semester.id, note.semester_id
     assert_equal @campuse.id, note.campuse_id
   end
 
-  test "create rejects blank summary without saving" do
+  test "create accepts a note with only one section filled" do
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          student_issue: "只记录学生问题", parent_feedback: "", school_plan: "", score: 4
+        }
+      }
+    end
+
+    note = CommunicationNote.last
+    assert_equal "只记录学生问题", note.student_issue
+    assert_equal "", note.parent_feedback
+    assert_equal "", note.school_plan
+  end
+
+  test "timeline only renders the filled sections" do
+    CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "", parent_feedback: "只有家长反馈", school_plan: "", score: 4
+    )
+
+    get admin_communication_timeline_path(@student)
+
+    assert_response :success
+    assert_select "dt", text: "家长的反馈"
+    assert_select "dt", text: "学生存在的问题", count: 0
+    assert_select "dt", text: "学校处理方案", count: 0
+  end
+
+  test "create rejects blank content without saving" do
     assert_no_difference "CommunicationNote.count" do
       post admin_communications_path, params: {
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601,
-          channel: "wechat", summary: ""
+          channel: "wechat", student_issue: "", parent_feedback: "", school_plan: "", score: 3
         }
       }
     end
@@ -86,7 +123,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
   test "destroy removes own note" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "phone", summary: "待删除"
+      author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "待删除", parent_feedback: "家长反馈：待删除", school_plan: "学校方案：待删除", score: 3
     )
     assert_difference "CommunicationNote.count", -1 do
       delete admin_communication_path(note)
@@ -94,10 +131,106 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_communication_timeline_path(note.student_id)
   end
 
+  test "edit renders the note form for the author" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "原问题", parent_feedback: "原反馈", school_plan: "原方案", score: 3
+    )
+
+    get edit_admin_communication_path(note)
+
+    assert_response :success
+    assert_select "turbo-frame#note-#{note.id}"
+    assert_select "textarea[name='communication_note[student_issue]']", text: /原问题/
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 5
+    assert_select "input[type='radio'][name='communication_note[score]'][value='3'][checked]", count: 1
+    assert_select "a", text: "取消"
+  end
+
+  test "update edits the note and keeps its author and student" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "原问题", parent_feedback: "原反馈", school_plan: "原方案", score: 3
+    )
+    other = students(:student_7_3)
+
+    patch admin_communication_path(note), params: {
+      communication_note: {
+        student_id: other.id, channel: "meeting",
+        student_issue: "新问题", parent_feedback: "新反馈", school_plan: "新方案", score: 5
+      }
+    }
+
+    assert_redirected_to admin_communication_timeline_path(@student, anchor: "note-#{note.id}")
+    note.reload
+    assert_equal "新问题", note.student_issue
+    assert_equal "新反馈", note.parent_feedback
+    assert_equal "新方案", note.school_plan
+    assert_equal 5, note.score
+    assert_equal "meeting", note.channel
+    assert_equal @admin, note.author
+    assert_equal @student, note.student
+  end
+
+  test "update rejects blank content and re-renders the edit form" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "原问题", parent_feedback: "原反馈", school_plan: "原方案", score: 3
+    )
+
+    patch admin_communication_path(note), params: {
+      communication_note: {
+        student_issue: "", parent_feedback: "", school_plan: "", score: 3
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "turbo-frame#note-#{note.id}"
+    assert_equal "原问题", note.reload.student_issue
+  end
+
+  test "grade director cannot edit a note written by someone else" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "原问题", parent_feedback: "原反馈", school_plan: "原方案", score: 3
+    )
+    director = create_director(grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ])
+    sign_in_as director
+
+    get edit_admin_communication_path(note)
+    assert_response :not_found
+
+    patch admin_communication_path(note), params: { communication_note: { student_issue: "越权修改" } }
+    assert_response :not_found
+  end
+
+  test "admin can edit a note written by another user" do
+    author = User.create!(name: "记录老师", password: "password")
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: author, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "原问题", parent_feedback: "原反馈", school_plan: "原方案", score: 3
+    )
+
+    get edit_admin_communication_path(note)
+    assert_response :success
+
+    patch admin_communication_path(note), params: {
+      communication_note: { student_issue: "管理员修正", parent_feedback: "原反馈", school_plan: "原方案", score: 4 }
+    }
+    assert_redirected_to admin_communication_timeline_path(@student, anchor: "note-#{note.id}")
+    assert_equal "管理员修正", note.reload.student_issue
+    assert_equal author, note.author
+  end
+
   test "grade director cannot delete a note written by someone else" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "phone", summary: "他人记录"
+      author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "他人记录", parent_feedback: "家长反馈：他人记录", school_plan: "学校方案：他人记录", score: 3
     )
     director = create_director(grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ])
     sign_in_as director
@@ -111,11 +244,11 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
   test "index counts only the last 30 days and shows the latest note" do
     CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 60.days.ago, channel: "phone", summary: "很久以前"
+      author: @admin, happened_at: 60.days.ago, channel: "phone", student_issue: "很久以前", parent_feedback: "家长反馈：很久以前", school_plan: "学校方案：很久以前", score: 3
     )
     CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "wechat", summary: "最近一次"
+      author: @admin, happened_at: 1.day.ago, channel: "wechat", student_issue: "最近一次", parent_feedback: "家长反馈：最近一次", school_plan: "学校方案：最近一次", score: 3
     )
 
     get admin_communications_path
@@ -127,7 +260,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
   test "only_no_contact filter hides students contacted within 30 days" do
     CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 60.days.ago, channel: "phone", summary: "很久以前"
+      author: @admin, happened_at: 60.days.ago, channel: "phone", student_issue: "很久以前", parent_feedback: "家长反馈：很久以前", school_plan: "学校方案：很久以前", score: 3
     )
 
     get admin_communications_path, params: { only_no_contact: "1" }
@@ -156,7 +289,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       post admin_communications_path, params: {
         communication_note: {
           student_id: not_enrolled.id, happened_at: Time.current.iso8601,
-          channel: "phone", summary: "退课学员回访"
+          channel: "phone", student_issue: "退课学员回访", parent_feedback: "家长反馈：退课学员回访", school_plan: "学校方案：退课学员回访", score: 3
         }
       }
     end
@@ -170,16 +303,16 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /#{students(:student_8_1).identity_label}/, count: 0
   end
 
-  test "keyword filter matches note summaries" do
+  test "keyword filter matches note content" do
     other = students(:student_7_3)
     enroll_in_current_semester(other)
     CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "phone", summary: "约定周末补课"
+      author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "约定周末补课", parent_feedback: "家长反馈：约定周末补课", school_plan: "学校方案：约定周末补课", score: 3
     )
     CommunicationNote.create!(
       student: other, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "wechat", summary: "反馈课堂表现"
+      author: @admin, happened_at: 1.day.ago, channel: "wechat", student_issue: "反馈课堂表现", parent_feedback: "家长反馈：反馈课堂表现", school_plan: "学校方案：反馈课堂表现", score: 3
     )
 
     get admin_communications_path, params: { keyword: "补课" }
@@ -207,7 +340,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       post admin_communications_path, params: {
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601,
-          channel: "meeting", summary: "面谈家长"
+          channel: "meeting", student_issue: "面谈家长", parent_feedback: "家长反馈：面谈家长", school_plan: "学校方案：面谈家长", score: 3
         }
       }
     end
@@ -223,6 +356,34 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
 
     get admin_communication_timeline_path(other_student)
     assert_response :not_found
+  end
+
+  test "warning filter lists only students whose latest note scored low" do
+    other = students(:student_7_3)
+    enroll_in_current_semester(other)
+    CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "状态下滑", parent_feedback: "家长焦虑", school_plan: "约谈", score: 2
+    )
+    CommunicationNote.create!(
+      student: other, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 2.days.ago, channel: "wechat",
+      student_issue: "旧问题", parent_feedback: "旧反馈", school_plan: "旧方案", score: 1
+    )
+    # 最近一次已回到「成绩波动大」，不再预警
+    CommunicationNote.create!(
+      student: other, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.hour.ago, channel: "phone",
+      student_issue: "已改善", parent_feedback: "家长认可", school_plan: "保持", score: 4
+    )
+
+    get admin_communications_path, params: { only_warning: "1" }
+
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "td", text: /#{other.identity_label}/, count: 0
+    assert_select "span.badge.badge-error", text: "预警"
   end
 
   test "director filter narrows list to that director's managed students" do

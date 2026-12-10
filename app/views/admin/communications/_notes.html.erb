@@ -1,3 +1,4 @@
+<% editable = local_assigns.fetch(:editable, false) %>
 <% deletable = local_assigns.fetch(:deletable, false) %>
 <% empty_hint = local_assigns.fetch(:empty_hint, "还没有沟通记录") %>
 <% if notes.empty? %>
@@ -9,8 +10,9 @@
         <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-base-content/40"><%= date %></p>
         <div class="space-y-3 border-l-2 border-base-200 pl-4">
           <% day_notes.each do |note| %>
-            <div class="flex items-start justify-between gap-3" id="note-<%= note.id %>">
-              <div class="min-w-0">
+            <turbo-frame id="note-<%= note.id %>" class="block">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2 text-sm">
                   <span class="badge badge-primary badge-sm gap-1">
                     <%= communication_channel_icon(note.channel, size: 14) %>
@@ -19,18 +21,54 @@
                   <% if note.guardian %>
                     <span class="badge badge-ghost badge-sm"><%= note.guardian.name %><%= note.guardian.relationship.present? ? " · #{note.guardian.relationship}" : "" %></span>
                   <% end %>
+                  <%= communication_score_badge(note.score) %>
+                  <% if note.warning? %>
+                    <span class="badge badge-error badge-sm">预警</span>
+                  <% end %>
                   <span class="text-xs text-base-content/40"><%= note.happened_at.strftime("%H:%M") %></span>
                 </div>
-                <p class="mt-1 whitespace-pre-line text-sm"><%= note.summary %></p>
+                <% if [ note.student_issue, note.parent_feedback, note.school_plan ].any?(&:present?) %>
+                  <dl class="mt-2 space-y-2">
+                    <% if note.student_issue.present? %>
+                      <div>
+                        <dt class="text-xs font-medium text-base-content/50">学生存在的问题</dt>
+                        <dd class="whitespace-pre-line text-sm"><%= note.student_issue %></dd>
+                      </div>
+                    <% end %>
+                    <% if note.parent_feedback.present? %>
+                      <div>
+                        <dt class="text-xs font-medium text-base-content/50">家长的反馈</dt>
+                        <dd class="whitespace-pre-line text-sm"><%= note.parent_feedback %></dd>
+                      </div>
+                    <% end %>
+                    <% if note.school_plan.present? %>
+                      <div>
+                        <dt class="text-xs font-medium text-base-content/50">学校处理方案</dt>
+                        <dd class="whitespace-pre-line text-sm"><%= note.school_plan %></dd>
+                      </div>
+                    <% end %>
+                  </dl>
+                <% end %>
                 <p class="mt-1 text-xs text-base-content/40">记录人：<%= note.author&.name || "—" %></p>
               </div>
-              <% if deletable && (note.author_id == Current.user.id || access.admin? || access.manager?) %>
-                <%= button_to "删除", admin_communication_path(note), method: :delete,
-                      form: { class: "shrink-0" },
-                      class: "btn btn-xs btn-ghost text-error",
-                      data: { turbo_confirm: "确定删除这条沟通记录？" } %>
-              <% end %>
-            </div>
+                <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
+                <% if (editable || deletable) && can_modify %>
+                  <div class="flex shrink-0 items-center gap-1">
+                    <% if editable %>
+                      <%= link_to "编辑", edit_admin_communication_path(note),
+                            class: "btn btn-xs btn-ghost",
+                            data: { turbo_frame: "note-#{note.id}" } %>
+                    <% end %>
+                    <% if deletable %>
+                      <%= button_to "删除", admin_communication_path(note), method: :delete,
+                            form: { class: "shrink-0" },
+                            class: "btn btn-xs btn-ghost text-error",
+                            data: { turbo_confirm: "确定删除这条沟通记录？" } %>
+                    <% end %>
+                  </div>
+                <% end %>
+              </div>
+            </turbo-frame>
           <% end %>
         </div>
       </li>

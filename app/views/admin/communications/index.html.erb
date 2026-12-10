@@ -42,7 +42,7 @@
   </div>
 
   <div class="flex items-end justify-end">
-    <% if @keyword.present? || @grade_id || @klass_id || @director_id || @only_no_contact %>
+    <% if @keyword.present? || @grade_id || @klass_id || @director_id || @only_no_contact || @only_warning %>
       <%= link_to "重置", admin_communications_path, class: "btn btn-sm btn-ghost" %>
     <% end %>
   </div>
@@ -52,6 +52,12 @@
       <%= check_box_tag :only_no_contact, "1", @only_no_contact, class: "checkbox checkbox-sm",
             data: { action: "change->filter-form#submit" } %>
       仅看近 30 天未沟通
+    </label>
+    <label class="label cursor-pointer gap-2 text-sm">
+      <%= check_box_tag :only_warning, "1", @only_warning, class: "checkbox checkbox-sm",
+            data: { action: "change->filter-form#submit" } %>
+      仅看沟通预警
+      <span class="text-xs text-base-content/40">最近一次评价为前两档</span>
     </label>
     <% unless grade_director? %>
       <span class="text-xs text-base-content/50">共 <%= @students.total_count %> 名学员</span>
@@ -80,13 +86,19 @@
             <div class="flex items-center gap-2">
               <span class="font-medium"><%= student.identity_label %></span>
               <span class="badge badge-ghost badge-sm"><%= student.grade&.name || "—" %></span>
+              <% if last_note&.warning? %>
+                <span class="badge badge-error badge-sm">预警</span>
+              <% end %>
             </div>
           </td>
           <td class="whitespace-nowrap"><%= student.grade&.name || "—" %></td>
           <td class="whitespace-nowrap"><%= @managers[student.id]&.name || "—" %></td>
           <td class="whitespace-nowrap text-sm">
             <% if last_note %>
-              <%= last_note.happened_at.strftime("%Y-%m-%d") %>
+              <div><%= last_note.happened_at.strftime("%Y-%m-%d") %></div>
+              <div class="mt-1">
+                <%= communication_score_badge(last_note.score, css_class: "badge badge-xs") %>
+              </div>
             <% else %>
               <span class="badge badge-warning badge-sm">未沟通</span>
             <% end %>
@@ -94,12 +106,14 @@
           <td class="whitespace-nowrap text-sm"><%= @counts_by_student[student.id].to_i %></td>
           <td class="max-w-xs">
             <% if last_note %>
-              <p class="truncate text-sm" title="<%= last_note.summary %>">
+              <% preview = [ last_note.student_issue, last_note.parent_feedback, last_note.school_plan ].find(&:present?) %>
+              <p class="truncate text-sm"
+                 title="<%= [ last_note.student_issue, last_note.parent_feedback, last_note.school_plan ].select(&:present?).join(" / ") %>">
                 <span class="badge badge-ghost badge-xs mr-1 gap-1">
                   <%= communication_channel_icon(last_note.channel, size: 12) %>
                   <%= last_note.channel_label %>
                 </span>
-                <%= truncate(last_note.summary, length: 30) %>
+                <%= truncate(preview.to_s, length: 30) %>
               </p>
             <% else %>
               <span class="text-sm text-base-content/40">暂无记录</span>
@@ -124,6 +138,7 @@
         admin_communications_path(
           keyword: @keyword.presence, grade_id: @grade_id.presence, klass_id: @klass_id.presence,
           director_id: @director_id.presence, only_no_contact: @only_no_contact ? "1" : nil,
+          only_warning: @only_warning ? "1" : nil,
           per_page: @per_page, page: page
         )
       },

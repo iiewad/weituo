@@ -1,0 +1,59 @@
+<% note = local_assigns.fetch(:note) %>
+<% guardians = local_assigns.fetch(:guardians) %>
+<% url = local_assigns.fetch(:url) %>
+<% submit_label = local_assigns.fetch(:submit_label, "保存记录") %>
+<% cancel_path = local_assigns[:cancel_path] %>
+
+<%= form_with model: note, url: url, class: "grid gap-3 md:grid-cols-2" do |f| %>
+  <%= f.hidden_field :student_id, value: note.student_id %>
+  <div>
+    <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.datetime_local_field :happened_at, class: "input input-sm w-full rounded-field", required: true %>
+  </div>
+  <div>
+    <%= f.label :channel, "方式", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.select :channel, CommunicationNote::CHANNELS.map { |value, label| [ label, value ] }, {}, class: "select select-sm w-full rounded-field" %>
+  </div>
+  <div>
+    <%= f.label :guardian_id, "家长", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.collection_select :guardian_id, guardians, :id, :name,
+          include_blank: "不指定", class: "select select-sm w-full rounded-field" %>
+  </div>
+  <div class="md:col-span-2">
+    <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通评价</span>
+    <div class="flex flex-wrap gap-2">
+      <% CommunicationNote::SCORES.each do |value, label| %>
+        <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+          <%= f.radio_button :score, value, class: "radio radio-sm",
+                required: value == CommunicationNote::SCORES.keys.first %>
+          <%= communication_score_badge(value) %>
+        </label>
+      <% end %>
+    </div>
+    <p class="mt-1 text-xs text-base-content/40">最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
+  </div>
+  <div class="md:col-span-2">
+    <p class="text-xs text-base-content/40">学生问题、家长反馈、学校处理方案至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。</p>
+  </div>
+  <div class="md:col-span-2">
+    <%= f.label :student_issue, "学生存在的问题", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.text_area :student_issue, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+          placeholder: "例如：近两周作业完成率下降，课堂注意力不集中" %>
+  </div>
+  <div class="md:col-span-2">
+    <%= f.label :parent_feedback, "家长的反馈", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.text_area :parent_feedback, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+          placeholder: "例如：家长反映孩子在家写作业拖延，希望老师多督促" %>
+  </div>
+  <div class="md:col-span-2">
+    <%= f.label :school_plan, "学校处理方案", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.text_area :school_plan, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+          placeholder: "例如：课后单独辅导，每天作业打卡，两周后回访" %>
+  </div>
+  <div class="md:col-span-2 flex items-center gap-2">
+    <%= f.submit submit_label, class: "btn btn-sm btn-primary" %>
+    <% if cancel_path %>
+      <%= link_to "取消", cancel_path, class: "btn btn-sm btn-ghost", data: { turbo_frame: "_top" } %>
+    <% end %>
+  </div>
+<% end %>

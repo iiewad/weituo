@@ -14,4 +14,32 @@ module CommunicationsHelper
       fill: "none", stroke: "currentColor", "stroke-width": 1.8, class: css_class,
       "aria-hidden": "true")
   end
+
+  # 五档评价色：1 红 / 2 紫 / 3 黄 / 4 绿 / 5 蓝（与业务给定的评价标准一致）
+  SCORE_COLOR_STYLES = {
+    1 => "background-color: #fee2e2; color: #991b1b; border-color: #fecaca;",
+    2 => "background-color: #f3e8ff; color: #6b21a8; border-color: #e9d5ff;",
+    3 => "background-color: #fef9c3; color: #854d0e; border-color: #fef08a;",
+    4 => "background-color: #dcfce7; color: #166534; border-color: #bbf7d0;",
+    5 => "background-color: #dbeafe; color: #1e40af; border-color: #bfdbfe;"
+  }.freeze
+
+  SCORE_TEXT_COLORS = {
+    1 => "#991b1b",
+    2 => "#6b21a8",
+    3 => "#854d0e",
+    4 => "#166534",
+    5 => "#1e40af"
+  }.freeze
+
+  def communication_score_badge(score, css_class: "badge badge-sm")
+    return tag.span("未评分", class: "#{css_class} badge-ghost") if score.blank?
+
+    tag.span("#{score} · #{CommunicationNote::SCORES.fetch(score)}", class: css_class,
+      style: SCORE_COLOR_STYLES.fetch(score))
+  end
+
+  def communication_score_color(score)
+    SCORE_TEXT_COLORS.fetch(score, "inherit")
+  end
 end

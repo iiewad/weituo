@@ -11,6 +11,7 @@ class Admin::CommunicationsController < AdminController
     @klass_id = params[:klass_id].presence
     @director_id = params[:director_id].presence
     @only_no_contact = params[:only_no_contact].present?
+    @only_warning = params[:only_warning].present?
     @per_page = per_page_param
 
     load_grade_options
@@ -29,7 +30,7 @@ class Admin::CommunicationsController < AdminController
     @student = visible_students.find(params[:student_id])
     @notes = @student.communication_notes.recent.includes(:author, :guardian)
     @note = CommunicationNote.new(student: @student, happened_at: Time.current)
-    @guardians = @student.guardians.order(:id)
+    load_guardians(@student)
     @managers = GradeDirectorAssignment.for_students(
       [ @student.id ], campuse: Current.campuse, semester: Current.semester
     )
@@ -49,15 +50,44 @@ class Admin::CommunicationsController < AdminController
     end
   end
 
+  def edit
+    @note = editable_note
+    load_guardians(@note.student)
+  end
+
+  def update
+    @note = editable_note
+    @note.assign_attributes(note_params.except(:student_id))
+    load_guardians(@note.student)
+
+    if @note.save
+      redirect_to admin_communication_timeline_path(@note.student_id, anchor: "note-#{@note.id}"),
+        notice: "已更新沟通记录"
+    else
+      render :edit, status: :unprocessable_entity
+    end
+  end
+
   def destroy
-    note = visible_notes.find(params[:id])
-    raise ActiveRecord::RecordNotFound unless note.author_id == Current.user.id || access.admin? || access.manager?
+    note = editable_note
 
     note.destroy!
     redirect_to admin_communication_timeline_path(note.student_id), notice: "已删除沟通记录"
   end
 
   private
+    # 编辑 / 删除同一口径：本人登记的记录，或管理员 / 经理可操作任意记录。
+    def editable_note
+      note = visible_notes.find(params[:id])
+      raise ActiveRecord::RecordNotFound unless note.author_id == Current.user.id || access.admin? || access.manager?
+
+      note
+    end
+
+    def load_guardians(student)
+      @guardians = student.guardians.order(:id)
+    end
+
     # 时间线与增删按「当前校区 + 授权年级」取学员：沟通记录跨学期保留，
     # 退课 / 未入班 / 已删除的学员也要能查看与补录（与学员列表的沟通抽屉同口径）。
     def visible_students
@@ -87,15 +117,19 @@ class Admin::CommunicationsController < AdminController
       scope = scope.where(id: klass_student_ids) if @klass_id
       scope = scope.where(id: managed_student_ids) if @director_id
       scope = scope.where.not(id: contacted_recently_ids) if @only_no_contact
+      scope = scope.where(id: warning_student_ids) if @only_warning
       scope.order(:name, :name_seq, :id)
     end
 
-    # 关键词同时命中学员姓名与沟通要点（要点按本校区全部记录匹配，跨学期）
+    # 关键词同时命中学员姓名与沟通三部分内容（按本校区全部记录匹配，跨学期）
     def apply_keyword(scope)
       return scope if @keyword.blank?
 
       pattern = "%#{Student.sanitize_sql_like(@keyword)}%"
-      matched_ids = visible_notes.where("summary LIKE ?", pattern).distinct.pluck(:student_id)
+      matched_ids = visible_notes.where(
+        "student_issue LIKE :pattern OR parent_feedback LIKE :pattern OR school_plan LIKE :pattern",
+        pattern: pattern
+      ).distinct.pluck(:student_id)
       scope.where(id: matched_ids).or(scope.where("students.name LIKE ?", pattern))
     end
 
@@ -112,6 +146,14 @@ class Admin::CommunicationsController < AdminController
 
     def contacted_recently_ids
       visible_notes.where("happened_at >= ?", RECENT_DAYS.days.ago).select(:student_id)
+    end
+
+    # 预警看「最近一次沟通」的评分：最近一条不高于 WARNING_SCORE_MAX 才算，历史低分被更新的一次覆盖后自动解除。
+    def warning_student_ids
+      latest_scores = visible_notes.where(student_id: roster_students.ids).recent
+        .pluck(:student_id, :score)
+        .each_with_object({}) { |(student_id, score), latest| latest[student_id] ||= score }
+      latest_scores.select { |_student_id, score| score.present? && score <= CommunicationNote::WARNING_SCORE_MAX }.keys
     end
 
     def load_grade_options
@@ -152,7 +194,10 @@ class Admin::CommunicationsController < AdminController
     end
 
     def note_params
-      params.require(:communication_note).permit(:student_id, :guardian_id, :happened_at, :channel, :summary)
+      params.require(:communication_note).permit(
+        :student_id, :guardian_id, :happened_at, :channel,
+        :student_issue, :parent_feedback, :school_plan, :score
+      )
     end
 
     def per_page_param

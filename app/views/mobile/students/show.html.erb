@@ -144,7 +144,26 @@
             <% end %>
             · <%= note.happened_at.strftime("%Y-%m-%d %H:%M") %>
           </div>
-          <div class="m-student-row__meta" style="white-space: pre-line;"><%= note.summary %></div>
+          <div class="m-student-row__meta">
+            评价：
+            <% if note.score.present? %>
+              <span style="color: <%= communication_score_color(note.score) %>; font-weight: 600;">
+                <%= note.score %> · <%= note.score_label %>
+              </span>
+              <% if note.warning? %><span class="m-channel-label" style="color: #e5484d;">预警</span><% end %>
+            <% else %>
+              未评分
+            <% end %>
+          </div>
+          <% if note.student_issue.present? %>
+            <div class="m-student-row__meta" style="white-space: pre-line;">学生存在的问题：<%= note.student_issue %></div>
+          <% end %>
+          <% if note.parent_feedback.present? %>
+            <div class="m-student-row__meta" style="white-space: pre-line;">家长的反馈：<%= note.parent_feedback %></div>
+          <% end %>
+          <% if note.school_plan.present? %>
+            <div class="m-student-row__meta" style="white-space: pre-line;">学校处理方案：<%= note.school_plan %></div>
+          <% end %>
           <div class="m-student-row__meta">记录人：<%= note.author&.name || "—" %></div>
         </div>
       </div>
@@ -172,8 +191,32 @@
       </div>
     </div>
     <div class="weui-cell">
-      <div class="weui-cell__hd"><label class="weui-label">要点</label></div>
-      <div class="weui-cell__bd"><%= f.text_area :summary, rows: 3, class: "weui-textarea", required: true, placeholder: "沟通了什么" %></div>
+      <div class="weui-cell__hd"><label class="weui-label">学生问题</label></div>
+      <div class="weui-cell__bd"><%= f.text_area :student_issue, rows: 2, class: "weui-textarea", required: true, placeholder: "学生存在的问题" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">家长反馈</label></div>
+      <div class="weui-cell__bd"><%= f.text_area :parent_feedback, rows: 2, class: "weui-textarea", required: true, placeholder: "家长反馈了什么" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">学校方案</label></div>
+      <div class="weui-cell__bd"><%= f.text_area :school_plan, rows: 2, class: "weui-textarea", required: true, placeholder: "学校准备怎么处理" %></div>
+    </div>
+    <div class="weui-cell">
+      <div class="weui-cell__hd"><label class="weui-label">评价</label></div>
+      <div class="weui-cell__bd">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <% CommunicationNote::SCORES.each do |value, label| %>
+            <label style="display: flex; align-items: center; gap: 6px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 8px;">
+              <%= f.radio_button :score, value, style: "margin: 0;",
+                    required: value == CommunicationNote::SCORES.keys.first %>
+              <span style="color: <%= communication_score_color(value) %>; font-size: 13px; font-weight: 600;">
+                <%= value %> · <%= label %>
+              </span>
+            </label>
+          <% end %>
+        </div>
+      </div>
     </div>
     <div class="weui-cell weui-cell_active">
       <div class="weui-cell__bd">

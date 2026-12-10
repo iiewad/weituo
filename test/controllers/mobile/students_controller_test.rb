@@ -262,25 +262,26 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_difference -> { CommunicationNote.count }, 1 do
       post notes_mobile_student_path(student), params: { communication_note: {
-        happened_at: Time.current.iso8601, channel: "phone", summary: "电话回访"
+        happened_at: Time.current.iso8601, channel: "phone", student_issue: "电话回访", parent_feedback: "家长反馈：电话回访", school_plan: "学校方案：电话回访", score: 3
       } }
     end
 
     assert_redirected_to mobile_student_path(student)
     note = CommunicationNote.order(:id).last
-    assert_equal "电话回访", note.summary
+    assert_equal "电话回访", note.student_issue
+    assert_equal 3, note.score
     assert_equal student, note.student
     assert_equal users(:one), note.author
     assert_equal semesters(:semester_current).id, note.semester_id
     assert_equal campuses(:campuse_1).id, note.campuse_id
   end
 
-  test "notes rejects a blank summary" do
+  test "notes rejects blank content" do
     student = students(:student_7_1)
 
     assert_no_difference -> { CommunicationNote.count } do
       post notes_mobile_student_path(student), params: { communication_note: {
-        happened_at: Time.current.iso8601, channel: "phone", summary: ""
+        happened_at: Time.current.iso8601, channel: "phone", student_issue: "", parent_feedback: "", school_plan: "", score: 3
       } }
     end
 
@@ -293,7 +294,7 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_no_difference -> { CommunicationNote.count } do
       post notes_mobile_student_path(students(:student_7_1)), params: { communication_note: {
-        happened_at: Time.current.iso8601, channel: "phone", summary: "越权记录"
+        happened_at: Time.current.iso8601, channel: "phone", student_issue: "越权记录", parent_feedback: "家长反馈：越权记录", school_plan: "学校方案：越权记录", score: 3
       } }
     end
 
@@ -304,7 +305,7 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     student = students(:student_7_1)
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
-      author: users(:one), happened_at: 1.day.ago, channel: "meeting", summary: "面谈家长"
+      author: users(:one), happened_at: 1.day.ago, channel: "meeting", student_issue: "面谈家长", parent_feedback: "家长反馈：面谈家长", school_plan: "学校方案：面谈家长", score: 3
     )
 
     get mobile_student_path(student)

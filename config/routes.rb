@@ -82,6 +82,8 @@ Rails.application.routes.draw do
     end
     resources :communications, only: [ :index, :create ] do
       member do
+        get :edit
+        patch :update
         delete :destroy
       end
     end

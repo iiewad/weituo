@@ -114,7 +114,9 @@ class Mobile::StudentsController < MobileController
     end
 
     def note_params
-      params.require(:communication_note).permit(:guardian_id, :happened_at, :channel, :summary)
+      params.require(:communication_note).permit(
+        :guardian_id, :happened_at, :channel, :student_issue, :parent_feedback, :school_plan, :score
+      )
     end
 
     def set_form_options

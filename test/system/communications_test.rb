@@ -17,11 +17,11 @@ class CommunicationsTest < ApplicationSystemTestCase
 
     CommunicationNote.create!(
       student: @student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
-      author: users(:one), happened_at: 1.day.ago, channel: "phone", summary: "约定周末补课"
+      author: users(:one), happened_at: 1.day.ago, channel: "phone", student_issue: "约定周末补课", parent_feedback: "家长反馈：约定周末补课", school_plan: "学校方案：约定周末补课", score: 3
     )
     CommunicationNote.create!(
       student: @classmate, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
-      author: users(:one), happened_at: 2.days.ago, channel: "wechat", summary: "反馈课堂表现"
+      author: users(:one), happened_at: 2.days.ago, channel: "wechat", student_issue: "反馈课堂表现", parent_feedback: "家长反馈：反馈课堂表现", school_plan: "学校方案：反馈课堂表现", score: 3
     )
   end
 

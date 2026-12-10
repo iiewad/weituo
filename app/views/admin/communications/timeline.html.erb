@@ -7,33 +7,14 @@
 
 <div class="wt-surface mb-4 p-4">
   <h2 class="text-sm font-semibold">添加沟通记录</h2>
-  <%= form_with model: @note, url: admin_communications_path, class: "mt-3 grid gap-3 md:grid-cols-2" do |f| %>
-    <%= f.hidden_field :student_id, value: @student.id %>
-    <div>
-      <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-      <%= f.datetime_local_field :happened_at, class: "input input-sm w-full rounded-field", required: true %>
-    </div>
-    <div>
-      <%= f.label :channel, "方式", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-      <%= f.select :channel, CommunicationNote::CHANNELS.map { |value, label| [ label, value ] }, {}, class: "select select-sm w-full rounded-field" %>
-    </div>
-    <div>
-      <%= f.label :guardian_id, "家长", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-      <%= f.collection_select :guardian_id, @guardians, :id, :name,
-            include_blank: "不指定", class: "select select-sm w-full rounded-field" %>
-    </div>
-    <div class="md:col-span-2">
-      <%= f.label :summary, "沟通要点", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-      <%= f.text_area :summary, rows: 3, class: "textarea textarea-sm w-full rounded-field", required: true, placeholder: "例如：与妈妈沟通本月上课表现，约定每天完成作业后打卡" %>
-    </div>
-    <div class="md:col-span-2">
-      <%= f.submit "保存记录", class: "btn btn-sm btn-primary" %>
-    </div>
-  <% end %>
+  <div class="mt-3">
+    <%= render "admin/communications/form",
+          note: @note, guardians: @guardians, url: admin_communications_path, submit_label: "保存记录" %>
+  </div>
 </div>
 
 <div class="wt-surface p-4">
   <h2 class="text-sm font-semibold">沟通时间线</h2>
-  <%= render "admin/communications/notes", notes: @notes, deletable: true,
+  <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: true,
         empty_hint: "还没有沟通记录，用上方表单登记第一条。" %>
 </div>

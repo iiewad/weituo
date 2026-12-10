@@ -8,6 +8,16 @@ class CommunicationNote < ApplicationRecord
     "other" => "其他"
   }.freeze
 
+  # 沟通评价五档：1 最需要关注，5 最轻；最近一次为 1 / 2 档时触发预警。
+  SCORES = {
+    1 => "整体问题大",
+    2 => "久学不进步，退步",
+    3 => "固定后进生",
+    4 => "成绩波动大",
+    5 => "持续关注"
+  }.freeze
+  WARNING_SCORE_MAX = 2
+
   belongs_to :student
   belongs_to :campuse
   belongs_to :semester
@@ -15,18 +25,35 @@ class CommunicationNote < ApplicationRecord
   belongs_to :guardian, optional: true
 
   validates :channel, inclusion: { in: CHANNELS.keys }
-  validates :summary, presence: true
   validates :happened_at, presence: true
+  validates :score, presence: true, inclusion: { in: SCORES.keys }
+  validate :at_least_one_section_present
   validate :guardian_belongs_to_student
   validate :happened_at_not_in_future
 
   scope :recent, -> { order(happened_at: :desc, id: :desc) }
+  scope :warning, -> { where(score: 1..WARNING_SCORE_MAX) }
 
   def channel_label
     CHANNELS.fetch(channel, channel)
   end
 
+  def score_label
+    SCORES.fetch(score, "未评分")
+  end
+
+  def warning?
+    score.present? && score <= WARNING_SCORE_MAX
+  end
+
   private
+    # 沟通信息有滞后性：学生问题 / 家长反馈 / 学校方案先记录已掌握的部分，后续可编辑补充。
+    def at_least_one_section_present
+      return if [ student_issue, parent_feedback, school_plan ].any?(&:present?)
+
+      errors.add(:base, "学生问题、家长反馈、学校处理方案至少填写一项")
+    end
+
     def guardian_belongs_to_student
       return if guardian.blank? || student.blank?
       return if guardian.student_id == student_id
