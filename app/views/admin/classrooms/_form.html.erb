@@ -1,0 +1,28 @@
+<%= form_with model: item,
+      url: item.new_record? ? admin_classrooms_path : admin_classroom_path(item),
+      method: item.new_record? ? :post : :put,
+      namespace: "classroom_#{item.id || 'new'}",
+      local: true,
+      class: "space-y-4" do |form| %>
+  <div class="wt-surface p-4">
+    <h3 class="text-sm font-semibold"><%= item.new_record? ? "新增教室" : "编辑教室" %></h3>
+    <p class="mt-1 text-xs text-base-content/50"><%= Current.campuse&.name %> · 教室名称在当前校区内不能重复。</p>
+
+    <div class="mt-3">
+      <%= form.label :name, "教室名称", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.text_field :name, class: "input input-sm w-full", placeholder: "例如：A101", required: true, autofocus: item.new_record? %>
+    </div>
+
+    <div class="mt-3">
+      <%= form.label :capacity, "容量（人）", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.number_field :capacity, class: "input input-sm w-full", min: 1, placeholder: "选填，例如：30" %>
+    </div>
+
+    <div class="mt-3">
+      <%= form.label :remark, "备注", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.text_field :remark, class: "input input-sm w-full", placeholder: "选填，例如：一楼东侧 · 有投影" %>
+    </div>
+  </div>
+
+  <%= form.submit item.new_record? ? "添加教室" : "保存修改", class: "btn btn-primary w-full" %>
+<% end %>

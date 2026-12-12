@@ -3,7 +3,7 @@ class AdminAccess
   CAPABILITIES = {
     "admin" => %i[
       manage_system_settings manage_users manage_school manage_semesters
-      manage_grade_subjects manage_day_schools manage_teachers manage_referrals
+      manage_grade_subjects manage_day_schools manage_classrooms manage_teachers manage_referrals
       manage_exams view_exam_scores edit_exam_scores
       view_reports export_reports manage_reserve_setting view_reservations
       generate_reservation_classes manage_klasses create_klass copy_klass
@@ -12,7 +12,7 @@ class AdminAccess
       view_communication_ledger
     ].freeze,
     "manager" => %i[
-      manage_semesters manage_grade_subjects manage_day_schools manage_users
+      manage_semesters manage_grade_subjects manage_day_schools manage_classrooms manage_users
       manage_teachers manage_referrals view_exam_scores view_reports export_reports
       manage_reserve_setting view_reservations generate_reservation_classes
       manage_klasses create_klass copy_klass manage_students
@@ -37,6 +37,7 @@ class AdminAccess
     manage_semesters: "学期管理",
     manage_grade_subjects: "年级科目管理",
     manage_day_schools: "日校管理",
+    manage_classrooms: "教室管理",
     manage_teachers: "教师管理",
     manage_referrals: "推荐看板",
     manage_exams: "考试管理",

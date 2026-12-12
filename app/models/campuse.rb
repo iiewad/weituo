@@ -9,6 +9,7 @@ class Campuse < ApplicationRecord
   has_many :student_exclusions, dependent: :destroy
   has_many :teachers, dependent: :destroy
   has_many :day_schools, dependent: :destroy
+  has_many :classrooms, dependent: :destroy
   has_many :user_campuses, dependent: :destroy
   has_many :users, through: :user_campuses
   has_many :grade_subjects, dependent: :destroy

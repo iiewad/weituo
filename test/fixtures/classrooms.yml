@@ -1,0 +1,13 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  id: 1
+  campuse_id: 1
+  name: 'A101'
+  capacity: 30
+
+two:
+  id: 2
+  campuse_id: 1
+  name: 'B202'
+  remark: '一楼东侧'

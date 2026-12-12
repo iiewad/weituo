@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_160000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -113,6 +113,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_160000) do
     t.integer "reserve_min_attendances", default: 4, null: false
     t.string "score_entry_pin"
     t.index ["school_id"], name: "index_campuses_on_school_id"
+  end
+
+  create_table "classrooms", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.string "name", null: false
+    t.integer "capacity"
+    t.string "remark"
+    t.bigint "campuse_id", null: false
+    t.index ["campuse_id"], name: "index_classrooms_on_campuse_id"
   end
 
   create_table "communication_notes", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -547,6 +555,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_160000) do
   add_foreign_key "attendances", "semester_klasses", column: "transfer_target_klass_id", on_delete: :nullify
   add_foreign_key "attendances", "users", column: "marked_by_id", on_delete: :nullify
   add_foreign_key "campuses", "schools"
+  add_foreign_key "classrooms", "campuses"
   add_foreign_key "communication_notes", "campuses"
   add_foreign_key "communication_notes", "exam_records", on_delete: :nullify
   add_foreign_key "communication_notes", "guardians"

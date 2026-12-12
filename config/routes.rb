@@ -97,6 +97,7 @@ Rails.application.routes.draw do
         post :import
       end
     end
+    resources :classrooms, only: [ :index, :create, :update, :destroy ]
     resources :students, only: [ :index, :create, :update, :destroy ] do
       member do
         get :drawer
