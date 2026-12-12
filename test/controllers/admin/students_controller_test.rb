@@ -59,7 +59,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{student.id} span[aria-label='已排除']", count: 0
   end
 
-  test "index filters to students whose latest communication has an evaluation" do
+  test "index filters students by the selected latest communication score" do
     warning = students(:student_7_1)
     normal = students(:student_7_2)
     no_note = students(:student_7_3)
@@ -74,12 +74,24 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       student_issue: "成绩波动", parent_feedback: "", school_plan: "", score: 4
     )
 
-    get admin_students_path(warning: "1")
+    get admin_students_path(communication_score: 2)
 
     assert_response :success
     assert_select "tr#student-row-#{warning.id}"
-    assert_select "tr#student-row-#{normal.id}"
+    assert_select "tr#student-row-#{normal.id}", count: 0
     assert_select "tr#student-row-#{no_note.id}", count: 0
+    assert_select "input#communication_score_2[checked]"
+    assert_select "input#communication_score_4:not([checked])"
+  end
+
+  test "index ignores an invalid communication score and keeps 全部 checked" do
+    student = students(:student_7_1)
+
+    get admin_students_path(communication_score: "9")
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id}"
+    assert_select "input#communication_score_all[checked]"
   end
 
   test "evaluation filter excludes students whose latest communication has no evaluation" do
@@ -101,7 +113,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       student_issue: "成绩波动", parent_feedback: "", school_plan: "", score: 4
     )
 
-    get admin_students_path(warning: "1")
+    get admin_students_path(communication_score: 4)
 
     assert_response :success
     assert_select "tr#student-row-#{cleared.id}", count: 0
@@ -235,7 +247,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox'][checked]", count: 0
     assert_select "input[name='manager[]'][value='unassigned']", count: 0
     assert_select "fieldset legend", text: "沟通预警"
-    assert_select "div.filter[aria-label='沟通预警筛选'] input#warning_filter_only[name='warning'][value='1']"
+    assert_select "div.filter[aria-label='沟通预警筛选'] input[name='communication_score']", count: 6
+    assert_select "div.filter[aria-label='沟通预警筛选'] input#communication_score_all[checked]"
   end
 
   test "grade director manager filter ignores unassigned and manager ids" do

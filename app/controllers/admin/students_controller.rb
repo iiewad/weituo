@@ -20,8 +20,8 @@ class Admin::StudentsController < AdminController
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
     @duplicate_only = params[:duplicate] == "1"
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
-    @warning_only = params[:warning] == "1"
-    scoped = scoped.where(id: latest_evaluated_student_ids) if @warning_only
+    @communication_score = normalize_communication_score(params[:communication_score])
+    scoped = scoped.where(id: latest_communication_student_ids(@communication_score)) if @communication_score
     base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
     @students = base.includes(:grade, :day_school, :in_semester)
@@ -247,12 +247,18 @@ class Admin::StudentsController < AdminController
   end
 
   private
-    # 只看最近一次沟通仍有评价（1-5 档）的学员；最新一次未评价视为已解除，不再列出。
-    def latest_evaluated_student_ids
+    # 沟通预警筛选只认最近一次沟通的评分：每个学员取最新一条记录，未评分视为已解除。
+    def latest_communication_student_ids(score)
       latest_scores = CommunicationNote.where(campuse_id: Current.campuse.id).recent
         .pluck(:student_id, :score)
-        .each_with_object({}) { |(student_id, score), latest| latest[student_id] = score unless latest.key?(student_id) }
-      latest_scores.select { |_student_id, score| score.present? }.keys
+        .each_with_object({}) { |(student_id, latest_score), latest| latest[student_id] = latest_score unless latest.key?(student_id) }
+      latest_scores.select { |_student_id, latest_score| latest_score == score }.keys
+    end
+
+    # 只接受 1-5 档，其余值（含空值、0、非法字符串）都按「全部」处理。
+    def normalize_communication_score(value)
+      score = value.to_i
+      CommunicationNote::SCORES.key?(score) ? score : nil
     end
 
     # 学员姓名与「沟通」按钮按最近一次沟通的评价显示颜色：最新一次不是预警（含未评分的历史记录）即不再标色
@@ -281,7 +287,7 @@ class Admin::StudentsController < AdminController
         filter: params[:filter].presence,
         manager: @manager_filter.presence,
         duplicate: ("1" if @duplicate_only),
-        warning: ("1" if @warning_only),
+        communication_score: normalize_communication_score(params[:communication_score]),
         q: q
       }.compact
     end

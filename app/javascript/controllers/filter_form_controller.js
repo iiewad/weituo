@@ -31,6 +31,17 @@ export default class extends Controller {
     if (event.target.value === "") this.element.requestSubmit()
   }
 
+  // 同一 filter 组内单选：勾选某项时清除同组其它项（如沟通预警的「全部 / 1-5 档」）
+  selectExclusive(event) {
+    const checkbox = event.target
+    if (checkbox.checked) {
+      checkbox.closest(".filter").querySelectorAll('input[type="checkbox"]').forEach((input) => {
+        if (input !== checkbox) input.checked = false
+      })
+    }
+    this.element.requestSubmit()
+  }
+
   clearGroup(event) {
     event.currentTarget.closest(".filter").querySelectorAll('input[type="checkbox"]').forEach((input) => {
       input.checked = false
