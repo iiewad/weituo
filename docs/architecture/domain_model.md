@@ -1,0 +1,81 @@
+# 域模型与校区基础配置
+
+本文件是 `AGENTS.md` 架构速览的展开，记录域模型与基础配置的完整实现约束。
+
+## 域链条
+
+`School`（登录/分组壳 — 只维护 `campuses` 与 `user_campuses` 授权，无业务数据）
+→ `Campuse`（校区 — **完全数据隔离**：semesters、grades、subjects、grade-subject configs、klasses、students、teachers、day schools 全部按校区）
+→ `Semester`（按校区，`seq` 排序）
+→ `SemesterKlass`（班级）→ `Course`（课次）→ `Attendance`（每课次 × 每个 `KlassStudent` 一条）。
+
+### Semester
+
+- `current` 是 `semesters.current` 上的**校区级标记**，由 `Semester` 的 `after_save` / `after_destroy`
+  回调保证每校区恰好一个：设为当前会清掉同校区其余学期；没有任何 current 时由最小 `seq` 的学期接替。
+- `history` 与 `related_next_semester` / `related_previous_semester` / `related_history_semesters` 都按 `seq` 排序。
+
+### SemesterKlass（班级）
+
+- 组成：semester + phase + grade + subject + genre + seq；每学期分 一阶段 / 二阶段，同一 genre+seq
+  可在两个阶段重复出现，`name` 带 一期 / 二期 前缀。
+- `created_by_id` 只作创建人审计；班级归属（年级主任 / 管理员，按 grade + genre 授权选出）记录在
+  `grade_director_id`（现为归属标签/审计值，不再限制可见性，见 access_control.md）。
+- `after_create` 按 `times` 自动建课次。
+
+### 管理人口径（`Student#grade_director` / `GradeDirectorAssignment`）
+
+管理人完全动态计算，不写库：
+
+- 只看当前学期 `status: "in"` 的报名，最高班型胜出（提高 < 精英 < 创新 < 兴趣 < 超常）；
+  退课/转出按班型逐级下降，最高班型没有授权主任则无管理人。
+- 当前学期全部退课时，由该学期最高班型的 **history**（退课前）决定；archived/移出 行永不参与。
+- 当前学期没有任何报名的学员，沿用最近一个有报名记录的学期的管理人（空学期跳过，未来学期忽略）。
+- 完全无报名的学员回退到录入人（`students.created_by_id`，create/quick-create/import/手机端建档写入），
+  前提是该用户仍持有学员所在年级的管理授权。
+
+### Course / Attendance
+
+- `Course#start!` 为每个在班学员建 Attendance，且拒绝跳序开课（`previous_courses_started?`），
+  只能开第一节未开课的课次；按报名状态生成（`in`→normal、`out`→quit、`transfer`→transfer，
+  转入学员在 `transfer_in_seq` 之前的后补课时标记只读 `transfer_in`）。
+- `Course#reschedule!`（`PATCH /admin/semester_klasses/:semester_klass_id/courses/:id/reschedule`，
+  参数 `start_date` / `cascade` / `interval_days`）修改已开课课次日期：默认只改本课次；
+  `cascade` 时把其后每个**已开课**课次按「新日期 + 间隔 × 次序」重排（未开课课次与考勤行不动，
+  日期不存考勤表）。班级页通过点击课次表头下的日期进入（`course_date_controller.js` + `_course_date_drawer`），
+  带顺延范围实时预览。
+
+## 模型归属与字典
+
+- `Student` / `Teacher` belong to campuse；`Grade` / `Subject` / `GradeSubject` 也是校区级字典
+  （`level` / `name` 与 `code` / `name` 校区内唯一）。
+- `Campuse` `has_many :semesters/:grades/:subjects/:grade_subjects` 全部 `dependent: :destroy`，删校区即清空。
+- `Guardian` 与 `DaySchool` 是支撑表。
+- Semester/Grade/Subject/GradeSubject 原属 School，由迁移 20261128120000 迁到 Campuse
+  （该迁移清空过全部业务数据——当时应用尚未上线）。
+
+## 学期管理与年级科目矩阵
+
+- 学期管理是独立页面，走顶层 `/admin/semesters`（index/create/update/destroy + member
+  `switch_thread_semester`；`Admin::SemestersController`，`require_admin` 仅校区管理员，仿日校管理）；
+  school 嵌套的 semesters 路由已删除，school 嵌套只剩 `campuses`。
+- 删除学期级联删除其班级/课次/考勤、`GradeSubject` 配置与 reservations（`dependent: :destroy`），
+  并把 `students.in_semester_id` 置空；页面有不可恢复删除确认。
+- `Admin::SchoolsController`（学校管理）只维护学校名与校区——表单已无学期块（`semesters` stimulus 控制器已删）。
+- Bootstrap 模式（系统内还没有任何校区）：任何登录用户都被导向学校管理创建第一个校区（自动授 `admin`），
+  之后去学期管理建学期。
+- `Admin::GradeSubjectsController#index` 渲染 `Current.campuse` + `Current.semester` 的年级×科目矩阵；
+  `GradeSubject` 带 `campuse_id`、`semester_id`、`times`，校验 grade/subject/semester 同属一个校区。
+  `sync` 对当前校区+学期增量建/删组合并更新 `times`（默认班级课次数），已有班级的组合不允许停用。
+  班级表单经 `klass_times_controller.js` 用该设置自动填课次。
+- `Grade`/`Subject` 字典在同一页管理（`Admin::GradesController` / `Admin::SubjectsController`，
+  create/update/destroy 带在用删除保护）；`Subject#position`（排序号）是科目顺序唯一来源——
+  `Subject.ordered` = `ORDER BY position, code, name`，驱动平板录入页 / 修正表单 / 成绩列表与导入模板科目列 /
+  成绩历史（`StudentExamHistory`）/ Excel 导出。
+- 其他按校区校验：学员导入按**当前校区**字典匹配入学学期与年级 `level`（`Student#update_grade` 与
+  `StudentGradePromotionJob` 同理）、教师科目须在该校区开设、班级学期必须属于同一校区。
+
+## 日校
+
+`Admin::DaySchoolsController` 仅 admin，按 `Current.campuse` 维护 `DaySchool`（`name` 校区内唯一）；
+学员导入按名称引用日校，仍有学员的日校不能删除。

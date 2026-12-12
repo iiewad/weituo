@@ -1,0 +1,87 @@
+# 权限与授权体系
+
+`AGENTS.md` 架构速览的展开：账号-校区授权、`AdminAccess`，以及年级主任归属同步与审计管线。
+
+## User → UserCampuse → Campuse
+
+- `UserCampuse`：role `admin` / `manager` / `grade_director`，JSON `grade_ids`，年级主任另有 JSON `genre_ids`。
+- 授权在 用户管理 维护；例外：`Admin::SchoolsController#update` 会给操作管理员在新建每个校区上自动授权
+  （role `admin`、**空 `grade_ids`**——新校区还没有自己的年级字典），否则新校区不会出现在导航栏校区切换器
+  （其数据源是 `Current.user.campuses`）。
+- 之后在 年级科目管理 新建的年级会自动追加进当前校区所有 `admin` 授权
+  （`Admin::GradesController#grant_grade_to_campus_admins`）。
+- `Admin::UsersController#sanitize_grade_ids!` 在 create/update 时剔除不属于该行校区的 grade ids
+  （`user_campuses_controller.js` 按校区过滤 chip 的服务端对偶）；`sanitize_genre_ids!` 只保留合法班型码，
+  非年级主任角色一律清空。
+- 一个 `(campus, grade, genre)` 槽位只能属于一个主任：`UserCampuse` 校验 + `grade_director_scopes` 表唯一索引
+  ——`UserCampuse` 每次保存把 JSON 授权镜像进该表，role 变更/destroy 时清空，因此并发保存不能重复占槽；
+  JSON 列仍是查询的事实来源。
+- 每个校区授权都必须有 role；role 为空或非法时不暴露任何年级/科目数据（`User#valid_campuse_grant?`）。
+
+## AdminAccess
+
+- `app/models/admin_access.rb` 是请求级权限对象，由 `AdminController#access` 暴露：
+  持有 `can?` 能力与共享 scope（`visible_klasses`、`editable_students`、`visible_reservations`、`report_scope`）；
+  旧的 `allowed_grade_ids` / `grade_director?` / `allowed_genre_codes` / `visible_klasses` 助手是 delegates。
+- 能力中文名与模块分组：`AdminAccess::CAPABILITY_LABELS` / `AdminAccess.module_labels_for`。
+- 非 admin 的老带新检索限制在授权年级；非超管的预留生班也限制在授权年级（年级主任另受 genre 限制）；
+  manager 仍管理校区全部教师（年级主任不能）。
+
+## 年级主任归属同步管线
+
+- 创建带年级主任授权的账号、或更新其 role/grade/genre/campus 发生变化时，`Admin::UsersController`
+  入队 `GradeDirectorClassAssignmentJob`（Solid Queue default 队列），调用
+  `User#assign_current_semester_klasses!(school: Current.school)`（底层 `GradeDirectorClassOwnership`），
+  把每份授权校区当前学期里 grade + genre 都匹配的班级逐一写上 `grade_director_id`（已归属的跳过）；
+  只改姓名/密码不会入队。
+- 删除或收窄授权入队 `GradeDirectorClassCleanupJob`：清掉该用户在被关闭 (campus, grade, genre) 组合上的
+  班级归属，清理前重查当前授权。
+- 两个 job 都接收 `GradeDirectorSyncRun` id（不是裸 user/pairs）：控制器经 `GradeDirectorSyncRun.enqueue!`
+  写运行行（`grade_director_sync_runs`：user、job_type assignment/cleanup、status
+  pending/running/succeeded/failed、params JSON、error_message、started_at/finished_at），job 把运行置为
+  running/succeeded/failed；用户管理列最近 10 条并为失败提供重试按钮
+  （`POST /admin/users/retry_sync`，复制失败行的 user/type/params 生成新 pending 运行再入队）。
+- 运行行同时记录操作管理员（`actor_id`，取自 `Current.user`），job 驱动的归属变更在审计日志里保留操作人。
+- 归属写入点：班级 create/copy 与预留生班的 `grade_director_id` 都经
+  `GradeDirectorClassOwnership.owner_for`；`assign_current_semester!` / `clear!` / `backfill!` 用
+  `update_all`/`update_columns` 绕过回调，故显式补写审计。
+- 存量回填：`bin/rails grade_director:backfill_ownership`（支持 DRY_RUN=1）从旧 `created_by_id`
+  推导归属（仅当匹配在职主任）；学员不回写，管理人仍保持动态计算。
+  注意：`grade_director_id` 现在只是归属标签/审计值，不再限制班级可见性（同年级共享），
+  NULL 归属不影响年级主任查看，只在删除班级/硬删学员等 `owns_klass?` 校验处起作用。
+
+## 审计日志
+
+- 年级主任授权与班级归属变更写入 `grade_director_audit_logs`（`GradeDirectorAuditLog`：事件
+  `grant_added`/`grant_removed`/`class_assigned`/`class_released`，actor、主任 `user_id`、校区、年级、班型、
+  semester_klass）。
+- grant 事件来自 `UserCampuse` 的 after_create/after_update/after_destroy（对 `saved_change_to_`
+  role/grade_ids/genre_ids 做 diff）；class 事件来自 `SemesterKlass` 的 after_create/after_update 回调及
+  `GradeDirectorClassOwnership` 的显式写入。
+- 系统设置 → 审计日志（`Admin::AuditLogsController`，仅 admin，`/admin/audit_logs`）按当前 school 列出，
+  支持事件/校区/主任筛选与分页。
+
+## 权限预览与学员管理人筛选
+
+- 用户管理每行的「权限」抽屉为当前校区/学期生成按账号预览：role、年级/班型名、
+  `AdminAccess::CAPABILITY_LABELS` / `AdminAccess.module_labels_for` 给出的可见模块，
+  以及可见班级数、可见学员数、（主任另有）管理学员数——与运行时同一套 `AdminAccess` scope，
+  对校区在册学员做一次 `GradeDirectorAssignment.for_students`。
+- 学员列表支持 `manager` 筛选（空=全部、`mine`、`unassigned`、或某个主任 user id）：
+  `Admin::StudentsController#apply_manager_filter` 经 `GradeDirectorAssignment.for_students` 解析 id 集合后
+  `where(id:)` 过滤，分页与状态卡计数留在 SQL 里；筛选只影响展示，绝不放大可编辑学员范围。
+
+## 账号与登录约束
+
+- `Current`（ActiveSupport::CurrentAttributes）持有 session 并委托 `user`；
+  `Current.user.grades_by_campuse` / `subjects_by_campuse` 决定 manager 可见的年级与科目。
+- 任何登录用户可从导航栏用户菜单改密码（`Admin::AccountsController`，`GET/PATCH /admin/account`）：
+  只收 当前密码/新密码/确认，绝不触碰 `user_campuses`，分管年级与权限仍由 admin 在用户管理维护。
+- 用户管理列出当前 school 有授权的账号 **加上完全没有校区授权的账号**（未授权账号可在此被授权）；
+  只授权到其他 school 的账号保持隐藏。
+- 账号支持 存档/恢复（`users.archived_at`，`User#archive!` 清 session 并释放年级主任授权使槽位可再分配）：
+  列表默认 `active`，`status` 筛选 active/archived/all；被存档账号不能登录
+  （SessionsController 只在 `User.active` 认证，Authentication 拒绝存档会话）；不能存档当前登录账号。
+- 用户管理里超管不能重置另一个超管的密码（`User#super_admin?` = 任一校区授权 `role == "admin"`，
+  因为密码是账号级全局的）：`Admin::UsersController#update` 拒绝为非本人超管提交非空密码，表单隐藏该字段；
+  不带密码地改其姓名/授权仍可行，对方可自行改密。
