@@ -101,8 +101,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path
 
     assert_response :success
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*100\.00%/
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留已缴\s*100\.00%/
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留\s*1\/1/
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留已缴\s*1\/1/
   end
 
   test "index shows new expand and return rates on class cards" do

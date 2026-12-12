@@ -379,13 +379,13 @@ class Admin::SemesterKlassesController < AdminController
     reserved_pairs = reserved_rows.map { |subject_id, student_id, _paid| [ subject_id, student_id ] }.to_set
     paid_pairs = reserved_rows.select { |_subject_id, _student_id, paid| paid }
       .map { |subject_id, student_id, _paid| [ subject_id, student_id ] }.to_set
-    @reserve_rates = @sks.to_h do |sk|
+    # 班级卡片按「x/在班人数」展示，不用比率
+    @reserve_counts = {}
+    @paid_reserve_counts = {}
+    @sks.each do |sk|
       ids = student_ids.fetch(sk.id, [])
-      [ sk.id, category_rate(ids.count { |id| reserved_pairs.include?([ sk.subject_id, id ]) }, ids.size) ]
-    end
-    @paid_reserve_rates = @sks.to_h do |sk|
-      ids = student_ids.fetch(sk.id, [])
-      [ sk.id, category_rate(ids.count { |id| paid_pairs.include?([ sk.subject_id, id ]) }, ids.size) ]
+      @reserve_counts[sk.id] = ids.count { |id| reserved_pairs.include?([ sk.subject_id, id ]) }
+      @paid_reserve_counts[sk.id] = ids.count { |id| paid_pairs.include?([ sk.subject_id, id ]) }
     end
 
     @category_rates = @sks.to_h do |sk|
