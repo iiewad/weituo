@@ -124,6 +124,59 @@ class Admin::ReservationsController < AdminController
     end
   end
 
+  # 批量标记缴费：管理员把从 Excel 复制的一批姓名粘贴进来，按当前筛选范围匹配预留后统一标记
+  def batch_paid
+    return head :not_found unless access.admin?
+
+    back = admin_reservations_path(**index_params)
+    names = batch_paid_names
+    if names.empty?
+      redirect_to back, alert: "请粘贴需要标记的学员姓名，每行一个"
+      return
+    end
+
+    paid = params[:paid].blank? || ActiveModel::Type::Boolean.new.cast(params[:paid])
+    by_name = batch_paid_scope.includes(student: :grade).group_by do |reservation|
+      reservation.student.name.to_s.strip
+    end
+
+    matched = []
+    missing = []
+    duplicated = []
+    names.each do |name|
+      records = by_name[name]
+      if records.blank?
+        missing << name
+      else
+        matched.concat(records)
+        duplicated << name if records.size > 1
+      end
+    end
+    matched.uniq!(&:id)
+
+    state = paid ? "已缴费" : "未缴费"
+    if matched.empty?
+      redirect_to back, alert: batch_paid_alert(missing: names)
+      return
+    end
+
+    changed = matched.select { |reservation| reservation.paid? != paid }
+    Reservation.where(id: changed.map(&:id)).update_all(paid: paid, updated_at: Time.current) if changed.any?
+
+    notice = "已按名单标记 #{matched.size} 名学员为#{state}"
+    notice += "（#{changed.size} 条有变化）" if changed.size != matched.size
+    notice += "（#{missing.size} 个姓名未匹配）" if missing.any?
+    notice += "（#{duplicated.uniq.size} 个重名，已全部标记）" if duplicated.any?
+
+    details = missing.map { |name| "未匹配：#{name}" }
+    details += duplicated.uniq.map do |name|
+      "重名：#{name}（已标记 #{by_name[name].size} 条）"
+    end
+    flash[:details_token] = FlashDetails.store(details) if details.any?
+
+    redirect_to back, notice: notice
+  end
+
   # 修改预留目标（年级 / 班型 / 教师）；已生成班级的预留不可改
   def update
     reservation = visible_reservations.find(params[:id])
@@ -194,6 +247,29 @@ class Admin::ReservationsController < AdminController
 
     def index_params
       { q: params[:q]&.to_unsafe_h, status: params[:status] }.compact
+    end
+
+    # 粘贴的名单：每行一个姓名，从 Excel 复制多列时取第一列，也接受逗号 / 顿号 / 分号分隔；
+    # 直接从列表复制的「张三（序号 2）」去掉序号后缀后再匹配。
+    def batch_paid_names
+      params[:names].to_s.split(/\r?\n/).flat_map do |line|
+        line.split(/[\t,，、;；]/)
+      end.map { |name| name.strip.sub(/（序号\s*\d+）\z/, "").presence }.compact.uniq
+    end
+
+    # 批量缴费的匹配范围与列表一致：可见预留 ∩ 目标下学期 ∩ 当前筛选（含状态卡）
+    def batch_paid_scope
+      scope = visible_reservations.merge(Reservation.ransack(params[:q]).result)
+      semester = Current.semester&.related_next_semester
+      scope = semester ? scope.where(semester_id: semester.id) : scope.none
+      scope = scope.pending if params[:status] == "pending"
+      scope = scope.generated if params[:status] == "generated"
+      scope
+    end
+
+    def batch_paid_alert(missing:)
+      flash[:details_token] = FlashDetails.store(missing.map { |name| "未匹配：#{name}" })
+      "名单里的 #{missing.size} 个姓名在当前筛选范围里都没有匹配到预留"
     end
 
     # 超级管理员不受年级限制；管理员限授权年级；年级主任再限授权班型。

@@ -28,6 +28,14 @@
       <%= render "filter_form" %>
     </div>
 
+    <%# 管理员按 Excel 名单批量标记缴费：匹配范围与当前列表一致，沿用页面筛选 %>
+    <% if access.admin? && @semester %>
+      <div class="mb-2 flex flex-wrap items-center gap-2">
+        <label for="drawer-batch-paid" class="btn btn-sm btn-outline">按名单标记缴费</label>
+        <span class="text-xs text-base-content/40">把从 Excel 复制的一批姓名粘贴进来，只标记当前筛选范围内的预留</span>
+      </div>
+    <% end %>
+
     <% if @batch_groups.any? %>
       <div class="mb-2 flex flex-wrap items-center gap-2">
         <button type="button" class="btn btn-sm btn-primary"
@@ -176,5 +184,7 @@
     <% if @batch_groups.any? %>
       <%= render "batch_enroll_drawer" %>
     <% end %>
+
+    <%= render "batch_paid_drawer" if access.admin? && @semester %>
   </div>
 <% end %>

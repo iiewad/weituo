@@ -253,6 +253,88 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     refute reservation.reload.paid?
   end
 
+  test "only admins see the batch payment entry and drawer" do
+    get admin_reservations_path
+
+    assert_select "label[for='drawer-batch-paid']", text: "按名单标记缴费"
+    assert_select "form[action='#{batch_paid_admin_reservations_path}'] textarea[name='names']"
+
+    sign_in_as users(:two)
+    get admin_reservations_path
+
+    assert_select "label[for='drawer-batch-paid']", count: 0
+    assert_select "textarea[name='names']", count: 0
+  end
+
+  test "batch_paid marks pasted names and reports unmatched names" do
+    reservation = reserve(@student, genre: "JY")
+    other = reserve(@other, genre: "TG")
+
+    with_memory_cache do
+      post batch_paid_admin_reservations_path, params: { names: "#{@student.name}\n查无此人", paid: "1" }
+
+      assert_equal [ "未匹配：查无此人" ], FlashDetails.load(flash[:details_token])
+    end
+
+    assert_redirected_to admin_reservations_path
+    assert reservation.reload.paid?
+    refute other.reload.paid?
+    assert_match "已按名单标记 1 名学员为已缴费", flash[:notice]
+    assert_match "1 个姓名未匹配", flash[:notice]
+  end
+
+  test "batch_paid can clear the paid flag" do
+    reservation = reserve(@student, genre: "JY")
+    reservation.update!(paid: true)
+
+    post batch_paid_admin_reservations_path, params: { names: @student.name, paid: "0" }
+
+    assert_redirected_to admin_reservations_path
+    refute reservation.reload.paid?
+    assert_match "标记 1 名学员为未缴费", flash[:notice]
+  end
+
+  test "batch_paid reads the first column of an Excel paste and strips the identity suffix" do
+    reservation = reserve(@student, genre: "JY")
+    other = reserve(@other, genre: "TG")
+
+    post batch_paid_admin_reservations_path,
+      params: { names: "#{@student.name}（序号 2）\t八年级\n#{@other.name}，八年级" }
+
+    assert_redirected_to admin_reservations_path
+    assert reservation.reload.paid?
+    assert other.reload.paid?
+    assert_match "已按名单标记 2 名学员", flash[:notice]
+  end
+
+  test "batch_paid only matches reservations inside the current filter" do
+    reservation = reserve(@student, genre: "JY") # 目标年级 grade_8
+
+    post batch_paid_admin_reservations_path,
+      params: { names: @student.name, paid: "1", q: { grade_id_in: [ grades(:grade_7).id ] } }
+
+    assert_match "grade_id_in", response.location
+    refute reservation.reload.paid?
+    assert_match "都没有匹配到预留", flash[:alert]
+  end
+
+  test "only admins can batch mark payment" do
+    sign_in_as users(:two)
+    reservation = reserve(@student, genre: "JY")
+
+    post batch_paid_admin_reservations_path, params: { names: @student.name, paid: "1" }
+
+    assert_response :not_found
+    refute reservation.reload.paid?
+  end
+
+  test "batch_paid rejects an empty list" do
+    post batch_paid_admin_reservations_path, params: { names: "  \n " }
+
+    assert_redirected_to admin_reservations_path
+    assert_match "请粘贴需要标记的学员姓名", flash[:alert]
+  end
+
   test "update can clear the teacher" do
     reservation = reserve(@student, genre: "JY")
 
@@ -794,6 +876,14 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def with_memory_cache
+      original_cache = Rails.cache
+      Rails.cache = ActiveSupport::Cache::MemoryStore.new
+      yield
+    ensure
+      Rails.cache = original_cache
+    end
+
     def create_grade_director(genres: [ "TG" ])
       user = User.create!(name: "年级主任#{User.count}", password: "password")
       UserCampuse.create!(

@@ -73,6 +73,7 @@ Rails.application.routes.draw do
       end
       collection do
         post :batch_enroll
+        post :batch_paid
       end
     end
     resources :student_exclusions, only: [ :index, :create ] do

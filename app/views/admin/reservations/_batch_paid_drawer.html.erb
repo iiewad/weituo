@@ -1,0 +1,53 @@
+<%# 批量标记缴费抽屉：管理员粘贴名单（每行一个姓名，可直接从 Excel 复制），按当前筛选范围匹配预留 %>
+<div class="drawer drawer-end">
+  <input id="drawer-batch-paid" type="checkbox" class="drawer-toggle" />
+  <div class="drawer-content"></div>
+  <div class="drawer-side z-50">
+    <label for="drawer-batch-paid" aria-label="关闭" class="drawer-overlay"></label>
+    <div class="bg-base-200 min-h-full overflow-y-auto p-4 sm:p-6"
+         style="width: min(calc(var(--spacing) * 180), 92vw)">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold">按名单标记缴费</h2>
+          <p class="mt-1 text-xs text-base-content/50">
+            在 <%= @semester_label %> 的预留里匹配，只作用于当前筛选出来的学员。
+          </p>
+        </div>
+        <label for="drawer-batch-paid" class="btn btn-sm btn-circle btn-ghost" aria-label="关闭">✕</label>
+      </div>
+
+      <%= form_with url: batch_paid_admin_reservations_path, method: :post, local: true, class: "mt-3 space-y-3" do %>
+        <%# 带上当前筛选条件，名单只匹配筛选范围内的预留 %>
+        <% (params[:q]&.to_unsafe_h || {}).each do |key, value| %>
+          <% Array(value).each do |item| %>
+            <%= hidden_field_tag(value.is_a?(Array) ? "q[#{key}][]" : "q[#{key}]", item) %>
+          <% end %>
+        <% end %>
+        <%= hidden_field_tag :status, params[:status] if params[:status].present? %>
+
+        <label class="block">
+          <span class="mb-1 block text-xs text-base-content/50">学员姓名（每行一个，多列时取第一列）</span>
+          <%= text_area_tag :names, nil, rows: 10, class: "textarea textarea-sm w-full",
+                placeholder: "张三\n李四\n王五", aria: { label: "学员姓名名单" } %>
+        </label>
+
+        <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <label class="flex items-center gap-1.5">
+            <%= radio_button_tag :paid, "1", true %>
+            <span>标记为已缴费</span>
+          </label>
+          <label class="flex items-center gap-1.5">
+            <%= radio_button_tag :paid, "0", false %>
+            <span>标记为未缴费</span>
+          </label>
+        </div>
+
+        <p class="text-[11px] leading-snug text-base-content/50">
+          同名学员会全部标记；不在当前筛选范围里的姓名会列在提示里，方便核对。
+        </p>
+
+        <%= submit_tag "确认标记", class: "btn btn-primary w-full" %>
+      <% end %>
+    </div>
+  </div>
+</div>
