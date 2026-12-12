@@ -114,18 +114,12 @@
                   <% end %>
                 </td>
                 <td class="whitespace-nowrap">
-                  <% payment_label, payment_color = if reservation.paid.nil?
-                       [ "未标记", "badge-ghost" ]
-                     elsif reservation.paid?
-                       [ "已缴", "badge-success" ]
-                     else
-                       [ "未缴", "badge-warning" ]
-                     end %>
+                  <% payment_label, payment_color = reservation.paid? ? [ "已缴", "badge-success" ] : [ "未缴", "badge-warning" ] %>
                   <% if access.admin? %>
                     <%= button_to payment_label,
                           toggle_paid_admin_reservation_path(reservation), method: :patch,
                           class: "badge badge-sm cursor-pointer hover:opacity-80 #{payment_color}",
-                          title: reservation.paid == false ? "点击标记为已缴费" : "点击标记为未缴费" %>
+                          title: reservation.paid? ? "点击标记为未缴费" : "点击标记为已缴费" %>
                   <% else %>
                     <span class="badge badge-sm <%= payment_color %>"><%= payment_label %></span>
                   <% end %>

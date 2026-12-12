@@ -148,19 +148,19 @@ class Admin::ReservationsController < AdminController
     end
 
     attributes = { grade: grade, genre: genre, teacher: teacher }
-    attributes[:paid] = ActiveModel::Type::Boolean.new.cast(params[:paid]) if params.key?(:paid)
+    attributes[:paid] = ActiveModel::Type::Boolean.new.cast(params[:paid]) == true if params.key?(:paid)
     reservation.update!(attributes)
     respond_to_update(reservation, notice: "已更新 #{reservation.student.name} 的预留")
   rescue ActiveRecord::RecordInvalid => e
     respond_to_update(reservation, alert: "更新预留失败：#{e.record.errors.full_messages.join("；")}")
   end
 
-  # 预留表行内切换缴费标记；未标记 → 未缴费 → 已缴费，只有管理员可以变更
+  # 预留表行内切换缴费标记；未缴 ↔ 已缴，只有管理员可以变更
   def toggle_paid
     return head :not_found unless access.admin?
 
     reservation = visible_reservations.find(params[:id])
-    new_paid = reservation.paid.nil? ? false : !reservation.paid?
+    new_paid = !reservation.paid?
     reservation.update!(paid: new_paid)
     state = new_paid ? "已缴费" : "未缴费"
     respond_to_update(reservation, notice: "#{reservation.student.name} 已标记为#{state}")

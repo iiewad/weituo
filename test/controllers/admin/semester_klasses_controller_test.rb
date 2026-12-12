@@ -464,10 +464,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr th form[action*='reserve']", count: 0
     # 学员姓名列不再提供 hover 的预留卡片
     assert_select "tbody tr th button[aria-label='预留信息']", count: 0
-    # 未预留的在班学员在姓名列直接标出，已预留的不标
+    # 未预留的在班学员在姓名列直接标出，已登记预留的显示缴费状态（默认未缴）
     reserved_ks = sk.klass_students.find_by!(student: student)
     unreserved_ks = sk.klass_students.find_by!(student: students(:student_7_2))
-    assert_select "tr#klass_student_#{reserved_ks.id} span[aria-label='已预留']"
+    assert_select "tr#klass_student_#{reserved_ks.id} span[aria-label='预留未缴费']"
     assert_select "tr#klass_student_#{reserved_ks.id} span[aria-label='未预留']", count: 0
     assert_select "tr#klass_student_#{unreserved_ks.id} span[aria-label='未预留']"
   end

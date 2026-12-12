@@ -120,7 +120,7 @@
         <%= radio_button_tag :student_scope, "all", true, class: "radio radio-sm mt-0.5" %>
         <span class="min-w-0">
           <span class="block text-sm font-medium"><%= copied_klass ? "全部登记预留学员（新增 #{roster_count} 人）" : "全部登记预留学员（#{roster_count} 人）" %></span>
-          <span class="mt-0.5 block text-[11px] leading-tight text-base-content/40">含未标记 / 未缴费的预留学员。</span>
+          <span class="mt-0.5 block text-[11px] leading-tight text-base-content/40">含未缴费的预留学员。</span>
         </span>
       </label>
       <label class="flex cursor-pointer items-start gap-2 rounded-box border border-base-300 p-3">
@@ -137,13 +137,7 @@
         <summary class="cursor-pointer text-xs text-base-content/50">查看预留学员名单</summary>
         <ul class="mt-2 max-h-56 divide-y divide-base-200 overflow-y-auto">
           <% reservations.sort_by { |reservation| reservation.student.name }.each do |reservation| %>
-            <% payment_label, payment_color = if reservation.paid.nil?
-                 [ "未标记", "badge-ghost" ]
-               elsif reservation.paid?
-                 [ "已缴", "badge-success" ]
-               else
-                 [ "未缴", "badge-warning" ]
-               end %>
+            <% payment_label, payment_color = reservation.paid? ? [ "已缴", "badge-success" ] : [ "未缴", "badge-warning" ] %>
             <li class="flex items-center justify-between gap-2 py-1.5 text-xs">
               <span><%= reservation.student.identity_label %></span>
               <span class="flex items-center gap-1">

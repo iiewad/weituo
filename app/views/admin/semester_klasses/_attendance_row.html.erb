@@ -48,8 +48,6 @@
               [ "已排班", "info", "已排入 #{@next_semester.name} 同科目班级" ]
             elsif reservation_status.blank?
               [ "未预留", "warning", "未预留：尚未登记 #{@next_semester.name} 预留" ]
-            elsif reservation_paid.nil?
-              [ "已预留", "primary", "已登记 #{@next_semester.name} 预留，尚未标记缴费" ]
             elsif reservation_paid
               [ "预留已缴费", "success", "#{@next_semester.name} 同科目预留已缴费，待排班" ]
             else

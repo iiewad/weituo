@@ -38,8 +38,8 @@
           <label class="block">
             <span class="mb-1 block text-xs text-base-content/60">缴费状态</span>
             <%= form.select :paid,
-                  [ [ "未标记（已预留）", "" ], [ "未缴费", "0" ], [ "已缴费", "1" ] ],
-                  { selected: reservation.paid.nil? ? "" : (reservation.paid? ? "1" : "0") },
+                  [ [ "未缴费", "0" ], [ "已缴费", "1" ] ],
+                  { selected: reservation.paid? ? "1" : "0" },
                   { class: "select select-sm w-full" } %>
           </label>
         <% end %>

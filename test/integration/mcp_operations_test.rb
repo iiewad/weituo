@@ -141,8 +141,8 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     }))
     assert_equal 1, reservations.dig("data", "summary", "total")
     assert_equal "pending", reservations.dig("data", "rows", 0, "status")
-    assert_nil reservations.dig("data", "rows", 0, "paid")
-    assert_equal "unmarked", reservations.dig("data", "rows", 0, "payment_status")
+    assert_equal false, reservations.dig("data", "rows", 0, "paid")
+    assert_equal "unpaid", reservations.dig("data", "rows", 0, "payment_status")
 
     exclusions = tool_payload(rpc("tools/call", params: {
       name: "list_student_exclusions", arguments: {}

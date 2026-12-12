@@ -66,7 +66,7 @@ module McpApi
                 teacher: reservation.teacher&.name,
                 status: reservation.generated? ? "generated" : "pending",
                 paid: reservation.paid,
-                payment_status: reservation.paid.nil? ? "unmarked" : (reservation.paid? ? "paid" : "unpaid"),
+                payment_status: reservation.paid? ? "paid" : "unpaid",
                 semester_klass_id: reservation.semester_klass_id,
                 created_at: reservation.created_at.iso8601
               }
