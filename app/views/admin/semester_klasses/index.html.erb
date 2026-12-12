@@ -50,8 +50,8 @@
     summary_cards = [
       [ "reserved", "预留", @filter_summary[:reserve_count], @filter_summary[:reserve_rate], "primary", "预留率",
         "筛选班级中已登记下学期同科目预留的人数（按学员去重）" ],
-      [ "paid", "预留已缴费", @filter_summary[:paid_count], @filter_summary[:paid_rate], "success", "占在班",
-        "筛选班级中已登记下学期同科目预留、且预留表标记为已缴费的人数（按学员去重）" ],
+      [ "paid", "预留已缴费", @filter_summary[:paid_count], @filter_summary[:paid_rate], "success", "占预留",
+        "筛选班级中已登记下学期同科目预留、且预留表标记为已缴费的人数，比例为已缴人数 / 预留人数（按学员去重）" ],
       [ "new", "纯新", @filter_summary[:new_count], @filter_summary[:new_rate], "secondary", "占在班",
         "此前任何学期都没有入班记录的学员" ],
       [ "expand", "拓科", @filter_summary[:expand_count], @filter_summary[:expand_rate], "success", "占在班",
@@ -113,7 +113,7 @@
           <div class="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-base-content/60">
             <span>在班 <span class="font-semibold text-base-content"><%= active %></span> 人</span>
             <span>预留 <span class="font-semibold text-primary"><%= reserve_count %>/<%= active %></span></span>
-            <span>预留已缴 <span class="font-semibold text-success"><%= paid_reserve_count %>/<%= active %></span></span>
+            <span>预留已缴 <span class="font-semibold text-success"><%= paid_reserve_count %>/<%= reserve_count %></span></span>
             <span>已开 <%= started %>/<%= total %> 课</span>
           </div>
           <div class="mt-2 h-1 w-full rounded-full bg-base-200">

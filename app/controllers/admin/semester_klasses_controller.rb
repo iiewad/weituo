@@ -418,7 +418,7 @@ class Admin::SemesterKlassesController < AdminController
       reserve_count: reserve_ids.size,
       reserve_rate: category_rate(reserve_ids.size, total),
       paid_count: paid_ids.size,
-      paid_rate: category_rate(paid_ids.size, total),
+      paid_rate: category_rate(paid_ids.size, reserve_ids.size),
       new_count: new_count,
       new_rate: category_rate(new_count, total),
       expand_count: expand_count,

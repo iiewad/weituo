@@ -97,12 +97,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
       grade: grades(:grade_8), genre: "JY", paid: true, source_semester: sk.semester, source_semester_klass: sk
     )
+    unpaid_student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: sk, student: unpaid_student, status: "in")
+    Reservation.create!(
+      student: unpaid_student, semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_8), genre: "JY", paid: false, source_semester: sk.semester, source_semester_klass: sk
+    )
 
     get admin_semester_klasses_path
 
     assert_response :success
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留\s*1\/1/
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留已缴\s*1\/1/
+    # 预留 = 已预留人数 / 在班人数；预留已缴 = 已缴人数 / 预留人数
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留\s*2\/2/
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留已缴\s*1\/2/
   end
 
   test "index shows new expand and return rates on class cards" do
