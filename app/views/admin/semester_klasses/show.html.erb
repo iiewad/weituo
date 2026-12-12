@@ -21,8 +21,10 @@
         drawer_src: klass_drawer_src("new"), drawer_frame_id: klass_drawer_frame_id("new") %>
   <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "编辑班级", button_class: "btn btn-sm btn-primary", drawer_width: "180",
         drawer_src: klass_drawer_src("edit", @sk), drawer_frame_id: klass_drawer_frame_id("edit", @sk) %>
-  <%# 复制只对当前学期、按下学期为目标的班级开放；历史班级回填走首页的复制班级页；年级主任仅限自己负责的班级 %>
-  <% if access.can?(:copy_klass) && access.owns_klass?(@sk) && @sk.semester_id == Current.semester&.id && @sk.semester.related_next_semester.present? %>
+  <%# 复制只对当前学期、按下学期为目标的班级开放；没有学员预留时没有名单可带入，不显示入口；
+      历史班级回填走首页的复制班级页；年级主任仅限自己负责的班级 %>
+  <% if access.can?(:copy_klass) && access.owns_klass?(@sk) && @sk.semester_id == Current.semester&.id &&
+        @sk.semester.related_next_semester.present? && @copy_reservations_available %>
     <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-copy", button_name: "复制班级", button_class: "btn btn-sm btn-outline btn-primary", drawer_width: "240",
           drawer_src: klass_drawer_src("copy", @sk), drawer_frame_id: klass_drawer_frame_id("copy", @sk) %>
   <% end %>

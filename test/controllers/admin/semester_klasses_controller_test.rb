@@ -599,6 +599,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
   test "show offers a copy button that lazily loads the copy drawer" do
     sk = semester_klasses(:sk_math_2)
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: sk.subject,
+      grade: sk.grade, genre: sk.genre, source_semester: sk.semester, source_semester_klass: sk
+    )
 
     get admin_semester_klass_path(sk)
 
@@ -618,10 +622,51 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input#drawer-klass-copy", count: 0
   end
 
+  test "show hides the copy button when the class has no next semester reservations" do
+    sk = semester_klasses(:sk_math_2)
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "input#drawer-klass-copy", count: 0
+  end
+
+  test "copy drawer is not available without next semester reservations" do
+    sk = semester_klasses(:sk_math_2)
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
+
+    assert_response :not_found
+  end
+
+  test "copy_create refuses a class without next semester reservations" do
+    source = semester_klasses(:sk_math_2)
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: semesters(:semester_next).id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 88, times: 2
+        }
+      }
+    end
+
+    assert_redirected_to admin_semester_klass_path(source)
+    assert_match "还没有预留学员", flash[:alert]
+  end
+
   test "copy drawer is available to grade directors for their own class" do
     sk = semester_klasses(:sk_math_2)
     director = create_grade_director
     sk.update!(grade_director: director)
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: sk.subject,
+      grade: sk.grade, genre: sk.genre, source_semester: sk.semester, source_semester_klass: sk
+    )
     sign_in_as(director)
 
     get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
@@ -649,6 +694,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     director = create_grade_director
     own.update!(grade_director: director)
     peer.update!(grade_director: create_grade_director(genres: [ "JY" ]))
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: own.subject,
+      grade: own.grade, genre: own.genre, source_semester: own.semester, source_semester_klass: own
+    )
     sign_in_as(director)
 
     get admin_semester_klass_path(own)
@@ -868,6 +917,65 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klass_path(source)
+  end
+
+  test "copy_create points the reservations of copied students at the new class" do
+    source = semester_klasses(:sk_math_2)
+    next_semester = semesters(:semester_next)
+    reservation = Reservation.create!(
+      student: students(:student_7_1), semester: next_semester, subject: source.subject,
+      grade: source.grade, genre: source.genre, source_semester: source.semester, source_semester_klass: source
+    )
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: next_semester.id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 88, times: 2
+        }
+      }
+    end
+
+    copy = SemesterKlass.order(:id).last
+    assert copy.klass_students.exists?(student: students(:student_7_1))
+    reservation.reload
+    assert_equal copy.id, reservation.semester_klass_id
+    assert_equal copy.teacher_id, reservation.teacher_id
+  end
+
+  test "supplemental copy points the new reservations at the existing copy" do
+    source = semester_klasses(:sk_math_2)
+    copied = SemesterKlass.create!(
+      campuse: source.campuse, semester: semesters(:semester_next), grade: source.grade,
+      subject: source.subject, teacher: source.teacher, genre: source.genre, seq: 1, times: 2,
+      source_semester_klass: source
+    )
+    existing = students(:student_7_1)
+    newcomer = students(:student_7_2)
+    copied.klass_students.create!(student: existing, status: "in")
+    reservations = [ existing, newcomer ].map do |student|
+      Reservation.create!(
+        student:, semester: semesters(:semester_next), subject: source.subject,
+        grade: source.grade, genre: source.genre, source_semester: source.semester, source_semester_klass: source
+      )
+    end
+
+    post copy_create_admin_semester_klasses_path, params: {
+      target_semester_id: semesters(:semester_next).id,
+      source_klass_id: source.id,
+      student_scope: "all",
+      semester_klass: {
+        grade_id: grades(:grade_7).id,
+        teacher_id: teachers(:math_teacher_1).id,
+        genre: "TG", seq: 88, times: 2
+      }
+    }
+
+    reservations.each { |reservation| assert_equal copied.id, reservation.reload.semester_klass_id }
   end
 
   test "deleted students are not offered in the class form" do
