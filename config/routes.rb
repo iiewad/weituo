@@ -23,7 +23,6 @@ Rails.application.routes.draw do
       end
       collection do
         get :drawer
-        get :copy
         post :copy_create
         get :export_attendances
         patch :update_reserve_setting

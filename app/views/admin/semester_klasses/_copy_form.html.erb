@@ -5,6 +5,7 @@
       data: { turbo_frame: "_top" },
       class: "space-y-4" do |f| %>
 <% active_count = @active_counts ? @active_counts.fetch(item.id, 0) : item.current_active_students.count %>
+<% copied_klass = (@copied_klass_by_source_id || {})[item.id] %>
   <%= hidden_field_tag :target_semester_id, @target_semester.id %>
   <%= f.hidden_field :phase, value: item.phase %>
   <% if local_assigns[:return_klass_id].present? %>
@@ -12,8 +13,12 @@
   <% end %>
 
   <div class="wt-surface p-4">
-    <h3 class="text-sm font-semibold">复制班级</h3>
-    <p class="mt-1 text-xs text-base-content/50">从所选班级复制课次与学员名单到目标学期，提交前可调整班级信息。</p>
+    <h3 class="text-sm font-semibold"><%= copied_klass ? "补充预留学员" : "复制班级" %></h3>
+    <% if copied_klass %>
+      <p class="mt-1 text-xs text-base-content/50">本班已复制过，班级信息不可再修改；本次只把新登记预留、尚未入班的学员补充到已复制的班级。</p>
+    <% else %>
+      <p class="mt-1 text-xs text-base-content/50">从所选班级复制课次与学员名单到目标学期，提交前可调整班级信息。</p>
+    <% end %>
 
     <div class="mt-3 rounded-box border border-base-300 bg-base-200/50 p-3">
       <div class="flex flex-wrap items-center gap-1.5">
@@ -38,6 +43,22 @@
       <span class="text-base-content/50"><%= Current.campuse&.name %></span>
     </div>
 
+    <% if copied_klass %>
+      <div class="rounded-box border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-base-content/70">
+        已复制为下方班级，班级编号 / 教师 / 课次等信息已锁定，不能在这里修改。
+      </div>
+      <div class="mt-3 rounded-box border border-base-300 bg-base-200/50 p-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="badge badge-ghost badge-sm"><%= copied_klass.semester.name %></span>
+          <span class="font-medium"><%= copied_klass.name %></span>
+          <span class="text-xs text-base-content/50"><%= SemesterKlass::GENRE_MAP_REVERSE[copied_klass.genre] %></span>
+        </div>
+        <p class="mt-1.5 text-xs text-base-content/60">
+          <%= copied_klass.grade.name %> · <%= copied_klass.subject.name %> · <%= copied_klass.teacher.name %> 老师
+        </p>
+        <p class="mt-1 text-xs text-base-content/50">共 <%= copied_klass.times %> 课次 · 在班 <%= copied_klass.klass_students.size %> 人</p>
+      </div>
+    <% else %>
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
         <%= f.label :genre, "班型", class: "mb-1 block text-xs font-medium text-base-content/60" %>
@@ -75,16 +96,22 @@
         <%= f.number_field :times, value: item.times, min: 1, class: "input input-sm w-full" %>
       </div>
     </div>
+    <% end %>
   </div>
 
 <%
   reservations = (@copy_reservations_by_klass || {})[item.id] || []
-  paid_reservations = reservations.select(&:paid?)
+  enrolled_ids = copied_klass ? copied_klass.klass_students.map(&:student_id) : []
+  new_reservations = reservations.reject { |reservation| enrolled_ids.include?(reservation.student_id) }
+  paid_reservations = (copied_klass ? new_reservations : reservations).select(&:paid?)
+  roster_count = copied_klass ? new_reservations.size : reservations.size
 %>
 
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold">学员名单</h3>
-    <p class="mt-1 text-xs text-base-content/50">名单由本班在目标学期的预留记录生成，不能手动增减。</p>
+    <p class="mt-1 text-xs text-base-content/50">
+      <%= copied_klass ? "只补充尚未入班的新预留学员，已在班学员不会重复加入。" : "名单由本班在目标学期的预留记录生成，不能手动增减。" %>
+    </p>
 
     <%= hidden_field_tag :source_klass_id, item.id %>
 
@@ -92,14 +119,14 @@
       <label class="flex cursor-pointer items-start gap-2 rounded-box border border-base-300 p-3">
         <%= radio_button_tag :student_scope, "all", true, class: "radio radio-sm mt-0.5" %>
         <span class="min-w-0">
-          <span class="block text-sm font-medium">全部登记预留学员（<%= reservations.size %> 人）</span>
+          <span class="block text-sm font-medium"><%= copied_klass ? "全部登记预留学员（新增 #{roster_count} 人）" : "全部登记预留学员（#{roster_count} 人）" %></span>
           <span class="mt-0.5 block text-[11px] leading-tight text-base-content/40">含未标记 / 未缴费的预留学员。</span>
         </span>
       </label>
       <label class="flex cursor-pointer items-start gap-2 rounded-box border border-base-300 p-3">
         <%= radio_button_tag :student_scope, "paid", false, class: "radio radio-sm mt-0.5" %>
         <span class="min-w-0">
-          <span class="block text-sm font-medium">仅预留已缴费（<%= paid_reservations.size %> 人）</span>
+          <span class="block text-sm font-medium"><%= copied_klass ? "仅预留已缴费（新增 #{paid_reservations.size} 人）" : "仅预留已缴费（#{paid_reservations.size} 人）" %></span>
           <span class="mt-0.5 block text-[11px] leading-tight text-base-content/40">只加入预留表已标记「已缴」的学员。</span>
         </span>
       </label>
@@ -119,7 +146,12 @@
                end %>
             <li class="flex items-center justify-between gap-2 py-1.5 text-xs">
               <span><%= reservation.student.identity_label %></span>
-              <span class="badge badge-sm <%= payment_color %>"><%= payment_label %></span>
+              <span class="flex items-center gap-1">
+                <% if copied_klass && enrolled_ids.include?(reservation.student_id) %>
+                  <span class="badge badge-ghost badge-sm">已在班</span>
+                <% end %>
+                <span class="badge badge-sm <%= payment_color %>"><%= payment_label %></span>
+              </span>
             </li>
           <% end %>
         </ul>
@@ -129,5 +161,5 @@
     <% end %>
   </div>
 
-  <%= f.submit "复制到 #{@target_semester.name}", class: "btn btn-primary w-full" %>
+  <%= f.submit(copied_klass ? "补充学员到 #{@target_semester.name}" : "复制到 #{@target_semester.name}", class: "btn btn-primary w-full") %>
 <% end %>

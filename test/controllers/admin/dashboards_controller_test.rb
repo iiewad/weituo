@@ -84,8 +84,8 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "dialog#guide-wizard", count: 0
     assert_select "a[href='#{admin_teachers_path}']", count: 0
-    # 年级主任可复制自己负责的班级，复制页只列出自己的班级
-    assert_select "a[href='#{copy_admin_semester_klasses_path}']", text: /复制班级/
+    # 复制入口在班级详情页，不再放在首页快捷操作
+    assert_select "a[href='#{admin_semester_klasses_path}']", text: /班级管理/
     assert_select "a[href='#{root_path(guide: 1)}']", count: 0
     assert_select "#grade-director-genres", text: /提高班/
     assert_match "授权班型 提高班", response.body

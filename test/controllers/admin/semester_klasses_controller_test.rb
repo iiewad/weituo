@@ -33,7 +33,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ grades(:grade_7).id, grades(:grade_8).id, grades(:grade_9).id ], options.map { |input| input["value"].to_i }
   end
 
-  test "index empty semester offers 开班 and no 复制班级 entry" do
+  test "index empty semester offers 开班" do
     semesters(:semester_next).update!(current: true)
 
     get admin_semester_klasses_path
@@ -42,8 +42,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: "当前学期还没有班级"
     # 顶部操作区与空状态各一个「开班」入口，打开同一个开班抽屉
     assert_select "label[for='drawer-klass-new']", count: 2, text: "开班"
-    # 复制班级入口只在首页快捷操作里，班级管理页不再提供
-    assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
 
   test "invalid or cross-campus semester filter falls back to the current semester" do
@@ -662,21 +660,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input#drawer-klass-copy", count: 0
   end
 
-  test "copy page lists only the grade director's own classes" do
-    own = semester_klasses(:sk_math_1)
-    peer = semester_klasses(:sk_eng_1)
-    director = create_grade_director
-    own.update!(grade_director: director)
-    peer.update!(grade_director: create_grade_director(genres: [ "JY" ]))
-    sign_in_as(director)
-
-    get copy_admin_semester_klasses_path
-
-    assert_response :success
-    assert_select "label[for='drawer-cp-klass-#{own.id}']"
-    assert_select "label[for='drawer-cp-klass-#{peer.id}']", count: 0
-  end
-
   test "copy_create lets a grade director copy their own class" do
     source = semester_klasses(:sk_math_2)
     director = create_grade_director
@@ -729,7 +712,68 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
-    assert_redirected_to copy_admin_semester_klasses_path(target_semester_id: semesters(:semester_next).id)
+    assert_redirected_to admin_semester_klasses_path
+  end
+
+  test "copy drawer locks class info once the source has been copied" do
+    sk = semester_klasses(:sk_math_2)
+    copied = SemesterKlass.create!(
+      campuse: sk.campuse, semester: semesters(:semester_next), grade: sk.grade,
+      subject: sk.subject, teacher: sk.teacher, genre: sk.genre, seq: 1, times: 2,
+      source_semester_klass: sk
+    )
+    student = students(:student_7_1)
+    copied.klass_students.create!(student:, status: "in")
+    Reservation.create!(
+      student:, semester: semesters(:semester_next), subject: sk.subject,
+      grade: sk.grade, genre: sk.genre, source_semester: sk.semester, source_semester_klass: sk
+    )
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[genre]']", count: 0
+    assert_select "select[name='semester_klass[teacher_id]']", count: 0
+    assert_select "input[name='semester_klass[seq]']", count: 0
+    assert_select "input[type='submit'][value='补充学员到 #{semesters(:semester_next).name}']"
+    assert_select "span", text: "全部登记预留学员（新增 0 人）"
+    assert_select "span", text: copied.name
+  end
+
+  test "copy_create adds new reserved students to the existing copy instead of creating a class" do
+    source = semester_klasses(:sk_math_2)
+    copied = SemesterKlass.create!(
+      campuse: source.campuse, semester: semesters(:semester_next), grade: source.grade,
+      subject: source.subject, teacher: source.teacher, genre: source.genre, seq: 1, times: 2,
+      source_semester_klass: source
+    )
+    existing = students(:student_7_1)
+    newcomer = students(:student_7_2)
+    copied.klass_students.create!(student: existing, status: "in")
+    [ existing, newcomer ].each do |student|
+      Reservation.create!(
+        student:, semester: semesters(:semester_next), subject: source.subject,
+        grade: source.grade, genre: source.genre, source_semester: source.semester, source_semester_klass: source
+      )
+    end
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: semesters(:semester_next).id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "TG", seq: 88, times: 2
+        }
+      }
+    end
+
+    assert_redirected_to admin_semester_klass_path(copied)
+    assert copied.klass_students.exists?(student: newcomer)
+    assert_equal 2, copied.klass_students.count
+    assert_match "已补充 1 名", flash[:notice]
   end
 
   test "drawer endpoint renders the copy form targeting the next semester" do
@@ -1112,13 +1156,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-action='transfer-drawer#open']", count: 0
   end
 
-  test "copy keeps the semester filter after searching" do
-    get copy_admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_previous).id })
-
-    assert_response :success
-    assert_select "select[name='q[semester_id_eq]'] option[selected][value='#{semesters(:semester_previous).id}']"
-  end
-
   test "show offers an open class entry next to the class actions" do
     sk = semester_klasses(:sk_math_2)
 
@@ -1374,47 +1411,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, sk.name
   end
 
-  test "copy lists historical classes with their source details" do
-    Reservation.create!(
-      student: students(:student_7_1), semester: semesters(:semester_current), subject: subjects(:math),
-      grade: grades(:grade_7), genre: "TG",
-      source_semester: semesters(:semester_previous), source_semester_klass: semester_klasses(:sk_math_1)
-    )
-
-    get copy_admin_semester_klasses_path
-
-    assert_response :success
-    assert_select "h1", text: "复制班级"
-    assert_select "tbody tr", count: 2
-    assert_select "a[href*='target_semester_id=#{semesters(:semester_next).id}']", text: /复制到/
-    assert_select "td", text: /#{semester_klasses(:sk_math_1).name}/
-    assert_select "th", text: "在读"
-    assert_select "td", text: "1 人", minimum: 1
-    assert_select "label.btn", text: "详情", count: 2
-    assert_select "h3", text: "历史班级详情", count: 2
-    assert_select "label.btn", text: "复制", count: 2
-    # 复制表单应带上历史班级的班型与年级，而不是留空
-    assert_select "select[name='semester_klass[genre]'] option[selected][value='TG']", count: 2
-    assert_select "select[name='semester_klass[grade_id]'] option[selected][value='7']", count: 2
-    assert_select "input[type='radio'][name='student_scope']", count: 4
-    assert_select "input[type='checkbox'][name='student_ids[]']", count: 0
-    assert_select "input[name='source_klass_id'][value='#{semester_klasses(:sk_math_1).id}']"
-    assert_select "span", text: "全部登记预留学员（1 人）"
-    assert_select "span", text: "全部登记预留学员（0 人）"
-  end
-
-  test "copy can target a future semester and includes current classes" do
-    next_semester = semesters(:semester_next)
-    get copy_admin_semester_klasses_path(target_semester_id: next_semester.id, q: { genre_eq: "TG" })
-
-    assert_response :success
-    assert_select "tbody tr", count: 4
-    assert_select "td", text: /#{semester_klasses(:sk_math_2).name}/
-    assert_select "input[name='target_semester_id'][value='#{next_semester.id}']"
-    assert_select "select[name='q[genre_eq]'] option[selected][value='TG']"
-    assert_select "span.badge", text: next_semester.name, minimum: 1
-  end
-
   test "copy_create can copy a class into a future semester" do
     next_semester = semesters(:semester_next)
     source = semester_klasses(:sk_math_1)
@@ -1440,7 +1436,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal next_semester.id, sk.semester_id
     assert_equal source, sk.source_semester_klass
     assert sk.klass_students.exists?(student_id: students(:student_7_2).id)
-    assert_redirected_to copy_admin_semester_klasses_path(target_semester_id: next_semester.id)
+    assert_redirected_to admin_semester_klass_path(sk)
   end
 
   private

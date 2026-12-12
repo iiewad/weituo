@@ -5,7 +5,7 @@ class Admin::SemesterKlassesController < AdminController
 
   # 复制：管理员 / 经理可复制任意班级；年级主任只能复制自己负责的班级（见 copy / copy_create）
   before_action -> { require_capability!(:copy_klass, message: "无权限访问该页面") },
-    only: %i[copy copy_create]
+    only: :copy_create
   before_action -> { require_capability!(:manage_reserve_setting, message: "年级主任无权限访问该页面") },
     only: :update_reserve_setting
 
@@ -161,40 +161,23 @@ class Admin::SemesterKlassesController < AdminController
     redirect_to admin_semester_klasses_path, notice: "已删除班级 #{name}"
   end
 
-  def copy
-    @target_semester = copy_target_semester
-    @target_semesters = copy_target_semesters
-    @q = SemesterKlass.ransack(params[:q])
-    scope = @q.result.joins(:semester, :grade, :subject).includes(:semester, :grade, :subject, :teacher, :students, :courses, klass_students: { student: :grade }).where(
-      campuse_id: Current.campuse.id,
-      grade_id: allowed_grade_ids,
-    ).where(
-      "semesters.seq < ?", @target_semester.seq
-    )
-    scope = scope.where(grade_director_id: Current.user.id) if grade_director?
-    @sks = scope.order(
-      "semesters.seq desc, grades.level asc, subjects.name asc, semester_klasses.genre asc, semester_klasses.seq asc"
-    )
-    @semesters = Current.campuse.semesters.where(
-      "semesters.seq < ?", @target_semester.seq,
-    )
-    @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
-    @copy_reservations_by_klass = copy_reservations_by_klass(@sks.map(&:id))
-    set_teacher_groups
-  end
-
   def copy_create
-    unless allowed_grade_ids.include?(params.dig(:semester_klass, :grade_id).to_i)
-      redirect_to copy_admin_semester_klasses_path, alert: "无权操作该年级的班级"
-      return
-    end
-
     target_semester = copy_target_semester
     source = campuse_klasses.find_by(id: params[:source_klass_id].presence || params[:return_klass_id])
 
     if grade_director? && !(source && access.owns_klass?(source))
-      redirect_to copy_admin_semester_klasses_path(target_semester_id: params[:target_semester_id]),
-        alert: "只能复制自己负责的班级"
+      redirect_to admin_semester_klasses_path, alert: "只能复制自己负责的班级"
+      return
+    end
+
+    # 已复制过的班级不再新建：班级信息锁定，只把新预留、尚未入班的学员补进已复制的班级
+    if source && (copied_klass = SemesterKlass.find_by(source_semester_klass_id: source.id, semester_id: target_semester.id))
+      add_new_reserved_students(source, copied_klass, target_semester)
+      return
+    end
+
+    unless allowed_grade_ids.include?(params.dig(:semester_klass, :grade_id).to_i)
+      redirect_to admin_semester_klasses_path, alert: "无权操作该年级的班级"
       return
     end
 
@@ -224,12 +207,12 @@ class Admin::SemesterKlassesController < AdminController
       if target_semester == Current.semester
         redirect_to admin_semester_klass_path(@sk), notice: "复制成功，已生成 #{@sk.name}#{same_subject_notice}"
       else
-        destination = params[:return_klass_id].present? && source ? admin_semester_klass_path(source) : copy_admin_semester_klasses_path(target_semester_id: target_semester.id)
+        destination = params[:return_klass_id].present? && source ? admin_semester_klass_path(source) : admin_semester_klass_path(@sk)
         redirect_to destination, notice: "复制成功，已在 #{target_semester.name} 生成 #{@sk.name}#{same_subject_notice}"
       end
     else
-      redirect_to copy_admin_semester_klasses_path(target_semester_id: target_semester.id, q: params[:q]),
-        alert: "复制失败，#{@sk.errors.full_messages.join("；")}"
+      destination = source ? admin_semester_klass_path(source) : admin_semester_klasses_path
+      redirect_to destination, alert: "复制失败，#{@sk.errors.full_messages.join("；")}"
     end
   end
 
@@ -342,6 +325,7 @@ class Admin::SemesterKlassesController < AdminController
 
       @active_counts = { @sk.id => @sk.klass_students.where(status: "in").count }
       @copy_reservations_by_klass = copy_reservations_by_klass([ @sk.id ])
+      @copied_klass_by_source_id = copied_klasses_from_sources([ @sk.id ])
     end
 
     render layout: false
@@ -794,6 +778,29 @@ class Admin::SemesterKlassesController < AdminController
       .group_by(&:source_semester_klass_id)
   end
 
+  # 目标学期里由这些来源班级复制出来的班级：存在时复制抽屉只补学员，不再改班级信息
+  def copied_klasses_from_sources(source_ids)
+    SemesterKlass.where(semester_id: @target_semester.id, source_semester_klass_id: source_ids)
+      .includes(:semester, :grade, :subject, :teacher, :klass_students)
+      .index_by(&:source_semester_klass_id)
+  end
+
+  # 已复制过的班级：只把新预留、尚未入班的学员补充到已复制的班级
+  def add_new_reserved_students(source, copied_klass, target_semester)
+    student_ids = copy_roster_student_ids(source, target_semester)
+    enrolled_ids = copied_klass.klass_students.pluck(:student_id)
+    added = 0
+    Student.where(id: student_ids - enrolled_ids, campuse_id: copied_klass.campuse_id, grade_id: copied_klass.grade_id).find_each do |student|
+      next unless student.join_klass(copied_klass, course_seq: 1)
+
+      added += 1
+    end
+    ahoy.track "补充预留学员", klass_id: copied_klass.id, source_klass_id: source.id,
+      target_semester_id: target_semester.id, added: added, channel: analytics_channel
+    redirect_to admin_semester_klass_path(copied_klass),
+      notice: "本班已复制，班级信息不可再修改；已补充 #{added} 名新预留学员到 #{copied_klass.name}"
+  end
+
   # 复制的学员名单只有两种口径：全部登记预留 / 仅预留已缴费
   def copy_roster_student_ids(source, target_semester)
     return [] if source.blank?
@@ -810,12 +817,6 @@ class Admin::SemesterKlassesController < AdminController
     Current.campuse.semesters
       .where("seq >= ?", Current.semester.seq)
       .find_by(id: params[:target_semester_id]) || Current.semester
-  end
-
-  def copy_target_semesters
-    Current.campuse.semesters
-      .where("seq >= ?", Current.semester.seq)
-      .order(:seq, :id)
   end
 
   # 预留设置表单在统计报表页头，保存后回到当前页签

@@ -28,7 +28,6 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{update_reserve_setting_admin_semester_klasses_path}'] input[name='reserve_min_attendances'][value='4']", count: 1
     assert_select "h2", text: "班级预留报表", count: 0
     assert_select "select[name='q[grade_id_eq]']", count: 0
-    assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
 
   test "each sub-section renders only its own block" do
@@ -109,8 +108,6 @@ class Admin::StatisticsReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='q[grade_id_eq]']"
     assert_select "input[name='tab'][value='class']", minimum: 1
     assert_select "p", text: "预留基数（科次）", count: 0
-    # 班级预留 tab 不再提供复制班级入口
-    assert_select "a[href='#{copy_admin_semester_klasses_path}']", count: 0
   end
 
   test "classification sections follow the semester next to the selected one" do
