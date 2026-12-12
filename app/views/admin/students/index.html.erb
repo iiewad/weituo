@@ -56,10 +56,22 @@
                   duplicate: ("1" if @duplicate_only), warning: ("1" if @warning_only),
                   q: params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : params[:q] }.compact %>
 
+<div data-controller="student-batch">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <span class="text-xs text-base-content/50" data-student-batch-target="count"></span>
+    <button type="button" class="btn btn-sm btn-outline btn-error"
+            data-student-batch-target="deleteButton" data-action="student-batch#openDelete" disabled>批量删除</button>
+  </div>
+
 <div class="wt-surface overflow-x-auto">
 <table class="table table-sm">
   <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
     <tr>
+      <th class="w-10">
+        <input type="checkbox" class="checkbox checkbox-sm" aria-label="全选学员"
+               data-student-batch-target="selectAll" data-action="change->student-batch#toggleAll"
+               <%= "disabled" if params[:filter].to_s == "deleted" %>>
+      </th>
       <th class="w-12">#</th>
       <th>学员</th>
       <th>管理人</th>
@@ -72,6 +84,12 @@
     <% @students.each.with_index(1) do |student, index| %>
       <% exclusion = @exclusions_by_student[student.id] %>
       <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
+        <td>
+          <input type="checkbox" class="checkbox checkbox-sm" aria-label="选择 <%= student.name %>"
+                 value="<%= student.id %>" data-student-batch-target="rowCheckbox"
+                 data-action="change->student-batch#refresh" data-student-name="<%= student.name %>"
+                 <%= "disabled" if student.deleted? %>>
+        </td>
         <td class="text-base-content/40"><%= index %></td>
         <td>
           <div class="flex items-center gap-2.5">
@@ -169,6 +187,34 @@
   <% if @students.empty? %>
     <div class="p-12 text-center text-sm text-base-content/50">暂无符合条件的学员</div>
   <% end %>
+</div>
+
+<dialog id="student-batch-delete-modal" class="modal" data-student-batch-target="deleteModal">
+  <div class="modal-box max-w-lg">
+    <form method="dialog">
+      <button class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3" aria-label="关闭">✕</button>
+    </form>
+
+    <h3 class="text-base font-semibold text-error">批量删除学员</h3>
+    <p class="mt-1 text-xs text-base-content/50">以下学员将从学员列表和选班名单中移除，历史班级与考勤保留，可在「已删除」中恢复：</p>
+
+    <%= form_with url: delete_batch_admin_students_path, method: :delete,
+          local: true, class: "mt-3 space-y-4" do |form| %>
+      <% list_state.except(:q).each do |key, value| %>
+        <%= hidden_field_tag key, value %>
+      <% end %>
+      <% (params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : {}).each do |key, value| %>
+        <% Array.wrap(value).each do |item| %>
+          <%= hidden_field_tag value.is_a?(Array) ? "q[#{key}][]" : "q[#{key}]", item %>
+        <% end %>
+      <% end %>
+      <div class="flex flex-wrap gap-1" data-student-batch-target="deleteList"></div>
+      <%= form.submit "确认删除", class: "btn btn-error w-full", disabled: true,
+            data: { student_batch_target: "deleteSubmit" } %>
+    <% end %>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
+</dialog>
 </div>
 
 <%

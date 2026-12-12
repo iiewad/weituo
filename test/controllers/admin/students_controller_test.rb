@@ -882,6 +882,39 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_not student.reload.deleted?
   end
 
+  test "index renders the batch delete toolbar and row checkboxes" do
+    get admin_students_path
+
+    assert_response :success
+    assert_select "button[data-student-batch-target='deleteButton'][disabled]", text: "批量删除"
+    assert_select "input[data-student-batch-target='selectAll']"
+    assert_select "input[data-student-batch-target='rowCheckbox']", minimum: 1
+  end
+
+  test "delete_batch soft deletes the selected students and keeps the list filters" do
+    first = students(:student_7_1)
+    second = students(:student_7_2)
+
+    delete delete_batch_admin_students_path(filter: "in_class", q: { name_cont: "学生" }),
+      params: { ids: [ first.id, second.id ] }
+
+    assert_redirected_to admin_students_path(filter: "in_class", q: { name_cont: "学生" })
+    assert first.reload.deleted?
+    assert second.reload.deleted?
+    assert_match "已删除 2 名学员", flash[:notice]
+  end
+
+  test "delete_batch only touches students in the authorized grades" do
+    sign_in_as create_grade_director
+    outside = students(:student_8_1)
+
+    delete delete_batch_admin_students_path, params: { ids: [ outside.id ] }
+
+    assert_redirected_to admin_students_path
+    assert_not outside.reload.deleted?
+    assert_match "请选择要删除的学员", flash[:alert]
+  end
+
   test "options excludes deleted students" do
     student = students(:student_7_1)
     student.soft_delete!

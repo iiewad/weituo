@@ -233,6 +233,19 @@ class Admin::StudentsController < AdminController
       notice: "#{@student.name} 已恢复"
   end
 
+  # 列表勾选后批量软删除：历史班级与考勤保留，可在「已删除」中恢复
+  def delete_batch
+    students = editable_student_scope.where(id: params[:ids]).to_a
+    if students.empty?
+      redirect_to admin_students_path(student_list_params), alert: "请选择要删除的学员"
+      return
+    end
+
+    students.each(&:soft_delete!)
+    redirect_to admin_students_path(student_list_params),
+      notice: "已删除 #{students.size} 名学员，可在「已删除」中恢复"
+  end
+
   private
     # 只看最近一次沟通仍有评价（1-5 档）的学员；最新一次未评价视为已解除，不再列出。
     def latest_evaluated_student_ids

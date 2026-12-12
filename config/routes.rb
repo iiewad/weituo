@@ -97,13 +97,12 @@ Rails.application.routes.draw do
         post :import
       end
     end
-    resources :students, only: [ :index, :create, :update ] do
+    resources :students, only: [ :index, :create, :update, :destroy ] do
       member do
         get :drawer
         get :klass_history
         get :exam_history
         get :communication_history
-        delete :destroy
         patch :restore
       end
       collection do
@@ -111,6 +110,7 @@ Rails.application.routes.draw do
         post :quick_create
         get :template
         get :options
+        delete :delete_batch
       end
     end
     resources :referrals, only: [ :index ] do
