@@ -48,7 +48,9 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
       assert_select "select[name='grade_id'] option", text: "八年级"
       assert_select "select[name='genre']"
       assert_select "select[name='teacher_id'] option", text: "暂不指定"
+      assert_select "input[name='paid'][checked]", count: 0
     end
+    assert_select "button", text: "未缴"
     assert_select "button", text: "取消"
   end
 
@@ -159,6 +161,83 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal grades(:grade_7), reservation.grade
     assert_equal "TG", reservation.genre
     assert_equal teachers(:math_teacher_2), reservation.teacher
+  end
+
+  test "update saves the paid flag" do
+    reservation = reserve(@student, genre: "JY")
+
+    patch admin_reservation_path(reservation), params: {
+      grade_id: reservation.grade_id, genre: reservation.genre, teacher_id: "", paid: "1"
+    }
+
+    assert_redirected_to admin_reservations_path
+    assert reservation.reload.paid?
+  end
+
+  test "toggle_paid flips the flag for pending and generated reservations" do
+    reservation = reserve(@student, genre: "JY")
+
+    patch toggle_paid_admin_reservation_path(reservation)
+
+    assert_redirected_to admin_reservations_path
+    assert reservation.reload.paid?
+    assert_match "已标记为已缴费", flash[:notice]
+
+    patch toggle_paid_admin_reservation_path(reservation)
+
+    refute reservation.reload.paid?
+    assert_match "已标记为未缴费", flash[:notice]
+
+    reservation.update!(semester_klass: semester_klasses(:sk_math_1))
+    patch toggle_paid_admin_reservation_path(reservation)
+
+    assert reservation.reload.paid?
+  end
+
+  test "only admins can toggle or update the paid flag" do
+    sign_in_as users(:two)
+    reservation = reserve(@student, genre: "JY")
+
+    patch toggle_paid_admin_reservation_path(reservation)
+
+    assert_response :not_found
+    refute reservation.reload.paid?
+
+    patch admin_reservation_path(reservation), params: {
+      grade_id: reservation.grade_id, genre: reservation.genre, teacher_id: reservation.teacher_id, paid: "1"
+    }
+
+    assert_match "只有管理员可以变更缴费状态", flash[:alert]
+    refute reservation.reload.paid?
+  end
+
+  test "non-admin views show the paid status without the toggle" do
+    sign_in_as users(:two)
+    reservation = reserve(@student, genre: "JY")
+    reservation.update!(paid: true)
+
+    get admin_reservations_path
+
+    assert_select "span.badge", text: "已缴"
+    assert_select "form[action*='toggle_paid']", count: 0
+    assert_select "input[name='paid']", count: 0
+  end
+
+  test "toggle_paid rejects reservations outside the user's scope" do
+    sign_in_as users(:two)
+    hidden = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      seq: 93, genre: "TG", grade: grades(:grade_7), semester: semesters(:semester_current), times: 1
+    )
+    reservation = Reservation.create!(
+      student: @other, semester: semesters(:semester_next), subject: subjects(:math), grade: grades(:grade_7),
+      teacher: teachers(:math_teacher_1), genre: "JY", source_semester: hidden.semester, source_semester_klass: hidden
+    )
+
+    patch toggle_paid_admin_reservation_path(reservation)
+
+    assert_response :not_found
+    refute reservation.reload.paid?
   end
 
   test "update can clear the teacher" do

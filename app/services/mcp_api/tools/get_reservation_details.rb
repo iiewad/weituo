@@ -65,6 +65,7 @@ module McpApi
                 genre_label: SemesterKlass::GENRE_MAP_REVERSE[reservation.genre],
                 teacher: reservation.teacher&.name,
                 status: reservation.generated? ? "generated" : "pending",
+                paid: reservation.paid?,
                 semester_klass_id: reservation.semester_klass_id,
                 created_at: reservation.created_at.iso8601
               }

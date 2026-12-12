@@ -256,7 +256,7 @@ curl -i https://wt.bcxs.work/mcp \
 | `list_teachers` | `subject_id`、`status`、`page`、`per_page` | 教师、科目、班级数、去重学员数、课次进度 |
 | `get_teacher_detail` | `teacher_id`、`semester_id` | 教师班级、学员数、课次进度与课次日期 |
 | `get_makeup_summary` | `semester_id`、`semester_klass_id` | 跨班补课记录：补课班、课次、学员、来源班 |
-| `get_reservation_details` | `semester_id`、`status`、`grade_id`、`subject_id`、`teacher_id` | 预留学员明细与待分班 / 已生成状态 |
+| `get_reservation_details` | `semester_id`、`status`、`grade_id`、`subject_id`、`teacher_id` | 预留学员明细、待分班 / 已生成状态与缴费标记 |
 | `list_student_exclusions` | `semester_id`、`status` | 排除学员、原因、审批信息（只读） |
 | `list_communication_notes` | `student_id`、`name`、`grade_ids`、`channel`、`score`、`warning_only`、`semester_id`、`from_date`、`to_date`、`page`、`per_page` | 沟通记录、三段内容、评价、预警、记录人、关联考试成绩与评价 / 方式分布 |
 | `get_student_communications` | `student_id`、`limit` | 单个学员沟通历史、最近评价、预警状态与评价 / 方式分布 |

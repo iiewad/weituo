@@ -48,6 +48,7 @@
             <th>学员</th>
             <th>来源</th>
             <th>教师</th>
+            <th>缴费</th>
             <th>进班</th>
             <th class="text-right">操作</th>
           </tr>
@@ -64,7 +65,7 @@
                          data-action="change->reservation-select#toggleGroup">
                 <% end %>
               </td>
-              <td colspan="5">
+              <td colspan="6">
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <% if section[:kind] == :pending %>
                     <span class="badge badge-soft badge-warning badge-sm">待分班</span>
@@ -110,6 +111,18 @@
                     <%= reservation.semester_klass&.teacher&.name || reservation.teacher&.name || "待定" %>
                   <% else %>
                     <%= reservation.teacher&.name || "待定" %>
+                  <% end %>
+                </td>
+                <td class="whitespace-nowrap">
+                  <% if access.admin? %>
+                    <%= button_to reservation.paid? ? "已缴" : "未缴",
+                          toggle_paid_admin_reservation_path(reservation), method: :patch,
+                          class: "badge badge-sm cursor-pointer hover:opacity-80 #{reservation.paid? ? 'badge-success' : 'badge-ghost'}",
+                          title: reservation.paid? ? "点击标记为未缴费" : "点击标记为已缴费" %>
+                  <% else %>
+                    <span class="badge badge-sm <%= reservation.paid? ? 'badge-success' : 'badge-ghost' %>">
+                      <%= reservation.paid? ? "已缴" : "未缴" %>
+                    </span>
                   <% end %>
                 </td>
                 <td>

@@ -69,6 +69,9 @@ Rails.application.routes.draw do
       end
     end
     resources :reservations, only: [ :index, :update, :destroy ] do
+      member do
+        patch :toggle_paid
+      end
       collection do
         post :batch_enroll
       end

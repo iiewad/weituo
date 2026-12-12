@@ -143,10 +143,26 @@ class Admin::ReservationsController < AdminController
       return respond_to_update(reservation, alert: "所选教师不是本科目的在任教师")
     end
 
-    reservation.update!(grade: grade, genre: genre, teacher: teacher)
+    if params.key?(:paid) && !access.admin?
+      return respond_to_update(reservation, alert: "只有管理员可以变更缴费状态")
+    end
+
+    attributes = { grade: grade, genre: genre, teacher: teacher }
+    attributes[:paid] = ActiveModel::Type::Boolean.new.cast(params[:paid]) if params.key?(:paid)
+    reservation.update!(attributes)
     respond_to_update(reservation, notice: "已更新 #{reservation.student.name} 的预留")
   rescue ActiveRecord::RecordInvalid => e
     respond_to_update(reservation, alert: "更新预留失败：#{e.record.errors.full_messages.join("；")}")
+  end
+
+  # 预留表行内切换缴费标记；只有管理员可以变更，已生成班级的预留也可以标记
+  def toggle_paid
+    return head :not_found unless access.admin?
+
+    reservation = visible_reservations.find(params[:id])
+    reservation.update!(paid: !reservation.paid?)
+    state = reservation.paid? ? "已缴费" : "未缴费"
+    respond_to_update(reservation, notice: "#{reservation.student.name} 已标记为#{state}")
   end
 
   # 取消预留；已生成班级的预留不可取消

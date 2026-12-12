@@ -1,4 +1,4 @@
-<%# 修改单条预留的抽屉：从预留表每行的「修改」打开，只改目标年级 / 班型 / 教师 %>
+<%# 修改单条预留的抽屉：从预留表每行的「修改」打开，可改目标年级 / 班型 / 教师 / 缴费标记 %>
 <% grades = reservation.editable_grade_list(grades: @grades) %>
 <% genres = if grade_director?
      SemesterKlass::GENRE_MAP.select { |_, code| allowed_genre_codes.include?(code) || code == reservation.genre }
@@ -34,6 +34,12 @@
           <%= form.select :teacher_id, teachers.map { |teacher| [ teacher.name, teacher.id ] },
                 { include_blank: "暂不指定", selected: reservation.teacher_id }, { class: "select select-sm w-full" } %>
         </label>
+        <% if access.admin? %>
+          <label class="flex items-center gap-2">
+            <%= form.check_box :paid, { checked: reservation.paid?, class: "checkbox checkbox-sm" }, "1", "0" %>
+            <span class="text-sm">已缴费</span>
+          </label>
+        <% end %>
 
         <div class="flex justify-end gap-2">
           <label for="drawer-reservation-<%= reservation.id %>" class="btn btn-ghost">取消</label>
