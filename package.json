@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "daisyui": "^5.5.18"
+    "daisyui": "^5.8.3"
   },
   "name": "weituo",
   "version": "1.0.0",
