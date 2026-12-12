@@ -13,8 +13,18 @@ class StatementReportModelTest < ActiveSupport::TestCase
     report.rows.each do |row|
       sk = row.semester_klass
 
+      # 预留口径：下一学期同科目班在班（门槛已设为 0），不再读取已移除的 sk.reserve_students
+      next_semester = sk.semester.related_next_semester
+      next_subject_student_ids = if next_semester
+        KlassStudent.active.joins(:semester_klass)
+          .where(status: "in", semester_klasses: { semester_id: next_semester.id, subject_id: sk.subject_id })
+          .pluck(:student_id)
+      else
+        []
+      end
+
       assert_equal sk.current_active_students.count, row.active_count
-      assert_equal sk.reserve_students.size, row.reserve_count
+      assert_equal (row.active_ids & next_subject_student_ids).size, row.reserve_count
       assert_equal row.reserve_count + row.unreserved_count, row.active_count
       assert_equal row.unreserved_students.size, row.unreserved_count
 
