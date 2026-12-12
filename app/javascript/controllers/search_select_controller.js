@@ -101,9 +101,9 @@ export default class extends Controller {
     const select = this.selectTarget
     const groups = Array.from(select.querySelectorAll("optgroup")).map((group) => ({
       name: group.label,
-      options: Array.from(group.querySelectorAll("option")).filter((option) => option.value).map((option) => ({ value: option.value, label: option.text }))
+      options: Array.from(group.querySelectorAll("option")).filter((option) => option.value && !option.disabled).map((option) => ({ value: option.value, label: option.text }))
     }))
-    const loose = Array.from(select.options).filter((option) => option.value && !option.parentElement.closest("optgroup"))
+    const loose = Array.from(select.options).filter((option) => option.value && !option.disabled && !option.parentElement.closest("optgroup"))
     return groups.concat(loose.length ? [ { name: "", options: loose.map((option) => ({ value: option.value, label: option.text })) } ] : [])
   }
 

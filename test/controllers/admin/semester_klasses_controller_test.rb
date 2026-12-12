@@ -1656,6 +1656,33 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 2, 3 ], sk.courses.order(:seq).pluck(:seq)
   end
 
+  test "create rejects a teacher without the grade / genre grant" do
+    assert_no_difference -> { SemesterKlass.count } do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: semesters(:semester_current).id,
+        grade_id: grades(:grade_8).id,
+        teacher_id: teachers(:teacher_7_tg).id,
+        campuse_id: campuses(:campuse_1).id,
+        genre: "TG", seq: 98, times: 3
+      } }
+    end
+
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "该教师没有该年级 / 班型的带课权限", flash[:alert]
+  end
+
+  test "create still accepts the teacher whose grants match" do
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: semesters(:semester_current).id,
+        grade_id: grades(:grade_7).id,
+        teacher_id: teachers(:teacher_7_tg).id,
+        campuse_id: campuses(:campuse_1).id,
+        genre: "TG", seq: 97, times: 3
+      } }
+    end
+  end
+
   test "create ignores a semester from another campus and falls back to the current semester" do
     other_campuse = Campuse.create!(name: "其他校区", school: schools(:school_1))
     other_semester = other_campuse.semesters.create!(

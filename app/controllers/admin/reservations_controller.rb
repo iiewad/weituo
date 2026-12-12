@@ -90,7 +90,7 @@ class Admin::ReservationsController < AdminController
         genre: sample.genre,
         phase: sample.phase,
         teacher_id: teacher&.id,
-        teachers: @teachers_by_subject.fetch(sample.subject_id, []),
+        teachers: @teachers_by_subject.fetch(sample.subject_id, []).select { |t| t.covers?(sample.grade_id, sample.genre) },
         times: configured_times(sample.semester, sample.grade, sample.subject)
       }
     end
@@ -194,6 +194,9 @@ class Admin::ReservationsController < AdminController
     end
     if params[:teacher_id].present? && teacher.blank?
       return respond_to_update(reservation, alert: "所选教师不是本科目的在任教师")
+    end
+    if teacher && !teacher.covers?(grade.id, genre)
+      return respond_to_update(reservation, alert: "该教师没有该年级 / 班型的带课权限")
     end
 
     if params.key?(:paid) && !access.admin?
@@ -354,6 +357,8 @@ class Admin::ReservationsController < AdminController
       times = configured_times(sample.semester, grade, sample.subject) if times <= 0
       teacher = Current.campuse.teachers.active.find_by(id: settings[:teacher_id], subject_id: sample.subject_id)
       teacher ||= sample.teacher unless sample.teacher&.archived?
+      # 年级 / 班型权限：弹窗所选或预留自带的教师不覆盖该组合时视为未选，强制重新选择
+      teacher = nil if teacher && !teacher.covers?(grade.id, genre)
 
       {
         grade: grade,

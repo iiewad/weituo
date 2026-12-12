@@ -25,6 +25,34 @@
       <%= f.select :subject_id, (@subjects || Current.campuse.subjects.order(:id)).map { |subject| [subject.name, subject.id] }, { prompt: "请选择科目" }, class: "select select-sm w-full", required: true %>
     </div>
 
+    <fieldset>
+      <legend class="mb-1 text-xs font-medium text-base-content/60">授权年级 <span class="font-normal text-base-content/40">（不勾选 = 不限年级）</span></legend>
+      <%= f.hidden_field :grade_ids, value: "", multiple: true, id: nil %>
+      <div class="flex flex-wrap gap-1.5">
+        <% (Current.campuse.grades.order(:level)).each do |grade| %>
+          <label class="flex cursor-pointer items-center gap-1 rounded-full border border-base-300 px-2 py-1 text-xs text-base-content/70 transition hover:border-primary/50 has-checked:border-primary has-checked:bg-primary/10 has-checked:text-primary">
+            <%= f.check_box :grade_ids, { multiple: true, class: "checkbox checkbox-xs" }, grade.id, nil %>
+            <%= grade.name %>
+          </label>
+        <% end %>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="mb-1 text-xs font-medium text-base-content/60">授权班型 <span class="font-normal text-base-content/40">（不勾选 = 不限班型）</span></legend>
+      <%= f.hidden_field :genre_ids, value: "", multiple: true, id: nil %>
+      <div class="flex flex-wrap gap-1.5">
+        <% SemesterKlass::GENRE_MAP.each do |name, code| %>
+          <label class="flex cursor-pointer items-center gap-1 rounded-full border border-base-300 px-2 py-1 text-xs text-base-content/70 transition hover:border-primary/50 has-checked:border-primary has-checked:bg-primary/10 has-checked:text-primary">
+            <%= f.check_box :genre_ids, { multiple: true, class: "checkbox checkbox-xs" }, code, nil %>
+            <%= name %>
+          </label>
+        <% end %>
+      </div>
+    </fieldset>
+
+    <p class="text-[11px] leading-tight text-base-content/40">开班与预留选教师时，只列出年级与班型都匹配的教师；未勾选视为不限。</p>
+
     <div class="pt-1">
       <%= f.submit "保存", class: "btn btn-sm btn-primary" %>
     </div>

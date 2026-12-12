@@ -354,6 +354,17 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal teachers(:math_teacher_1), reservation.reload.teacher
   end
 
+  test "update rejects a teacher without the grade / genre grant" do
+    reservation = reserve(@student, genre: "JY")
+
+    patch admin_reservation_path(reservation), params: {
+      grade_id: reservation.grade_id, genre: reservation.genre, teacher_id: teachers(:teacher_7_tg).id
+    }
+
+    assert_match "该教师没有该年级 / 班型的带课权限", flash[:alert]
+    assert_equal teachers(:math_teacher_1), reservation.reload.teacher
+  end
+
   test "generated reservations cannot be updated or cancelled" do
     reservation = reserve(@student, genre: "JY")
     reservation.update!(semester_klass: semester_klasses(:sk_math_1))
@@ -630,6 +641,22 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     klass = SemesterKlass.where(semester: semesters(:semester_next)).order(:id).last
     assert_equal teachers(:math_teacher_2), klass.teacher
     assert_equal teachers(:math_teacher_2), reservation.reload.teacher
+  end
+
+  test "batch_enroll ignores a teacher without the grade / genre grant" do
+    @student.update!(grade: grades(:grade_8))
+    reservation = reserve(@student, genre: "JY", teacher: nil)
+    key = reservation.group_key_string
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post batch_enroll_admin_reservations_path, params: {
+        mode: "generate", reservation_ids: [ reservation.id ],
+        groups: { key => { teacher_id: teachers(:teacher_7_tg).id } }
+      }
+    end
+
+    assert_match "部分分组未选择本科目的在任教师", flash[:alert]
+    assert Reservation.pending.exists?(id: reservation.id)
   end
 
   test "batch_enroll applies customized class info per group" do

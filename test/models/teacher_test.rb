@@ -70,4 +70,39 @@ class TeacherTest < ActiveSupport::TestCase
       Teacher.add_by_text(campuses(:campuse_1).id, text)
     end
   end
+
+  test "blank grade and genre grants cover everything" do
+    teacher = teachers(:math_teacher_1)
+    assert_empty Array(teacher.grade_ids)
+    assert_empty Array(teacher.genre_ids)
+    assert teacher.covers?(grades(:grade_7).id, "TG")
+    assert Teacher.for_grade_genre(grades(:grade_9).id, "CC").include?(teacher)
+  end
+
+  test "restricted teacher only covers granted grade and genre" do
+    teacher = teachers(:teacher_7_tg)
+    assert teacher.covers?(grades(:grade_7).id, "TG")
+    assert_not teacher.covers?(grades(:grade_8).id, "TG")
+    assert_not teacher.covers?(grades(:grade_7).id, "JY")
+    assert_includes Teacher.for_grade_genre(grades(:grade_7).id, "TG"), teacher
+    assert_not_includes Teacher.for_grade_genre(grades(:grade_8).id, "TG"), teacher
+  end
+
+  test "grant setters normalize form payloads" do
+    teacher = Teacher.new(name: "归一", subject: subjects(:math), campuse: campuses(:campuse_1))
+    teacher.grade_ids = [ "", "7", 7, "8" ]
+    teacher.genre_ids = [ "", "TG", "TG" ]
+
+    assert_equal [ 7, 8 ], teacher.grade_ids
+    assert_equal [ "TG" ], teacher.genre_ids
+  end
+
+  test "grants reject invalid genre codes and foreign grades" do
+    teacher = Teacher.new(name: "越权", subject: subjects(:math), campuse: campuses(:campuse_1),
+      grade_ids: [ grades(:grade_7).id, 999999 ], genre_ids: [ "XX" ])
+
+    assert_not teacher.valid?
+    assert_includes teacher.errors[:grade_ids], "包含不属于本校区的年级"
+    assert_includes teacher.errors[:genre_ids], "包含无效班型"
+  end
 end

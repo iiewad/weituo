@@ -12,6 +12,7 @@ class Admin::TeachersController < AdminController
     else scope.active
     end
     @teachers = scope.page(params[:page])
+    @grades_by_id = Grade.where(campuse_id: Current.campuse.id).index_by(&:id)
   end
 
   # 存档：教师离职后从开班 / 复制班级的教师选项里隐藏，历史班级和考勤保留
@@ -68,6 +69,6 @@ class Admin::TeachersController < AdminController
 
   private
     def teacher_params
-      params.require(:teacher).permit(:name, :phone, :subject_id, :entry_date)
+      params.require(:teacher).permit(:name, :phone, :subject_id, :entry_date, grade_ids: [], genre_ids: [])
     end
 end

@@ -31,3 +31,11 @@ eng_teacher_2:
   phone: '123'
   campuse_id: 1
   subject_id: 2
+# 权限受限教师：只带七年级 + 提高班
+teacher_7_tg:
+  id: 5
+  name: '孙'
+  campuse_id: 1
+  subject_id: 1
+  grade_ids: [7]
+  genre_ids: ["TG"]

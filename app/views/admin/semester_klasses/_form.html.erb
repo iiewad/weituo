@@ -8,7 +8,8 @@
         controller: "klass-times",
         turbo_frame: "_top",
         klass_times_times_value: (item.new_record? && @grade_subject_times_by_semester ? @grade_subject_times_by_semester : (@grade_subject_times || {})).to_json,
-        klass_times_subjects_value: (@teacher_subjects || {}).to_json
+        klass_times_subjects_value: (@teacher_subjects || {}).to_json,
+        klass_times_teacher_scopes_value: (@teacher_scopes || {}).to_json
       } do |form| %>
   <% form_semester = item.persisted? ? item.semester : (local_assigns[:semester] || Current.semester) %>
   <% semester_options = item.persisted? ? [] : (@drawer_semesters || [ form_semester ]).compact %>
@@ -119,7 +120,8 @@
           <% genre_options.each do |name, code| %>
             <%= form.radio_button :genre, code, checked: (item.genre.presence || genre_options.values.first) == code,
                   aria: { label: name }, required: code == genre_options.values.first,
-                  class: "btn btn-xs" %>
+                  class: "btn btn-xs",
+                  data: { klass_times_target: "genre", action: "change->klass-times#apply" } %>
           <% end %>
         </div>
       </div>

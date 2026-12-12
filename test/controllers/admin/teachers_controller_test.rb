@@ -38,7 +38,7 @@ class Admin::TeachersControllerTest < ActionDispatch::IntegrationTest
     get admin_teachers_path
 
     assert_response :success
-    assert_select "tbody tr", count: 4
+    assert_select "tbody tr", count: 5
     assert_no_match "别区老师", response.body
   end
 
@@ -54,7 +54,7 @@ class Admin::TeachersControllerTest < ActionDispatch::IntegrationTest
     get admin_teachers_path, params: { q: { subject_id_eq: subjects(:math).id } }
 
     assert_response :success
-    assert_select "tbody tr", count: 2
+    assert_select "tbody tr", count: 3
   end
 
   test "archive hides the teacher from the default list" do
@@ -129,6 +129,48 @@ class Admin::TeachersControllerTest < ActionDispatch::IntegrationTest
     post admin_teachers_path, params: { teacher: { name: "入职老师", subject_id: subjects(:math).id, entry_date: "2026-09-01" } }
 
     assert_equal Date.new(2026, 9, 1), Teacher.find_by!(name: "入职老师").entry_date
+  end
+
+  test "create saves grade and genre grants" do
+    post admin_teachers_path, params: { teacher: {
+      name: "权限老师", subject_id: subjects(:math).id,
+      grade_ids: [ "", grades(:grade_7).id.to_s ], genre_ids: [ "TG", "JY" ]
+    } }
+
+    teacher = Teacher.find_by!(name: "权限老师")
+    assert_equal [ grades(:grade_7).id ], teacher.grade_ids
+    assert_equal [ "TG", "JY" ], teacher.genre_ids
+  end
+
+  test "update replaces grants and blank checkboxes clear them" do
+    teacher = teachers(:teacher_7_tg)
+
+    put admin_teacher_path(teacher), params: { teacher: {
+      name: teacher.name, subject_id: teacher.subject_id,
+      grade_ids: [ grades(:grade_8).id.to_s ], genre_ids: [ "TG" ]
+    } }
+    assert_equal [ grades(:grade_8).id ], teacher.reload.grade_ids
+
+    put admin_teacher_path(teacher), params: { teacher: {
+      name: teacher.name, subject_id: teacher.subject_id,
+      grade_ids: [ "" ], genre_ids: [ "" ]
+    } }
+
+    assert_redirected_to admin_teachers_path
+    assert_empty teacher.reload.grade_ids
+    assert_empty teacher.genre_ids
+    assert_match "教师更新成功", flash[:notice]
+  end
+
+  test "create rejects grants outside the campus or unknown genres" do
+    assert_no_difference -> { Teacher.count } do
+      post admin_teachers_path, params: { teacher: {
+        name: "坏权限老师", subject_id: subjects(:math).id,
+        grade_ids: [ "999999" ], genre_ids: [ "XX" ]
+      } }
+    end
+
+    assert_match "教师创建失败", flash[:alert]
   end
 
   test "create leaves the entry date blank when omitted" do

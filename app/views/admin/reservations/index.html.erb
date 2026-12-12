@@ -173,7 +173,8 @@
 
     <% @reservations.reject(&:generated?).each do |reservation| %>
       <%= render "edit_drawer", reservation: reservation,
-            teachers: @teachers_by_subject.fetch(reservation.subject_id, []) %>
+            teachers: @teachers_by_subject.fetch(reservation.subject_id, [])
+              .select { |t| t.covers?(reservation.grade_id, reservation.genre) || t.id == reservation.teacher_id } %>
     <% end %>
 
     <%= render "admin/shared/pagination",

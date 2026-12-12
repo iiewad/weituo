@@ -4,9 +4,38 @@ class Teacher < ApplicationRecord
 
   validates :name, presence: true
   validate :subject_offered_by_campuse
+  validate :grades_offered_by_campuse
+  validate :genre_codes_valid
 
   scope :active, -> { where(archived_at: nil) }
   scope :archived, -> { where.not(archived_at: nil) }
+
+  # 表单提交的多选年级会带上空字符串，统一存成整数数组；空数组 = 不限年级
+  def grade_ids=(value)
+    super(Array(value).reject(&:blank?).map(&:to_i).uniq)
+  end
+
+  # 班型存代码（TG / JY / XZ / XQ / CC）；空数组 = 不限班型
+  def genre_ids=(value)
+    super(Array(value).reject(&:blank?).map(&:to_s).uniq)
+  end
+
+  def covers_grade?(grade_id)
+    Array(grade_ids).empty? || Array(grade_ids).map(&:to_i).include?(grade_id.to_i)
+  end
+
+  def covers_genre?(genre_code)
+    Array(genre_ids).empty? || Array(genre_ids).map(&:to_s).include?(genre_code.to_s)
+  end
+
+  def covers?(grade_id, genre_code)
+    covers_grade?(grade_id) && covers_genre?(genre_code)
+  end
+
+  # 该年级 + 班型可选的教师（未配置权限的存量教师视为不限）
+  def self.for_grade_genre(grade_id, genre_code)
+    active.all.select { |teacher| teacher.covers?(grade_id, genre_code) }
+  end
 
   def self.ransackable_attributes(auth_object = nil)
     [ "name", "phone", "subject_id", "campuse_id" ]
@@ -85,5 +114,17 @@ class Teacher < ApplicationRecord
       return if campuse.subjects.exists?(id: subject_id)
 
       errors.add(:subject_id, "未在该校区开设")
+    end
+
+    def grades_offered_by_campuse
+      return if campuse.blank?
+
+      invalid = Array(grade_ids).map(&:to_i) - campuse.grades.pluck(:id)
+      errors.add(:grade_ids, "包含不属于本校区的年级") if invalid.any?
+    end
+
+    def genre_codes_valid
+      invalid = Array(genre_ids) - SemesterKlass::GENRE_MAP.values
+      errors.add(:genre_ids, "包含无效班型") if invalid.any?
     end
 end

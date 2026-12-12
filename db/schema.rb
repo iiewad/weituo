@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_200000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -519,6 +519,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
     t.bigint "subject_id", null: false
     t.datetime "archived_at"
     t.date "entry_date"
+    t.json "grade_ids"
+    t.json "genre_ids"
     t.index ["campuse_id"], name: "index_teachers_on_campuse_id"
     t.index ["subject_id"], name: "index_teachers_on_subject_id"
   end

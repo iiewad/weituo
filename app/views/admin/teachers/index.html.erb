@@ -19,6 +19,7 @@
         <th>教师</th>
         <th>电话</th>
         <th>科目</th>
+        <th>可用范围</th>
         <th>入校日期</th>
         <th>入校年数</th>
         <th class="text-right">操作</th>
@@ -39,6 +40,20 @@
           </td>
           <td class="text-base-content/70"><%= teacher.phone.presence || "—" %></td>
           <td><span class="badge badge-outline badge-primary badge-sm"><%= teacher.subject&.name || "—" %></span></td>
+          <td>
+            <% if Array(teacher.grade_ids).empty? && Array(teacher.genre_ids).empty? %>
+              <span class="text-xs text-base-content/40">不限</span>
+            <% else %>
+              <div class="flex flex-wrap gap-1">
+                <% Array(teacher.grade_ids).map { |id| @grades_by_id[id.to_i] }.compact.each do |grade| %>
+                  <span class="badge badge-ghost badge-xs"><%= grade.name %></span>
+                <% end %>
+                <% Array(teacher.genre_ids).each do |code| %>
+                  <span class="badge badge-soft badge-xs"><%= SemesterKlass::GENRE_MAP_REVERSE[code] || code %></span>
+                <% end %>
+              </div>
+            <% end %>
+          </td>
           <td class="text-base-content/70"><%= teacher.entry_date ? teacher.entry_date.strftime("%Y-%m-%d") : "—" %></td>
           <td class="text-base-content/70"><%= teacher.entry_years_and_months&.then { |years, months| "#{years}年#{months}个月" } || "—" %></td>
           <td class="text-right">

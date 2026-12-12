@@ -87,6 +87,10 @@ class Admin::SemesterKlassesController < AdminController
     @sk.semester_id = semester.id
     @sk.created_by = Current.user
     @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
+    unless @sk.teacher.covers?(@sk.grade_id, @sk.genre)
+      redirect_to admin_semester_klasses_path, alert: "该教师没有该年级 / 班型的带课权限"
+      return
+    end
     @sk.subject = @sk.teacher.subject
     @sk.times = configured_times_for(@sk.grade_id, @sk.subject_id, semester: semester) if @sk.times.blank?
     @sk.seq = SemesterKlass.next_seq(
@@ -131,6 +135,15 @@ class Admin::SemesterKlassesController < AdminController
 
     teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
     attrs = semester_klass_params.except(:teacher_id).merge(teacher_id: teacher.id, subject_id: teacher.subject_id)
+    # 换教师（或年级/班型改动）时校验带课权限；存量不匹配班级改其它字段不受影响
+    effective_grade = attrs[:grade_id] || @sk.grade_id
+    effective_genre = attrs[:genre] || @sk.genre
+    if teacher.id != @sk.teacher_id || effective_grade != @sk.grade_id || effective_genre != @sk.genre
+      unless teacher.covers?(effective_grade, effective_genre)
+        redirect_to admin_semester_klasses_path, alert: "该教师没有该年级 / 班型的带课权限"
+        return
+      end
+    end
     attrs[:times] = @sk.times if attrs[:times].blank?
     owner = resolve_grade_director(grade_id: attrs[:grade_id] || @sk.grade_id, genre: attrs[:genre] || @sk.genre)
     if owner == :invalid
@@ -194,6 +207,10 @@ class Admin::SemesterKlassesController < AdminController
     @sk.campuse_id = Current.campuse.id
     @sk.created_by = Current.user
     @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
+    unless @sk.teacher.covers?(@sk.grade_id, @sk.genre)
+      redirect_to admin_semester_klasses_path, alert: "该教师没有该年级 / 班型的带课权限"
+      return
+    end
     @sk.subject = @sk.teacher.subject
     @sk.grade_director = GradeDirectorClassOwnership.owner_for(
       Current.campuse.id, @sk.grade_id, @sk.genre
@@ -264,6 +281,10 @@ class Admin::SemesterKlassesController < AdminController
     end
     if params[:new_teacher_id].present? && teacher.blank?
       redirect_to admin_semester_klass_path(@sk), alert: "所选教师不是本科目的在任教师"
+      return
+    end
+    if teacher && !teacher.covers?(grade.id, genre)
+      redirect_to admin_semester_klass_path(@sk), alert: "该教师没有该年级 / 班型的带课权限"
       return
     end
 
@@ -605,6 +626,11 @@ class Admin::SemesterKlassesController < AdminController
     @teacher_groups = teachers.group_by(&:subject)
       .sort_by { |subject, _| subject.id }
       .map { |subject, list| [ subject.name, list.map { |teacher| [ teacher.name, teacher.id ] } ] }
+    # 年级 / 班型权限（空 = 不限，不进映射）：前端 klass-times 按当前选择过滤教师下拉
+    @teacher_scopes = teachers.filter_map { |teacher|
+      scopes = { "g" => Array(teacher.grade_ids).map(&:to_i), "n" => Array(teacher.genre_ids).map(&:to_s) }
+      [ teacher.id, scopes ] if scopes["g"].any? || scopes["n"].any?
+    }.to_h
   end
 
   def set_grade_director_options
