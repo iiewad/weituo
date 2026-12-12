@@ -38,13 +38,13 @@
         </span>
       <% end %>
       <% if @next_semester.present? && ks.status == "in" %>
-        <% has_reservation = @reservation_paid_by_student_id.key?(ks.student_id) %>
-        <% reservation_paid = @reservation_paid_by_student_id[ks.student_id] %>
+        <% reservation_status = @reservation_status_by_student_id[ks.student_id] %>
+        <% reservation_paid = reservation_status && reservation_status[:paid] %>
         <%
           status_label, status_color, status_title =
-            if @placed_student_ids.include?(ks.student_id)
-              [ "已排班", "info", "已在下学期同科目班级就读（#{@next_semester.name}）" ]
-            elsif !has_reservation
+            if reservation_status && reservation_status[:placed]
+              [ "已排班", "info", "已排入 #{@next_semester.name} 同科目班级" ]
+            elsif reservation_status.blank?
               [ "未预留", "warning", "未预留：尚未登记 #{@next_semester.name} 预留" ]
             elsif reservation_paid.nil?
               [ "已预留", "primary", "已登记 #{@next_semester.name} 预留，尚未标记缴费" ]

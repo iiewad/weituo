@@ -498,7 +498,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#klass_student_#{unpaid_ks.id} span[aria-label='预留未缴费']", text: "预留未缴费"
   end
 
-  test "show marks students already enrolled in a next semester same subject class" do
+  test "show marks students scheduled into a next semester same subject class" do
     sk = semester_klasses(:sk_math_2)
     student = students(:student_7_2)
     KlassStudent.create!(semester_klass: sk, student: student, status: "in")
@@ -506,7 +506,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       campuse: sk.campuse, semester: semesters(:semester_next), grade: grades(:grade_8),
       subject: sk.subject, teacher: sk.teacher, genre: "TG", phase: 1, seq: 1, times: 1
     )
-    KlassStudent.create!(semester_klass: target, student: student, status: "in")
+    # 已排班以预留记录上的下学期班级 id 为准，不依赖下学期报名记录
+    Reservation.create!(
+      student: student, semester: semesters(:semester_next), subject: sk.subject, grade: grades(:grade_8),
+      teacher: teachers(:math_teacher_1), genre: "JY", semester_klass: target,
+      source_semester: sk.semester, source_semester_klass: sk
+    )
 
     get admin_semester_klass_path(sk)
 
@@ -514,7 +519,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     klass_student = sk.klass_students.find_by!(student: student)
     assert_select "tr#klass_student_#{klass_student.id} span[aria-label='已排班']"
     assert_select "tr#klass_student_#{klass_student.id} span[aria-label='未预留']", count: 0
-    # 直接进班、没有预留记录，不显示缴费状态
+    # 已排班的预留记录不再显示缴费状态
     assert_select "tr#klass_student_#{klass_student.id} span[aria-label='预留已缴费']", count: 0
     assert_select "tr#klass_student_#{klass_student.id} span[aria-label='预留未缴费']", count: 0
   end
