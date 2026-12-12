@@ -10,29 +10,31 @@
   name: "weituo";
   default: true;
   color-scheme: light;
-  --color-primary: oklch(52% 0.17 258);
-  --color-primary-content: oklch(98% 0.01 255);
-  --color-secondary: oklch(72% 0.12 186);
-  --color-secondary-content: oklch(22% 0.04 200);
-  --color-accent: oklch(84% 0.09 195);
-  --color-accent-content: oklch(24% 0.04 200);
-  --color-neutral: oklch(32% 0.035 258);
-  --color-neutral-content: oklch(97% 0.01 255);
-  --color-base-100: oklch(99% 0.004 250);
-  --color-base-200: oklch(96.5% 0.009 250);
-  --color-base-300: oklch(92% 0.013 250);
-  --color-base-content: oklch(27% 0.028 258);
-  --color-info: oklch(68% 0.13 232);
-  --color-info-content: oklch(20% 0.03 232);
-  --color-success: oklch(70% 0.13 165);
-  --color-success-content: oklch(20% 0.03 165);
-  --color-warning: oklch(82% 0.14 84);
-  --color-warning-content: oklch(26% 0.05 84);
-  --color-error: oklch(65% 0.19 25);
-  --color-error-content: oklch(98% 0.01 25);
-  --radius-selector: 0.75rem;
-  --radius-field: 0.625rem;
-  --radius-box: 1rem;
+  /* 深蓝灰主色，压低饱和度，避免糖果色 */
+  --color-primary: oklch(38% 0.05 257);
+  --color-primary-content: oklch(98% 0.004 257);
+  --color-secondary: oklch(46% 0.03 257);
+  --color-secondary-content: oklch(98% 0.004 257);
+  --color-accent: oklch(62% 0.025 250);
+  --color-accent-content: oklch(20% 0.015 250);
+  --color-neutral: oklch(28% 0.015 255);
+  --color-neutral-content: oklch(97% 0.004 255);
+  --color-base-100: oklch(99% 0.002 255);
+  --color-base-200: oklch(96.8% 0.004 255);
+  --color-base-300: oklch(91.5% 0.006 255);
+  --color-base-content: oklch(24% 0.012 255);
+  --color-info: oklch(54% 0.06 240);
+  --color-info-content: oklch(98% 0.004 240);
+  --color-success: oklch(50% 0.07 158);
+  --color-success-content: oklch(98% 0.004 158);
+  --color-warning: oklch(70% 0.09 82);
+  --color-warning-content: oklch(22% 0.02 82);
+  --color-error: oklch(53% 0.12 27);
+  --color-error-content: oklch(98% 0.004 27);
+  /* 收紧圆角：胶囊 → 小圆角，卡片 / 弹层只保留轻微圆角 */
+  --radius-selector: 0.25rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;
@@ -50,16 +52,21 @@
 @layer components {
   .wt-hero-gradient {
     background-image:
-      radial-gradient(circle at 18% 20%, oklch(72% 0.12 186 / 0.35), transparent 45%),
-      radial-gradient(circle at 82% 78%, oklch(62% 0.16 258 / 0.45), transparent 50%),
-      linear-gradient(150deg, oklch(30% 0.06 258), oklch(45% 0.12 235) 55%, oklch(62% 0.11 190));
+      radial-gradient(circle at 18% 20%, oklch(55% 0.02 250 / 0.25), transparent 45%),
+      radial-gradient(circle at 82% 78%, oklch(38% 0.035 255 / 0.35), transparent 50%),
+      linear-gradient(150deg, oklch(24% 0.018 255), oklch(31% 0.025 252) 55%, oklch(41% 0.03 248));
   }
 
   .wt-surface {
-    border: 1px solid color-mix(in oklch, var(--color-base-300) 75%, transparent);
+    border: 1px solid color-mix(in oklch, var(--color-base-300) 55%, transparent);
     border-radius: var(--radius-box);
     background-color: var(--color-base-100);
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -20px rgb(15 23 42 / 0.35);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+  }
+
+  /* 表格行改用发丝分割线，减掉厚描边的感觉 */
+  .table :where(thead tr, tbody tr:not(:last-child)) :where(th, td) {
+    border-bottom-color: color-mix(in oklch, var(--color-base-300) 65%, transparent);
   }
 
   /* daisyUI 的 .input 设置了 appearance: none，会隐藏 type=search 原生的清除按钮，这里恢复 */
@@ -217,8 +224,22 @@
 /* 品牌渐变。放在 @layer 外，确保压过 daisyUI .btn 自带的 background-image: none（否则按钮只剩灰色底）。 */
 .wt-brand-gradient {
   background-color: transparent;
-  background-image: linear-gradient(135deg, oklch(52% 0.17 258), oklch(60% 0.13 215) 55%, oklch(72% 0.12 186));
+  background-image: linear-gradient(135deg, oklch(35% 0.045 257), oklch(43% 0.035 252) 60%, oklch(51% 0.03 246));
   color: #fff;
+}
+
+/* 取消 daisyUI 按钮按下时的位移 / 缩放，只保留颜色与阴影过渡，避免“果冻”手感。
+   用变量声明零位移，避免压缩器把 0 位移当作默认值裁掉，daisyUI 的 active 位移重新生效。 */
+.btn {
+  --wt-btn-translate: 0 0;
+  --wt-btn-scale: 1;
+  transition-property: color, background-color, border-color, box-shadow;
+}
+
+.btn:active {
+  translate: var(--wt-btn-translate) !important;
+  scale: var(--wt-btn-scale) !important;
+  transform: none !important;
 }
 
 /* 学员列 sticky th 会形成层叠上下文，处于其中的 fixed 浮卡会被下一行 sticky th 盖住；
