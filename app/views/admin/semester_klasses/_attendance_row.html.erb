@@ -11,32 +11,34 @@
            data-attendance-select-target="rowCheckbox" data-action="change->attendance-select#refresh">
   </td>
   <th class="sticky left-0 z-10 bg-base-100 font-medium">
-    <div class="flex items-center gap-1">
-      <div class="whitespace-nowrap">
-        <span class="block text-[15px]"><%= ks.student.name %></span>
-        <% if ks.student.identity_suffix.present? %>
-          <span class="block text-xs font-normal text-base-content/40"><%= ks.student.identity_suffix %></span>
+    <div class="flex flex-col items-start gap-1">
+      <div class="flex items-center gap-1">
+        <div class="whitespace-nowrap">
+          <span class="block text-[15px]"><%= ks.student.name %></span>
+          <% if ks.student.identity_suffix.present? %>
+            <span class="block text-xs font-normal text-base-content/40"><%= ks.student.identity_suffix %></span>
+          <% end %>
+        </div>
+        <% if ks.transfer? %>
+          <span class="badge badge-soft badge-neutral badge-sm shrink-0">转出</span>
+        <% end %>
+        <% exclusion = @exclusion_by_student_id[ks.student_id] %>
+        <% if exclusion&.approved? %>
+          <span class="shrink-0 text-base-content/40" role="img" aria-label="已排除"
+                title="本学期已排除：不计入统计报表">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+            </svg>
+          </span>
+        <% elsif exclusion %>
+          <span class="shrink-0 text-warning" role="img" aria-label="排除审批中"
+                title="排除审批中：审批通过后不计入统计报表">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </span>
         <% end %>
       </div>
-      <% if ks.transfer? %>
-        <span class="badge badge-soft badge-neutral badge-sm shrink-0">转出</span>
-      <% end %>
-      <% exclusion = @exclusion_by_student_id[ks.student_id] %>
-      <% if exclusion&.approved? %>
-        <span class="shrink-0 text-base-content/40" role="img" aria-label="已排除"
-              title="本学期已排除：不计入统计报表">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-          </svg>
-        </span>
-      <% elsif exclusion %>
-        <span class="shrink-0 text-warning" role="img" aria-label="排除审批中"
-              title="排除审批中：审批通过后不计入统计报表">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </span>
-      <% end %>
       <% if @next_semester.present? && ks.status == "in" %>
         <% reservation_status = @reservation_status_by_student_id[ks.student_id] %>
         <% reservation_paid = reservation_status && reservation_status[:paid] %>
