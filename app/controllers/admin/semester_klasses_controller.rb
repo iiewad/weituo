@@ -52,11 +52,7 @@ class Admin::SemesterKlassesController < AdminController
     ).includes(:grade, :subject, :teacher, :grade_director, :courses).distinct.to_a
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
-    # 班级管理页同时展示真实在班人数，预留率必须使用同一口径，不应用排除
-    @statement_rows = StatementReport.new(
-      @sks, campuse: Current.campuse, apply_exclusions: false, include_rosters: false
-    ).rows
-    @reserve_rates = @statement_rows.to_h { |row| [ row.semester_klass.id, row.reserve_rate ] }
+    # 预留率按预留表的登记口径：在班学员中已登记下学期同科目预留的人数 / 在班人数
     set_class_category_rates
     # 年级主任看不到汇总统计卡，就不必聚合课次数据
     unless grade_director?
@@ -367,6 +363,22 @@ class Admin::SemesterKlassesController < AdminController
       .pluck(:semester_klass_id, :student_id)
       .group_by(&:first)
       .transform_values { |pairs| pairs.map(&:last) }
+    all_student_ids = student_ids.values.flatten.uniq
+    # 预留率只看预留表登记：本班在班学员里登记了下学期同科目预留的人数；按「科目 + 学员」配对避免跨班重复
+    next_semester = @semester.related_next_semester
+    reserved_pairs = if next_semester
+      Reservation.where(
+        semester_id: next_semester.id,
+        subject_id: @sks.map(&:subject_id).uniq,
+        student_id: all_student_ids
+      ).pluck(:subject_id, :student_id).to_set
+    else
+      Set.new
+    end
+    @reserve_rates = @sks.to_h do |sk|
+      ids = student_ids.fetch(sk.id, [])
+      [ sk.id, category_rate(ids.count { |id| reserved_pairs.include?([ sk.subject_id, id ]) }, ids.size) ]
+    end
 
     @category_rates = @sks.to_h do |sk|
       ids = student_ids.fetch(sk.id, [])
@@ -382,8 +394,10 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     # 顶部筛选汇总：在班 / 预留按筛选后的班级取并集去重，分类同理
-    active_ids = @statement_rows.flat_map(&:active_ids).uniq
-    reserve_ids = @statement_rows.flat_map(&:reserve_ids).uniq
+    active_ids = all_student_ids
+    reserve_ids = @sks.flat_map { |sk|
+      student_ids.fetch(sk.id, []).select { |id| reserved_pairs.include?([ sk.subject_id, id ]) }
+    }.uniq
     total = active_ids.size
     new_count = active_ids.count { |id| new_ids.include?(id) }
     expand_count = active_ids.count { |id| expand_ids.include?(id) }

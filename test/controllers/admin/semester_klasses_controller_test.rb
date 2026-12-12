@@ -91,15 +91,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']", count: 1
   end
 
-  test "index shows the reserve rate on class cards" do
-    campuses(:campuse_1).update!(reserve_min_attendances: 0)
+  test "index shows the reserve rate on class cards from reservation records" do
     sk = semester_klasses(:sk_math_2)
-    next_klass = SemesterKlass.create!(
-      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
-      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
-      genre: "TG", seq: 9, times: 1
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_8), genre: "JY", source_semester: sk.semester, source_semester_klass: sk
     )
-    students(:student_7_1).join_klass(next_klass)
 
     get admin_semester_klasses_path
 
@@ -145,14 +142,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index summary cards aggregate the filtered classes" do
-    campuses(:campuse_1).update!(reserve_min_attendances: 0)
     sk = semester_klasses(:sk_math_2)
-    next_klass = SemesterKlass.create!(
-      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
-      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
-      genre: "TG", seq: 9, times: 1
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_8), genre: "JY", source_semester: sk.semester, source_semester_klass: sk
     )
-    students(:student_7_1).join_klass(next_klass)
     KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
     KlassStudent.create!(semester_klass: semester_klasses(:sk_math_3), student: students(:student_7_3), status: "in")
 
