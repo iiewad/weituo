@@ -21,6 +21,11 @@
         drawer_src: klass_drawer_src("new"), drawer_frame_id: klass_drawer_frame_id("new") %>
   <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "编辑班级", button_class: "btn btn-sm btn-primary", drawer_width: "180",
         drawer_src: klass_drawer_src("edit", @sk), drawer_frame_id: klass_drawer_frame_id("edit", @sk) %>
+  <%# 复制只对当前学期、按下学期为目标的班级开放；历史班级回填走首页的复制班级页；年级主任仅限自己负责的班级 %>
+  <% if access.can?(:copy_klass) && access.owns_klass?(@sk) && @sk.semester_id == Current.semester&.id && @sk.semester.related_next_semester.present? %>
+    <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-copy", button_name: "复制班级", button_class: "btn btn-sm btn-outline btn-primary", drawer_width: "240",
+          drawer_src: klass_drawer_src("copy", @sk), drawer_frame_id: klass_drawer_frame_id("copy", @sk) %>
+  <% end %>
   <%= link_to export_attendance_admin_semester_klass_path(@sk), class: "btn btn-sm btn-outline btn-primary", data: { turbo: false } do %>
     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
     导出考勤

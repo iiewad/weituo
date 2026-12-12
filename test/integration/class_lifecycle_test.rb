@@ -104,10 +104,15 @@ class ClassLifecycleTest < ActionDispatch::IntegrationTest
 
   test "复制班级到当前学期并重建课程与学员" do
     source = semester_klasses(:sk_math_1)
+    Reservation.create!(
+      student: students(:student_7_4), semester: semesters(:semester_current), subject: source.subject,
+      grade: source.grade, genre: source.genre, source_semester: source.semester, source_semester_klass: source
+    )
 
     assert_difference -> { SemesterKlass.count }, 1 do
       post copy_create_admin_semester_klasses_path, params: {
-        student_ids: [ students(:student_7_4).id ],
+        source_klass_id: source.id,
+        student_scope: "all",
         semester_klass: {
           grade_id: source.grade_id,
           teacher_id: source.teacher_id,

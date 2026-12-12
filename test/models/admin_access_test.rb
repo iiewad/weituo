@@ -56,7 +56,7 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_not access.can?(:view_reports)
     assert_not access.can?(:manage_teachers)
     assert_not access.can?(:export_reports)
-    assert_not access.can?(:copy_klass)
+    assert access.can?(:copy_klass)
     assert access.can?(:import_students)
     assert_not access.can?(:search_all_students)
 

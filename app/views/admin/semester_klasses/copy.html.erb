@@ -73,7 +73,8 @@
                     button_class: "btn btn-xs btn-ghost",
                     drawer_width: "240",
                     drawer_content: "admin/semester_klasses/copy_detail" %>
-              <%= render "admin/shared/drawer", item: sk, drawer_id: "drawer-cp-klass-#{sk.id}", button_name: "复制", drawer_width: "240", drawer_content: "admin/semester_klasses/copy_form" %>
+              <%= render "admin/shared/drawer", item: sk, drawer_id: "drawer-cp-klass-#{sk.id}", button_name: "复制", drawer_width: "240", drawer_content: "admin/semester_klasses/copy_form",
+                    drawer_locals: access.grade_director? ? { return_klass_id: sk.id } : {} %>
             </div>
           </td>
         </tr>

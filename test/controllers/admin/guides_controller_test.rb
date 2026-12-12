@@ -51,7 +51,7 @@ class Admin::GuidesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "article h2", text: /教师管理/, count: 0
     assert_select "article h2", text: /用户管理/, count: 0
-    assert_select "article h2", text: /复制班级/, count: 0
+    assert_select "article h2", text: /复制班级/
     assert_select "article h2", text: /学校与基础配置/, count: 0
     assert_select "article h2", text: /班级详情与考勤/
     assert_select "article h3", text: /排除特殊学员/

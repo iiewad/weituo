@@ -5,6 +5,8 @@ class SemesterKlass < ApplicationRecord
   belongs_to :semester
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :grade_director, class_name: "User", optional: true
+  # 复制班级时记录来源班级；来源删除后置空，不影响已复制班级
+  belongs_to :source_semester_klass, class_name: "SemesterKlass", optional: true
   has_many :courses, dependent: :destroy
   belongs_to :grade
   has_many :klass_students, -> { active }

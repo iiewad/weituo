@@ -41,7 +41,12 @@
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
         <%= f.label :genre, "班型", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-        <%= f.select :genre, SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] }, { selected: item.genre },
+        <% genre_options = if grade_director?
+             SemesterKlass::GENRE_MAP.select { |_, code| allowed_genre_codes.include?(code) }
+           else
+             SemesterKlass::GENRE_MAP
+           end %>
+        <%= f.select :genre, genre_options.map { |name, code| [ name, code ] }, { selected: item.genre },
               { class: "select select-sm w-full", required: true } %>
       </div>
 
@@ -73,35 +78,55 @@
   </div>
 
 <%
-  source_klass_students = item.klass_students.to_a
-  source_ids = source_klass_students.map(&:student_id)
-  student_options = source_klass_students.map do |klass_student|
-    badge = case klass_student.status
-    when "out" then "退课"
-    when "transfer" then "转出"
-    end
-    { student: klass_student.student, checked: klass_student.status == "in", badge: badge }
-  end
-  (@students_by_grade[item.grade_id] || []).each do |student|
-    next if source_ids.include?(student.id)
-
-    student_options << { student: student, checked: false, badge: nil }
-  end
-  student_options.sort_by! { |option| option[:student].name }
+  reservations = (@copy_reservations_by_klass || {})[item.id] || []
+  paid_reservations = reservations.select(&:paid?)
 %>
 
   <div class="wt-surface p-4">
-    <div class="flex items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold">学员名单</h3>
-      <span class="text-xs text-base-content/50">共 <%= student_options.size %> 人可选</span>
-    </div>
-    <p class="mt-1 text-xs text-base-content/50">默认勾选源班在班学员；可搜索同年级其他学员一并加入，退课/转出默认不选。</p>
+    <h3 class="text-sm font-semibold">学员名单</h3>
+    <p class="mt-1 text-xs text-base-content/50">名单由本班在目标学期的预留记录生成，不能手动增减。</p>
 
-    <%= render "admin/shared/student_multiselect",
-          options: student_options,
-          id_prefix: "copy_#{item.id}",
-          hint: "所选学员从第 1 课开始加入；只加入与目标年级一致的学员。",
-          empty_message: "没有可复制的学员，请先确认源班或同年级学员。" %>
+    <%= hidden_field_tag :source_klass_id, item.id %>
+
+    <div class="mt-3 space-y-2">
+      <label class="flex cursor-pointer items-start gap-2 rounded-box border border-base-300 p-3">
+        <%= radio_button_tag :student_scope, "all", true, class: "radio radio-sm mt-0.5" %>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">全部登记预留学员（<%= reservations.size %> 人）</span>
+          <span class="mt-0.5 block text-[11px] leading-tight text-base-content/40">含未标记 / 未缴费的预留学员。</span>
+        </span>
+      </label>
+      <label class="flex cursor-pointer items-start gap-2 rounded-box border border-base-300 p-3">
+        <%= radio_button_tag :student_scope, "paid", false, class: "radio radio-sm mt-0.5" %>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">仅预留已缴费（<%= paid_reservations.size %> 人）</span>
+          <span class="mt-0.5 block text-[11px] leading-tight text-base-content/40">只加入预留表已标记「已缴」的学员。</span>
+        </span>
+      </label>
+    </div>
+
+    <% if reservations.any? %>
+      <details class="mt-3">
+        <summary class="cursor-pointer text-xs text-base-content/50">查看预留学员名单</summary>
+        <ul class="mt-2 max-h-56 divide-y divide-base-200 overflow-y-auto">
+          <% reservations.sort_by { |reservation| reservation.student.name }.each do |reservation| %>
+            <% payment_label, payment_color = if reservation.paid.nil?
+                 [ "未标记", "badge-ghost" ]
+               elsif reservation.paid?
+                 [ "已缴", "badge-success" ]
+               else
+                 [ "未缴", "badge-warning" ]
+               end %>
+            <li class="flex items-center justify-between gap-2 py-1.5 text-xs">
+              <span><%= reservation.student.identity_label %></span>
+              <span class="badge badge-sm <%= payment_color %>"><%= payment_label %></span>
+            </li>
+          <% end %>
+        </ul>
+      </details>
+    <% else %>
+      <p class="mt-3 rounded-box border border-dashed border-base-300 px-3 py-2 text-xs text-base-content/50">本班在目标学期还没有预留记录，复制后班级暂无学员。</p>
+    <% end %>
   </div>
 
   <%= f.submit "复制到 #{@target_semester.name}", class: "btn btn-primary w-full" %>
