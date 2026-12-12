@@ -35,9 +35,12 @@
                 { include_blank: "暂不指定", selected: reservation.teacher_id }, { class: "select select-sm w-full" } %>
         </label>
         <% if access.admin? %>
-          <label class="flex items-center gap-2">
-            <%= form.check_box :paid, { checked: reservation.paid?, class: "checkbox checkbox-sm" }, "1", "0" %>
-            <span class="text-sm">已缴费</span>
+          <label class="block">
+            <span class="mb-1 block text-xs text-base-content/60">缴费状态</span>
+            <%= form.select :paid,
+                  [ [ "未标记（已预留）", "" ], [ "未缴费", "0" ], [ "已缴费", "1" ] ],
+                  { selected: reservation.paid.nil? ? "" : (reservation.paid? ? "1" : "0") },
+                  { class: "select select-sm w-full" } %>
           </label>
         <% end %>
 

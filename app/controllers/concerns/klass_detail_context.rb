@@ -30,6 +30,16 @@ module KlassDetailContext
       @reserved_student_ids = @sk.reserve_students(
         next_semester: @next_semester, placed_student_ids: @placed_student_ids
       ).map(&:id)
+      # 姓名列的预留状态旁展示缴费标记；没有预留记录的学员（如直接进班）不显示
+      @reservation_paid_by_student_id = if @next_semester
+        Reservation.where(
+          semester_id: @next_semester.id,
+          subject_id: @sk.subject_id,
+          student_id: @klass_students.map(&:student_id)
+        ).pluck(:student_id, :paid).to_h
+      else
+        {}
+      end
       @reserve_grade_ids = reserve_grade_ids
       @reserve_grades = Grade.where(id: @reserve_grade_ids).order(:level).to_a
       @reserve_default_grade = @reserve_grades.find { |grade| grade.level == @sk.grade.level + 1 } || @sk.grade

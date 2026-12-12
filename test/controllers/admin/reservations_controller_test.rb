@@ -48,9 +48,9 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
       assert_select "select[name='grade_id'] option", text: "八年级"
       assert_select "select[name='genre']"
       assert_select "select[name='teacher_id'] option", text: "暂不指定"
-      assert_select "input[name='paid'][checked]", count: 0
+      assert_select "select[name='paid'] option[selected][value='']", text: "未标记（已预留）"
     end
-    assert_select "button", text: "未缴"
+    assert_select "button", text: "未标记"
     assert_select "button", text: "取消"
   end
 
@@ -174,24 +174,42 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert reservation.reload.paid?
   end
 
-  test "toggle_paid flips the flag for pending and generated reservations" do
+  test "update can clear the paid mark back to unmarked" do
     reservation = reserve(@student, genre: "JY")
+    reservation.update!(paid: true)
+
+    patch admin_reservation_path(reservation), params: {
+      grade_id: reservation.grade_id, genre: reservation.genre, teacher_id: "", paid: ""
+    }
+
+    assert_redirected_to admin_reservations_path
+    assert_nil reservation.reload.paid
+  end
+
+  test "toggle_paid cycles unmarked, unpaid and paid for pending and generated reservations" do
+    reservation = reserve(@student, genre: "JY")
+    assert_nil reservation.paid
 
     patch toggle_paid_admin_reservation_path(reservation)
 
     assert_redirected_to admin_reservations_path
-    assert reservation.reload.paid?
+    assert_equal false, reservation.reload.paid
+    assert_match "已标记为未缴费", flash[:notice]
+
+    patch toggle_paid_admin_reservation_path(reservation)
+
+    assert_equal true, reservation.reload.paid
     assert_match "已标记为已缴费", flash[:notice]
 
     patch toggle_paid_admin_reservation_path(reservation)
 
-    refute reservation.reload.paid?
+    assert_equal false, reservation.reload.paid
     assert_match "已标记为未缴费", flash[:notice]
 
-    reservation.update!(semester_klass: semester_klasses(:sk_math_1))
+    reservation.update!(semester_klass: semester_klasses(:sk_math_1), paid: nil)
     patch toggle_paid_admin_reservation_path(reservation)
 
-    assert reservation.reload.paid?
+    assert_equal false, reservation.reload.paid
   end
 
   test "only admins can toggle or update the paid flag" do

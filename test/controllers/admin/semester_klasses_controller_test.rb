@@ -472,6 +472,32 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#klass_student_#{unreserved_ks.id} span[aria-label='未预留']"
   end
 
+  test "show marks the reservation payment status next to the reservation state" do
+    sk = semester_klasses(:sk_math_2)
+    paid_student = students(:student_7_1)
+    unpaid_student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: sk, student: unpaid_student, status: "in")
+    Reservation.create!(
+      student: paid_student, semester: semesters(:semester_next), subject: subjects(:math), grade: grades(:grade_8),
+      teacher: teachers(:math_teacher_1), genre: "JY", paid: true,
+      source_semester: sk.semester, source_semester_klass: sk
+    )
+    Reservation.create!(
+      student: unpaid_student, semester: semesters(:semester_next), subject: subjects(:math), grade: grades(:grade_8),
+      teacher: teachers(:math_teacher_1), genre: "JY", paid: false,
+      source_semester: sk.semester, source_semester_klass: sk
+    )
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    paid_ks = sk.klass_students.find_by!(student: paid_student)
+    unpaid_ks = sk.klass_students.find_by!(student: unpaid_student)
+    assert_select "tr#klass_student_#{paid_ks.id} span[aria-label='预留已缴费']", text: "预留已缴费"
+    assert_select "tr#klass_student_#{paid_ks.id} span[aria-label='预留未缴费']", count: 0
+    assert_select "tr#klass_student_#{unpaid_ks.id} span[aria-label='预留未缴费']", text: "预留未缴费"
+  end
+
   test "show marks students already enrolled in a next semester same subject class" do
     sk = semester_klasses(:sk_math_2)
     student = students(:student_7_2)
@@ -486,8 +512,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     klass_student = sk.klass_students.find_by!(student: student)
-    assert_select "tr#klass_student_#{klass_student.id} span[aria-label='已进班']"
+    assert_select "tr#klass_student_#{klass_student.id} span[aria-label='已排班']"
     assert_select "tr#klass_student_#{klass_student.id} span[aria-label='未预留']", count: 0
+    # 直接进班、没有预留记录，不显示缴费状态
+    assert_select "tr#klass_student_#{klass_student.id} span[aria-label='预留已缴费']", count: 0
+    assert_select "tr#klass_student_#{klass_student.id} span[aria-label='预留未缴费']", count: 0
   end
 
   test "reserve rejects a teacher from another subject" do

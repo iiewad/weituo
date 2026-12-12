@@ -38,28 +38,24 @@
         </span>
       <% end %>
       <% if @next_semester.present? && ks.status == "in" %>
-        <% if @placed_student_ids.include?(ks.student_id) %>
-          <span class="shrink-0 text-success" role="img" aria-label="已进班"
-                title="已在下学期同科目班级就读（<%= @next_semester.name %>）">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </span>
-        <% elsif @reserved_student_ids.include?(ks.student_id) %>
-          <span class="shrink-0 text-primary" role="img" aria-label="已预留"
-                title="已登记 <%= @next_semester.name %> 预留，待分班">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
-            </svg>
-          </span>
-        <% else %>
-          <span class="shrink-0 text-warning" role="img" aria-label="未预留"
-                title="未预留：尚未登记 <%= @next_semester.name %> 预留">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </span>
-        <% end %>
+        <% has_reservation = @reservation_paid_by_student_id.key?(ks.student_id) %>
+        <% reservation_paid = @reservation_paid_by_student_id[ks.student_id] %>
+        <%
+          status_label, status_color, status_title =
+            if @placed_student_ids.include?(ks.student_id)
+              [ "已排班", "info", "已在下学期同科目班级就读（#{@next_semester.name}）" ]
+            elsif !has_reservation
+              [ "未预留", "warning", "未预留：尚未登记 #{@next_semester.name} 预留" ]
+            elsif reservation_paid.nil?
+              [ "已预留", "primary", "已登记 #{@next_semester.name} 预留，尚未标记缴费" ]
+            elsif reservation_paid
+              [ "预留已缴费", "success", "#{@next_semester.name} 同科目预留已缴费，待排班" ]
+            else
+              [ "预留未缴费", "error", "#{@next_semester.name} 同科目预留未缴费" ]
+            end
+        %>
+        <span class="badge badge-soft badge-<%= status_color %> badge-xs shrink-0 whitespace-nowrap"
+              aria-label="<%= status_label %>" title="<%= status_title %>"><%= status_label %></span>
       <% end %>
     </div>
   </th>
