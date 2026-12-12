@@ -95,13 +95,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     sk = semester_klasses(:sk_math_2)
     Reservation.create!(
       student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
-      grade: grades(:grade_8), genre: "JY", source_semester: sk.semester, source_semester_klass: sk
+      grade: grades(:grade_8), genre: "JY", paid: true, source_semester: sk.semester, source_semester_klass: sk
     )
 
     get admin_semester_klasses_path
 
     assert_response :success
     assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*100\.00%/
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留已缴\s*100\.00%/
   end
 
   test "index shows new expand and return rates on class cards" do
@@ -155,6 +156,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     # 只汇总筛选后的班级：在班 2 人，预留 1 人，纯新 1 人
     assert_select "div[data-filter-summary='reserved']", text: /1\s*人.*50\.00%/m
+    assert_select "div[data-filter-summary='paid']", text: /0\s*人.*0\.00%/m
     assert_select "div[data-filter-summary='new']", text: /1\s*人.*50\.00%/m
     assert_select "div[data-filter-summary='expand']", text: /0\s*人.*0\.00%/m
     assert_select "div[data-filter-summary='return']", text: /0\s*人.*0\.00%/m

@@ -50,6 +50,8 @@
     summary_cards = [
       [ "reserved", "预留", @filter_summary[:reserve_count], @filter_summary[:reserve_rate], "primary", "预留率",
         "筛选班级中已登记下学期同科目预留的人数（按学员去重）" ],
+      [ "paid", "预留已缴费", @filter_summary[:paid_count], @filter_summary[:paid_rate], "success", "占在班",
+        "筛选班级中已登记下学期同科目预留、且预留表标记为已缴费的人数（按学员去重）" ],
       [ "new", "纯新", @filter_summary[:new_count], @filter_summary[:new_rate], "secondary", "占在班",
         "此前任何学期都没有入班记录的学员" ],
       [ "expand", "拓科", @filter_summary[:expand_count], @filter_summary[:expand_rate], "success", "占在班",
@@ -58,7 +60,7 @@
         "此前上过课、上学期缺席、本学期回归的学员" ]
     ]
   %>
-  <div class="mb-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+  <div class="mb-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
     <% summary_cards.each do |key, label, count, rate, color, rate_label, hint| %>
       <% pct = (rate * 100).round(2) %>
       <div class="wt-surface flex items-center justify-between gap-3 px-3 py-2.5"
@@ -96,6 +98,7 @@
       <% sks.each do |sk| %>
         <% active = @active_counts.fetch(sk.id, 0) %>
         <% reserve_pct = (@reserve_rates.fetch(sk.id, 0.0) * 100).round(2) %>
+        <% paid_reserve_pct = (@paid_reserve_rates.fetch(sk.id, 0.0) * 100).round(2) %>
         <% started = sk.courses.count(&:started?) %>
         <% total = sk.times.to_i %>
         <%= link_to admin_semester_klass_path(sk), class: "wt-surface group block p-4 transition hover:border-primary/40" do %>
@@ -110,6 +113,7 @@
           <div class="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-base-content/60">
             <span>在班 <span class="font-semibold text-base-content"><%= active %></span> 人</span>
             <span>预留率 <span class="font-semibold text-primary"><%= number_with_precision(reserve_pct, precision: 2) %>%</span></span>
+            <span>预留已缴 <span class="font-semibold text-success"><%= number_with_precision(paid_reserve_pct, precision: 2) %>%</span></span>
             <span>已开 <%= started %>/<%= total %> 课</span>
           </div>
           <div class="mt-2 h-1 w-full rounded-full bg-base-200">

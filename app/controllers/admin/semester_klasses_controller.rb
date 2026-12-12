@@ -346,6 +346,7 @@ class Admin::SemesterKlassesController < AdminController
     @category_rates = {}
     @filter_summary = {
       active_count: 0, reserve_count: 0, reserve_rate: 0.0,
+      paid_count: 0, paid_rate: 0.0,
       new_count: 0, new_rate: 0.0, expand_count: 0, expand_rate: 0.0,
       return_count: 0, return_rate: 0.0
     }
@@ -366,18 +367,25 @@ class Admin::SemesterKlassesController < AdminController
     all_student_ids = student_ids.values.flatten.uniq
     # 预留率只看预留表登记：本班在班学员里登记了下学期同科目预留的人数；按「科目 + 学员」配对避免跨班重复
     next_semester = @semester.related_next_semester
-    reserved_pairs = if next_semester
+    reserved_rows = if next_semester
       Reservation.where(
         semester_id: next_semester.id,
         subject_id: @sks.map(&:subject_id).uniq,
         student_id: all_student_ids
-      ).pluck(:subject_id, :student_id).to_set
+      ).pluck(:subject_id, :student_id, :paid)
     else
-      Set.new
+      []
     end
+    reserved_pairs = reserved_rows.map { |subject_id, student_id, _paid| [ subject_id, student_id ] }.to_set
+    paid_pairs = reserved_rows.select { |_subject_id, _student_id, paid| paid }
+      .map { |subject_id, student_id, _paid| [ subject_id, student_id ] }.to_set
     @reserve_rates = @sks.to_h do |sk|
       ids = student_ids.fetch(sk.id, [])
       [ sk.id, category_rate(ids.count { |id| reserved_pairs.include?([ sk.subject_id, id ]) }, ids.size) ]
+    end
+    @paid_reserve_rates = @sks.to_h do |sk|
+      ids = student_ids.fetch(sk.id, [])
+      [ sk.id, category_rate(ids.count { |id| paid_pairs.include?([ sk.subject_id, id ]) }, ids.size) ]
     end
 
     @category_rates = @sks.to_h do |sk|
@@ -398,6 +406,9 @@ class Admin::SemesterKlassesController < AdminController
     reserve_ids = @sks.flat_map { |sk|
       student_ids.fetch(sk.id, []).select { |id| reserved_pairs.include?([ sk.subject_id, id ]) }
     }.uniq
+    paid_ids = @sks.flat_map { |sk|
+      student_ids.fetch(sk.id, []).select { |id| paid_pairs.include?([ sk.subject_id, id ]) }
+    }.uniq
     total = active_ids.size
     new_count = active_ids.count { |id| new_ids.include?(id) }
     expand_count = active_ids.count { |id| expand_ids.include?(id) }
@@ -406,6 +417,8 @@ class Admin::SemesterKlassesController < AdminController
       active_count: total,
       reserve_count: reserve_ids.size,
       reserve_rate: category_rate(reserve_ids.size, total),
+      paid_count: paid_ids.size,
+      paid_rate: category_rate(paid_ids.size, total),
       new_count: new_count,
       new_rate: category_rate(new_count, total),
       expand_count: expand_count,
