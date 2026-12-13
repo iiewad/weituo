@@ -45,6 +45,26 @@
   日期不存考勤表）。班级页通过点击课次表头下的日期进入（`course_date_controller.js` + `_course_date_drawer`），
   带顺延范围实时预览。
 
+## 校历（上课日期表）
+
+- `semesters.calendar_type`：`weekend`（春秋，默认）/ `daily`（暑寒，按天）；已有校历条目的学期
+  不能切换类型（`Semester#calendar_type_change_without_entries`），页面提示先清空校历。
+- `SemesterCalendarEntry`：`semester_id + seq + day_type + date + note`，唯一键
+  `(semester_id, seq, day_type)`（迁移里使用短索引名）。`day_type` 取 `saturday` / `sunday` / `all`，
+  须与学期类型匹配：weekend 学期只存周六班日期与周日班「例外」日期，daily 学期只存 `all` 行。
+- **不限制同一日期重复**：学校安排里第 12/13 次可以同为一天，录入按原样保存。
+- 日期解析（`Semester#calendar_date_for` / `calendar_dates_for`）：weekend 学期周六班取 `saturday` 行；
+  周日班取 `sunday` 行，没有则取同次周六 + 1 天——**默认次日只在读取时回退，绝不落库**；
+  daily 学期忽略班级上课日，统一读 `all` 行。
+- `semester_klasses.day_type`（周六班 / 周日班，可空）只对 weekend 学期有意义；按天学期解析时忽略它，
+  不做跨字段校验，避免学期切换类型后旧班级保存失败。
+- `Admin::SemesterCalendarsController`（`require_capability!(:manage_semesters)`，不加入
+  `SEMESTER_OPTIONAL_CONTROLLERS`）：单表单整学期保存，只处理提交的 `rows` 范围（缩小行数不删除范围外条目），
+  任一日期非法整单回滚；未来学期也可提前维护（开课 / 校正仍受 `campuse_writable_klasses` 限制）。
+- 开课接入：`courses#start_through` 带 `use_calendar=1` 时按班级上课日取 `Semester#calendar_dates_for`，
+  缺任何一节的日期整批不开；`courses#sync_calendar` 把已开课且有校历日期的课次 `reschedule!` 到校历日期
+  （不 cascade、不自动开课；考勤不按日期取数，所以安全）。
+
 ## 模型归属与字典
 
 - `Student` / `Teacher` belong to campuse；`Grade` / `Subject` / `GradeSubject` 也是校区级字典

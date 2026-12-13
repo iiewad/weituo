@@ -1,0 +1,28 @@
+# 当前学期的周六班校历：第 2 次另设周日例外（默认应为周六次日）
+entry_current_seq1_saturday:
+  id: 1
+  semester_id: 2
+  seq: 1
+  day_type: 'saturday'
+  date: 2026-09-05
+
+entry_current_seq2_saturday:
+  id: 2
+  semester_id: 2
+  seq: 2
+  day_type: 'saturday'
+  date: 2026-09-12
+
+entry_current_seq2_sunday:
+  id: 3
+  semester_id: 2
+  seq: 2
+  day_type: 'sunday'
+  date: 2026-09-20
+
+entry_current_seq3_saturday:
+  id: 4
+  semester_id: 2
+  seq: 3
+  day_type: 'saturday'
+  date: 2026-09-19

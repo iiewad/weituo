@@ -1,8 +1,17 @@
 class Semester < ApplicationRecord
   belongs_to :campuse
 
+  # 学期类型决定校历口径：春秋学期按周末（周六班/周日班），暑寒学期按天连排
+  CALENDAR_TYPES = %w[weekend daily].freeze
+  CALENDAR_TYPE_LABELS = {
+    "weekend" => "春秋学期（周末班）",
+    "daily" => "暑寒学期（按天）"
+  }.freeze
+
   validates :name, :seq, presence: true
   validates :seq, uniqueness: { scope: :campuse_id }
+  validates :calendar_type, inclusion: { in: CALENDAR_TYPES }
+  validate :calendar_type_change_without_entries, if: :calendar_type_changed?
 
   # 当前学期由 semesters.current 标记决定（每个校区唯一），不再根据日期推断
   def self.current(campuse_id)
@@ -17,6 +26,8 @@ class Semester < ApplicationRecord
   end
 
   has_many :semester_klasses, dependent: :destroy
+  # 学期删除时其校历条目一并删除，否则外键会拦住学期管理页的学期删除
+  has_many :semester_calendar_entries, dependent: :destroy
   # 学期删除时其年级科目配置一并删除，否则外键会拦住学期管理页的学期删除
   has_many :grade_subjects, dependent: :destroy
   # 考试成绩按考试归属学期，删学期时一并删除，否则外键会拦住学期删除
@@ -48,7 +59,46 @@ class Semester < ApplicationRecord
     campuse.semesters.where("seq < ?", seq).order(seq: :desc)
   end
 
+  def weekend?
+    calendar_type == "weekend"
+  end
+
+  def daily?
+    calendar_type == "daily"
+  end
+
+  # 单次课日期：周末学期按周六/周日取，周日未单独录入时默认取周六次日；
+  # 按天学期忽略 day_type，统一使用 all 行。
+  def calendar_date_for(seq, day_type)
+    if daily?
+      return semester_calendar_entries.find_by(seq: seq, day_type: "all")&.date
+    end
+    return if day_type.blank?
+
+    saturday = semester_calendar_entries.find_by(seq: seq, day_type: "saturday")&.date
+    return saturday if day_type == "saturday"
+
+    semester_calendar_entries.find_by(seq: seq, day_type: "sunday")&.date || saturday&.next_day
+  end
+
+  # 整学期日期表 { 课次序号 => 日期 }；周日默认次日在这里统一回退
+  def calendar_dates_for(day_type)
+    return semester_calendar_entries.where(day_type: "all").pluck(:seq, :date).sort.to_h if daily?
+
+    saturdays = semester_calendar_entries.where(day_type: "saturday").pluck(:seq, :date).to_h
+    return saturdays.sort.to_h unless day_type == "sunday"
+
+    sundays = semester_calendar_entries.where(day_type: "sunday").pluck(:seq, :date).to_h
+    saturdays.transform_values(&:next_day).merge(sundays).sort.to_h
+  end
+
   private
+    # 校历按学期类型存不同 day_type，切换类型前要求先清空，避免残留不可见条目
+    def calendar_type_change_without_entries
+      return unless persisted? && semester_calendar_entries.exists?
+
+      errors.add(:calendar_type, "该学期已有校历记录，请先清空校历再切换学期类型")
+    end
     # 每个校区恰好一个当前学期：标记 current 时取消同级其它学期；没有 current 时回落到序号最小的学期
     def apply_current_flag
       if current

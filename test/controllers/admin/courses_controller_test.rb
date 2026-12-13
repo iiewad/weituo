@@ -246,4 +246,123 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   end
+
+  test "start_through with use_calendar opens courses on the saturday dates" do
+    sk = semester_klasses(:sk_math_2)
+
+    assert_difference -> { Attendance.count }, 3 do
+      assert_difference -> { Ahoy::Event.where(name: "按校历批量开课").count }, 1 do
+        put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 3, use_calendar: "1" }
+      end
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已按校历开第 1–3 课（09-05 ~ 09-19）", flash[:notice]
+    assert_equal [ Date.new(2026, 9, 5), Date.new(2026, 9, 12), Date.new(2026, 9, 19) ],
+      sk.courses.where(seq: 1..3).order(:seq).pluck(:start_date)
+  end
+
+  test "start_through with use_calendar reads the sunday column" do
+    sk = semester_klasses(:sk_math_2)
+    sk.update_column(:day_type, "sunday")
+
+    put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 3, use_calendar: "1" }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    # 第 2 次为周日例外；第 3 次未单独录入，默认周六 + 1 天
+    assert_equal [ Date.new(2026, 9, 6), Date.new(2026, 9, 20), Date.new(2026, 9, 20) ],
+      sk.courses.where(seq: 1..3).order(:seq).pluck(:start_date)
+  end
+
+  test "start_through with use_calendar requires a bound day type" do
+    sk = semester_klasses(:sk_math_2)
+    sk.update_column(:day_type, nil)
+
+    assert_no_difference -> { Attendance.count } do
+      put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 3, use_calendar: "1" }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "还没有绑定上课日", flash[:alert]
+    assert_equal 0, sk.courses.where.not(start_date: nil).count
+  end
+
+  test "start_through with use_calendar refuses when the calendar misses dates" do
+    sk = semester_klasses(:sk_math_2)
+
+    assert_no_difference -> { Attendance.count } do
+      put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 5, use_calendar: "1" }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "校历缺少第 4、5 次的日期", flash[:alert]
+    assert_equal 0, sk.courses.where.not(start_date: nil).count
+  end
+
+  test "start_through with use_calendar follows the daily calendar" do
+    semester = semesters(:semester_previous)
+    semester.update!(calendar_type: "daily")
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "all", date: Date.new(2027, 1, 20))
+    semester.semester_calendar_entries.create!(seq: 2, day_type: "all", date: Date.new(2027, 1, 21))
+    sk = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester:, grade: grades(:grade_7), subject: subjects(:math),
+      teacher: teachers(:math_teacher_1), genre: "TG", seq: 9, times: 2
+    )
+
+    put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 2, use_calendar: "1" }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal [ Date.new(2027, 1, 20), Date.new(2027, 1, 21) ],
+      sk.courses.order(:seq).pluck(:start_date)
+  end
+
+  test "sync_calendar aligns started courses with the calendar" do
+    sk = semester_klasses(:sk_math_2)
+    sk.courses.find_by!(seq: 1).start!(Date.new(2026, 9, 1))
+    sk.courses.find_by!(seq: 2).start!(Date.new(2026, 9, 8))
+
+    assert_difference -> { Ahoy::Event.where(name: "按校历校正课次日期").count }, 1 do
+      put sync_calendar_admin_semester_klass_courses_path(sk)
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已按校历校正第 1、2 课的日期", flash[:notice]
+    assert_equal [ Date.new(2026, 9, 5), Date.new(2026, 9, 12) ],
+      sk.courses.where(seq: 1..2).order(:seq).pluck(:start_date)
+    assert_not sk.courses.find_by!(seq: 3).started?
+  end
+
+  test "sync_calendar reports when the dates already match" do
+    sk = semester_klasses(:sk_math_2)
+    sk.courses.find_by!(seq: 1).start!(Date.new(2026, 9, 5))
+
+    put sync_calendar_admin_semester_klass_courses_path(sk)
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已与校历一致", flash[:notice]
+  end
+
+  test "sync_calendar requires a bound day type" do
+    sk = semester_klasses(:sk_math_2)
+    sk.update_column(:day_type, nil)
+
+    put sync_calendar_admin_semester_klass_courses_path(sk)
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "还没有绑定上课日", flash[:alert]
+  end
+
+  test "calendar actions reject classes in future semesters" do
+    sk = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 9, times: 2, day_type: "saturday"
+    )
+
+    put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 2, use_calendar: "1" }
+    assert_response :not_found
+
+    put sync_calendar_admin_semester_klass_courses_path(sk)
+    assert_response :not_found
+  end
 end

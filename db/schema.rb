@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_170000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -402,6 +402,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_140000) do
     t.string "name", null: false
   end
 
+  create_table "semester_calendar_entries", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "semester_id", null: false
+    t.integer "seq", null: false
+    t.string "day_type", null: false
+    t.date "date", null: false
+    t.string "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["semester_id", "seq", "day_type"], name: "idx_semester_calendar_entries_unique", unique: true
+    t.index ["semester_id"], name: "index_semester_calendar_entries_on_semester_id"
+  end
+
   create_table "semester_klasses", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "campuse_id"
     t.datetime "created_at", null: false
@@ -419,6 +431,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_140000) do
     t.bigint "source_semester_klass_id"
     t.bigint "classroom_id"
     t.bigint "time_slot_id"
+    t.string "day_type"
     t.index ["campuse_id", "semester_id"], name: "index_semester_klasses_on_campuse_id_and_semester_id"
     t.index ["classroom_id"], name: "index_semester_klasses_on_classroom_id"
     t.index ["created_by_id"], name: "index_semester_klasses_on_created_by_id"
@@ -436,6 +449,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_140000) do
     t.integer "seq"
     t.boolean "current", default: false, null: false
     t.bigint "campuse_id", null: false
+    t.string "calendar_type", default: "weekend", null: false
     t.index ["campuse_id", "seq"], name: "index_semesters_on_campuse_id_and_seq", unique: true
   end
 
@@ -632,6 +646,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_140000) do
   add_foreign_key "reservations", "students"
   add_foreign_key "reservations", "subjects"
   add_foreign_key "reservations", "teachers"
+  add_foreign_key "semester_calendar_entries", "semesters"
   add_foreign_key "semester_klasses", "campuses"
   add_foreign_key "semester_klasses", "classrooms"
   add_foreign_key "semester_klasses", "grades"

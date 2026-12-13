@@ -12,6 +12,13 @@
       <%= form.label :seq, "序号", class: "mb-1 block text-xs font-medium text-base-content/60" %>
       <%= form.number_field :seq, class: "input input-sm w-full", required: true, min: 1 %>
     </div>
+    <div>
+      <%= form.label :calendar_type, "学期类型", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.select :calendar_type,
+            options_for_select(Semester::CALENDAR_TYPE_LABELS.map { |value, label| [ label, value ] }, @new_semester.calendar_type),
+            {}, class: "select select-sm w-full" %>
+      <p class="mt-1 text-[11px] leading-tight text-base-content/40">春秋学期按周末排课（周六班 / 周日班）；暑寒学期按天连排。</p>
+    </div>
     <label class="flex cursor-pointer items-start gap-2 text-xs text-base-content/70">
       <%= form.check_box :current, class: "checkbox checkbox-sm checkbox-primary mt-0.5" %>
       <span>设为当前学期<span class="block text-base-content/40">每个校区只有一个当前学期；不勾选也可以继续准备该学期。</span></span>

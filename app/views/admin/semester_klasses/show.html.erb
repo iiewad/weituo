@@ -64,6 +64,16 @@
   <span class="badge badge-ghost badge-sm">归属：<%= @sk.grade_director&.name || "未指定" %></span>
   <span class="badge badge-ghost badge-sm" title="班级默认教室，课次可在表头单独调整">默认教室：<%= @sk.classroom&.name || "未设置" %></span>
   <span class="badge badge-ghost badge-sm" title="班级默认时段，课次可在表头单独调整">默认时段：<%= @sk.time_slot&.label || "未设置" %></span>
+  <% day_type_label = @sk.semester.daily? ? "按天" : (@sk.day_type ? SemesterKlass::DAY_TYPE_LABELS[@sk.day_type] : "未指定") %>
+  <% if access.can?(:manage_semesters) %>
+    <%= link_to admin_semester_calendar_path(semester_id: @sk.semester_id),
+          class: "badge badge-ghost badge-sm hover:badge-primary",
+          title: "上课日决定按校历开课取哪一列日期；点击维护校历" do %>
+      上课日：<%= day_type_label %>
+    <% end %>
+  <% else %>
+    <span class="badge badge-ghost badge-sm" title="上课日决定按校历开课取哪一列日期">上课日：<%= day_type_label %></span>
+  <% end %>
   <span class="badge badge-outline <%= @sk.genre_badge_class %> badge-sm"><%= SemesterKlass::GENRE_MAP_REVERSE[@sk.genre] %></span>
 </div>
 
@@ -134,6 +144,26 @@
           <% end %>
         <% else %>
           <span class="badge badge-success badge-sm">全部课次已开课</span>
+        <% end %>
+        <% if @calendar_day_type.present? && @calendar_dates_for_klass.any? %>
+          <% if @next_course %>
+            <% calendar_unstarted = @courses.reject(&:started?) %>
+            <%= form_with url: start_through_admin_semester_klass_courses_path(@sk), method: :put,
+                  class: "flex items-center gap-1" do |form| %>
+              <%= hidden_field_tag :use_calendar, "1" %>
+              <label for="calendar_through_seq" class="whitespace-nowrap text-xs text-base-content/60">按校历开课到</label>
+              <%= select_tag :through_seq,
+                    options_for_select(calendar_unstarted.map { |course| [ "第 #{course.seq} 课", course.seq ] }, calendar_unstarted.first.seq),
+                    id: "calendar_through_seq", class: "select select-sm w-28" %>
+              <%= form.submit "按校历开课", class: "btn btn-sm btn-outline btn-primary whitespace-nowrap" %>
+            <% end %>
+          <% end %>
+          <% if @courses.any?(&:started?) %>
+            <%= button_to "按校历校正日期", sync_calendar_admin_semester_klass_courses_path(@sk), method: :put,
+                  class: "btn btn-sm btn-outline whitespace-nowrap",
+                  title: "把已开课课次的日期改成校历日期，不影响考勤记录",
+                  data: { turbo_confirm: "把已开课课次的日期按校历校正吗？只改日期，不影响考勤记录。" } %>
+          <% end %>
         <% end %>
       </div>
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-base-content/60">
@@ -210,6 +240,12 @@
                   <span class="block underline decoration-dotted underline-offset-2 group-hover:text-primary <%= course.started? ? "text-base-content/60" : "text-base-content/40" %>">
                     <%= course.started? ? course.start_date.strftime("%m-%d") : "未开课" %>
                   </span>
+                  <% unless course.started? %>
+                    <% planned_date = @calendar_dates_for_klass[course.seq] %>
+                    <% if planned_date %>
+                      <span class="mt-0.5 block text-[10px] text-base-content/40">校历 <%= planned_date.strftime("%m-%d") %></span>
+                    <% end %>
+                  <% end %>
                   <% if own_overrides.any? %>
                     <span class="mt-0.5 block max-w-32 truncate text-[10px] text-primary/70 underline decoration-dotted underline-offset-2 group-hover:text-primary"
                           title="<%= own_overrides.join(" · ") %>">

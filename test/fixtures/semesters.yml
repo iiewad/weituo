@@ -6,6 +6,7 @@ semester_previous:
   name: 'current previous'
   seq: 1
   current: false
+  calendar_type: 'weekend'
 
 semester_current:
   id: 2
@@ -13,6 +14,7 @@ semester_current:
   name: 'current'
   seq: 2
   current: true
+  calendar_type: 'weekend'
 
 semester_next:
   id: 3
@@ -20,3 +22,4 @@ semester_next:
   name: 'current next'
   seq: 3
   current: false
+  calendar_type: 'weekend'

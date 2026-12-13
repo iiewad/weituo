@@ -1,0 +1,123 @@
+<% content_for :page_title, "校历" %>
+<% content_for :page_subtitle, "#{Current.school&.name} · #{Current.campuse&.name} · 维护每学期的上课日期表" %>
+<% content_for :breadcrumb do %>
+  <span>校务管理</span>
+  <span>/</span>
+  <span>校历</span>
+<% end %>
+
+<% if @semester.blank? %>
+  <div class="wt-surface p-10 text-center text-sm text-base-content/50">
+    当前校区还没有学期，请先在「学期管理」创建学期。
+  </div>
+<% else %>
+  <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <%= form_with url: admin_semester_calendar_path, method: :get, local: true, class: "flex items-center gap-1.5" do %>
+        <label for="semester_calendar_semester_id" class="whitespace-nowrap text-xs text-base-content/60">学期</label>
+        <%= select_tag :semester_id,
+              options_for_select(@semesters.map { |semester| [ semester.name, semester.id ] }, @semester.id),
+              id: "semester_calendar_semester_id", class: "select select-sm w-48" %>
+        <%= submit_tag "切换", class: "btn btn-sm btn-ghost" %>
+      <% end %>
+      <span class="badge badge-soft badge-primary badge-sm"><%= Semester::CALENDAR_TYPE_LABELS[@semester.calendar_type] %></span>
+      <% if @semester.current? %>
+        <span class="badge badge-primary badge-sm">当前学期</span>
+      <% end %>
+    </div>
+
+    <%= form_with url: admin_semester_calendar_path, method: :get, local: true, class: "flex items-center gap-1.5" do %>
+      <%= hidden_field_tag :semester_id, @semester.id %>
+      <label for="semester_calendar_rows" class="whitespace-nowrap text-xs text-base-content/60">显示行数</label>
+      <%= number_field_tag :rows, @row_count, min: 1, max: 60, id: "semester_calendar_rows", class: "input input-sm w-20" %>
+      <%= submit_tag "调整", class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  </div>
+
+  <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
+    <span class="badge badge-soft badge-primary badge-sm">说明</span>
+    <% if @semester.weekend? %>
+      <span>春秋学期按周末排课：周六班用「周六班日期」，周日班留空时默认取周六班日期的次日。</span>
+      <span class="text-base-content/30">·</span>
+      <span>个别周两班日期不同时，在「周日班日期」单独填写；清空日期并保存即删除该次。</span>
+    <% else %>
+      <span>暑寒学期按天连排：所有班级共用同一日期，填写每「次」的日期即可。</span>
+      <span class="text-base-content/30">·</span>
+      <span>清空日期并保存即删除该次。</span>
+    <% end %>
+    <span class="text-base-content/30">·</span>
+    <span>允许不同「次」使用相同日期；未来学期也可以提前维护。</span>
+  </div>
+
+  <%= form_with url: admin_semester_calendar_path(semester_id: @semester.id), method: :patch, local: true do %>
+    <%= hidden_field_tag :rows, @row_count %>
+
+    <div class="wt-surface overflow-x-auto">
+      <table class="table table-sm">
+        <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+          <tr>
+            <th class="w-20">课次</th>
+            <% if @semester.weekend? %>
+              <th class="w-52">周六班日期</th>
+              <th class="w-52">周日班日期<span class="ml-1 normal-case text-[10px] text-base-content/40">留空 = 周六 + 1 天</span></th>
+            <% else %>
+              <th class="w-52">日期</th>
+            <% end %>
+            <th>备注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% (1..@row_count).each do |seq| %>
+            <% entries = @entries_by_seq.fetch(seq, {}) %>
+            <% saturday = entries["saturday"] %>
+            <% sunday = entries["sunday"] %>
+            <% all_day = entries["all"] %>
+            <tr class="hover:bg-base-200/40">
+              <td class="font-medium text-base-content/70">第 <%= seq %> 次</td>
+              <% if @semester.weekend? %>
+                <td>
+                  <%= date_field_tag "entries[#{seq}][saturday_date]", saturday&.date&.iso8601,
+                        id: "entries_#{seq}_saturday_date", class: "input input-sm w-full" %>
+                </td>
+                <td>
+                  <%= date_field_tag "entries[#{seq}][sunday_date]", sunday&.date&.iso8601,
+                        id: "entries_#{seq}_sunday_date", class: "input input-sm w-full",
+                        placeholder: saturday ? "默认 #{saturday.date.next_day.strftime("%m-%d")}" : "留空 = 周六 + 1 天" %>
+                </td>
+                <td>
+                  <%= text_field_tag "entries[#{seq}][note]", saturday&.note.presence || sunday&.note,
+                        id: "entries_#{seq}_note", class: "input input-sm w-full",
+                        placeholder: "如：开学第一课 / 免费复习（选填）" %>
+                </td>
+              <% else %>
+                <td>
+                  <%= date_field_tag "entries[#{seq}][date]", all_day&.date&.iso8601,
+                        id: "entries_#{seq}_date", class: "input input-sm w-full" %>
+                </td>
+                <td>
+                  <%= text_field_tag "entries[#{seq}][note]", all_day&.note,
+                        id: "entries_#{seq}_note", class: "input input-sm w-full",
+                        placeholder: "如：开学第一课（选填）" %>
+                </td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <p class="text-xs text-base-content/50">
+        <% if @semester.weekend? %>
+          <% saturday_count = @day_type_counts.fetch("saturday", 0) %>
+          <% sunday_count = @day_type_counts.fetch("sunday", 0) %>
+          <% total_count = @semester.semester_klasses.count %>
+          本学期班级：周六班 <%= saturday_count %> 个 · 周日班 <%= sunday_count %> 个 · 未绑定上课日 <%= total_count - saturday_count - sunday_count %> 个（在班级编辑中绑定后可按校历开课）
+        <% else %>
+          本学期为按天学期，共 <%= @semester.semester_klasses.count %> 个班级，统一按上面的日期上课。
+        <% end %>
+      </p>
+      <%= submit_tag "保存校历", class: "btn btn-primary btn-sm" %>
+    </div>
+  <% end %>
+<% end %>

@@ -13,7 +13,7 @@ puts "清空现有数据…"
   GradeDirectorAuditLog, GradeDirectorScope, GradeDirectorSyncRun,
   Attendance, Reservation, KlassStudent, Course, SemesterKlass,
   CommunicationNote, StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
-  DaySchool, ExamScore, ExamRecord, Exam, Semester,
+  DaySchool, ExamScore, ExamRecord, Exam, SemesterCalendarEntry, Semester,
   UserCampuse, McpCall, McpToken, Session, User,
   Subject, Grade,
   Campuse, School
@@ -64,10 +64,26 @@ future_end = (future_start + 2.months) - 1.day
 term_starts = [ oldest_start, previous_start, current_start, future_start ]
 semesters_by = campuses.to_h do |campuse|
   [ campuse.id, term_starts.each_with_index.map { |start_date, index|
-      campuse.semesters.create!(name: term_name(start_date), seq: index + 1, current: index == 2)
+      name = term_name(start_date)
+      calendar_type = name.match?(/寒|暑/) ? "daily" : "weekend"
+      campuse.semesters.create!(name:, seq: index + 1, current: index == 2, calendar_type:)
   } ]
 end
 current_semester_by = semesters_by.transform_values { |list| list[2] }
+
+# 校历与课次日期公式对齐：周末学期录入 16 个周六班日期，暑寒学期按天连排
+semesters_by.each_value do |semesters|
+  semesters.each_with_index do |semester, index|
+    start_date = term_starts[index]
+    16.times do |i|
+      if semester.daily?
+        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "all", date: start_date + i)
+      else
+        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "saturday", date: start_date + ((i + 1) * 7).days)
+      end
+    end
+  end
+end
 
 puts "创建年级、科目与教师…"
 grades_by = campuses.to_h do |campuse|
@@ -284,6 +300,10 @@ campuses.each do |campuse|
         campuse:, semester:, grade: spec[:grade], subject: spec[:subject],
         teacher:, genre: spec[:genre], seq: spec[:seq], times:
       )
+      # 给当前学期班级绑定上课日，演示「按校历开课 / 校正」；周末学期按序奇偶分周六 / 周日班
+      if semester == current_semester_by[campuse.id] && semester.weekend?
+        sk.update_column(:day_type, spec_index.even? ? "saturday" : "sunday")
+      end
 
       roster.each_with_index do |student, index|
         status = if semester_index >= 1 && index == roster.size - 1

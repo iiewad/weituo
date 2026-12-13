@@ -515,6 +515,9 @@ class Admin::SemesterKlassesController < AdminController
     )).includes(:grade, :subject, :teacher)
     @classrooms = Current.campuse.classrooms.order(:name)
     @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
+    # 校历绑定：周末学期按班级上课日取周六 / 周日列，按天学期统一取 all 列
+    @calendar_day_type = @sk.calendar_day_type
+    @calendar_dates_for_klass = @sk.calendar_dates
     set_klass_row_context
     set_makeup_context
     @archived_klass_students = @sk.archived_klass_students.includes(:student).order(archived_at: :desc).to_a
@@ -894,6 +897,6 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def semester_klass_params
-    params.require(:semester_klass).permit(:genre, :seq, :times, :teacher_id, :grade_id, :phase, :classroom_id, :time_slot_id)
+    params.require(:semester_klass).permit(:genre, :seq, :times, :teacher_id, :grade_id, :phase, :classroom_id, :time_slot_id, :day_type)
   end
 end

@@ -47,6 +47,7 @@ Rails.application.routes.draw do
         end
         collection do
           put :start_through, to: "courses#start_through"
+          put :sync_calendar, to: "courses#sync_calendar"
         end
         resources :attendances do
           member do
@@ -164,6 +165,8 @@ Rails.application.routes.draw do
     resource :account, only: [ :edit, :update ], controller: "accounts"
     resources :mcp_tokens, only: [ :create, :destroy ]
     resources :semesters, only: [ :index, :create, :update, :destroy ]
+    # 校历：每个学期一张上课日期表，?semester_id= 切换；可提前维护未来学期
+    resource :semester_calendar, only: [ :show, :update ]
     get "semester_setup", to: "semester_setup#show", as: :semester_setup
     post "semester_setup/create_semester", to: "semester_setup#create_semester", as: :semester_setup_create_semester
     put "semester_setup/sync", to: "semester_setup#sync", as: :semester_setup_sync

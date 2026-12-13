@@ -18,7 +18,8 @@ class Admin::CoursesController < AdminController
   end
 
   # 批量开课：把截至所选课次的未开课课次按顺序依次开课；
-  # 首节日期可自定义，之后各节按间隔天数累加（默认今天 / 7 天）
+  # 首节日期可自定义，之后各节按间隔天数累加（默认今天 / 7 天）；
+  # use_calendar=1 时按班级绑定的上课日取校历日期，每节各用自己的日期
   def start_through
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     through_seq = params[:through_seq].to_i
@@ -26,6 +27,11 @@ class Admin::CoursesController < AdminController
 
     if through_seq <= 0 || courses.empty?
       redirect_to course_page_path, alert: "所选课次已开课或不存在"
+      return
+    end
+
+    if params[:use_calendar].to_s.in?(%w[1 true])
+      start_through_by_calendar(courses)
       return
     end
 
@@ -44,6 +50,39 @@ class Admin::CoursesController < AdminController
     redirect_to course_page_path, notice: notice
   rescue ActiveRecord::RecordNotUnique
     redirect_to course_page_path, alert: "开课发生冲突，请刷新后重试"
+  end
+
+  # 按校历校正：把已开课且有校历日期的课次改成校历日期；不 cascade、不自动开课
+  def sync_calendar
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    if @sk.calendar_day_type.blank?
+      redirect_to course_page_path, alert: "本班还没有绑定上课日（周六班 / 周日班），请先编辑班级选择上课日"
+      return
+    end
+
+    dates = @sk.calendar_dates
+    if dates.empty?
+      redirect_to course_page_path, alert: "本学期还没有录入校历，请先到「校历」页补全日期"
+      return
+    end
+
+    updated_seqs = []
+    @sk.courses.where.not(start_date: nil).order(:seq).each do |course|
+      date = dates[course.seq]
+      next if date.blank? || course.start_date == date
+
+      course.reschedule!(date)
+      updated_seqs << course.seq
+    end
+    ahoy.track "按校历校正课次日期", klass_id: @sk.id, updated_seqs: updated_seqs, channel: analytics_channel
+
+    if updated_seqs.empty?
+      redirect_to course_page_path, notice: "已开课课次已与校历一致，无需校正"
+    else
+      redirect_to course_page_path, notice: "已按校历校正第 #{updated_seqs.join("、")} 课的日期"
+    end
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to course_page_path, alert: "按校历校正失败，#{e.record.errors.full_messages.join("；")}"
   end
 
   # 统一调整课次的教室、时段与开课日期；日期只对已开课课次生效，
@@ -95,6 +134,36 @@ class Admin::CoursesController < AdminController
   # 开课 / 批量开课 / 改日期后的回跳页；手机端 /m 子类覆盖成手机考勤页
   def course_page_path
     admin_semester_klass_path(@sk)
+  end
+
+  # 按校历批量开课：每节用校历里该次的日期；缺任何一节的日期则整批不保存
+  def start_through_by_calendar(courses)
+    day_type = @sk.calendar_day_type
+    if day_type.blank?
+      redirect_to course_page_path, alert: "本班还没有绑定上课日（周六班 / 周日班），请先编辑班级选择上课日"
+      return
+    end
+
+    dates = @sk.calendar_dates
+    missing = courses.reject { |course| dates[course.seq] }.map(&:seq)
+    if missing.any?
+      redirect_to course_page_path, alert: "校历缺少第 #{missing.join("、")} 次的日期，请先到「校历」页补全"
+      return
+    end
+
+    ActiveRecord::Base.transaction { courses.each { |course| course.start!(dates[course.seq]) } }
+    first_date = dates[courses.first.seq]
+    last_date = dates[courses.last.seq]
+    ahoy.track "按校历批量开课", klass_id: @sk.id, from_seq: courses.first.seq, to_seq: courses.last.seq,
+      count: courses.size, day_type: day_type, channel: analytics_channel
+    notice = if courses.size == 1
+      "第 #{courses.first.seq} 课考勤已开始（#{first_date.strftime("%m-%d")}）"
+    else
+      "已按校历开第 #{courses.first.seq}–#{courses.last.seq} 课（#{first_date.strftime("%m-%d")} ~ #{last_date.strftime("%m-%d")}）"
+    end
+    redirect_to course_page_path, notice: notice
+  rescue ActiveRecord::RecordNotUnique
+    redirect_to course_page_path, alert: "开课发生冲突，请刷新后重试"
   end
 
   # 只接受明确的 YYYY-MM-DD；Date.parse 会放过「60310-02-02」这类串，写库时才炸

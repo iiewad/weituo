@@ -25,6 +25,7 @@ sk_math_2:
   grade_id: 7
   semester_id: 2
   times: 16
+  day_type: 'saturday'
 
 sk_math_3:
   id: 3

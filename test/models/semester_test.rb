@@ -75,4 +75,63 @@ class SemesterTest < ActiveSupport::TestCase
 
     assert_equal semesters(:semester_previous), Semester.current(campuses(:campuse_1).id)
   end
+
+  test "weekend calendar resolves saturday and sunday with default next day and exceptions" do
+    semester = semesters(:semester_current)
+
+    assert semester.weekend?
+    assert_equal Date.new(2026, 9, 5), semester.calendar_date_for(1, "saturday")
+    # 周日留空默认取周六次日
+    assert_equal Date.new(2026, 9, 6), semester.calendar_date_for(1, "sunday")
+    # 周末单独录入的周日日期优先于默认次日
+    assert_equal Date.new(2026, 9, 12), semester.calendar_date_for(2, "saturday")
+    assert_equal Date.new(2026, 9, 20), semester.calendar_date_for(2, "sunday")
+    assert_nil semester.calendar_date_for(1, nil)
+    assert_nil semester.calendar_date_for(99, "saturday")
+  end
+
+  test "weekend calendar dates merge sunday exceptions over the default next day" do
+    semester = semesters(:semester_current)
+
+    assert_equal(
+      { 1 => Date.new(2026, 9, 5), 2 => Date.new(2026, 9, 12), 3 => Date.new(2026, 9, 19) },
+      semester.calendar_dates_for("saturday")
+    )
+    assert_equal(
+      { 1 => Date.new(2026, 9, 6), 2 => Date.new(2026, 9, 20), 3 => Date.new(2026, 9, 20) },
+      semester.calendar_dates_for("sunday")
+    )
+  end
+
+  test "daily semester always reads the all entries" do
+    semester = Semester.create!(
+      campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
+    )
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "all", date: Date.new(2027, 1, 20))
+    semester.semester_calendar_entries.create!(seq: 2, day_type: "all", date: Date.new(2027, 1, 21))
+
+    assert semester.daily?
+    assert_equal Date.new(2027, 1, 20), semester.calendar_date_for(1, "saturday")
+    assert_equal(
+      { 1 => Date.new(2027, 1, 20), 2 => Date.new(2027, 1, 21) },
+      semester.calendar_dates_for("sunday")
+    )
+  end
+
+  test "calendar type cannot change while entries exist" do
+    semester = semesters(:semester_current)
+
+    assert_not semester.update(calendar_type: "daily")
+    assert_includes semester.errors[:calendar_type], "该学期已有校历记录，请先清空校历再切换学期类型"
+
+    semester.semester_calendar_entries.delete_all
+    assert semester.update(calendar_type: "daily")
+    assert semester.reload.daily?
+  end
+
+  test "calendar type can change when no entries exist" do
+    semester = Semester.create!(campuse: campuses(:campuse_1), name: "空学期", seq: 9)
+
+    assert semester.update(calendar_type: "daily")
+  end
 end

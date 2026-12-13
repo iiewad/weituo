@@ -109,6 +109,17 @@
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">课次默认使用该时段；复制后可在班级详情按课次单独调整。</p>
       </div>
 
+      <% if @target_semester.weekend? %>
+        <div class="sm:col-span-2">
+          <%= f.label :day_type, "上课日", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+          <%= f.select :day_type,
+                options_for_select(SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] }, item.day_type),
+                { include_blank: "未指定" },
+                class: "select select-sm w-full" %>
+          <p class="mt-1 text-[11px] leading-tight text-base-content/40">默认沿用原班级；绑定后可按校历开课，周日班默认取周六班日期的次日。</p>
+        </div>
+      <% end %>
+
       <div class="sm:col-span-2">
         <%= f.label :times, "课次", class: "mb-1 block text-xs font-medium text-base-content/60" %>
         <%= f.number_field :times, value: item.times, min: 1, class: "input input-sm w-full" %>

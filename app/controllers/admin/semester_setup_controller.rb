@@ -77,6 +77,6 @@ class Admin::SemesterSetupController < AdminController
     end
 
     def semester_params
-      params.require(:semester).permit(:name, :seq, :current)
+      params.require(:semester).permit(:name, :seq, :current, :calendar_type)
     end
 end

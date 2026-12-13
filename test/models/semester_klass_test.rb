@@ -262,4 +262,42 @@ class SemesterKlassTest < ActiveSupport::TestCase
 
     assert sk.courses.pluck(:time_slot_id).all?(&:nil?)
   end
+
+  test "day type is optional and limited to saturday or sunday" do
+    sk = semester_klasses(:sk_math_3)
+
+    assert sk.update(day_type: "sunday")
+    assert_equal "sunday", sk.reload.day_type
+
+    assert sk.update(day_type: nil)
+    assert_not sk.update(day_type: "all")
+    assert sk.errors[:day_type].any?
+  end
+
+  test "calendar dates follow the bound day type and semester calendar type" do
+    sk = semester_klasses(:sk_math_2)
+
+    assert_equal "saturday", sk.calendar_day_type
+    assert_equal Date.new(2026, 9, 5), sk.calendar_dates[1]
+
+    sk.update_column(:day_type, "sunday")
+    assert_equal Date.new(2026, 9, 6), sk.calendar_dates[1]
+    assert_equal Date.new(2026, 9, 20), sk.calendar_dates[2]
+
+    sk.update_column(:day_type, nil)
+    assert_nil sk.calendar_day_type
+    assert_equal({}, sk.calendar_dates)
+
+    daily_semester = Semester.create!(
+      campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
+    )
+    daily_semester.semester_calendar_entries.create!(seq: 1, day_type: "all", date: Date.new(2027, 1, 20))
+    daily_klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      semester: daily_semester, grade: grades(:grade_7), genre: "JY", seq: 1, times: 1
+    )
+
+    assert_equal "all", daily_klass.calendar_day_type
+    assert_equal({ 1 => Date.new(2027, 1, 20) }, daily_klass.calendar_dates)
+  end
 end

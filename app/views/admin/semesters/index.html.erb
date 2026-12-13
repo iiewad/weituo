@@ -26,6 +26,7 @@
       <tr>
         <th class="w-12">#</th>
         <th>学期名称</th>
+        <th class="w-36">类型</th>
         <th class="w-20">序号</th>
         <th class="w-28">状态</th>
         <th class="w-24">班级数</th>
@@ -37,7 +38,12 @@
         <% klass_count = @klass_counts.fetch(semester.id, 0) %>
         <tr class="hover:bg-base-200/40">
           <td class="text-base-content/40"><%= index %></td>
-          <td class="font-medium"><%= semester.name %></td>
+          <td class="font-medium">
+            <%= semester.name %>
+          </td>
+          <td>
+            <span class="badge badge-soft badge-ghost badge-sm"><%= Semester::CALENDAR_TYPE_LABELS[semester.calendar_type] %></span>
+          </td>
           <td class="text-base-content/70"><%= semester.seq %></td>
           <td>
             <% if semester.current? %>
@@ -52,6 +58,8 @@
           </td>
           <td>
             <div class="flex items-center justify-end gap-1">
+              <%= link_to "校历", admin_semester_calendar_path(semester_id: semester.id),
+                    class: "btn btn-xs btn-ghost" %>
               <%= link_to "年级科目", admin_grade_subjects_path(semester_id: semester.id),
                     class: "btn btn-xs btn-ghost" %>
               <%= render "admin/shared/drawer", item: semester, drawer_id: "drawer-semester-#{semester.id}",

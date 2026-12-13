@@ -5,7 +5,7 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     sign_in_as users(:two)
 
     [ admin_teachers_path, admin_referrals_path, admin_users_path, admin_semesters_path,
-      admin_grade_subjects_path, admin_day_schools_path, admin_semester_setup_path ].each do |path|
+      admin_semester_calendar_path, admin_grade_subjects_path, admin_day_schools_path, admin_semester_setup_path ].each do |path|
       get path
       assert_response :success
     end
@@ -22,7 +22,7 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    [ "教师管理", "学期管理", "日校管理", "用户管理" ].each do |title|
+    [ "教师管理", "学期管理", "校历", "日校管理", "用户管理" ].each do |title|
       assert_select "a[title='#{title}']"
     end
     [ "学校管理", "审计日志" ].each do |title|
@@ -45,6 +45,9 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     get admin_teachers_path
     assert_redirected_to root_path
     assert_match "年级主任无权限访问该页面", flash[:alert]
+    get admin_semester_calendar_path
+    assert_redirected_to root_path
+    assert_match "无权限执行此操作", flash[:alert]
     # 推荐看板已对年级主任开放，数据按授权年级过滤
     get admin_referrals_path
     assert_response :success

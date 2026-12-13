@@ -50,6 +50,11 @@ class SemesterKlass < ApplicationRecord
   PHASE_MAP = { 1 => "第一阶段", 2 => "第二阶段" }.freeze
   PHASE_PREFIX = { 1 => "一期", 2 => "二期" }.freeze
 
+  # 春秋周末学期用：班级绑定周六班或周日班，开课时按校历取日期
+  DAY_TYPES = %w[saturday sunday].freeze
+  DAY_TYPE_LABELS = { "saturday" => "周六班", "sunday" => "周日班" }.freeze
+  validates :day_type, inclusion: { in: DAY_TYPES }, allow_nil: true
+
   # 班型徽章配色，保证不同班型在列表里可一眼区分
   GENRE_BADGE = {
     "TG" => "badge-primary",
@@ -100,6 +105,16 @@ class SemesterKlass < ApplicationRecord
   # 结课判断：如果所有课程都有开始时间，则结课
   def ended?
     !courses.exists?(start_date: nil)
+  end
+
+  # 校历口径：按天学期统一使用 all，周末学期按班级绑定的周六/周日班
+  def calendar_day_type
+    semester.daily? ? "all" : day_type
+  end
+
+  # 本班整学期计划日期 { 课次序号 => 日期 }；未绑定上课日时为空
+  def calendar_dates
+    calendar_day_type.present? ? semester.calendar_dates_for(calendar_day_type) : {}
   end
 
   def self.ransackable_associations(auth_object = nil)
