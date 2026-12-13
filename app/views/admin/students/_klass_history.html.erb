@@ -39,6 +39,7 @@
                      status_meta.fetch(klass_student.status, [ klass_student.status, "badge-ghost" ])
                    end %>
                 <% counts = attendance_stats[klass_student.id] || {} %>
+                <% absence_seqs = absence_courses[klass_student.id] || [] %>
                 <% total = counts.values.sum %>
                 <% present = counts["normal"].to_i + counts["filled"].to_i %>
                 <% leave = counts["personal_leave"].to_i + counts["sick_leave"].to_i %>
@@ -47,8 +48,10 @@
 
                 <div class="rounded-box border border-base-300 bg-base-100 px-3 py-2">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-medium"><%= sk.name %></span>
-                    <span class="badge <%= badge_class %> badge-sm"><%= label %></span>
+                    <%= link_to sk.name, admin_semester_klass_path(sk),
+                          class: "truncate text-sm font-medium transition hover:text-primary",
+                          title: "打开班级详情", data: { turbo_frame: "_top" } %>
+                    <span class="badge <%= badge_class %> badge-sm shrink-0"><%= label %></span>
                   </div>
                   <p class="mt-0.5 text-xs text-base-content/50">
                     <%= sk.grade.name %> · <%= sk.subject.name %> · <%= sk.teacher.name %> 老师
@@ -63,6 +66,11 @@
                       <% if counts["absent"].to_i.positive? %> · 缺课 <%= counts["absent"].to_i %><% end %>
                       <% if quit_or_transfer.positive? %> · 退转 <%= quit_or_transfer %><% end %>
                       <% if transferred_in.positive? %> · 转入 <%= transferred_in %><% end %>
+                    </p>
+                  <% end %>
+                  <% if absence_seqs.any? %>
+                    <p class="mt-1 text-[11px] text-error">
+                      缺课课次：第 <%= absence_seqs.join("、") %> 课
                     </p>
                   <% end %>
                 </div>

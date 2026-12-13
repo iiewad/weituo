@@ -4,6 +4,7 @@ class Admin::StudentsController < AdminController
   before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
 
   PER_PAGE = 30
+  ATTENDANCE_STATUS_FILTERS = %w[absent personal_leave sick_leave].freeze
 
   def index
     @q = Student.ransack(params[:q])
@@ -22,6 +23,8 @@ class Admin::StudentsController < AdminController
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
     @communication_score = normalize_communication_score(params[:communication_score])
     scoped = scoped.where(id: latest_communication_student_ids(@communication_score)) if @communication_score
+    @attendance_status = normalize_attendance_status(params[:attendance_status])
+    scoped = scoped.where(id: attendance_student_ids(@attendance_status)) if @attendance_status
     base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
     @students = base.includes(:grade, :day_school, :in_semester)
@@ -49,6 +52,7 @@ class Admin::StudentsController < AdminController
     @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
     @history = klass_student_history([ @student.id ])[@student.id] || []
     @attendance_stats = attendance_stats_for(@history)
+    @absence_courses = absence_courses_for(@history)
     @drawer_frame_id = helpers.student_klass_history_frame_id(@student)
 
     render layout: false
@@ -261,6 +265,20 @@ class Admin::StudentsController < AdminController
       CommunicationNote::SCORES.key?(score) ? score : nil
     end
 
+    # 考勤筛选只认缺课 / 事假 / 病假三个状态，其余值（含空值）都按「全部」处理。
+    def normalize_attendance_status(value)
+      value = value.to_s
+      ATTENDANCE_STATUS_FILTERS.include?(value) ? value : nil
+    end
+
+    # 当前学期在班学员中，任一已开课课次考勤命中该状态的学生 id
+    def attendance_student_ids(status)
+      Attendance.joins(:klass_student)
+        .where(klass_students: { id: klass_students_in_current_semester.select(:id) })
+        .where(status:)
+        .select("klass_students.student_id")
+    end
+
     # 学员姓名与「沟通」按钮按最近一次沟通的评价显示颜色：最新一次不是预警（含未评分的历史记录）即不再标色
     def communication_exam_records(student)
       student.exam_records.includes(exam: :semester).joins(:exam)
@@ -288,6 +306,7 @@ class Admin::StudentsController < AdminController
         manager: @manager_filter.presence,
         duplicate: ("1" if @duplicate_only),
         communication_score: normalize_communication_score(params[:communication_score]),
+        attendance_status: normalize_attendance_status(params[:attendance_status]),
         q: q
       }.compact
     end
@@ -365,6 +384,18 @@ class Admin::StudentsController < AdminController
         .each_with_object({}) do |((klass_student_id, status), count), memo|
           (memo[klass_student_id] ||= {})[status] = count
         end
+    end
+
+    # 班级信息卡片里的缺课明细：按报名记录分组，列出具体缺课的课次序号
+    def absence_courses_for(klass_students)
+      ids = klass_students.map(&:id)
+      return {} if ids.empty?
+
+      Attendance.where(klass_student_id: ids, status: "absent")
+        .joins(:course)
+        .order("courses.seq")
+        .pluck(:klass_student_id, "courses.seq")
+        .each_with_object({}) { |(klass_student_id, seq), memo| (memo[klass_student_id] ||= []) << seq }
     end
 
     # 五个统计卡合并为一条聚合查询。status 是整数 enum，SQL 里必须用整数值。

@@ -8,6 +8,7 @@
       </p>
     </header>
 
-    <%= render "admin/students/klass_history", history: @history, attendance_stats: @attendance_stats %>
+    <%= render "admin/students/klass_history", history: @history, attendance_stats: @attendance_stats,
+          absence_courses: @absence_courses %>
   </div>
 </turbo-frame>
