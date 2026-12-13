@@ -270,7 +270,7 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
 
   test "teacher list and detail reflect current semester workload" do
     list = tool_payload(rpc("tools/call", params: { name: "list_teachers", arguments: {} }))
-    assert_equal 4, list.dig("data", "teacher_count")
+    assert_equal 5, list.dig("data", "teacher_count")
     row = list.dig("data", "rows").find { |item| item["teacher_id"] == teachers(:math_teacher_1).id }
     assert_equal 2, row["class_count"]
     assert_equal 1, row["active_student_count"]
