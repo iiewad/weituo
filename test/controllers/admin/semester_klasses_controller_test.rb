@@ -2230,18 +2230,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='semester_klass[classroom_id]'] option", text: "A101"
   end
 
-  test "show displays course classrooms with the class default and overrides" do
+  test "show displays course settings with the class defaults and overrides" do
     sk = semester_klasses(:sk_math_2)
-    sk.update!(classroom: classrooms(:one))
-    sk.courses.find_by!(seq: 1).update!(classroom: classrooms(:two))
+    sk.update!(classroom: classrooms(:one), time_slot: time_slots(:one))
+    sk.courses.find_by!(seq: 1).update!(classroom: classrooms(:two), time_slot: time_slots(:two))
 
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "button[data-course-classroom-current-label='B202']", text: /B202/
-    assert_select "button[data-course-classroom-current-label='A101']", minimum: 15
-    assert_select "dialog#course-classroom-modal"
-    assert_select "select[name='classroom_id'] option", text: "A101"
+    assert_select "th[data-course-settings-classroom-label='B202'][data-course-settings-time-slot-label='10:00-11:30']", count: 1
+    assert_select "th[data-course-settings-classroom-label='A101'][data-course-settings-time-slot-label='08:00-09:30']", minimum: 15
+    assert_select "dialog#course-settings-modal"
+    assert_select "#course-settings-modal select[name='classroom_id'] option", text: "A101"
+    assert_select "#course-settings-modal select[name='time_slot_id'] option", text: "08:00-09:30"
   end
 
   test "update saves the default time slot and rejects a time slot from another campus" do
@@ -2270,20 +2271,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "select[name='semester_klass[time_slot_id]'] option", text: "08:00-09:30"
-  end
-
-  test "show displays course time slots with the class default and overrides" do
-    sk = semester_klasses(:sk_math_2)
-    sk.update!(time_slot: time_slots(:one))
-    sk.courses.find_by!(seq: 1).update!(time_slot: time_slots(:two))
-
-    get admin_semester_klass_path(sk)
-
-    assert_response :success
-    assert_select "button[data-course-time-slot-current-label='10:00-11:30']", text: /10:00-11:30/
-    assert_select "button[data-course-time-slot-current-label='08:00-09:30']", minimum: 15
-    assert_select "dialog#course-time-slot-modal"
-    assert_select "select[name='time_slot_id'] option", text: "08:00-09:30"
   end
 
   private

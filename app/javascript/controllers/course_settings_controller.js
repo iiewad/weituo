@@ -1,30 +1,41 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Connects to data-controller="course-date"
-// 考勤表表头的已开课日期可点击修改：默认只改本课，
-// 勾选「后续已开课课次按间隔顺延」后把后面已开课的课次按新日期逐课累加，弹窗里实时预览结果。
+// Connects to data-controller="course-settings"
+// 考勤表表头的日期 / 教室 / 时段都可点开「课次设置」：
+// 已开课课次可改开课日期（可顺延后续已开课课次），教室与时段留空表示跟随班级默认。
 export default class extends Controller {
   static targets = [
-    "modal", "form", "title", "current", "date", "interval",
-    "cascade", "cascadeRow", "cascadeEmpty", "preview"
+    "modal", "form", "title", "hint", "date", "dateHint", "interval", "cascade",
+    "cascadeRow", "cascadeEmpty", "preview", "classroom", "timeSlot"
   ]
 
   open(event) {
-    const data = event.currentTarget.dataset
+    const data = event.currentTarget.closest("[data-course-settings-url]").dataset
+    const started = data.courseSettingsStarted === "true"
 
-    this.seq = data.courseDateSeq
-    this.laterSeqs = (data.courseDateLaterSeqs || "").split(",").filter(Boolean).map(Number)
+    this.seq = data.courseSettingsSeq
+    this.laterSeqs = (data.courseSettingsLaterSeqs || "").split(",").filter(Boolean).map(Number)
 
-    this.formTarget.action = data.courseDateUrl
+    this.formTarget.action = data.courseSettingsUrl
     this.titleTarget.textContent = `第 ${this.seq} 课`
-    this.currentTarget.textContent = `原开课日期 ${data.courseDateCurrentLabel}`
-    this.dateTarget.value = data.courseDateCurrent
-    this.intervalTarget.value = 7
-    this.cascadeTarget.checked = false
+    this.hintTarget.textContent = `当前：${data.courseSettingsClassroomLabel} · ${data.courseSettingsTimeSlotLabel}`
+    this.classroomTarget.value = data.courseSettingsClassroomId || ""
+    this.timeSlotTarget.value = data.courseSettingsTimeSlotId || ""
 
-    const hasLater = this.laterSeqs.length > 0
+    this.dateTarget.value = data.courseSettingsStartDate || ""
+    this.dateTarget.disabled = !started
+    this.dateTarget.required = started
+    this.cascadeTarget.checked = false
+    this.cascadeTarget.disabled = !started
+    this.intervalTarget.value = 7
+    this.intervalTarget.disabled = !started
+    this.dateHintTarget.textContent = started
+      ? "修改已开课课次的日期；后面的已开课课次可选择按间隔顺延。"
+      : "尚未开课，开课后才能修改日期；教室与时段可先设置。"
+
+    const hasLater = started && this.laterSeqs.length > 0
     this.cascadeRowTarget.classList.toggle("hidden", !hasLater)
-    this.cascadeEmptyTarget.classList.toggle("hidden", hasLater)
+    this.cascadeEmptyTarget.classList.toggle("hidden", !started || hasLater)
 
     this.updatePreview()
     this.modalTarget.showModal()

@@ -46,85 +46,49 @@ class Admin::CoursesController < AdminController
     redirect_to course_page_path, alert: "开课发生冲突，请刷新后重试"
   end
 
-  # 修改已开课课次的开课日期：默认只改当前课次，
+  # 统一调整课次的教室、时段与开课日期；日期只对已开课课次生效，
   # 勾选「后续已开课课次按间隔顺延」时把后面已开课的课次按新日期逐个累加
-  def reschedule
+  def update_settings
     @sk = campuse_writable_klasses.find(params[:semester_klass_id])
     @course = @sk.courses.find(params[:id])
 
-    unless @course.started?
-      redirect_to course_page_path, alert: "第 #{@course.seq} 课尚未开课，请先开课"
-      return
-    end
-
-    date = parse_date(params[:start_date])
-    if date.nil?
-      redirect_to course_page_path, alert: "开课日期无效，请重新选择"
-      return
-    end
-
-    cascade = params[:cascade].to_s.in?(%w[1 true])
-    interval = parse_interval_days
-    later_seqs = @course.later_started_courses.map(&:seq)
-    @course.reschedule!(date, cascade: cascade, interval_days: interval)
-
-    notice = "第 #{@course.seq} 课开课日期已改为 #{date.strftime("%m-%d")}"
-    if cascade && later_seqs.any?
-      last_date = date + later_seqs.size * interval
-      range = later_seqs.size == 1 ? "第 #{later_seqs.first} 课" : "第 #{later_seqs.first}–#{later_seqs.last} 课"
-      notice += "，#{range}已按 #{interval} 天顺延（至 #{last_date.strftime("%m-%d")}）"
-    end
-    redirect_to course_page_path, notice: notice
-  end
-
-  # 调整单个课次的教室：留空表示跟随班级默认教室
-  def update_classroom
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
-    @course = @sk.courses.find(params[:id])
     classroom = params[:classroom_id].presence && Current.campuse.classrooms.find_by(id: params[:classroom_id])
-
     if params[:classroom_id].present? && classroom.nil?
       redirect_to course_page_path, alert: "所选教室不存在或不属于当前校区"
       return
     end
 
-    if @course.update(classroom: classroom)
-      ahoy.track "调整课次教室", klass_id: @sk.id, course_id: @course.id, seq: @course.seq,
-        classroom_id: classroom&.id, channel: analytics_channel
-      notice = if classroom
-        "第 #{@course.seq} 课教室已改为 #{classroom.name}"
-      else
-        "第 #{@course.seq} 课已恢复跟随班级默认教室"
-      end
-      redirect_to course_page_path, notice: notice
-    else
-      redirect_to course_page_path, alert: "第 #{@course.seq} 课教室调整失败，#{@course.errors.full_messages.join("；")}"
-    end
-  end
-
-  # 调整单个课次的时段：留空表示跟随班级默认时段
-  def update_time_slot
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
-    @course = @sk.courses.find(params[:id])
     time_slot = params[:time_slot_id].presence && Current.campuse.time_slots.find_by(id: params[:time_slot_id])
-
     if params[:time_slot_id].present? && time_slot.nil?
       redirect_to course_page_path, alert: "所选时段不存在或不属于当前校区"
       return
     end
 
-    if @course.update(time_slot: time_slot)
-      ahoy.track "调整课次时段", klass_id: @sk.id, course_id: @course.id, seq: @course.seq,
-        time_slot_id: time_slot&.id, channel: analytics_channel
-      notice = if time_slot
-        "第 #{@course.seq} 课时段已改为 #{time_slot.label}"
-      else
-        "第 #{@course.seq} 课已恢复跟随班级默认时段"
+    date = nil
+    if @course.started?
+      date = parse_date(params[:start_date])
+      if date.nil?
+        redirect_to course_page_path, alert: "开课日期无效，请重新选择"
+        return
       end
-      redirect_to course_page_path, notice: notice
-    else
-      redirect_to course_page_path, alert: "第 #{@course.seq} 课时段调整失败，#{@course.errors.full_messages.join("；")}"
     end
+
+    cascade = params[:cascade].to_s.in?(%w[1 true])
+    interval = parse_interval_days
+    later_seqs = @course.later_started_courses.map(&:seq)
+
+    Course.transaction do
+      @course.update!(classroom: classroom, time_slot: time_slot)
+      @course.reschedule!(date, cascade: cascade, interval_days: interval) if date
+    end
+
+    ahoy.track "调整课次设置", klass_id: @sk.id, course_id: @course.id, seq: @course.seq,
+      classroom_id: classroom&.id, time_slot_id: time_slot&.id,
+      start_date: date&.iso8601, cascade: cascade, channel: analytics_channel
+
+    redirect_to course_page_path, notice: course_settings_notice(date, cascade, interval, later_seqs)
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to course_page_path, alert: "第 #{@course.seq} 课设置更新失败，#{e.record.errors.full_messages.join("；")}"
   end
 
   private
@@ -148,5 +112,21 @@ class Admin::CoursesController < AdminController
   def parse_interval_days
     return 7 if params[:interval_days].blank?
     params[:interval_days].to_i.clamp(0, 365)
+  end
+
+  def course_settings_notice(date, cascade, interval, later_seqs)
+    parts = []
+    if date
+      text = "开课日期 #{date.strftime("%m-%d")}"
+      if cascade && later_seqs.any?
+        last_date = date + later_seqs.size * interval
+        range = later_seqs.size == 1 ? "第 #{later_seqs.first} 课" : "第 #{later_seqs.first}–#{later_seqs.last} 课"
+        text += "，#{range}按 #{interval} 天顺延（至 #{last_date.strftime("%m-%d")}）"
+      end
+      parts << text
+    end
+    parts << "教室 #{@course.classroom&.name || "跟随班级默认"}"
+    parts << "时段 #{@course.time_slot&.label || "跟随班级默认"}"
+    "第 #{@course.seq} 课设置已更新（#{parts.join("；")}）"
   end
 end
