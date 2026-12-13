@@ -2202,6 +2202,48 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "只能删除自己负责的班级", flash[:alert]
   end
 
+  test "update saves the default classroom and rejects a classroom from another campus" do
+    sk = semester_klasses(:sk_math_2)
+    attrs = {
+      grade_id: sk.grade_id, teacher_id: sk.teacher_id, genre: sk.genre,
+      seq: sk.seq, times: sk.times
+    }
+
+    patch admin_semester_klass_path(sk), params: { semester_klass: attrs.merge(classroom_id: classrooms(:one).id) }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal classrooms(:one), sk.reload.classroom
+
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    foreign = Classroom.create!(campuse: other_campuse, name: "外区教室")
+    patch admin_semester_klass_path(sk), params: { semester_klass: attrs.merge(classroom_id: foreign.id) }
+
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "班级更新失败", flash[:alert]
+    assert_equal classrooms(:one), sk.reload.classroom
+  end
+
+  test "class drawers offer the campus classrooms" do
+    get drawer_admin_semester_klasses_path(kind: "edit", id: semester_klasses(:sk_math_2).id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[classroom_id]'] option", text: "A101"
+  end
+
+  test "show displays course classrooms with the class default and overrides" do
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(classroom: classrooms(:one))
+    sk.courses.find_by!(seq: 1).update!(classroom: classrooms(:two))
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "button[data-course-classroom-current-label='B202']", text: /B202/
+    assert_select "button[data-course-classroom-current-label='A101']", minimum: 15
+    assert_select "dialog#course-classroom-modal"
+    assert_select "select[name='classroom_id'] option", text: "A101"
+  end
+
   private
     def create_grade_director(genres: [ "TG" ])
       user = User.create!(name: "年级主任#{User.count}", password: "password")

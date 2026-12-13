@@ -44,6 +44,7 @@ Rails.application.routes.draw do
         member do
           put :start, to: "courses#start"
           patch :reschedule
+          patch :update_classroom
         end
         collection do
           put :start_through, to: "courses#start_through"
@@ -97,7 +98,11 @@ Rails.application.routes.draw do
         post :import
       end
     end
-    resources :classrooms, only: [ :index, :create, :update, :destroy ]
+    resources :classrooms, only: [ :index, :create, :update, :destroy ] do
+      collection do
+        post :import
+      end
+    end
     resources :time_slots, only: [ :index, :create, :update, :destroy ] do
       collection do
         post :import

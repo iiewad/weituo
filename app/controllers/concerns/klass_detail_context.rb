@@ -15,7 +15,7 @@ module KlassDetailContext
       else
         {}
       end
-      @courses = @sk.courses.order(:seq).to_a
+      @courses = @sk.courses.includes(:classroom).order(:seq).to_a
       # 手机端展示「全部课次已结束」标记
       @klass_ended = @courses.all?(&:started?)
       @attendance_by_cell = Attendance.where(

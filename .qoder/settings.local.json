@@ -22,7 +22,12 @@
       "Bash(cat test/fixtures/campuses.yml test/models/campuse_test.rb; head -30 test/fixtures/students.yml; grep -n \"删除校区\\\\|校区管理\" docs/user_guide.md | head)",
       "Bash(sed -n 1,40p app/models/reservation.rb; head -12 test/fixtures/semesters.yml test/fixtures/subjects.yml test/fixtures/grades.yml test/fixtures/day_schools.yml test/fixtures/semester_klasses.yml)",
       "Bash(grep -n \"GENRE_MAP\" app/models/semester_klass.rb | head -3)",
-      "Bash(bin/rails test test/models/campuse_test.rb test/models/student_test.rb test/models/reservation_test.rb 2>&1 | tail -20)"
+      "Bash(bin/rails test test/models/campuse_test.rb test/models/student_test.rb test/models/reservation_test.rb 2>&1 | tail -20)",
+      "Bash(git -C /home/lw/projects/weituo status --short && git -C /home/lw/projects/weituo log --oneline -3)",
+      "Bash(git -C /home/lw/projects/weituo show --stat HEAD | head -40 && git -C /home/lw/projects/weituo show HEAD -- test/integration/mcp_operations_test.rb | head -60)",
+      "Bash(grep -rn \"import\" /home/lw/projects/weituo/test/controllers --include=\"*.rb\" | head -30; echo ---; grep -rn \"add_by_text\\\\|def import\" /home/lw/projects/weituo/app/models /home/lw/projects/weituo/app/controllers | head -20)",
+      "Bash(grep -n \"教室\" /home/lw/projects/weituo/docs/user_guide.md | head -20; echo ---; grep -rn \"classroom\" /home/lw/projects/weituo/test/fixtures/classrooms.yml 2>/dev/null | head; ls /home/lw/projects/weituo/test/controllers/admin | grep classroom)",
+      "Bash(cd /home/lw/projects/weituo && bin/rails test test/models/classroom_test.rb test/controllers/admin/classrooms_controller_test.rb 2>&1 | tail -20)"
     ]
   }
 }

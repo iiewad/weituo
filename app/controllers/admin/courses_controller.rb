@@ -77,6 +77,31 @@ class Admin::CoursesController < AdminController
     redirect_to course_page_path, notice: notice
   end
 
+  # 调整单个课次的教室：留空表示跟随班级默认教室
+  def update_classroom
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @course = @sk.courses.find(params[:id])
+    classroom = params[:classroom_id].presence && Current.campuse.classrooms.find_by(id: params[:classroom_id])
+
+    if params[:classroom_id].present? && classroom.nil?
+      redirect_to course_page_path, alert: "所选教室不存在或不属于当前校区"
+      return
+    end
+
+    if @course.update(classroom: classroom)
+      ahoy.track "调整课次教室", klass_id: @sk.id, course_id: @course.id, seq: @course.seq,
+        classroom_id: classroom&.id, channel: analytics_channel
+      notice = if classroom
+        "第 #{@course.seq} 课教室已改为 #{classroom.name}"
+      else
+        "第 #{@course.seq} 课已恢复跟随班级默认教室"
+      end
+      redirect_to course_page_path, notice: notice
+    else
+      redirect_to course_page_path, alert: "第 #{@course.seq} 课教室调整失败，#{@course.errors.full_messages.join("；")}"
+    end
+  end
+
   private
   # 开课 / 批量开课 / 改日期后的回跳页；手机端 /m 子类覆盖成手机考勤页
   def course_page_path

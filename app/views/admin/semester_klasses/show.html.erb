@@ -62,10 +62,11 @@
     <span class="badge badge-ghost badge-sm">已预留 0 人</span>
   <% end %>
   <span class="badge badge-ghost badge-sm">归属：<%= @sk.grade_director&.name || "未指定" %></span>
+  <span class="badge badge-ghost badge-sm">教室：<%= @sk.classroom&.name || "未设置" %></span>
   <span class="badge badge-outline <%= @sk.genre_badge_class %> badge-sm"><%= SemesterKlass::GENRE_MAP_REVERSE[@sk.genre] %></span>
 </div>
 
-<div data-controller="transfer-drawer attendance-select course-date attendance-card">
+<div data-controller="transfer-drawer attendance-select course-date course-classroom attendance-card">
   <div class="wt-surface min-w-0 overflow-x-auto" data-controller="attendance-search">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-3 py-2">
       <div class="flex shrink-0 items-center gap-2">
@@ -218,6 +219,17 @@
               <% else %>
                 <span class="mt-0.5 block text-[11px] font-normal normal-case tracking-normal text-base-content/40">未开课</span>
               <% end %>
+              <% room = course.effective_classroom %>
+              <button type="button"
+                      class="mx-auto mt-0.5 block max-w-24 truncate rounded px-1 text-[11px] font-normal normal-case tracking-normal text-base-content/40 underline decoration-dotted underline-offset-2 hover:bg-base-300 hover:text-primary"
+                      title="调整第 <%= course.seq %> 课教室" aria-label="调整第 <%= course.seq %> 课教室"
+                      data-course-classroom-target="trigger" data-action="course-classroom#open"
+                      data-course-classroom-url="<%= update_classroom_admin_semester_klass_course_path(@sk, course) %>"
+                      data-course-classroom-seq="<%= course.seq %>"
+                      data-course-classroom-current-id="<%= course.classroom_id %>"
+                      data-course-classroom-current-label="<%= room&.name || "未设置教室" %>">
+                <%= room&.name || "未设置教室" %>
+              </button>
             </th>
           <% end %>
         </tr>
@@ -288,6 +300,7 @@
 <%= render "admin/semester_klasses/exclusion_drawer" if exclusion_available %>
 <%= render "admin/semester_klasses/makeup_modal" %>
 <%= render "admin/semester_klasses/course_date_modal" %>
+<%= render "admin/semester_klasses/course_classroom_modal" %>
 <%# 考勤格浮层：整表共用一张卡片，点击格子时由 attendance-card 控制器按需填充 %>
 <div data-attendance-card-target="card" data-action="turbo:submit-end->attendance-card#close"
      class="card fixed z-50 hidden w-64 flex-col gap-2.5 rounded-box border border-base-300/70 bg-base-100 p-3 shadow-xl"></div>

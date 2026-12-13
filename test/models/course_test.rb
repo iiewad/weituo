@@ -118,4 +118,35 @@ class CourseTest < ActiveSupport::TestCase
     assert_nil sk.courses.find_by!(seq: 4).start_date
     assert_equal attendance_count, Attendance.where(course_id: sk.courses.ids).count
   end
+
+  test "effective classroom follows the class default until overridden" do
+    sk = semester_klasses(:sk_math_1)
+    course = sk.courses.find_by!(seq: 1)
+    sk.update!(classroom: classrooms(:one))
+
+    assert_equal classrooms(:one), course.reload.effective_classroom
+
+    sk.update!(classroom: classrooms(:two))
+    assert_equal classrooms(:two), course.reload.effective_classroom
+
+    course.update!(classroom: classrooms(:one))
+    sk.update!(classroom: classrooms(:two))
+    assert_equal classrooms(:one), course.reload.effective_classroom
+
+    course.update!(classroom: nil)
+    assert_equal classrooms(:two), course.reload.effective_classroom
+  end
+
+  test "rejects a classroom from another campus or a missing classroom" do
+    course = courses(:sk_1_course_1)
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    foreign = Classroom.create!(campuse: other_campuse, name: "外区教室")
+
+    assert_not course.update(classroom: foreign)
+    assert_includes course.errors[:classroom_id], "与班级不属于同一校区"
+
+    course.classroom_id = 999_999
+    assert_not course.valid?
+    assert_includes course.errors[:classroom_id], "教室不存在"
+  end
 end

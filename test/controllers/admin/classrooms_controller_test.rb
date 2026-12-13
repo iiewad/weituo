@@ -32,6 +32,31 @@ class Admin::ClassroomsControllerTest < ActionDispatch::IntegrationTest
     assert_match "在当前校区已存在", flash[:alert]
   end
 
+  test "import creates classrooms from pasted text" do
+    assert_difference -> { Classroom.count }, 2 do
+      post import_admin_classrooms_path, params: { classrooms_text: "C301\nC302,25" }
+    end
+
+    assert_redirected_to admin_classrooms_path
+    assert_match "新增 2 个教室", flash[:notice]
+    assert_nil Classroom.find_by!(campuse: campuses(:campuse_1), name: "C301").capacity
+    assert_equal 25, Classroom.find_by!(campuse: campuses(:campuse_1), name: "C302").capacity
+  end
+
+  test "import skips invalid or existing lines" do
+    post import_admin_classrooms_path, params: { classrooms_text: "A101\nC301,abc" }
+
+    assert_redirected_to admin_classrooms_path
+    assert_match "没有新增教室", flash[:alert]
+  end
+
+  test "import requires pasted text" do
+    post import_admin_classrooms_path, params: { classrooms_text: "  " }
+
+    assert_redirected_to admin_classrooms_path
+    assert_match "请粘贴", flash[:alert]
+  end
+
   test "update changes the classroom" do
     classroom = classrooms(:one)
 
@@ -52,6 +77,19 @@ class Admin::ClassroomsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_classrooms_path
     assert_match "教室已删除", flash[:notice]
+  end
+
+  test "destroy is blocked while the classroom is used" do
+    classroom = classrooms(:one)
+    semester_klasses(:sk_math_3).update!(classroom: classroom)
+
+    assert_no_difference -> { Classroom.count } do
+      delete admin_classroom_path(classroom)
+    end
+
+    assert_redirected_to admin_classrooms_path
+    assert_match "该教室已被班级或课次使用", flash[:alert]
+    assert Classroom.exists?(classroom.id)
   end
 
   test "classrooms of another campus are not reachable" do

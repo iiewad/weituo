@@ -206,4 +206,49 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   end
+
+  test "update_classroom sets and clears a course override" do
+    sk = semester_klasses(:sk_math_2)
+    course = sk.courses.find_by!(seq: 1)
+
+    patch update_classroom_admin_semester_klass_course_path(sk, course), params: { classroom_id: classrooms(:one).id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal classrooms(:one), course.reload.classroom
+    assert_match "第 1 课教室已改为 A101", flash[:notice]
+
+    patch update_classroom_admin_semester_klass_course_path(sk, course), params: { classroom_id: "" }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_nil course.reload.classroom
+    assert_match "已恢复跟随班级默认教室", flash[:notice]
+  end
+
+  test "update_classroom rejects a classroom from another campus" do
+    sk = semester_klasses(:sk_math_2)
+    course = sk.courses.find_by!(seq: 1)
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    foreign = Classroom.create!(campuse: other_campuse, name: "外区教室")
+
+    patch update_classroom_admin_semester_klass_course_path(sk, course), params: { classroom_id: foreign.id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "所选教室不存在或不属于当前校区", flash[:alert]
+    assert_nil course.reload.classroom
+  end
+
+  test "cannot update classroom of a class from another campus" do
+    other_campuse = Campuse.create!(name: "其他校区", school: schools(:school_1))
+    other_semester = other_campuse.semesters.create!(name: "其他学期", seq: 1)
+    sk = SemesterKlass.create!(
+      campuse: other_campuse, semester: other_semester,
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 9, times: 1
+    )
+    course = sk.courses.find_by!(seq: 1)
+
+    patch update_classroom_admin_semester_klass_course_path(sk, course), params: { classroom_id: classrooms(:one).id }
+
+    assert_response :not_found
+  end
 end

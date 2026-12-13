@@ -1,6 +1,14 @@
 class Course < ApplicationRecord
-  belongs_to :semester_klass
+  belongs_to :semester_klass, inverse_of: :courses
+  belongs_to :classroom, optional: true
   has_many :attendances, dependent: :destroy
+
+  validate :classroom_matches_campuse
+
+  # 未单独指定教室时跟随班级默认教室；班级换教室后自动生效
+  def effective_classroom
+    classroom || semester_klass.classroom
+  end
 
   def start!(date = Date.today)
     transaction do
@@ -51,4 +59,12 @@ class Course < ApplicationRecord
   def previous_courses_started?
     semester_klass.courses.where("seq < ?", seq).where(start_date: nil).none?
   end
+
+  private
+    def classroom_matches_campuse
+      return if classroom_id.blank? || semester_klass.blank?
+      return errors.add(:classroom_id, "教室不存在") if classroom.blank?
+
+      errors.add(:classroom_id, "与班级不属于同一校区") if classroom.campuse_id != semester_klass.campuse_id
+    end
 end

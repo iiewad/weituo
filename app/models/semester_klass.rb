@@ -3,11 +3,12 @@ class SemesterKlass < ApplicationRecord
   belongs_to :subject
   belongs_to :teacher
   belongs_to :semester
+  belongs_to :classroom, optional: true
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :grade_director, class_name: "User", optional: true
   # 复制班级时记录来源班级；来源删除后置空，不影响已复制班级
   belongs_to :source_semester_klass, class_name: "SemesterKlass", optional: true
-  has_many :courses, dependent: :destroy
+  has_many :courses, dependent: :destroy, inverse_of: :semester_klass
   belongs_to :grade
   has_many :klass_students, -> { active }
   has_many :all_klass_students, class_name: "KlassStudent", dependent: :destroy
@@ -24,6 +25,7 @@ class SemesterKlass < ApplicationRecord
   validates :genre, inclusion: { in: %w[TG JY XZ XQ CC] }
   validates :phase, inclusion: { in: [ 1, 2 ] }
   validate :campuse_and_semester_match
+  validate :classroom_matches_campuse
   validate :subject_matches_teacher
   validate :grade_locked_when_students_exist, on: :update
   validate :phase_locked_when_students_exist, on: :update
@@ -149,6 +151,13 @@ class SemesterKlass < ApplicationRecord
       return if campuse.blank? || semester.blank? || campuse_id == semester.campuse_id
 
       errors.add(:campuse_id, "与学期不属于同一校区")
+    end
+
+    def classroom_matches_campuse
+      return if classroom_id.blank?
+      return errors.add(:classroom_id, "教室不存在") if classroom.blank?
+
+      errors.add(:classroom_id, "与班级不属于同一校区") if classroom.campuse_id != campuse_id
     end
 
     def subject_matches_teacher

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_130000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -152,6 +152,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_120000) do
     t.bigint "semester_klass_id"
     t.integer "seq", null: false
     t.date "start_date"
+    t.bigint "classroom_id"
+    t.index ["classroom_id"], name: "index_courses_on_classroom_id"
     t.index ["semester_klass_id", "seq"], name: "index_courses_on_semester_klass_id_and_seq", unique: true
   end
 
@@ -413,7 +415,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_120000) do
     t.bigint "created_by_id"
     t.bigint "grade_director_id"
     t.bigint "source_semester_klass_id"
+    t.bigint "classroom_id"
     t.index ["campuse_id", "semester_id"], name: "index_semester_klasses_on_campuse_id_and_semester_id"
+    t.index ["classroom_id"], name: "index_semester_klasses_on_classroom_id"
     t.index ["created_by_id"], name: "index_semester_klasses_on_created_by_id"
     t.index ["grade_director_id"], name: "index_semester_klasses_on_grade_director_id"
     t.index ["grade_id"], name: "fk_rails_bdc752021b"
@@ -571,6 +575,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_120000) do
   add_foreign_key "communication_notes", "semesters"
   add_foreign_key "communication_notes", "students"
   add_foreign_key "communication_notes", "users", column: "author_id", on_delete: :nullify
+  add_foreign_key "courses", "classrooms"
   add_foreign_key "courses", "semester_klasses"
   add_foreign_key "day_schools", "campuses"
   add_foreign_key "exam_full_scores", "exams", on_delete: :cascade
@@ -623,6 +628,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_120000) do
   add_foreign_key "reservations", "subjects"
   add_foreign_key "reservations", "teachers"
   add_foreign_key "semester_klasses", "campuses"
+  add_foreign_key "semester_klasses", "classrooms"
   add_foreign_key "semester_klasses", "grades"
   add_foreign_key "semester_klasses", "semester_klasses", column: "source_semester_klass_id", on_delete: :nullify
   add_foreign_key "semester_klasses", "semesters"

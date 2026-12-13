@@ -322,7 +322,7 @@ class Admin::SemesterKlassesController < AdminController
 
   def show
     @sk = campuse_klasses
-      .includes(:semester, :grade, :subject, :teacher, :grade_director)
+      .includes(:semester, :grade, :subject, :teacher, :grade_director, :classroom)
       .find(params[:id])
     set_klass_context
   end
@@ -343,6 +343,7 @@ class Admin::SemesterKlassesController < AdminController
     end
     @drawer_frame_id = helpers.klass_drawer_frame_id(@drawer_kind, @sk.persisted? ? @sk : nil)
 
+    @classrooms = Current.campuse.classrooms.order(:name)
     set_teacher_groups
     set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
     set_grade_director_options
@@ -511,6 +512,7 @@ class Admin::SemesterKlassesController < AdminController
       campuse_id: Current.campuse.id,
       semester_id: @sk.semester_id,
     )).includes(:grade, :subject, :teacher)
+    @classrooms = Current.campuse.classrooms.order(:name)
     set_klass_row_context
     set_makeup_context
     @archived_klass_students = @sk.archived_klass_students.includes(:student).order(archived_at: :desc).to_a
@@ -890,6 +892,6 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def semester_klass_params
-    params.require(:semester_klass).permit(:genre, :seq, :times, :teacher_id, :grade_id, :phase)
+    params.require(:semester_klass).permit(:genre, :seq, :times, :teacher_id, :grade_id, :phase, :classroom_id)
   end
 end

@@ -210,4 +210,30 @@ class SemesterKlassTest < ActiveSupport::TestCase
     assert_includes SemesterKlass.ransackable_associations, "courses"
     assert_includes SemesterKlass.ransackable_associations, "campuse"
   end
+
+  test "classroom is optional and must belong to the same campus" do
+    sk = semester_klasses(:sk_math_3)
+
+    assert sk.update(classroom: classrooms(:one))
+    assert_equal classrooms(:one), sk.reload.classroom
+
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    foreign = Classroom.create!(campuse: other_campuse, name: "外区教室")
+    assert_not sk.update(classroom: foreign)
+    assert_includes sk.errors[:classroom_id], "与班级不属于同一校区"
+
+    sk.classroom_id = 999_999
+    assert_not sk.valid?
+    assert_includes sk.errors[:classroom_id], "教室不存在"
+
+    assert sk.update(classroom: nil)
+  end
+
+  test "changing the default classroom does not write course overrides" do
+    sk = semester_klasses(:sk_math_1)
+
+    sk.update!(classroom: classrooms(:one))
+
+    assert sk.courses.pluck(:classroom_id).all?(&:nil?)
+  end
 end
