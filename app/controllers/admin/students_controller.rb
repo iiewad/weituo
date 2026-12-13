@@ -4,7 +4,8 @@ class Admin::StudentsController < AdminController
   before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
 
   PER_PAGE = 30
-  ATTENDANCE_STATUS_FILTERS = %w[absent personal_leave sick_leave].freeze
+  ABSENCE_STATUSES = %w[absent personal_leave sick_leave].freeze
+  ATTENDANCE_STATUS_FILTERS = (%w[absence] + ABSENCE_STATUSES).freeze
 
   def index
     @q = Student.ransack(params[:q])
@@ -265,17 +266,18 @@ class Admin::StudentsController < AdminController
       CommunicationNote::SCORES.key?(score) ? score : nil
     end
 
-    # 考勤筛选只认缺课 / 事假 / 病假三个状态，其余值（含空值）都按「全部」处理。
+    # 考勤筛选只认缺勤 / 缺课 / 事假 / 病假，其余值（含空值）都按「全部」处理。
     def normalize_attendance_status(value)
       value = value.to_s
       ATTENDANCE_STATUS_FILTERS.include?(value) ? value : nil
     end
 
-    # 当前学期在班学员中，任一已开课课次考勤命中该状态的学生 id
+    # 当前学期在班学员中，任一已开课课次考勤命中该状态的学生 id；「缺勤」是病假 / 事假 / 缺课的并集
     def attendance_student_ids(status)
+      statuses = status == "absence" ? ABSENCE_STATUSES : status
       Attendance.joins(:klass_student)
         .where(klass_students: { id: klass_students_in_current_semester.select(:id) })
-        .where(status:)
+        .where(status: statuses)
         .select("klass_students.student_id")
     end
 

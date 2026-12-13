@@ -123,6 +123,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   test "index filters students by current semester attendance status" do
     absent_student = students(:student_7_1)
     sick_student = students(:student_7_2)
+    personal_leave_student = students(:student_7_4)
+    normal_student = students(:student_7_5)
     other_semester_student = students(:student_7_3)
 
     Attendance.create!(
@@ -133,6 +135,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     )
     Attendance.create!(
       course: courses(:sk_3_course_1), klass_student: sick_ks, status: "sick_leave"
+    )
+    personal_leave_ks = KlassStudent.create!(
+      semester_klass: semester_klasses(:sk_math_3), student: personal_leave_student, status: "in"
+    )
+    Attendance.create!(
+      course: courses(:sk_3_course_1), klass_student: personal_leave_ks, status: "personal_leave"
     )
     old_ks = KlassStudent.create!(
       semester_klass: semester_klasses(:sk_math_1), student: other_semester_student, status: "in"
@@ -146,6 +154,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#student-row-#{absent_student.id}"
     assert_select "tr#student-row-#{sick_student.id}", count: 0
+    assert_select "tr#student-row-#{personal_leave_student.id}", count: 0
     assert_select "tr#student-row-#{other_semester_student.id}", count: 0
     assert_select "input#attendance_status_absent[checked]"
     assert_select "input#attendance_status_all:not([checked])"
@@ -156,6 +165,17 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{sick_student.id}"
     assert_select "tr#student-row-#{absent_student.id}", count: 0
     assert_select "input#attendance_status_sick_leave[checked]"
+
+    get admin_students_path(attendance_status: "absence")
+
+    assert_response :success
+    assert_select "tr#student-row-#{absent_student.id}"
+    assert_select "tr#student-row-#{sick_student.id}"
+    assert_select "tr#student-row-#{personal_leave_student.id}"
+    assert_select "tr#student-row-#{normal_student.id}", count: 0
+    assert_select "tr#student-row-#{other_semester_student.id}", count: 0
+    assert_select "input#attendance_status_absence[checked]"
+    assert_select "input#attendance_status_all:not([checked])"
   end
 
   test "index ignores an invalid attendance status and keeps 全部 checked" do

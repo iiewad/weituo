@@ -69,6 +69,10 @@
       <%= check_box_tag :attendance_status, "", @attendance_status.nil?, id: "attendance_status_all",
             class: "btn btn-sm", aria: { label: "全部" },
             data: { action: "change->filter-form#selectExclusive" } %>
+      <%= check_box_tag :attendance_status, "absence", @attendance_status == "absence",
+            id: "attendance_status_absence", class: "btn btn-sm",
+            aria: { label: "缺勤" }, title: "本学期有标记为病假 / 事假 / 缺课的课次",
+            data: { action: "change->filter-form#selectExclusive" } %>
       <%= check_box_tag :attendance_status, "sick_leave", @attendance_status == "sick_leave",
             id: "attendance_status_sick_leave", class: "btn btn-sm",
             aria: { label: "病假" }, title: "本学期有标记为病假的课次",
