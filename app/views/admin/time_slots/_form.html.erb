@@ -1,0 +1,54 @@
+<%= form_with model: item,
+      url: item.new_record? ? admin_time_slots_path : admin_time_slot_path(item),
+      method: item.new_record? ? :post : :put,
+      namespace: "time_slot_#{item.id || 'new'}",
+      local: true,
+      class: "space-y-4" do |form| %>
+  <div class="wt-surface p-4">
+    <h3 class="text-sm font-semibold"><%= item.new_record? ? "新增时段" : "编辑时段" %></h3>
+    <p class="mt-1 text-xs text-base-content/50"><%= Current.campuse&.name %> · 结束时间必须晚于开始时间。</p>
+
+    <div class="mt-3">
+      <%= form.label :start_time, "开始时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.time_field :start_time, class: "input input-sm w-full", required: true, step: 60, autofocus: item.new_record? %>
+    </div>
+
+    <div class="mt-3">
+      <%= form.label :end_time, "结束时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= form.time_field :end_time, class: "input input-sm w-full", required: true, step: 60 %>
+    </div>
+  </div>
+
+  <%= form.submit item.new_record? ? "添加时段" : "保存修改", class: "btn btn-primary w-full" %>
+<% end %>
+
+<% if item.new_record? %>
+  <div class="divider text-xs text-base-content/40">或粘贴文本批量导入</div>
+
+  <%= form_with url: import_admin_time_slots_path, method: :post, local: true, class: "space-y-4" do |import_form| %>
+    <div class="wt-surface p-4">
+      <h3 class="text-sm font-semibold">批量导入时段</h3>
+      <p class="mt-1 text-xs text-base-content/50">每行一个时段，可直接从 Excel 粘贴；格式如 7:30-10:00。</p>
+
+      <div class="mt-3 rounded-box border border-base-300 bg-base-200/50 p-3 font-mono text-[11px] leading-5 text-base-content/60">
+        7:30-10:00<br>
+        7:50-10:20<br>
+        10:00-12:30
+      </div>
+
+      <ul class="mt-2 space-y-1 text-[11px] leading-snug text-base-content/50">
+        <li>· 每行一个「开始-结束」，也支持 ～ 或 至 连接。</li>
+        <li>· 格式无效、结束早于开始或当前校区已存在的行会跳过，导入结果会提示新增与跳过数量。</li>
+      </ul>
+    </div>
+
+    <div class="wt-surface p-4">
+      <%= import_form.label :time_slots_text, "时段文本", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+      <%= import_form.text_area :time_slots_text, rows: 8,
+            class: "textarea textarea-sm w-full font-mono text-xs leading-5",
+            placeholder: "7:30-10:00\n7:50-10:20\n10:00-12:30" %>
+    </div>
+
+    <%= import_form.submit "开始导入", class: "btn btn-primary w-full" %>
+  <% end %>
+<% end %>

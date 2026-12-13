@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_120000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -525,6 +525,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_200000) do
     t.index ["subject_id"], name: "index_teachers_on_subject_id"
   end
 
+  create_table "time_slots", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.time "start_time", null: false
+    t.time "end_time", null: false
+    t.bigint "campuse_id", null: false
+    t.index ["campuse_id", "start_time", "end_time"], name: "index_time_slots_on_campuse_id_and_start_time_and_end_time", unique: true
+  end
+
   create_table "user_campuses", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "campuse_id", null: false
     t.datetime "created_at", null: false
@@ -641,6 +648,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_200000) do
   add_foreign_key "subjects", "campuses"
   add_foreign_key "teachers", "campuses"
   add_foreign_key "teachers", "subjects"
+  add_foreign_key "time_slots", "campuses"
   add_foreign_key "user_campuses", "campuses"
   add_foreign_key "user_campuses", "schools"
   add_foreign_key "user_campuses", "users"

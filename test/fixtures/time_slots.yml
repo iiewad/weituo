@@ -1,0 +1,13 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  id: 1
+  campuse_id: 1
+  start_time: "08:00"
+  end_time: "09:30"
+
+two:
+  id: 2
+  campuse_id: 1
+  start_time: "10:00"
+  end_time: "11:30"

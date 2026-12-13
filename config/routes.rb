@@ -98,6 +98,11 @@ Rails.application.routes.draw do
       end
     end
     resources :classrooms, only: [ :index, :create, :update, :destroy ]
+    resources :time_slots, only: [ :index, :create, :update, :destroy ] do
+      collection do
+        post :import
+      end
+    end
     resources :students, only: [ :index, :create, :update, :destroy ] do
       member do
         get :drawer

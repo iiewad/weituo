@@ -1,0 +1,54 @@
+<% content_for :page_title, "时段管理" %>
+<% content_for :page_subtitle, "#{Current.school&.name} · #{Current.campuse&.name} · 维护当前校区的上课时段" %>
+<% content_for :page_actions do %>
+  <%= render "admin/shared/drawer", item: TimeSlot.new, drawer_id: "drawer-time-slot-new",
+        button_name: "新增时段", drawer_width: "120", drawer_content: "admin/time_slots/form" %>
+<% end %>
+
+<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
+  <span class="badge badge-soft badge-primary badge-sm">说明</span>
+  <span>时段按校区维护，切换顶栏校区后分别管理。</span>
+  <span class="text-base-content/30">·</span>
+  <span>结束时间必须晚于开始时间。</span>
+  <span class="text-base-content/30">·</span>
+  <span>同一校区内相同起止时间不能重复。</span>
+</div>
+
+<div class="wt-surface overflow-x-auto">
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th class="w-12">#</th>
+        <th>开始时间</th>
+        <th>结束时间</th>
+        <th class="text-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @time_slots.each.with_index(1) do |time_slot, index| %>
+        <tr class="hover:bg-base-200/40">
+          <td class="text-base-content/40"><%= index %></td>
+          <td class="font-medium"><%= time_slot.start_time.strftime("%H:%M") %></td>
+          <td><%= time_slot.end_time.strftime("%H:%M") %></td>
+          <td>
+            <div class="flex items-center justify-end gap-1">
+              <%= render "admin/shared/drawer", item: time_slot, drawer_id: "drawer-time-slot-#{time_slot.id}",
+                    button_name: "编辑", button_class: "btn btn-xs btn-outline btn-primary",
+                    drawer_width: "120", drawer_content: "admin/time_slots/form" %>
+              <%= button_to admin_time_slot_path(time_slot), method: :delete,
+                    class: "btn btn-xs btn-square btn-ghost text-error",
+                    title: "删除", aria: { label: "删除时段" },
+                    data: { turbo_confirm: "确定删除时段「#{time_slot.start_time.strftime("%H:%M")} – #{time_slot.end_time.strftime("%H:%M")}」吗？" } do %>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+              <% end %>
+            </div>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+
+  <% if @time_slots.empty? %>
+    <div class="p-10 text-center text-sm text-base-content/50">当前校区还没有时段，点右上角「新增时段」添加。</div>
+  <% end %>
+</div>
