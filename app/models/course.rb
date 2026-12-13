@@ -1,13 +1,20 @@
 class Course < ApplicationRecord
   belongs_to :semester_klass, inverse_of: :courses
   belongs_to :classroom, optional: true
+  belongs_to :time_slot, optional: true
   has_many :attendances, dependent: :destroy
 
   validate :classroom_matches_campuse
+  validate :time_slot_matches_campuse
 
   # 未单独指定教室时跟随班级默认教室；班级换教室后自动生效
   def effective_classroom
     classroom || semester_klass.classroom
+  end
+
+  # 未单独指定时段时跟随班级默认时段；班级换时段后自动生效
+  def effective_time_slot
+    time_slot || semester_klass.time_slot
   end
 
   def start!(date = Date.today)
@@ -66,5 +73,12 @@ class Course < ApplicationRecord
       return errors.add(:classroom_id, "教室不存在") if classroom.blank?
 
       errors.add(:classroom_id, "与班级不属于同一校区") if classroom.campuse_id != semester_klass.campuse_id
+    end
+
+    def time_slot_matches_campuse
+      return if time_slot_id.blank? || semester_klass.blank?
+      return errors.add(:time_slot_id, "时段不存在") if time_slot.blank?
+
+      errors.add(:time_slot_id, "与班级不属于同一校区") if time_slot.campuse_id != semester_klass.campuse_id
     end
 end

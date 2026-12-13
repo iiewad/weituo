@@ -102,6 +102,31 @@ class Admin::CoursesController < AdminController
     end
   end
 
+  # 调整单个课次的时段：留空表示跟随班级默认时段
+  def update_time_slot
+    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @course = @sk.courses.find(params[:id])
+    time_slot = params[:time_slot_id].presence && Current.campuse.time_slots.find_by(id: params[:time_slot_id])
+
+    if params[:time_slot_id].present? && time_slot.nil?
+      redirect_to course_page_path, alert: "所选时段不存在或不属于当前校区"
+      return
+    end
+
+    if @course.update(time_slot: time_slot)
+      ahoy.track "调整课次时段", klass_id: @sk.id, course_id: @course.id, seq: @course.seq,
+        time_slot_id: time_slot&.id, channel: analytics_channel
+      notice = if time_slot
+        "第 #{@course.seq} 课时段已改为 #{time_slot.label}"
+      else
+        "第 #{@course.seq} 课已恢复跟随班级默认时段"
+      end
+      redirect_to course_page_path, notice: notice
+    else
+      redirect_to course_page_path, alert: "第 #{@course.seq} 课时段调整失败，#{@course.errors.full_messages.join("；")}"
+    end
+  end
+
   private
   # 开课 / 批量开课 / 改日期后的回跳页；手机端 /m 子类覆盖成手机考勤页
   def course_page_path

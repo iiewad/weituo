@@ -1,11 +1,20 @@
 class TimeSlot < ApplicationRecord
   belongs_to :campuse
+  has_many :semester_klasses, inverse_of: :time_slot
+  has_many :courses, inverse_of: :time_slot
 
   LINE_PATTERN = /\A(\d{1,2})[:：](\d{2})\s*[-–—－~～至到，,]\s*(\d{1,2})[:：](\d{2})\z/
 
   validates :start_time, :end_time, presence: true
   validates :start_time, uniqueness: { scope: [ :campuse_id, :end_time ], message: "在当前校区已存在" }
   validate :end_time_after_start_time
+
+  # 时段被班级默认时段或课次单独设置引用时不允许删除
+  before_destroy :prevent_when_in_use
+
+  def label
+    "#{start_time.strftime("%H:%M")}-#{end_time.strftime("%H:%M")}"
+  end
 
   # 按行导入时段文本（如「7:30-10:00」），返回 [新增数, 跳过数]
   def self.add_by_text(campuse_id, str)
@@ -45,6 +54,13 @@ class TimeSlot < ApplicationRecord
   end
 
   private
+    def prevent_when_in_use
+      return unless semester_klasses.exists? || courses.exists?
+
+      errors.add(:base, "该时段已被班级或课次使用，请先更换时段")
+      throw :abort
+    end
+
     def end_time_after_start_time
       return if start_time.blank? || end_time.blank? || end_time > start_time
 

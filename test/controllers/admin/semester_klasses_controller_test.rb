@@ -2244,6 +2244,48 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='classroom_id'] option", text: "A101"
   end
 
+  test "update saves the default time slot and rejects a time slot from another campus" do
+    sk = semester_klasses(:sk_math_2)
+    attrs = {
+      grade_id: sk.grade_id, teacher_id: sk.teacher_id, genre: sk.genre,
+      seq: sk.seq, times: sk.times
+    }
+
+    patch admin_semester_klass_path(sk), params: { semester_klass: attrs.merge(time_slot_id: time_slots(:one).id) }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal time_slots(:one), sk.reload.time_slot
+
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    foreign = TimeSlot.create!(campuse: other_campuse, start_time: "14:00", end_time: "15:30")
+    patch admin_semester_klass_path(sk), params: { semester_klass: attrs.merge(time_slot_id: foreign.id) }
+
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "班级更新失败", flash[:alert]
+    assert_equal time_slots(:one), sk.reload.time_slot
+  end
+
+  test "class drawers offer the campus time slots" do
+    get drawer_admin_semester_klasses_path(kind: "edit", id: semester_klasses(:sk_math_2).id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[time_slot_id]'] option", text: "08:00-09:30"
+  end
+
+  test "show displays course time slots with the class default and overrides" do
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(time_slot: time_slots(:one))
+    sk.courses.find_by!(seq: 1).update!(time_slot: time_slots(:two))
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "button[data-course-time-slot-current-label='10:00-11:30']", text: /10:00-11:30/
+    assert_select "button[data-course-time-slot-current-label='08:00-09:30']", minimum: 15
+    assert_select "dialog#course-time-slot-modal"
+    assert_select "select[name='time_slot_id'] option", text: "08:00-09:30"
+  end
+
   private
     def create_grade_director(genres: [ "TG" ])
       user = User.create!(name: "年级主任#{User.count}", password: "password")

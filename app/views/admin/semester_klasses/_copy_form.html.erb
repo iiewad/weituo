@@ -101,6 +101,15 @@
       </div>
 
       <div class="sm:col-span-2">
+        <%= f.label :time_slot_id, "默认时段", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+        <%= f.select :time_slot_id,
+              options_from_collection_for_select(@time_slots || [], :id, :label, item.time_slot_id),
+              { include_blank: "未指定（课次可单独设置）" },
+              class: "select select-sm w-full" %>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">课次默认使用该时段；复制后可在班级详情按课次单独调整。</p>
+      </div>
+
+      <div class="sm:col-span-2">
         <%= f.label :times, "课次", class: "mb-1 block text-xs font-medium text-base-content/60" %>
         <%= f.number_field :times, value: item.times, min: 1, class: "input input-sm w-full" %>
       </div>

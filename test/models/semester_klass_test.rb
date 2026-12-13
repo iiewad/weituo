@@ -236,4 +236,30 @@ class SemesterKlassTest < ActiveSupport::TestCase
 
     assert sk.courses.pluck(:classroom_id).all?(&:nil?)
   end
+
+  test "time slot is optional and must belong to the same campus" do
+    sk = semester_klasses(:sk_math_3)
+
+    assert sk.update(time_slot: time_slots(:one))
+    assert_equal time_slots(:one), sk.reload.time_slot
+
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    foreign = TimeSlot.create!(campuse: other_campuse, start_time: "14:00", end_time: "15:30")
+    assert_not sk.update(time_slot: foreign)
+    assert_includes sk.errors[:time_slot_id], "与班级不属于同一校区"
+
+    sk.time_slot_id = 999_999
+    assert_not sk.valid?
+    assert_includes sk.errors[:time_slot_id], "时段不存在"
+
+    assert sk.update(time_slot: nil)
+  end
+
+  test "changing the default time slot does not write course overrides" do
+    sk = semester_klasses(:sk_math_1)
+
+    sk.update!(time_slot: time_slots(:one))
+
+    assert sk.courses.pluck(:time_slot_id).all?(&:nil?)
+  end
 end

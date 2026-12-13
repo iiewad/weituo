@@ -45,8 +45,12 @@ class Admin::TimeSlotsController < AdminController
 
   def destroy
     time_slot = Current.campuse.time_slots.find(params[:id])
-    time_slot.destroy
-    redirect_to admin_time_slots_path, notice: "时段已删除"
+
+    if time_slot.destroy
+      redirect_to admin_time_slots_path, notice: "时段已删除"
+    else
+      redirect_to admin_time_slots_path, alert: "时段删除失败，#{time_slot.errors.full_messages.join("；")}"
+    end
   end
 
   private

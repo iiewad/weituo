@@ -87,6 +87,19 @@ class Admin::TimeSlotsControllerTest < ActionDispatch::IntegrationTest
     assert_match "时段已删除", flash[:notice]
   end
 
+  test "destroy is blocked while the time slot is used" do
+    time_slot = time_slots(:one)
+    semester_klasses(:sk_math_3).update!(time_slot: time_slot)
+
+    assert_no_difference -> { TimeSlot.count } do
+      delete admin_time_slot_path(time_slot)
+    end
+
+    assert_redirected_to admin_time_slots_path
+    assert_match "该时段已被班级或课次使用", flash[:alert]
+    assert TimeSlot.exists?(time_slot.id)
+  end
+
   test "time slots of another campus are not reachable" do
     other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
     foreign = TimeSlot.create!(campuse: other_campuse, start_time: "08:00", end_time: "09:30")

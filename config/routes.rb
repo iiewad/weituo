@@ -45,6 +45,7 @@ Rails.application.routes.draw do
           put :start, to: "courses#start"
           patch :reschedule
           patch :update_classroom
+          patch :update_time_slot
         end
         collection do
           put :start_through, to: "courses#start_through"

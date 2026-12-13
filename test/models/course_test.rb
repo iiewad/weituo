@@ -149,4 +149,35 @@ class CourseTest < ActiveSupport::TestCase
     assert_not course.valid?
     assert_includes course.errors[:classroom_id], "教室不存在"
   end
+
+  test "effective time slot follows the class default until overridden" do
+    sk = semester_klasses(:sk_math_1)
+    course = sk.courses.find_by!(seq: 1)
+    sk.update!(time_slot: time_slots(:one))
+
+    assert_equal time_slots(:one), course.reload.effective_time_slot
+
+    sk.update!(time_slot: time_slots(:two))
+    assert_equal time_slots(:two), course.reload.effective_time_slot
+
+    course.update!(time_slot: time_slots(:one))
+    sk.update!(time_slot: time_slots(:two))
+    assert_equal time_slots(:one), course.reload.effective_time_slot
+
+    course.update!(time_slot: nil)
+    assert_equal time_slots(:two), course.reload.effective_time_slot
+  end
+
+  test "rejects a time slot from another campus or a missing time slot" do
+    course = courses(:sk_1_course_1)
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    foreign = TimeSlot.create!(campuse: other_campuse, start_time: "14:00", end_time: "15:30")
+
+    assert_not course.update(time_slot: foreign)
+    assert_includes course.errors[:time_slot_id], "与班级不属于同一校区"
+
+    course.time_slot_id = 999_999
+    assert_not course.valid?
+    assert_includes course.errors[:time_slot_id], "时段不存在"
+  end
 end

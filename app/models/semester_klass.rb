@@ -4,6 +4,7 @@ class SemesterKlass < ApplicationRecord
   belongs_to :teacher
   belongs_to :semester
   belongs_to :classroom, optional: true
+  belongs_to :time_slot, optional: true
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :grade_director, class_name: "User", optional: true
   # 复制班级时记录来源班级；来源删除后置空，不影响已复制班级
@@ -26,6 +27,7 @@ class SemesterKlass < ApplicationRecord
   validates :phase, inclusion: { in: [ 1, 2 ] }
   validate :campuse_and_semester_match
   validate :classroom_matches_campuse
+  validate :time_slot_matches_campuse
   validate :subject_matches_teacher
   validate :grade_locked_when_students_exist, on: :update
   validate :phase_locked_when_students_exist, on: :update
@@ -158,6 +160,13 @@ class SemesterKlass < ApplicationRecord
       return errors.add(:classroom_id, "教室不存在") if classroom.blank?
 
       errors.add(:classroom_id, "与班级不属于同一校区") if classroom.campuse_id != campuse_id
+    end
+
+    def time_slot_matches_campuse
+      return if time_slot_id.blank?
+      return errors.add(:time_slot_id, "时段不存在") if time_slot.blank?
+
+      errors.add(:time_slot_id, "与班级不属于同一校区") if time_slot.campuse_id != campuse_id
     end
 
     def subject_matches_teacher

@@ -53,4 +53,22 @@ class TimeSlotTest < ActiveSupport::TestCase
     assert_equal [ 1, 3 ], [ created, skipped ]
     assert TimeSlot.exists?(campuse: campuses(:campuse_1), start_time: "13:00", end_time: "14:00")
   end
+
+  test "cannot be destroyed while used as a class default" do
+    time_slot = time_slots(:one)
+    semester_klasses(:sk_math_3).update!(time_slot: time_slot)
+
+    assert_not time_slot.destroy
+    assert_includes time_slot.errors.full_messages, "该时段已被班级或课次使用，请先更换时段"
+    assert TimeSlot.exists?(time_slot.id)
+  end
+
+  test "cannot be destroyed while used as a course override" do
+    time_slot = time_slots(:two)
+    courses(:sk_1_course_1).update!(time_slot: time_slot)
+
+    assert_not time_slot.destroy
+    assert_includes time_slot.errors.full_messages, "该时段已被班级或课次使用，请先更换时段"
+    assert TimeSlot.exists?(time_slot.id)
+  end
 end
