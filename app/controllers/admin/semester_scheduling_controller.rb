@@ -279,6 +279,7 @@ class Admin::SemesterSchedulingController < AdminController
       selected_copy_ids = selected_copy_source_ids
       @selected_copy_ids = selected_copy_ids
       @selected_copy_rows = selected_copy_ids.filter_map { |id| @pool_by_source_id[id] }
+      @copy_select_all_qualified = truthy_param?(params[:select_all_qualified])
       @copy_submitted = params[:copy_submitted].present?
     end
 
@@ -334,7 +335,7 @@ class Admin::SemesterSchedulingController < AdminController
       source_ids = @show_qualified_pending ? @all_source_pool_ids : @unqualified_source_ids
       source_klasses = @source_klasses.select { |klass| source_ids.include?(klass.id) }
 
-      @copied_placement_klasses = placement_service.available_copied_klasses
+      @copied_placement_klasses = placement_service.selectable_copied_klasses
       pending = placement_service.pending_reservations_for(source_klasses).order(:id).to_a
       @placement_groups = pending.group_by(&:group_key_string).map do |key, group|
         sample = group.first

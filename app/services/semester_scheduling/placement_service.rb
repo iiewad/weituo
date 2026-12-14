@@ -151,6 +151,11 @@ module SemesterScheduling
       end
     end
 
+    # 可供当前用户选择的复制班：在可见复制班基础上再按班型授权过滤
+    def selectable_copied_klasses
+      available_copied_klasses.select { |klass| @access.klass_genre_allowed?(klass.genre) }
+    end
+
     def pending_reservations_for(source_klasses)
       source_ids = Array(source_klasses).map(&:id)
       return Reservation.none if source_ids.empty?
@@ -251,7 +256,7 @@ module SemesterScheduling
       end
 
       prepare_conflict_context
-      copied_klasses = available_copied_klasses
+      copied_klasses = selectable_copied_klasses
       copied_first_course_ids = Course.where(
         semester_klass_id: copied_klasses.map(&:id), seq: 1
       ).pluck(:semester_klass_id).to_set
@@ -353,6 +358,7 @@ module SemesterScheduling
         @time_slots_by_id = @campuse.time_slots.index_by(&:id)
         @grades_by_id = @campuse.grades.index_by(&:id)
         @teachers_by_id = @campuse.teachers.active.includes(:subject).index_by(&:id)
+        @next_virtual_klass_id = -1
       end
 
       def build_group(plan, key, group, raw, suggestion, copied_first_course_ids, virtual_enrollments, planned_new)
@@ -375,6 +381,12 @@ module SemesterScheduling
         klass = klass_id ? available_copied_klasses.find { |candidate| candidate.id == klass_id.to_i } : nil
         if klass.blank? || klass.grade_id != sample.grade_id || klass.subject_id != sample.subject_id
           reason = "所选目标班不符合条件（须为本学期复制来的同年级同科目班级）"
+          plan.rejected_groups << { key: key, label: label, reason: reason, hard: true }
+          plan.hard_errors << "分组「#{label}」#{reason}"
+          return
+        end
+        unless @access.klass_genre_allowed?(klass.genre)
+          reason = "无权操作该班型的班级"
           plan.rejected_groups << { key: key, label: label, reason: reason, hard: true }
           plan.hard_errors << "分组「#{label}」#{reason}"
           return
@@ -425,7 +437,9 @@ module SemesterScheduling
           created_by: @user,
           grade_director: GradeDirectorClassOwnership.owner_for(@campuse.id, grade.id, genre)
         )
-        candidate.id = -1
+        # 同一批多个新建候选必须拥有互不相同的临时 id，否则 ConflictChecker 会把同批候选误判为自身而跳过互检
+        candidate.id = @next_virtual_klass_id
+        @next_virtual_klass_id -= 1
         unless candidate.valid?
           reject_group(plan, key, label, candidate.errors.full_messages.join("；"))
           return

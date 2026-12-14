@@ -642,4 +642,208 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     assert_equal grades(:grade_7), created.grade
     assert_equal created.id, r_allowed.reload.semester_klass_id
   end
+
+  test "same-batch new classes mutually detect teacher and classroom conflicts and require override" do
+    source_a = create_klass(seq: 120, genre: "JY", times: 2)
+    source_b = create_klass(seq: 121, genre: "JY", grade: grades(:grade_8), times: 2)
+    reservation_a = create_reservation(students(:student_7_1), source_klass: source_a)
+    reservation_b = create_reservation(students(:student_8_1), source_klass: source_b)
+    shared_fields = new_fields(
+      classroom_id: classrooms(:one).id.to_s, time_slot_id: time_slots(:one).id.to_s,
+      day_type: "saturday"
+    )
+    fields = {
+      reservation_a.group_key_string => shared_fields,
+      reservation_b.group_key_string => shared_fields.merge(grade_id: grades(:grade_8).id.to_s)
+    }
+
+    plan = @service.build_plan(
+      reservation_ids: [ reservation_a.id, reservation_b.id ], groups: fields
+    )
+    assert plan.blocking?
+    assert_equal 2, plan.class_conflicts.size
+    assert_equal %w[classroom teacher], plan.class_conflicts.map(&:type).sort
+    assert plan.class_conflicts.all? { |conflict| conflict.klass_id == -1 }
+    assert plan.class_conflicts.all? { |conflict| conflict.candidate_klass_id == -2 }
+    assert_includes plan.blocking_reasons.join, "已知晓，仍然保存"
+    assert_no_difference "SemesterKlass.count" do
+      assert_raises SemesterScheduling::PlacementService::BlockedError do
+        @service.execute(plan)
+      end
+    end
+    assert_nil reservation_a.reload.semester_klass_id
+    assert_nil reservation_b.reload.semester_klass_id
+
+    override_plan = @service.build_plan(
+      reservation_ids: [ reservation_a.id, reservation_b.id ], groups: fields, override_conflicts: true
+    )
+    assert_not override_plan.blocking?
+    result = nil
+    assert_difference "SemesterKlass.count", 2 do
+      result = @service.execute(override_plan)
+    end
+    assert_equal 2, result.placed_count
+    assert_equal 2, result.override_conflicts.size
+    assert_equal %w[classroom teacher], result.override_conflicts.map { |detail| detail[:type] }.sort
+    assert result.override_conflicts.all? { |detail| detail[:klass_id] == -1 }
+    assert result.override_conflicts.all? { |detail| detail[:candidate_klass_id] == -2 }
+    assert result.override_conflicts.all? { |detail| detail[:detail].present? }
+    assert_equal 2, result.targets.count { |target| target[:type] == "new" }
+    assert_equal reservation_a.id, result.targets.find { |target| target[:reservation_ids].include?(reservation_a.id) }[:reservation_ids].first
+    assert_equal result.targets.find { |target| target[:reservation_ids].include?(reservation_a.id) }[:klass_id],
+      reservation_a.reload.semester_klass_id
+    assert_equal result.targets.find { |target| target[:reservation_ids].include?(reservation_b.id) }[:klass_id],
+      reservation_b.reload.semester_klass_id
+  end
+
+  test "same-batch new classes detect teacher-only conflicts independently" do
+    source_a = create_klass(seq: 130, genre: "JY", times: 2)
+    source_b = create_klass(seq: 131, genre: "JY", grade: grades(:grade_8), times: 2)
+    reservation_a = create_reservation(students(:student_7_1), source_klass: source_a)
+    reservation_b = create_reservation(students(:student_8_1), source_klass: source_b)
+    fields = {
+      reservation_a.group_key_string => new_fields(
+        classroom_id: classrooms(:one).id.to_s, time_slot_id: time_slots(:one).id.to_s,
+        day_type: "saturday"
+      ),
+      reservation_b.group_key_string => new_fields(
+        grade_id: grades(:grade_8).id.to_s,
+        classroom_id: classrooms(:two).id.to_s, time_slot_id: time_slots(:one).id.to_s,
+        day_type: "saturday"
+      )
+    }
+
+    plan = @service.build_plan(
+      reservation_ids: [ reservation_a.id, reservation_b.id ], groups: fields
+    )
+    assert plan.blocking?
+    assert_equal 1, plan.class_conflicts.size
+    conflict = plan.class_conflicts.first
+    assert_equal "teacher", conflict.type
+    assert_equal -1, conflict.klass_id
+    assert_equal -2, conflict.candidate_klass_id
+    assert_includes plan.blocking_reasons.join, "存在 1 条教师 / 教室冲突"
+  end
+
+  test "same-batch new classes detect classroom-only conflicts independently" do
+    teacher_two = teachers(:math_teacher_2)
+    source_a = create_klass(seq: 140, genre: "JY", times: 2)
+    source_b = create_klass(seq: 141, genre: "JY", grade: grades(:grade_8), teacher: teacher_two, times: 2)
+    reservation_a = create_reservation(students(:student_7_1), source_klass: source_a)
+    reservation_b = create_reservation(students(:student_8_1), source_klass: source_b)
+    fields = {
+      reservation_a.group_key_string => new_fields(
+        classroom_id: classrooms(:one).id.to_s, time_slot_id: time_slots(:one).id.to_s,
+        day_type: "saturday"
+      ),
+      reservation_b.group_key_string => new_fields(
+        grade_id: grades(:grade_8).id.to_s, teacher_id: teacher_two.id.to_s,
+        classroom_id: classrooms(:one).id.to_s, time_slot_id: time_slots(:one).id.to_s,
+        day_type: "saturday"
+      )
+    }
+
+    plan = @service.build_plan(
+      reservation_ids: [ reservation_a.id, reservation_b.id ], groups: fields
+    )
+    assert plan.blocking?
+    assert_equal 1, plan.class_conflicts.size
+    conflict = plan.class_conflicts.first
+    assert_equal "classroom", conflict.type
+    assert_equal -1, conflict.klass_id
+    assert_equal -2, conflict.candidate_klass_id
+    assert_includes plan.blocking_reasons.join, "存在 1 条教师 / 教室冲突"
+  end
+
+  test "mixed new and copied classes report conflicts with both existing and same-batch candidates" do
+    teacher_two = teachers(:math_teacher_2)
+    copied = create_klass(
+      seq: 40, genre: "JY", semester: @target_semester,
+      classroom: classrooms(:one), time_slot: time_slots(:one), day_type: "saturday",
+      source_semester_klass: semester_klasses(:sk_math_1)
+    )
+    source_a = create_klass(seq: 150, genre: "JY", times: 2)
+    source_b = create_klass(seq: 151, genre: "JY", grade: grades(:grade_8), teacher: teacher_two, times: 2)
+    reservation_a = create_reservation(students(:student_7_1), source_klass: source_a)
+    reservation_b = create_reservation(students(:student_8_1), source_klass: source_b)
+    fields = {
+      reservation_a.group_key_string => new_fields(
+        classroom_id: classrooms(:one).id.to_s, time_slot_id: time_slots(:one).id.to_s,
+        day_type: "saturday"
+      ),
+      reservation_b.group_key_string => new_fields(
+        grade_id: grades(:grade_8).id.to_s, teacher_id: teacher_two.id.to_s,
+        classroom_id: classrooms(:one).id.to_s, time_slot_id: time_slots(:one).id.to_s,
+        day_type: "saturday"
+      )
+    }
+
+    plan = @service.build_plan(
+      reservation_ids: [ reservation_a.id, reservation_b.id ], groups: fields
+    )
+    assert plan.blocking?
+    assert_equal 4, plan.class_conflicts.size
+    copied_conflicts = plan.class_conflicts.select { |conflict| conflict.klass_id == copied.id }
+    same_batch_conflicts = plan.class_conflicts.select { |conflict| conflict.klass_id == -1 }
+    assert_equal 3, copied_conflicts.size
+    assert_equal 1, same_batch_conflicts.size
+    assert_equal [ "classroom" ], same_batch_conflicts.map(&:type)
+    assert_equal -1, same_batch_conflicts.first.klass_id
+    assert_equal -2, same_batch_conflicts.first.candidate_klass_id
+    assert_equal %w[classroom classroom teacher], copied_conflicts.map(&:type).sort
+
+    override_plan = @service.build_plan(
+      reservation_ids: [ reservation_a.id, reservation_b.id ], groups: fields, override_conflicts: true
+    )
+    assert_not override_plan.blocking?
+    result = nil
+    assert_difference "SemesterKlass.count", 2 do
+      result = @service.execute(override_plan)
+    end
+    assert_equal 2, result.placed_count
+    assert_equal 4, result.override_conflicts.size
+    assert result.override_conflicts.any? { |detail| detail[:klass_id] == copied.id && detail[:type] == "teacher" }
+    assert result.override_conflicts.any? { |detail| detail[:klass_id] == copied.id && detail[:type] == "classroom" }
+    assert result.override_conflicts.any? { |detail| detail[:klass_id] == -1 && detail[:type] == "classroom" }
+  end
+
+  test "grade director copied placement filters selectable copied classes and rejects unauthorized genre by server" do
+    director = User.create!(name: "合成复制权限主任", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: @campuse, school: schools(:school_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    director_access = AdminAccess.new(user: director, campuse: @campuse, semester: @target_semester)
+    director_service = SemesterScheduling::PlacementService.new(
+      campuse: @campuse, user: director, access: director_access,
+      target_semester: @target_semester, source_semester: @source_semester
+    )
+    source_tg = create_klass(seq: 160, genre: "TG", times: 2)
+    copied_tg = create_klass(
+      seq: 40, genre: "TG", semester: @target_semester, teacher: teachers(:math_teacher_2),
+      source_semester_klass: semester_klasses(:sk_math_1)
+    )
+    copied_jy = create_klass(
+      seq: 41, genre: "JY", semester: @target_semester,
+      source_semester_klass: semester_klasses(:sk_math_1)
+    )
+    reservation = create_reservation(students(:student_7_4), source_klass: source_tg)
+
+    assert_includes director_service.available_copied_klasses.map(&:id), copied_jy.id
+    selectable_ids = director_service.selectable_copied_klasses.map(&:id)
+    assert_includes selectable_ids, copied_tg.id
+    refute_includes selectable_ids, copied_jy.id
+
+    forged_plan = director_service.build_plan(
+      reservation_ids: [ reservation.id ],
+      groups: { reservation.group_key_string => { target_type: "copied", klass_id: copied_jy.id } }
+    )
+    assert forged_plan.blocking?
+    assert_includes forged_plan.hard_errors.join, "无权操作该班型的班级"
+    assert_empty forged_plan.groups
+
+    suggestion_plan = director_service.build_plan(reservation_ids: [ reservation.id ])
+    assert_not suggestion_plan.blocking?
+    assert_equal copied_tg.id, suggestion_plan.groups.first[:copied_klass].id
+  end
 end

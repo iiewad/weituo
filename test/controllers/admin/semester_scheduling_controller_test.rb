@@ -247,6 +247,101 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, SemesterKlass.where(semester_id: @current.id).where.not(id: [ @target_math.id, @target_math_2.id ]).count
   end
 
+  test "copy step form carries manually selected source ids and temporary threshold through preview and batch confirm" do
+    KlassStudent.create!(student: students(:student_7_2), semester_klass: @source_eng, status: "in")
+    create_reservation(student: students(:student_7_1), source_klass: @source_math)
+    create_reservation(student: students(:student_7_2), subject: @eng, source_klass: @source_eng)
+
+    get admin_semester_scheduling_path,
+      params: { step: "copy", copy_source_ids: [ @source_math.id ], threshold: 60 }
+    assert_response :success
+    assert_select "form[data-copy-form] input[name='source_klass_ids[]'][value='#{@source_math.id}']", count: 1
+    assert_select "form[data-copy-form] input[name='source_klass_ids[]'][value='#{@source_eng.id}']", count: 0
+    assert_select "form[data-copy-form] input[name='select_all_qualified']", count: 0
+    assert_select "form[data-copy-form] input[name='threshold'][value='60']", count: 1
+    assert_match "阈值临时值：≥ 60%", response.body
+    assert_no_match @source_eng.name, response.body
+
+    post preview_copy_admin_semester_scheduling_path, params: hidden_form_params("form[data-copy-form]")
+    assert_response :success
+    assert_select "[data-preview-item='create']", count: 1
+    assert_select "[data-preview-item='create'][data-source-id='#{@source_math.id}']"
+    assert_match "预留率 ≥ 60%", response.body
+    assert_match "本次临时调整，不写回", response.body
+
+    confirm_params = hidden_form_params("form[action='#{batch_copy_admin_semester_scheduling_path}']")
+    assert_equal [ @source_math.id.to_s ], Array(confirm_params["source_klass_ids"]).map(&:to_s)
+    before_count = SemesterKlass.where(semester_id: @current.id).count
+    post batch_copy_admin_semester_scheduling_path, params: confirm_params
+    assert_redirected_to admin_semester_scheduling_path
+    assert_equal before_count + 1, SemesterKlass.where(semester_id: @current.id).count
+    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    assert_equal @source_math.id, created.source_semester_klass_id
+    assert_equal @math.id, created.subject_id
+    assert_equal 50, @campuse.reload.reserve_rate_threshold
+    props = Ahoy::Event.where(name: "批量复制班级").last.properties.with_indifferent_access
+    assert_equal [ @source_math.id ], props[:source_klass_ids]
+  end
+
+  test "copy step select all form carries qualified selection through preview and batch confirm" do
+    KlassStudent.create!(student: students(:student_7_2), semester_klass: @source_eng, status: "in")
+    create_reservation(student: students(:student_7_1), source_klass: @source_math)
+    create_reservation(student: students(:student_7_2), subject: @eng, source_klass: @source_eng)
+
+    get admin_semester_scheduling_path,
+      params: { step: "copy", select_all_qualified: 1, threshold: 60 }
+    assert_response :success
+    assert_select "form[data-copy-form] input[name='select_all_qualified'][value='1']", count: 1
+    assert_select "form[data-copy-form] input[name='source_klass_ids[]']", count: 2
+    [ @source_math, @source_eng ].each do |klass|
+      assert_select "form[data-copy-form] input[name='source_klass_ids[]'][value='#{klass.id}']", count: 1
+    end
+    assert_select "form[data-copy-form] input[name='threshold'][value='60']", count: 1
+
+    post preview_copy_admin_semester_scheduling_path, params: hidden_form_params("form[data-copy-form]")
+    assert_response :success
+    assert_select "[data-preview-item='create']", count: 2
+    assert_select "[data-preview-item='create'][data-source-id='#{@source_math.id}']"
+    assert_select "[data-preview-item='create'][data-source-id='#{@source_eng.id}']"
+
+    confirm_params = hidden_form_params("form[action='#{batch_copy_admin_semester_scheduling_path}']")
+    before_count = SemesterKlass.where(semester_id: @current.id).count
+    post batch_copy_admin_semester_scheduling_path, params: confirm_params
+    assert_redirected_to admin_semester_scheduling_path
+    assert_equal before_count + 2, SemesterKlass.where(semester_id: @current.id).count
+    created_source_ids = SemesterKlass.where(semester_id: @current.id)
+      .where.not(source_semester_klass_id: nil).pluck(:source_semester_klass_id).sort
+    assert_equal [ @source_math.id, @source_eng.id ].sort, created_source_ids
+    props = Ahoy::Event.where(name: "批量复制班级").last.properties.with_indifferent_access
+    assert_equal [ @source_math.id, @source_eng.id ].sort, props[:source_klass_ids].sort
+  end
+
+  test "copy step form supports incremental recopy through preview and confirm" do
+    create_reservation(student: students(:student_7_1), source_klass: @source_math)
+    post batch_copy_admin_semester_scheduling_path, params: { source_klass_ids: [ @source_math.id ] }
+    assert_redirected_to admin_semester_scheduling_path
+    copied = SemesterKlass.find_by!(semester: @current, source_semester_klass_id: @source_math.id)
+    assert KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: students(:student_7_1).id)
+
+    create_reservation(student: students(:student_7_2), source_klass: @source_math)
+    get admin_semester_scheduling_path, params: { step: "copy", copy_source_ids: [ @source_math.id ] }
+    assert_response :success
+    assert_select "form[data-copy-form] input[name='source_klass_ids[]'][value='#{@source_math.id}']", count: 1
+    assert_match "增量补充新预留学员", response.body
+
+    post preview_copy_admin_semester_scheduling_path, params: hidden_form_params("form[data-copy-form]")
+    assert_response :success
+    assert_select "[data-preview-item='incremental'][data-source-id='#{@source_math.id}']"
+    assert_equal 1, SemesterKlass.where(semester_id: @current.id, source_semester_klass_id: @source_math.id).count
+
+    confirm_params = hidden_form_params("form[action='#{batch_copy_admin_semester_scheduling_path}']")
+    assert_difference -> { KlassStudent.active.where(semester_klass_id: copied.id, status: "in").count }, 1 do
+      post batch_copy_admin_semester_scheduling_path, params: confirm_params
+    end
+    assert_redirected_to admin_semester_scheduling_path
+    assert_equal copied.id, Reservation.find_by!(student: students(:student_7_2), semester: @current, subject: @math).semester_klass_id
+  end
+
   test "zero active source class is rejected from copy without creating empty class" do
     assert_no_difference -> { SemesterKlass.count } do
       post preview_copy_admin_semester_scheduling_path,
@@ -1253,6 +1348,121 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_equal created.id, allowed_reservation.reload.semester_klass_id
   end
 
+  test "same-batch new placement classes mutually conflict, block by default and record ahoy details on override" do
+    source_a = create_klass(
+      semester: @previous, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      seq: 110, genre: "JY", phase: 1, times: 2
+    )
+    source_b = create_klass(
+      semester: @previous, grade: @grade8, subject: @math, teacher: @teacher_math1,
+      seq: 111, genre: "JY", phase: 1, times: 2
+    )
+    reservation_a = create_reservation(student: students(:student_7_1), source_klass: source_a)
+    reservation_b = create_reservation(
+      student: students(:student_8_1), grade: @grade8, source_klass: source_b
+    )
+    group_fields = lambda do |grade|
+      {
+        target_type: "new", grade_id: grade.id, genre: "JY", phase: "1", times: "2",
+        teacher_id: @teacher_math1.id, classroom_id: @classroom1.id,
+        time_slot_id: @slot1.id, day_type: "saturday"
+      }
+    end
+    preview_params = {
+      reservation_ids: [ reservation_a.id, reservation_b.id ],
+      groups: {
+        reservation_a.group_key_string => group_fields.call(@grade7),
+        reservation_b.group_key_string => group_fields.call(@grade8)
+      }
+    }
+
+    post preview_placement_admin_semester_scheduling_path, params: preview_params
+    assert_response :success
+    assert_match "新建班教师 / 教室冲突（班级级）", response.body
+    assert_match "已知晓，仍然保存", response.body
+    assert_select "input[name='override_conflicts']", count: 1
+    assert_match "存在 2 条教师 / 教室冲突", flash[:alert].to_s
+    assert_not SemesterKlass.exists?(semester: @current, grade: @grade7, subject: @math, genre: "JY")
+    assert_not SemesterKlass.exists?(semester: @current, grade: @grade8, subject: @math, genre: "JY")
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post batch_placement_admin_semester_scheduling_path, params: preview_params
+    end
+    assert_response :unprocessable_entity
+    assert_nil reservation_a.reload.semester_klass_id
+    assert_nil reservation_b.reload.semester_klass_id
+
+    override_params = preview_params.merge(override_conflicts: "1")
+    assert_difference -> { SemesterKlass.count }, 2 do
+      assert_difference -> { Ahoy::Event.where(name: "安置预留学员").count }, 1 do
+        post batch_placement_admin_semester_scheduling_path, params: override_params
+      end
+    end
+    assert_redirected_to admin_semester_scheduling_path
+    assert_match "已确认覆盖 2 条教师/教室冲突", flash[:notice].to_s
+    created_a = SemesterKlass.find_by!(semester: @current, grade: @grade7, subject: @math, genre: "JY", source_semester_klass_id: nil)
+    created_b = SemesterKlass.find_by!(semester: @current, grade: @grade8, subject: @math, genre: "JY", source_semester_klass_id: nil)
+    [ created_a, created_b ].each do |created|
+      assert_equal @teacher_math1.id, created.teacher_id
+      assert_equal @classroom1.id, created.classroom_id
+      assert_equal @slot1.id, created.time_slot_id
+      assert_equal "saturday", created.day_type
+    end
+    assert_equal created_a.id, reservation_a.reload.semester_klass_id
+    assert_equal created_b.id, reservation_b.reload.semester_klass_id
+    props = Ahoy::Event.where(name: "安置预留学员").last.properties.with_indifferent_access
+    assert_equal 2, props[:placed_count]
+    assert_equal 0, props[:conflict_count]
+    assert_equal 2, props[:override_conflicts].size
+    details = props[:override_conflicts].map { |detail| detail.with_indifferent_access }
+    assert_equal %w[classroom teacher], details.map { |detail| detail[:type] }.sort
+    assert details.all? { |detail| detail[:klass_name].present? && detail[:candidate_klass_name].present? }
+    assert details.all? { |detail| detail[:candidate_klass_id].to_i < 0 }
+    assert details.all? { |detail| detail[:klass_id].to_i < 0 }
+    assert_not_equal details[0][:klass_id], details[0][:candidate_klass_id]
+  end
+
+  test "grade director copied placement dropdown hides unauthorized genre options and server hard blocks forged copied choice" do
+    director = create_grade_director
+    reservation = create_reservation(student: students(:student_7_2), source_klass: @source_math)
+    allowed_copied = create_klass(
+      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      seq: 5, genre: "TG", phase: 1, times: 2, classroom: @classroom1,
+      time_slot: @slot1, day_type: "saturday", source_semester_klass: @source_math
+    )
+    unauthorized_copied = create_klass(
+      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      seq: 6, genre: "JY", phase: 1, times: 2, classroom: @classroom2,
+      time_slot: @slot2, day_type: "sunday", source_semester_klass: @source_math
+    )
+    sign_in_as director
+    key = reservation.group_key_string
+
+    get admin_semester_scheduling_path, params: { step: "placement" }
+    assert_response :success
+    assert_select "select[name='groups[#{key}][klass_id]'] option[value='#{allowed_copied.id}']", count: 1
+    assert_select "select[name='groups[#{key}][klass_id]'] option[value='#{unauthorized_copied.id}']", count: 0
+    assert_no_match unauthorized_copied.name, response.body
+    assert_match @teacher_math2.name, response.body
+
+    forged_params = {
+      reservation_ids: [ reservation.id ],
+      groups: { key => { target_type: "copied", klass_id: unauthorized_copied.id } }
+    }
+    assert_no_difference -> { SemesterKlass.count } do
+      post preview_placement_admin_semester_scheduling_path, params: forged_params
+    end
+    assert_response :success
+    assert_match "无权操作该班型的班级", response.body
+    assert_nil reservation.reload.semester_klass_id
+
+    assert_no_difference [ "SemesterKlass.count", "KlassStudent.count" ] do
+      post batch_placement_admin_semester_scheduling_path, params: forged_params
+    end
+    assert_response :unprocessable_entity
+    assert_nil reservation.reload.semester_klass_id
+  end
+
   test "placement rejects cross campus and cross semester reservation ids with not found" do
     other_campus = Campuse.create!(school: @school, name: "合成安置外校区", score_entry_pin: "7654")
     students(:student_7_4).update_columns(campuse_id: other_campus.id)
@@ -1329,6 +1539,16 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
         source_semester: source_klass.semester, source_semester_klass: source_klass,
         genre: genre, paid: paid, semester_klass: semester_klass, teacher: teacher
       )
+    end
+
+    def hidden_form_params(selector)
+      fields = css_select("#{selector} input[type='hidden']").filter_map do |input|
+        name = input["name"]
+        next if name.blank?
+        [ name, input["value"].to_s ]
+      end
+      query = fields.map { |name, value| "#{Rack::Utils.escape(name)}=#{Rack::Utils.escape(value)}" }.join("&")
+      Rack::Utils.parse_nested_query(query)
     end
 
     def create_grade_director
