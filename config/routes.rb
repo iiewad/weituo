@@ -167,6 +167,16 @@ Rails.application.routes.draw do
     resources :semesters, only: [ :index, :create, :update, :destroy ]
     # 校历：每个学期一张上课日期表，?semester_id= 切换；可提前维护未来学期
     resource :semester_calendar, only: [ :show, :update ]
+    # 学期交替排课工作台：固定「当前学期 ← 上一学期」，只写当前学期
+    resource :semester_scheduling, only: [ :show ], controller: "semester_scheduling" do
+      post :preview_copy
+      post :batch_copy
+      post :preview_reschedule
+      post :batch_reschedule
+      post :preview_placement
+      post :batch_placement
+      patch :update_threshold
+    end
     get "semester_setup", to: "semester_setup#show", as: :semester_setup
     post "semester_setup/create_semester", to: "semester_setup#create_semester", as: :semester_setup_create_semester
     put "semester_setup/sync", to: "semester_setup#sync", as: :semester_setup_sync

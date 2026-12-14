@@ -193,7 +193,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     # 已复制过的班级不再新建：班级信息锁定，只把新预留、尚未入班的学员补进已复制的班级
-    if source && (copied_klass = SemesterKlass.find_by(source_semester_klass_id: source.id, semester_id: target_semester.id))
+    if source && (copied_klass = SemesterScheduling::CopyService.copied_klass_for(source.id, target_semester, campuse: Current.campuse))
       add_new_reserved_students(source, copied_klass, target_semester)
       return
     end
@@ -219,22 +219,11 @@ class Admin::SemesterKlassesController < AdminController
     )
 
     if @sk.save
-      reservations = copy_roster_reservations(source, target_semester).index_by(&:student_id)
-      same_subject_names = []
-      conflict_labels = []
-      Student.where(id: reservations.keys, campuse_id: @sk.campuse_id, grade_id: @sk.grade_id).find_each do |student|
-        conflict_names = ScheduleConflict.conflicting_klass_names(student, @sk)
-        if conflict_names.any?
-          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-          next
-        end
-
-        conflict = student.enrolled_in_same_subject?(@sk)
-        next unless student.join_klass(@sk, course_seq: 1)
-
-        same_subject_names << student.identity_label if conflict
-        mark_reservation_generated(reservations[student.id], @sk)
-      end
+      outcome = SemesterScheduling::CopyService.enroll_roster(
+        @sk, SemesterScheduling::CopyService.roster_reservations(source, target_semester, student_scope: copy_student_scope)
+      )
+      same_subject_names = outcome[:same_subject_names]
+      conflict_labels = outcome[:conflict_labels]
       same_subject_notice = same_subject_names.any? ? "，其中 #{same_subject_names.join("、")} 已在同学期同科目其他班，请确认" : ""
       conflict_notice = conflict_labels.any? ? "，#{conflict_labels.size} 人因时段冲突未加入：#{conflict_labels.join("、")}" : ""
       ahoy.track "复制班级", klass_id: @sk.id, target_semester_id: target_semester.id,
@@ -859,26 +848,12 @@ class Admin::SemesterKlassesController < AdminController
 
   # 已复制过的班级：只把新预留、尚未入班的学员补充到已复制的班级
   def add_new_reserved_students(source, copied_klass, target_semester)
-    reservations = copy_roster_reservations(source, target_semester).index_by(&:student_id)
-    enrolled_ids = copied_klass.klass_students.pluck(:student_id)
-    added = 0
-    conflict_labels = []
-    Student.where(id: reservations.keys - enrolled_ids, campuse_id: copied_klass.campuse_id, grade_id: copied_klass.grade_id).find_each do |student|
-      conflict_names = ScheduleConflict.conflicting_klass_names(student, copied_klass)
-      if conflict_names.any?
-        conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-        next
-      end
-
-      next unless student.join_klass(copied_klass, course_seq: 1)
-
-      added += 1
-    end
-    # 已进入复制班级的预留回填指向该班，预留表不再显示待分班
-    enrolled_ids = copied_klass.klass_students.pluck(:student_id).to_set
-    reservations.each_value do |reservation|
-      mark_reservation_generated(reservation, copied_klass) if enrolled_ids.include?(reservation.student_id)
-    end
+    outcome = SemesterScheduling::CopyService.add_new_reserved_students(
+      source: source, copied_klass: copied_klass, target_semester: target_semester,
+      student_scope: copy_student_scope
+    )
+    added = outcome[:added]
+    conflict_labels = outcome[:conflict_labels]
     ahoy.track "补充预留学员", klass_id: copied_klass.id, source_klass_id: source.id,
       target_semester_id: target_semester.id, added: added, channel: analytics_channel
     notice = "本班已复制，班级信息不可再修改；已补充 #{added} 名新预留学员到 #{copied_klass.name}"
@@ -888,24 +863,23 @@ class Admin::SemesterKlassesController < AdminController
 
   # 复制的学员名单只来自本班在目标学期的预留；没有预留就不提供复制
   def copy_source_reserved?(source, target_semester)
-    source.present? && target_semester.present? &&
-      Reservation.where(semester_id: target_semester.id, source_semester_klass_id: source.id).exists?
+    SemesterScheduling::CopyService.source_reserved?(source, target_semester)
   end
 
   # 复制的学员名单只有两种口径：全部登记预留 / 仅预留已缴费
   def copy_roster_reservations(source, target_semester)
-    return Reservation.none if source.blank?
+    SemesterScheduling::CopyService.roster_reservations(
+      source, target_semester, student_scope: copy_student_scope
+    )
+  end
 
-    scope = Reservation.where(semester_id: target_semester.id, source_semester_klass_id: source.id)
-    scope = scope.where(paid: true) if params[:student_scope] == "paid"
-    scope
+  def copy_student_scope
+    params[:student_scope] == "paid" ? "paid" : "all"
   end
 
   # 复制进班后把对应的待分班预留指向复制出的班级，避免预留表里仍显示待分班、被再次分班
   def mark_reservation_generated(reservation, klass)
-    return if reservation.blank? || reservation.generated?
-
-    reservation.update!(semester_klass_id: klass.id, teacher: klass.teacher)
+    SemesterScheduling::CopyService.mark_reservation_generated(reservation, klass)
   end
 
   # 目标学期只能选当前学期及其之后的学期；默认当前学期

@@ -1,0 +1,182 @@
+<% plan = @copy_preview %>
+<% threshold_param = @threshold_temporary ? @threshold : nil %>
+<%
+  create_items = plan.items.select { |item| item[:action] == :create }
+  incremental_items = plan.items.select { |item| item[:action] == :incremental }
+  skipped_rejected = plan.skippable_rejected
+  override_only_blocking = plan.hard_errors.empty? && plan.items.any? && plan.class_conflicts.any? && !plan.override_accepted?
+%>
+<div class="mt-4 space-y-4" data-copy-preview>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <span class="badge badge-soft badge-info">预览（尚未写入）</span>
+      <span class="badge badge-ghost">来源班 <%= plan.selected_source_ids.size %></span>
+      <span class="badge badge-ghost">新建班 <%= create_items.size %></span>
+      <span class="badge badge-ghost">增量补充 <%= incremental_items.size %></span>
+      <span class="badge badge-ghost">业务跳过 / 拒绝 <%= plan.rejected.size %></span>
+      <span class="badge badge-ghost">教师 / 教室冲突 <%= plan.class_conflicts.size %></span>
+      <% if plan.override_accepted? %>
+        <span class="badge badge-soft badge-warning">已勾选已知晓覆盖</span>
+      <% end %>
+      <span class="badge badge-ghost">学员范围：<%= plan.student_scope == "paid" ? "仅已缴" : "全部预留" %></span>
+    </div>
+    <%= link_to "返回修改",
+          admin_semester_scheduling_path({ step: "copy", copy_source_ids: @copy_submission[:source_ids], threshold: threshold_param }.compact),
+          class: "btn btn-sm btn-ghost" %>
+  </div>
+
+  <% if plan.blocking? %>
+    <div class="rounded-box border border-error/30 bg-error/5 p-3 text-xs text-error">
+      <p class="font-medium">当前预览无法执行，请调整后重新预览：</p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5">
+        <% (plan.blocking_reasons.presence || [ "请先选择要复制的班级" ]).each do |reason| %>
+          <li><%= reason %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <% if plan.hard_errors.any? %>
+    <div class="rounded-box border border-error/30 p-3 text-xs">
+      <p class="font-medium text-error">硬性阻断项（整批不执行）</p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5 text-base-content/70">
+        <% plan.hard_errors.each do |error| %>
+          <li><%= error %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <div class="rounded-box border border-base-300 p-3">
+    <h3 class="text-sm font-semibold">受影响班级（<%= plan.items.size %>）</h3>
+    <% if plan.items.empty? %>
+      <p class="mt-2 text-xs text-base-content/50">没有可执行的班级。</p>
+    <% else %>
+      <div class="mt-2 space-y-3">
+        <% plan.items.each do |item| %>
+          <% if item[:action] == :create %>
+            <% klass = item[:klass] %>
+            <div class="rounded-box border border-base-300 bg-base-200/40 p-3 text-xs" data-preview-item="create" data-source-id="<%= item[:source_id] %>">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-soft badge-primary badge-xs">新建班</span>
+                <span class="font-medium"><%= item[:source_name] %> → <%= klass.name %></span>
+                <span class="text-base-content/50">序号 <%= item[:seq] %>（<%= item[:manual_seq] ? "手动指定" : "自动分配" %>）</span>
+              </div>
+              <div class="mt-1.5 grid grid-cols-1 gap-1 text-base-content/70 sm:grid-cols-2">
+                <div>年级：<%= item[:grade].name %> · 科目：<%= item[:subject].name %></div>
+                <div>班型：<%= SemesterKlass::GENRE_MAP_REVERSE[item[:genre]] %> · 阶段：<%= SemesterKlass::PHASE_PREFIX[item[:phase]] %></div>
+                <div>教师：<%= item[:teacher]&.name || "未指定" %> · 课次：<%= item[:times] %></div>
+                <div>时段：<%= klass.time_slot&.label || "未指定" %> · 教室：<%= klass.classroom&.name || "未指定" %></div>
+                <div>上课日：<%= item[:day_type].present? ? (SemesterKlass::DAY_TYPE_LABELS[item[:day_type]] || item[:day_type]) : "未指定" %></div>
+                <div>名单 <%= item[:roster_count] %> 人 · 可入班 <%= item[:preview_enrolled] %> 人</div>
+              </div>
+              <div class="mt-1 flex flex-wrap gap-1 text-[11px]">
+                <span class="badge badge-ghost badge-xs">年级不符跳过 <%= item[:preview_grade_skipped] %></span>
+                <% if item[:preview_conflicts].any? %>
+                  <span class="badge badge-soft badge-error badge-xs">时段冲突 <%= item[:preview_conflicts].size %></span>
+                <% end %>
+                <% if item[:preview_same_subject].any? %>
+                  <span class="badge badge-soft badge-warning badge-xs">同科目提示 <%= item[:preview_same_subject].size %></span>
+                <% end %>
+                <% if item[:preview_failed].to_i.positive? %>
+                  <span class="badge badge-soft badge-error badge-xs">未加入 <%= item[:preview_failed] %></span>
+                <% end %>
+              </div>
+              <% if item[:preview_conflicts].any? %>
+                <p class="mt-1 text-error">时段冲突跳过：<%= item[:preview_conflicts].join("；") %></p>
+              <% end %>
+              <% if item[:preview_same_subject].any? %>
+                <p class="mt-1 text-warning">同科目已在其他班（仍允许加入）：<%= item[:preview_same_subject].join("、") %></p>
+              <% end %>
+            </div>
+          <% else %>
+            <% copied = item[:copied_klass] %>
+            <div class="rounded-box border border-base-300 bg-base-200/40 p-3 text-xs" data-preview-item="incremental" data-source-id="<%= item[:source_id] %>">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-soft badge-info badge-xs">增量补充</span>
+                <span class="font-medium"><%= item[:source_name] %> → <%= copied.name %></span>
+                <span class="text-base-content/50">不新建班、不改目标班班级信息</span>
+              </div>
+              <div class="mt-1.5 flex flex-wrap gap-2 text-base-content/70">
+                <span>本班预留名单 <%= item[:roster_count] %> 人</span>
+                <span>新增可入班 <%= item[:preview_increment_added] %> 人</span>
+                <span>冲突跳过 <%= item[:preview_increment_conflicts].size %> 人</span>
+                <% if item[:preview_failed].to_i.positive? %>
+                  <span>未能加入 <%= item[:preview_failed] %> 人</span>
+                <% end %>
+              </div>
+              <% if item[:preview_increment_conflicts].any? %>
+                <p class="mt-1 text-error">时段冲突跳过：<%= item[:preview_increment_conflicts].join("；") %></p>
+              <% end %>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <% if plan.rejected.any? %>
+    <div class="rounded-box border border-base-300 p-3 text-xs">
+      <h3 class="text-sm font-semibold">未通过 / 跳过班级（<%= plan.rejected.size %>）</h3>
+      <ul class="mt-2 space-y-1">
+        <% plan.rejected.each do |entry| %>
+          <li class="flex flex-wrap items-center gap-1.5">
+            <span class="badge badge-xs <%= entry[:hard] ? "badge-error" : "badge-ghost" %>"><%= entry[:hard] ? "硬性阻断" : "跳过" %></span>
+            <span class="font-medium"><%= entry[:source_name] || "来源班 ##{entry[:source_id]}" %></span>
+            <span class="text-base-content/60"><%= entry[:reason] %></span>
+          </li>
+        <% end %>
+      </ul>
+      <% if skipped_rejected.any? && (plan.hard_errors.empty? && plan.items.any?) %>
+        <p class="mt-1 text-[11px] text-base-content/40">标注「跳过」的班级不参与本次复制，不影响其他班级执行。</p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if plan.class_conflicts.any? %>
+    <div class="rounded-box border border-warning/40 bg-warning/5 p-3 text-xs">
+      <h3 class="text-sm font-semibold text-warning">教师 / 教室冲突（<%= plan.class_conflicts.size %>）</h3>
+      <ul class="mt-2 space-y-1">
+        <% plan.class_conflicts.each do |conflict| %>
+          <li class="flex flex-wrap items-center gap-1.5">
+            <span class="badge badge-soft badge-warning badge-xs"><%= conflict.type_label %></span>
+            <span>冲突对象：<%= conflict.object_name %></span>
+            <span>· 冲突班：<%= conflict.klass_name %></span>
+            <span>· 本班：<%= conflict.candidate_klass_name %></span>
+            <span class="text-base-content/50"><%= conflict.detail_label %></span>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <% if !plan.blocking? || override_only_blocking %>
+    <%= form_with url: batch_copy_admin_semester_scheduling_path, method: :post, local: true,
+          class: "flex flex-wrap items-center justify-end gap-3" do %>
+      <% @copy_submission[:source_ids].each do |source_id| %>
+        <%= hidden_field_tag "source_klass_ids[]", source_id %>
+      <% end %>
+      <%= hidden_field_tag :student_scope, @copy_submission[:student_scope] %>
+      <% (@copy_submission[:unified] || {}).each do |field, value| %>
+        <%= hidden_field_tag "unified[#{field}]", value %>
+      <% end %>
+      <% (@copy_submission[:overrides] || {}).each do |source_id, fields| %>
+        <% fields.each do |field, value| %>
+          <%= hidden_field_tag "overrides[#{source_id}][#{field}]", value %>
+        <% end %>
+      <% end %>
+      <% if plan.class_conflicts.any? %>
+        <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content/70">
+          <%= check_box_tag :override_conflicts, "1", plan.override_accepted?, class: "checkbox checkbox-sm checkbox-warning" %>
+          <span>已知晓，仍然保存</span>
+        </label>
+      <% end %>
+      <%= submit_tag "确认执行批量复制", class: "btn btn-sm btn-primary", name: nil %>
+    <% end %>
+    <% if plan.class_conflicts.any? %>
+      <p class="text-right text-[11px] text-base-content/40">
+        教师 / 教室冲突默认拦截；勾选「已知晓，仍然保存」后继续保存，覆盖明细会写入 ahoy 事件参数。
+      </p>
+    <% end %>
+  <% end %>
+</div>

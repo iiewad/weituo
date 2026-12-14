@@ -1,0 +1,250 @@
+<% threshold_param = @threshold_temporary ? @threshold : nil %>
+<% allowed_placement_genres = if grade_director?
+  SemesterKlass::GENRE_MAP.select { |_, code| allowed_genre_codes.include?(code) }
+else
+  SemesterKlass::GENRE_MAP
+end %>
+<div class="wt-surface p-4">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-sm font-semibold">第四步：安置未达标学员（<%= @target_semester.name %>）</h2>
+      <p class="mt-1 text-xs text-base-content/50">
+        安置对象仅限目标学期 + 来源班 + 待分班（semester_klass_id 为空）的预留学员；
+        只能安置到「新建班」或本学期「复制来的班」，不修改来源班与历史考勤。
+      </p>
+      <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+        <span class="badge badge-ghost">待分班组 <%= @placement_groups.size %> 组</span>
+        <span class="badge badge-ghost">待分班预留 <%= @placement_groups.sum { |g| g[:reservations].size } %> 人</span>
+        <% if @threshold_temporary %>
+          <span class="badge badge-soft badge-warning badge-xs">阈值临时值：≥ <%= @threshold %>%</span>
+        <% end %>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <%= link_to "回上一步",
+            admin_semester_scheduling_path({ step: "reschedule", threshold: threshold_param }.compact),
+            class: "btn btn-sm btn-ghost" %>
+    </div>
+  </div>
+
+  <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
+    <%= form_with url: admin_semester_scheduling_path, method: :get, local: true, class: "flex flex-wrap items-center gap-2" do %>
+      <%= hidden_field_tag :step, "placement" %>
+      <% if threshold_param %>
+        <%= hidden_field_tag :threshold, threshold_param %>
+      <% end %>
+      <label class="label cursor-pointer justify-start gap-2 p-0 text-xs">
+        <%= check_box_tag :show_qualified, "1", @show_qualified_pending, class: "checkbox checkbox-sm" %>
+        <span>显示已达标班待分班预留</span>
+      </label>
+      <%= submit_tag "应用", class: "btn btn-sm btn-outline", name: nil %>
+    <% end %>
+    <p class="text-xs text-base-content/50">
+      默认仅列出未达标来源班（含无在班学员班）的待分班预留；已达标班待分班预留默认隐藏。
+    </p>
+  </div>
+
+  <% if @placement_preview %>
+    <%= render "placement_preview" %>
+  <% elsif @placement_groups.empty? %>
+    <div class="mt-4 rounded-box border border-dashed border-base-300 p-8 text-center text-sm text-base-content/50">
+      当前没有待分班的预留学员。
+      <% if !@show_qualified_pending && @all_pool_rows.any? { |row| row[:rate].qualified } %>
+        <div class="mt-2 text-xs">部分已达标班可能存在待分班预留，可勾选「显示已达标班待分班预留」查看。</div>
+      <% end %>
+      <div class="mt-3">
+        <%= link_to "返回重排", admin_semester_scheduling_path({ step: "reschedule", threshold: threshold_param }.compact), class: "btn btn-sm btn-outline" %>
+      </div>
+    </div>
+  <% else %>
+    <%= form_with url: preview_placement_admin_semester_scheduling_path, method: :post, local: true, class: "mt-4 space-y-4", data: { placement_form: true } do %>
+      <% if @threshold_temporary %>
+        <%= hidden_field_tag :threshold, @threshold %>
+      <% end %>
+      <% if @show_qualified_pending %>
+        <%= hidden_field_tag :show_qualified, "1" %>
+      <% end %>
+
+      <% @placement_groups.each do |group| %>
+        <% key = group[:key] %>
+        <% suggestion = group[:suggestion] %>
+        <% new_settings = suggestion[:new_settings] || {} %>
+        <div class="rounded-box border border-base-300 p-3" data-placement-group="<%= key %>">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold">
+                <%= group[:label] %>
+                <span class="ml-1 text-xs font-normal text-base-content/50"><%= group[:reservations].size %> 人</span>
+              </h3>
+              <p class="mt-1 text-xs text-base-content/60">建议目标：<%= suggestion[:label] %></p>
+            </div>
+            <span class="badge badge-ghost badge-xs">分组 <%= key %></span>
+          </div>
+
+          <div class="mt-3 overflow-x-auto rounded-box border border-base-300">
+            <table class="table table-sm">
+              <thead class="bg-base-200/60 text-xs text-base-content/60">
+                <tr>
+                  <th class="w-8">选</th>
+                  <th>学员</th>
+                  <th>当前年级</th>
+                  <th>来源班</th>
+                  <th>当前归属</th>
+                  <th>缴费</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% group[:reservations].each do |reservation| %>
+                  <tr data-placement-reservation data-reservation-id="<%= reservation.id %>">
+                    <td>
+                      <input type="checkbox" class="checkbox checkbox-xs" name="reservation_ids[]" value="<%= reservation.id %>" checked
+                             aria-label="选择 <%= reservation.student&.identity_label || "预留 ##{reservation.id}" %>">
+                    </td>
+                    <td class="text-xs font-medium"><%= reservation.student&.identity_label || "预留 ##{reservation.id}" %></td>
+                    <td class="text-xs"><%= reservation.student&.grade&.name || reservation.grade&.name || "未知" %></td>
+                    <td class="text-xs text-base-content/70"><%= reservation.source_semester_klass&.name || "未关联来源班" %></td>
+                    <td class="text-xs text-base-content/70">
+                      <% if reservation.semester_klass_id.present? %>
+                        <span class="badge badge-soft badge-info badge-xs"><%= reservation.semester_klass&.name || "班级 ##{reservation.semester_klass_id}" %></span>
+                      <% else %>
+                        <span class="badge badge-ghost badge-xs">待分班</span>
+                      <% end %>
+                    </td>
+                    <td class="text-xs">
+                      <% if reservation.paid? %>
+                        <span class="badge badge-soft badge-success badge-xs">已缴</span>
+                      <% else %>
+                        <span class="badge badge-ghost badge-xs">未缴</span>
+                      <% end %>
+                    </td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label class="mb-1 block text-xs text-base-content/60">目标类型</label>
+              <%= select_tag "groups[#{key}][target_type]",
+                    options_for_select([ [ "新建班", "new" ], [ "并入复制来的班", "copied" ] ], suggestion[:target_type]),
+                    class: "select select-sm w-full" %>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="mb-1 block text-xs text-base-content/60">并入复制来的班（仅同年级同科目复制班）</label>
+              <%= select_tag "groups[#{key}][klass_id]",
+                    options_for_select(
+                      group[:copied_options].map { |klass| [ "#{klass.name}（#{SemesterKlass::GENRE_MAP_REVERSE[klass.genre]} #{SemesterKlass::PHASE_PREFIX[klass.phase]} · #{klass.teacher&.name || "未指定教师"} · 在班 #{klass.klass_students.active.where(status: "in").count}）", klass.id ] },
+                      suggestion[:copied_klass]&.id
+                    ),
+                    include_blank: group[:copied_options].empty? ? "暂无可用的同年级同科目复制班" : "请选择复制来的班",
+                    class: "select select-sm w-full" %>
+            </div>
+          </div>
+
+          <details class="mt-3 rounded-box border border-base-300 p-3" <%= "open" if suggestion[:target_type] == "new" %>>
+            <summary class="cursor-pointer text-xs font-medium">新建班设置</summary>
+            <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label class="mb-1 block text-xs text-base-content/60">年级</label>
+                <%= select_tag "groups[#{key}][grade_id]",
+                      options_for_select(@filter_grades.map { |grade| [ grade.name, grade.id ] }, new_settings[:grade_id]),
+                      class: "select select-sm w-full" %>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs text-base-content/60">班型</label>
+                <%= select_tag "groups[#{key}][genre]",
+                      options_for_select(allowed_placement_genres.map { |name, code| [ name, code ] }, new_settings[:genre] || group[:sample].genre),
+                      class: "select select-sm w-full" %>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs text-base-content/60">阶段</label>
+                <%= select_tag "groups[#{key}][phase]",
+                      options_for_select(SemesterKlass::PHASE_PREFIX.map { |value, label| [ label, value ] }, new_settings[:phase] || group[:sample].phase),
+                      class: "select select-sm w-full" %>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs text-base-content/60">课次</label>
+                <%= number_field_tag "groups[#{key}][times]", new_settings[:times] || group[:sample].subject && SemesterScheduling::PlacementService.configured_times(@target_semester, group[:sample].grade, group[:sample].subject, campuse: Current.campuse),
+                      min: 1, class: "input input-sm w-full" %>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs text-base-content/60">教师（本科目）</label>
+                <%= select_tag "groups[#{key}][teacher_id]",
+                      options_for_select(
+                        (@placement_teachers_by_subject[group[:sample].subject_id] || []).map { |teacher| [ teacher.name, teacher.id ] },
+                        new_settings[:teacher_id]
+                      ),
+                      include_blank: "请选择教师", class: "select select-sm w-full" %>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs text-base-content/60">教室</label>
+                <%= select_tag "groups[#{key}][classroom_id]",
+                      options_from_collection_for_select(@resource_classrooms, :id, :name, new_settings[:classroom_id]),
+                      include_blank: "未指定", class: "select select-sm w-full" %>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs text-base-content/60">上课时段</label>
+                <%= select_tag "groups[#{key}][time_slot_id]",
+                      options_from_collection_for_select(@resource_time_slots, :id, :label, new_settings[:time_slot_id]),
+                      include_blank: "未指定", class: "select select-sm w-full" %>
+              </div>
+              <% if @weekend_semester %>
+                <div>
+                  <label class="mb-1 block text-xs text-base-content/60">上课日（周末学期）</label>
+                  <%= select_tag "groups[#{key}][day_type]",
+                        options_for_select(SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] }, new_settings[:day_type]),
+                        include_blank: "未指定", class: "select select-sm w-full" %>
+                </div>
+              <% end %>
+            </div>
+            <p class="mt-2 text-xs text-base-content/50">
+              新建班沿用分组年级 / 科目，课次默认取来源班或校区配置；教师只能选本科目在任教师。学员年级不符或时段冲突时跳过并保持待分班。
+            </p>
+          </details>
+        </div>
+      <% end %>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs text-base-content/50">
+          预览会模拟入班与冲突检查，确认后单事务执行；业务性跳过不回滚，班级级校验失败整批回滚。
+        </p>
+        <%= submit_tag "预览安置", class: "btn btn-sm btn-primary", name: nil %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <% if @generated_reservations.present? %>
+    <details class="mt-4 rounded-box border border-base-300 p-3">
+      <summary class="cursor-pointer text-sm font-medium">
+        已生成归属（不参与安置，共 <%= @generated_reservations.size %> 条）
+      </summary>
+      <div class="mt-2 overflow-x-auto rounded-box border border-base-300">
+        <table class="table table-sm">
+          <thead class="bg-base-200/60 text-xs text-base-content/60">
+            <tr>
+              <th>学员</th>
+              <th>来源班</th>
+              <th>当前归属班</th>
+              <th>科目 / 年级</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @generated_reservations.each do |reservation| %>
+              <tr data-generated-reservation data-reservation-id="<%= reservation.id %>">
+                <td class="text-xs font-medium"><%= reservation.student&.identity_label || "预留 ##{reservation.id}" %></td>
+                <td class="text-xs text-base-content/70"><%= reservation.source_semester_klass&.name || "未关联来源班" %></td>
+                <td class="text-xs">
+                  <span class="badge badge-soft badge-info badge-xs"><%= reservation.semester_klass&.name || "班级 ##{reservation.semester_klass_id}" %></span>
+                </td>
+                <td class="text-xs text-base-content/70">
+                  <%= reservation.subject&.name %> · <%= reservation.semester_klass&.grade&.name || reservation.grade&.name %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  <% end %>
+</div>

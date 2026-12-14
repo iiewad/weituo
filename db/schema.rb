@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_170000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_230000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -112,6 +112,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_170000) do
     t.bigint "school_id", null: false
     t.integer "reserve_min_attendances", default: 4, null: false
     t.string "score_entry_pin"
+    t.integer "reserve_rate_threshold", default: 50, null: false
     t.index ["school_id"], name: "index_campuses_on_school_id"
   end
 
