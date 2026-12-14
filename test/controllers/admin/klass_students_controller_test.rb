@@ -308,6 +308,32 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "in", ks.reload.status
   end
 
+  test "transfer_batch skips students whose target class conflicts with another enrolled class" do
+    sk = semester_klasses(:sk_math_2)
+    ks = klass_students(:ks_2)
+    target = semester_klasses(:sk_math_3)
+    target.update!(time_slot: time_slots(:one))
+    blocking = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 66, times: 1, time_slot: time_slots(:one)
+    )
+    KlassStudent.create!(semester_klass: blocking, student: ks.student, status: "in")
+    course = courses(:sk_2_course_1)
+    course.update!(start_date: Date.current)
+    course.attendances.create!(klass_student: ks, status: "normal")
+    target.courses.find_by!(seq: 1).update!(start_date: Date.current)
+
+    put transfer_batch_admin_semester_klass_klass_students_path(sk),
+      params: { ids: [ ks.id ], course_id: course.id, target_semester_klass_id: target.id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已将 0 名学员转出到 #{target.name}", flash[:notice]
+    assert_match "1 名因时段冲突未转出：#{ks.student.identity_label}（#{blocking.name}）", flash[:notice]
+    assert_equal "in", ks.reload.status
+    assert_not target.klass_students.exists?(student_id: ks.student_id)
+  end
+
   private
     def create_grade7_manager
       user = User.create!(name: "硬删除经理#{User.count}", password: "password")

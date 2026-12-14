@@ -104,6 +104,15 @@ class Admin::KlassStudentsController < AdminController
       (enrollment.blank? || enrollment.transfer?) &&
         course.attendances.find_by(klass_student_id: ks.id)&.may_mark_transfer?
     end
+    skipped = klass_students.size - valid.size
+    conflict_labels = []
+    valid = valid.reject do |ks|
+      conflict_names = ScheduleConflict.conflicting_klass_names(ks.student, target, exclude_klass_ids: [ @sk.id ])
+      next false if conflict_names.empty?
+
+      conflict_labels << "#{ks.student.identity_label}（#{conflict_names.join("、")}）"
+      true
+    end
     Attendance.transaction do
       valid.each do |ks|
         KlassTransfer.new(
@@ -115,9 +124,9 @@ class Admin::KlassStudentsController < AdminController
       end
     end
 
-    skipped = klass_students.size - valid.size
     notice = "已将 #{valid.size} 名学员转出到 #{target.name}"
     notice += "，跳过 #{skipped} 名状态不符的学员" if skipped.positive?
+    notice += "，#{conflict_labels.size} 名因时段冲突未转出：#{conflict_labels.join("、")}" if conflict_labels.any?
     redirect_to admin_semester_klass_path(@sk), notice: notice
   end
 

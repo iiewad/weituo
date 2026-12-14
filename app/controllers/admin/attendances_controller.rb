@@ -148,6 +148,13 @@ class Admin::AttendancesController < AdminController
       return
     end
 
+    conflict_names = ScheduleConflict.conflicting_klass_names(@student, target, exclude_klass_ids: [ @sk.id ])
+    if conflict_names.any?
+      redirect_to attendance_page_path,
+        alert: "#{@student.identity_label} 与 #{conflict_names.join("、")} 的上课时段冲突，无法转入"
+      return
+    end
+
     Attendance.transaction do
       KlassTransfer.new(
         source_sk: @sk, attendance: @attendance, target: target, actor: Current.user

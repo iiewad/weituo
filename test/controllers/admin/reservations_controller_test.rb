@@ -902,6 +902,30 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_match "#{semesters(:semester_current).name}续#{semesters(:semester_next).name}", response.body
   end
 
+  test "batch_enroll skips a conflicting student when joining an existing class" do
+    @student.update!(grade: grades(:grade_8))
+    reservation = reserve(@student, genre: "JY")
+    target = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      seq: 44, genre: "JY", grade: grades(:grade_8), semester: semesters(:semester_next), times: 1,
+      time_slot: time_slots(:one)
+    )
+    blocking = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      seq: 45, genre: "TG", grade: grades(:grade_8), semester: semesters(:semester_next), times: 1,
+      time_slot: time_slots(:one)
+    )
+    KlassStudent.create!(semester_klass: blocking, student: @student, status: "in")
+
+    post batch_enroll_admin_reservations_path, params: { mode: "join", reservation_ids: [ reservation.id ], klass_id: target.id }
+
+    assert_redirected_to admin_reservations_path
+    assert_match "已将 0 名学员加入班级", flash[:notice]
+    assert_match "1 人因时段冲突未加入：#{@student.identity_label}（#{blocking.name}）", flash[:notice]
+    assert Reservation.pending.exists?(id: reservation.id)
+    assert_not target.klass_students.exists?(student_id: @student.id)
+  end
+
   private
     def with_memory_cache
       original_cache = Rails.cache
