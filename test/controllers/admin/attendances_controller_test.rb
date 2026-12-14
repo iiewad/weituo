@@ -620,6 +620,27 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_7_1).id}", text: /#{tg.name}/
   end
 
+  test "transfer rejects a target class that conflicts with another enrolled class" do
+    attendance = prepared_attendance
+    target = semester_klasses(:sk_math_3)
+    target.update!(time_slot: time_slots(:one))
+    blocking = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 66, times: 1, time_slot: time_slots(:one)
+    )
+    student = students(:student_7_1)
+    KlassStudent.create!(semester_klass: blocking, student: student, status: "in")
+
+    transfer_to(attendance, target)
+
+    assert_redirected_to admin_semester_klass_path(attendance.course.semester_klass)
+    assert_match "与 #{blocking.name} 的上课时段冲突，无法转入", flash[:alert]
+    assert_equal "normal", attendance.reload.status
+    assert_equal "in", klass_students(:ks_2).reload.status
+    assert_not target.klass_students.exists?(student_id: student.id)
+  end
+
   private
     def create_grade_director(name, genre)
       user = User.create!(name:, password: "password")

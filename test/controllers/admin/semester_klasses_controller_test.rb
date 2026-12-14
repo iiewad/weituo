@@ -2273,6 +2273,127 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='semester_klass[time_slot_id]'] option", text: "08:00-09:30"
   end
 
+  test "create skips a student whose time slot conflicts with an enrolled class" do
+    enrolled = semester_klasses(:sk_math_2)
+    enrolled.update!(time_slot: time_slots(:one))
+    student = students(:student_7_1)
+
+    post admin_semester_klasses_path, params: {
+      student_ids: [ student.id ],
+      semester_klass: {
+        semester_id: semesters(:semester_current).id,
+        grade_id: grades(:grade_7).id,
+        teacher_id: teachers(:math_teacher_1).id,
+        genre: "TG", times: 2,
+        time_slot_id: time_slots(:one).id
+      }
+    }
+
+    created = SemesterKlass.order(:id).last
+    assert_redirected_to admin_semester_klass_path(created)
+    assert_not created.klass_students.exists?(student_id: student.id)
+    assert_match "1 人因时段冲突未加入：#{student.identity_label}（#{enrolled.name}）", flash[:notice]
+  end
+
+  test "update skips a selected student who conflicts with another class" do
+    sk = semester_klasses(:sk_math_2)
+    blocking = semester_klasses(:sk_math_3)
+    blocking.update!(time_slot: time_slots(:one))
+    student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: blocking, student: student, status: "in")
+
+    put admin_semester_klass_path(sk), params: {
+      student_ids: [ student.id ],
+      semester_klass: {
+        genre: sk.genre, seq: sk.seq, times: sk.times, teacher_id: sk.teacher_id,
+        time_slot_id: time_slots(:one).id
+      }
+    }
+
+    assert_not sk.klass_students.exists?(student_id: student.id)
+    assert_match "1 人因时段冲突未加入：#{student.identity_label}（#{blocking.name}）", flash[:notice]
+  end
+
+  test "copy_create skips a reserved student who conflicts with an existing next semester class" do
+    source = semester_klasses(:sk_math_2)
+    next_semester = semesters(:semester_next)
+    student = students(:student_7_1)
+    blocking = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: next_semester, grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", seq: 61, times: 1,
+      time_slot: time_slots(:one)
+    )
+    KlassStudent.create!(semester_klass: blocking, student: student, status: "in")
+    reservation = Reservation.create!(
+      student: student, semester: next_semester, subject: subjects(:math), grade: grades(:grade_7),
+      genre: "JY", source_semester: source.semester, source_semester_klass: source
+    )
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: next_semester.id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 88, times: 2,
+          time_slot_id: time_slots(:one).id
+        }
+      }
+    end
+
+    copy = SemesterKlass.order(:id).last
+    assert_equal source, copy.source_semester_klass
+    assert_not copy.klass_students.exists?(student_id: student.id)
+    assert_nil reservation.reload.semester_klass_id
+    assert_match "1 人因时段冲突未加入：#{student.identity_label}（#{blocking.name}）", flash[:notice]
+  end
+
+  test "supplemental copy skips a newcomer who conflicts with an existing next semester class" do
+    source = semester_klasses(:sk_math_2)
+    next_semester = semesters(:semester_next)
+    existing = students(:student_7_1)
+    newcomer = students(:student_7_2)
+    copied = SemesterKlass.create!(
+      campuse: source.campuse, semester: next_semester, grade: source.grade,
+      subject: source.subject, teacher: source.teacher, genre: source.genre, seq: 62, times: 1,
+      source_semester_klass: source, time_slot: time_slots(:one)
+    )
+    copied.klass_students.create!(student: existing, status: "in")
+    blocking = SemesterKlass.create!(
+      campuse: source.campuse, semester: next_semester, grade: source.grade,
+      subject: source.subject, teacher: source.teacher, genre: "TG", seq: 63, times: 1,
+      time_slot: time_slots(:one)
+    )
+    KlassStudent.create!(semester_klass: blocking, student: newcomer, status: "in")
+    reservations = [ existing, newcomer ].map do |student|
+      Reservation.create!(
+        student: student, semester: next_semester, subject: source.subject, grade: source.grade,
+        genre: source.genre, source_semester: source.semester, source_semester_klass: source
+      )
+    end
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: next_semester.id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "TG", seq: 88, times: 2
+        }
+      }
+    end
+
+    assert_redirected_to admin_semester_klass_path(copied)
+    assert_not copied.klass_students.exists?(student_id: newcomer.id)
+    assert_nil reservations.last.reload.semester_klass_id
+    assert_match "已补充 0 名新预留学员", flash[:notice]
+    assert_match "1 人因时段冲突未加入：#{newcomer.identity_label}（#{blocking.name}）", flash[:notice]
+  end
+
   private
     def create_grade_director(genres: [ "TG" ])
       user = User.create!(name: "年级主任#{User.count}", password: "password")
