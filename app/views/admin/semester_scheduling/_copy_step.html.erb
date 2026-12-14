@@ -36,6 +36,12 @@
     </div>
   <% else %>
     <%= form_with url: preview_copy_admin_semester_scheduling_path, method: :post, local: true, class: "mt-4 space-y-4", data: { copy_form: true } do %>
+      <% @selected_copy_rows.each do |row| %>
+        <%= hidden_field_tag "source_klass_ids[]", row[:klass].id %>
+      <% end %>
+      <% if @copy_select_all_qualified %>
+        <%= hidden_field_tag :select_all_qualified, "1" %>
+      <% end %>
       <% if @threshold_temporary %>
         <%= hidden_field_tag :threshold, @threshold %>
       <% end %>

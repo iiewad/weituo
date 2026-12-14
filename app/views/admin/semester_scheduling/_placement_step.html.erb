@@ -4,6 +4,7 @@
 else
   SemesterKlass::GENRE_MAP
 end %>
+<% allowed_placement_genre_codes = allowed_placement_genres.values %>
 <div class="wt-surface p-4">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
@@ -69,6 +70,8 @@ end %>
         <% key = group[:key] %>
         <% suggestion = group[:suggestion] %>
         <% new_settings = suggestion[:new_settings] || {} %>
+        <% copied_options = group[:copied_options].select { |klass| allowed_placement_genre_codes.include?(klass.genre) } %>
+        <% selected_copied_klass_id = suggestion[:copied_klass]&.id if suggestion[:copied_klass] && allowed_placement_genre_codes.include?(suggestion[:copied_klass].genre) %>
         <div class="rounded-box border border-base-300 p-3" data-placement-group="<%= key %>">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
@@ -134,10 +137,10 @@ end %>
               <label class="mb-1 block text-xs text-base-content/60">并入复制来的班（仅同年级同科目复制班）</label>
               <%= select_tag "groups[#{key}][klass_id]",
                     options_for_select(
-                      group[:copied_options].map { |klass| [ "#{klass.name}（#{SemesterKlass::GENRE_MAP_REVERSE[klass.genre]} #{SemesterKlass::PHASE_PREFIX[klass.phase]} · #{klass.teacher&.name || "未指定教师"} · 在班 #{klass.klass_students.active.where(status: "in").count}）", klass.id ] },
-                      suggestion[:copied_klass]&.id
+                      copied_options.map { |klass| [ "#{klass.name}（#{SemesterKlass::GENRE_MAP_REVERSE[klass.genre]} #{SemesterKlass::PHASE_PREFIX[klass.phase]} · #{klass.teacher&.name || "未指定教师"} · 在班 #{klass.klass_students.active.where(status: "in").count}）", klass.id ] },
+                      selected_copied_klass_id
                     ),
-                    include_blank: group[:copied_options].empty? ? "暂无可用的同年级同科目复制班" : "请选择复制来的班",
+                    include_blank: copied_options.empty? ? "暂无可用的同年级同科目复制班" : "请选择复制来的班",
                     class: "select select-sm w-full" %>
             </div>
           </div>
