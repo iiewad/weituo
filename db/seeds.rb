@@ -129,6 +129,8 @@ end
 
 teacher_names = %w[张伟 王芳 李娜 刘洋 陈静 杨磊 赵敏 黄强 周涛 吴丹 徐晶 孙浩 马丽 朱军 胡雪 郭鹏]
 teachers = {}
+# 城东当前学期会换成真实秋季课表，记下城东的合成教师，导入后改迁引用并删除
+synthetic_teacher_ids = Hash.new { |hash, key| hash[key] = [] }
 campuses.each_with_index do |campuse, campus_index|
   subjects_by[campuse.id].each_with_index do |(_subject_name, subject), subject_index|
     2.times do |n|
@@ -138,6 +140,7 @@ campuses.each_with_index do |campuse, campus_index|
         phone: format("137%08d", campus_index * 100 + subject_index * 10 + n + 1),
         subject:
       )
+      synthetic_teacher_ids[campuse.id] << teacher.id
       (teachers[[ campuse.id, subject.id ]] ||= []) << teacher
     end
   end
@@ -309,7 +312,7 @@ campuses.each do |campuse|
       # 默认时段/教室；当前学期留空各一个班，用于日历「未设置时段 / 未设置教室」兜底
       time_slot = time_slots_by[campuse.id][spec_index % 4]
       classroom = classrooms_by[campuse.id][spec_index % 4]
-      if semester == current_semester_by[campuse.id] && campuse == campuses[0]
+      if semester == current_semester_by[campuse.id] && campuse == campuses[1]
         time_slot = nil if spec_index == 1
         classroom = nil if spec_index == 2
       end
@@ -320,7 +323,7 @@ campuses.each do |campuse|
       )
       # 给当前学期班级绑定上课日，演示「按校历开课 / 校正」；周末学期按序奇偶分周六 / 周日班
       # 留一个当前学期班级不绑定上课日，验证「未排期」边界
-      if semester == current_semester_by[campuse.id] && semester.weekend? && !(campuse == campuses[0] && spec_index == 3)
+      if semester == current_semester_by[campuse.id] && semester.weekend? && !(campuse == campuses[1] && spec_index == 3)
         sk.update_column(:day_type, spec_index.even? ? "saturday" : "sunday")
       end
 
@@ -522,6 +525,38 @@ campuses.each_with_index do |campuse, campus_index|
       guardian: student.guardians.order(:id).first
     )
   end
+end
+
+puts "导入城东校区 2026 秋季真实课表…"
+east_campuse = campuses[0]
+east_semester = current_semester_by[east_campuse.id]
+begin
+  result = SeedImporter::RealAutumn.new(
+    campuse: east_campuse, semester: east_semester,
+    grades_by_level: grades_by[east_campuse.id].index_by(&:level),
+    subjects_by_name: subjects_by[east_campuse.id],
+    logger: Rails.logger
+  ).import!
+  puts result.report_text
+
+  # 城东档案统一为真实课表的 25 位教师：其他学期班级与预留改挂真实教师，再删除合成教师
+  removed_ids = synthetic_teacher_ids[east_campuse.id]
+  real_pools = east_campuse.teachers.active.where.not(id: removed_ids).group_by(&:subject_id)
+  SemesterKlass.where(campuse_id: east_campuse.id).where.not(semester_id: east_semester.id).order(:id).each do |klass|
+    pool = real_pools[klass.subject_id]
+    klass.update_column(:teacher_id, pool[klass.id % pool.size].id) if pool.present?
+  end
+  Reservation.joins(:student)
+    .where(students: { campuse_id: east_campuse.id }, reservations: { teacher_id: removed_ids })
+    .order(:id).each do |reservation|
+    pool = real_pools[reservation.subject_id]
+    reservation.update_column(:teacher_id, pool[reservation.id % pool.size].id) if pool.present?
+  end
+  Teacher.where(id: removed_ids).delete_all
+  puts "城东其他学期班级与预留已改挂真实教师，合成教师已删除 #{removed_ids.size} 位。"
+rescue SeedImporter::RealAutumn::ImportError => e
+  warn "真实秋季导入未执行：#{e.message}"
+  warn "已保留城东合成秋季数据；把三份 xlsx 放到 tmp/ 后重跑 bin/rails db:seed 即可。"
 end
 
 puts <<~SUMMARY
