@@ -288,11 +288,6 @@ campuses.each do |campuse|
         rosters[key] = roster
       end
 
-      # 留一个没有学员的当前学期班级，用于验证空考勤与添加学员流程
-      if semester == current_semester_by[campuse.id] && campuse == campuses[1] && spec[:grade] == grades_by[campuse.id][2] && spec[:subject].name == "化学"
-        roster = []
-      end
-
       # 同学期同科目只能在一个班型：剔除已被其它班型占用的学员，并从剩余学员中补足人数
       subject_key = [ campuse.id, semester.id, spec[:grade].id, spec[:subject].id ]
       used = subject_roster_used[subject_key]
@@ -337,6 +332,9 @@ campuses.each do |campuse|
         end
         KlassStudent.create!(semester_klass: sk, student:, status:)
       end
+
+      # 池内学员不足以满足「每班 10-20 名」：按班级稳定键确定性补足，重复重建人数一致
+      SeedImporter::StudentFiller.fill!(sk)
 
       classes << [ sk, semester_index ]
     end

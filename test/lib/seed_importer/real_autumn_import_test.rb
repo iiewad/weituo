@@ -68,10 +68,18 @@ class SeedImporter::RealAutumnImportTest < ActiveSupport::TestCase
     assert_equal 11, stats[:time_slots_base_only].size
     assert_empty stats[:unmatched_time_slots]
     assert_equal 2, stats[:real_classrooms]
-    assert_equal 0, stats[:students]
+    assert stats[:students].between?(30, 60)
     assert_equal 0, stats[:attendances]
     assert_equal 51, stats[:started_courses] + stats[:planned_courses]
 
+    student_sizes = SemesterKlass.where(semester_id: semester.id)
+      .map { |klass| klass.klass_students.active.count }
+    assert_equal 3, student_sizes.size
+    assert(student_sizes.all? { |size| size.between?(10, 20) }, "每班应为 10-20 名学员：#{student_sizes}")
+    assert_equal stats[:students], student_sizes.sum
+    assert_equal student_sizes.min, stats[:student_min]
+    assert_equal student_sizes.max, stats[:student_max]
+    assert_equal stats[:students], stats[:student_grade_counts].values.sum
     assert_equal 3, semester.semester_klasses.count
     assert_equal 1, campuse.time_slots.where(start_time: "08:30", end_time: "10:00").count
     math_tg = SemesterKlass.find_by!(semester:, grade_id: grades(:grade_7).id, subject_id: subjects(:math).id, genre: "TG")
@@ -91,11 +99,19 @@ class SeedImporter::RealAutumnImportTest < ActiveSupport::TestCase
     assert_equal [ "XQ" ], supplement.genre_ids
 
     first_class_ids = semester.semester_klasses.order(:id).pluck(:id)
+    first_student_count = campuse.students.count
     second_stats = persister.call
 
     assert_equal 3, second_stats[:classes]
     assert_equal 51, second_stats[:courses]
     assert_equal 34, second_stats[:calendar_entries]
+    assert_equal stats[:students], second_stats[:students]
+    assert_equal stats[:student_min], second_stats[:student_min]
+    assert_equal stats[:student_max], second_stats[:student_max]
+    assert_equal first_student_count, campuse.students.count, "幂等重跑不应累积导入学员"
+    second_sizes = SemesterKlass.where(semester_id: semester.id)
+      .map { |klass| klass.klass_students.active.count }
+    assert_equal student_sizes.sort, second_sizes.sort
     assert_equal 3, semester.semester_klasses.count
     refute_equal first_class_ids, semester.semester_klasses.order(:id).pluck(:id)
     assert_equal 1, campuse.classrooms.where(name: "教室1").count

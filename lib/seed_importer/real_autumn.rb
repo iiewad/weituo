@@ -265,7 +265,9 @@ module SeedImporter
         lines << "  科目 #{plan.stats[:subject_counts].map { |name, count| "#{name} #{count}" }.join(' / ')}"
         lines << "  年级 #{plan.stats[:grade_counts].sort.map { |level, count| "#{level}年级 #{count}" }.join(' / ')}"
         lines << "  时段 #{stats[:real_time_slots]} 个 / 教室 #{stats[:real_classrooms]} 间"
-        lines << "  学员 #{stats[:students]} 名 / 考勤 #{stats[:attendances]} 条（真实秋季不注入合成学员）"
+        lines << "  学员 #{stats[:students]} 名 / 考勤 #{stats[:attendances]} 条（每班 10-20 名合成学员）"
+        lines << "  学员规模小结：#{stats[:classes]} 班共 #{stats[:students]} 名合成学员（每班 #{stats[:student_min]}-#{stats[:student_max]} 名）"
+        lines << "    年级分布：#{stats[:student_grade_counts].sort.map { |level, count| "#{level}年级 #{count}" }.join(' / ')}"
         lines << "  校历 #{stats[:calendar_entries]} 条（周六 #{stats[:saturday_sessions]} / 周日 #{stats[:sunday_sessions]}）"
 
         format_slot = ->(pair) { "#{pair[0]}-#{pair[1]}" }
@@ -854,6 +856,7 @@ module SeedImporter
         @unmatched_time_slots = []
         ActiveRecord::Base.transaction do
           replace_classes!
+          StudentFiller.purge_imported!(@campuse)
           replace_calendar!
           sync_grade_subject_times!
           upsert_time_slots!
@@ -953,6 +956,8 @@ module SeedImporter
               day_type: unit.weekday, time_slot:, classroom:
             )
             apply_course_dates!(klass, unit.weekday)
+            # 每班补足 10-20 名确定性合成学员，保证重建后无空班且可重复导入
+            StudentFiller.fill!(klass, remark: StudentFiller::IMPORT_REMARK)
             @klasses << klass
           end
         end
@@ -969,6 +974,9 @@ module SeedImporter
           class_ids = @klasses.map(&:id)
           courses = Course.where(semester_klass_id: class_ids)
           started = courses.where.not(start_date: nil).count
+          student_sizes = @klasses.map { |klass| klass.klass_students.active.count }
+          student_grade_counts = @klasses.group_by { |klass| klass.grade.level }
+            .transform_values { |list| list.sum { |klass| klass.klass_students.active.count } }
           {
             classes: class_ids.size,
             courses: courses.count,
@@ -977,7 +985,10 @@ module SeedImporter
             calendar_entries: @semester.semester_calendar_entries.count,
             saturday_sessions: @semester.semester_calendar_entries.where(day_type: "saturday").count,
             sunday_sessions: @semester.semester_calendar_entries.where(day_type: "sunday").count,
-            students: KlassStudent.where(semester_klass_id: class_ids).count,
+            students: student_sizes.sum,
+            student_min: student_sizes.min,
+            student_max: student_sizes.max,
+            student_grade_counts:,
             attendances: Attendance.joins(:course).where(courses: { semester_klass_id: class_ids }).count,
             real_time_slots: @time_slots.size,
             real_classrooms: @classrooms.size,
