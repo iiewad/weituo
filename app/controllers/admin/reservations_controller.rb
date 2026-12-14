@@ -352,24 +352,9 @@ class Admin::ReservationsController < AdminController
     # 读取弹窗里该分组自定义的班级信息，缺省时回退到预留本身的取值
     def klass_settings_for(sample)
       settings = params.dig(:groups, sample.group_key_string) || {}
-      grade = Current.campuse.grades.find_by(id: settings[:grade_id]) || sample.grade
-      genre = settings[:genre].presence_in(SemesterKlass::GENRE_MAP.values) || sample.genre
-      phase = settings[:phase].to_i
-      phase = sample.phase unless SemesterKlass::PHASE_PREFIX.key?(phase)
-      times = settings[:times].to_i
-      times = configured_times(sample.semester, grade, sample.subject) if times <= 0
-      teacher = Current.campuse.teachers.active.find_by(id: settings[:teacher_id], subject_id: sample.subject_id)
-      teacher ||= sample.teacher unless sample.teacher&.archived?
-      # 年级 / 班型权限：弹窗所选或预留自带的教师不覆盖该组合时视为未选，强制重新选择
-      teacher = nil if teacher && !teacher.covers?(grade.id, genre)
-
-      {
-        grade: grade,
-        genre: genre,
-        phase: phase,
-        times: times,
-        teacher: teacher
-      }
+      SemesterScheduling::PlacementService.klass_settings_for(
+        sample, settings: settings, campuse: Current.campuse
+      )
     end
 
     # 把选中的预留学员加入一个已有班级（须同一目标学期、科目与年级）
@@ -409,16 +394,9 @@ class Admin::ReservationsController < AdminController
     end
 
     def create_klass_for(semester:, grade:, subject:, genre:, phase:, teacher:, times: nil)
-      times ||= configured_times(semester, grade, subject)
-      SemesterKlass.create!(
-        semester: semester, campuse: Current.campuse, grade: grade, subject: subject,
-        teacher: teacher, genre: genre, phase: phase, created_by: Current.user,
-        grade_director: GradeDirectorClassOwnership.owner_for(Current.campuse.id, grade.id, genre),
-        seq: SemesterKlass.next_seq(
-          campuse_id: Current.campuse.id, semester_id: semester.id,
-          grade_id: grade.id, subject_id: subject.id, genre: genre, phase: phase
-        ),
-        times: times
+      SemesterScheduling::PlacementService.create_klass_for(
+        campuse: Current.campuse, user: Current.user, semester: semester, grade: grade,
+        subject: subject, genre: genre, phase: phase, teacher: teacher, times: times
       )
     end
 
@@ -427,35 +405,7 @@ class Admin::ReservationsController < AdminController
     # 与同学期其他班时段冲突的不加入，预留保持待分班。
     # 返回 [已加入, 年级不符跳过, 同科目重复加入数, 时段冲突未加入, 未能加入数]
     def enroll(klass, reservations)
-      enrolled = 0
-      grade_skipped = 0
-      subject_conflicts = []
-      conflict_labels = []
-      failed = 0
-      reservations.each do |reservation|
-        if reservation.student.grade_id != klass.grade_id
-          grade_skipped += 1
-          next
-        end
-
-        student = reservation.student
-        conflict_names = ScheduleConflict.conflicting_klass_names(student, klass)
-        if conflict_names.any?
-          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-          next
-        end
-
-        conflict = student.enrolled_in_same_subject?(klass)
-        unless student.join_klass(klass, course_seq: 1)
-          failed += 1
-          next
-        end
-
-        subject_conflicts << student.identity_label if conflict
-        reservation.update!(semester_klass_id: klass.id, teacher: klass.teacher)
-        enrolled += 1
-      end
-      [ enrolled, grade_skipped, subject_conflicts, conflict_labels, failed ]
+      SemesterScheduling::PlacementService.enroll(klass, reservations)
     end
 
     def batch_group_label(reservation)
@@ -519,8 +469,8 @@ class Admin::ReservationsController < AdminController
     end
 
     def configured_times(semester, grade, subject)
-      Current.campuse.grade_subjects.find_by(
-        semester_id: semester.id, grade_id: grade.id, subject_id: subject.id
-      )&.times || 16
+      SemesterScheduling::PlacementService.configured_times(
+        semester, grade, subject, campuse: Current.campuse
+      )
     end
 end

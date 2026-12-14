@@ -20,6 +20,10 @@ class Campuse < ApplicationRecord
   has_many :subjects, dependent: :destroy
 
   validates :reserve_min_attendances, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+  # 学期交替排课：预留在班学员占比达标阈值（百分比整数 0-100），默认 50%
+  validates :reserve_rate_threshold, numericality: {
+    only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 100
+  }
   # 成绩收集页的校区固定口令：4-8 位数字，留空表示关闭收集；改口令即让已打开的平板失效
   validates :score_entry_pin, format: { with: /\A\d{4,8}\z/, message: "需为 4-8 位数字" },
     allow_blank: true, uniqueness: { message: "已被其他校区使用" }

@@ -44,6 +44,4 @@ class ScheduleConflict
   def self.slot_overlap?(slot_a, slot_b)
     slot_a.start_time < slot_b.end_time && slot_b.start_time < slot_a.end_time
   end
-
-  private_class_method :same_day_possible?, :slot_overlap?
 end
