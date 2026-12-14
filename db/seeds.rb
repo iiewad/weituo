@@ -15,14 +15,15 @@ puts "清空现有数据…"
   CommunicationNote, StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
   DaySchool, ExamScore, ExamRecord, Exam, SemesterCalendarEntry, Semester,
   UserCampuse, McpCall, McpToken, Session, User,
-  Subject, Grade,
+  Subject, Grade, Classroom, TimeSlot,
   Campuse, School
 ].each(&:delete_all)
 
 def term_name(date)
   season = case date.month
   when 1..2 then "寒假"
-  when 3..7 then "春季"
+  when 3..6 then "春季"
+  when 7..8 then "暑期"
   else "秋季"
   end
   "#{date.year} #{season}学期"
@@ -51,17 +52,15 @@ campuses = [
   school.campuses.create!(name: "城西校区")
 ]
 
-current_start = Date.today.beginning_of_month - 2.months
-current_end = (current_start + 3.months).end_of_month
-previous_end = current_start - 1.day
-previous_start = (current_start - 5.months).beginning_of_month
-oldest_end = previous_start - 1.day
-oldest_start = (previous_start - 5.months).beginning_of_month
-future_start = current_end + 1.day
-future_end = (future_start + 2.months) - 1.day
-
-# 日期只用来生成演示用的学期名称与课次日期，不再写入学期表；学期/年级/科目按校区各自独立
-term_starts = [ oldest_start, previous_start, current_start, future_start ]
+# 固定演示学年：春 → 暑 → 秋（当前）→ 寒，覆盖今天所在的秋季学期
+year = Date.current.year
+term_starts = [
+  Date.new(year, 3, 1),
+  Date.new(year, 7, 1),
+  Date.new(year, 9, 1),
+  Date.new(year + 1, 1, 1)
+]
+future_start = term_starts[3]
 semesters_by = campuses.to_h do |campuse|
   [ campuse.id, term_starts.each_with_index.map { |start_date, index|
       name = term_name(start_date)
@@ -83,6 +82,18 @@ semesters_by.each_value do |semesters|
       end
     end
   end
+end
+
+puts "创建时段与教室…"
+time_slots_by = {}
+classrooms_by = {}
+campuses.each do |campuse|
+  time_slots_by[campuse.id] = [
+    [ "08:30", "10:00" ], [ "10:10", "11:40" ], [ "13:30", "15:00" ], [ "15:10", "16:40" ]
+  ].map { |start_time, end_time| campuse.time_slots.create!(start_time:, end_time:) }
+  classrooms_by[campuse.id] = [
+    [ "A101", 30 ], [ "A102", 25 ], [ "B201", 40 ], [ "B202", 20 ]
+  ].map { |name, capacity| campuse.classrooms.create!(name:, capacity:) }
 end
 
 puts "创建年级、科目与教师…"
@@ -292,16 +303,24 @@ campuses.each do |campuse|
       teacher = teachers[[ campuse.id, spec[:subject].id ]][spec[:genre] == "JY" ? 1 : 0]
       times = case semester_index
       when 3 then 8
-      when 2 then 12
+      when 2 then 16
       else 6
+      end
+      # 默认时段/教室；当前学期留空各一个班，用于日历「未设置时段 / 未设置教室」兜底
+      time_slot = time_slots_by[campuse.id][spec_index % 4]
+      classroom = classrooms_by[campuse.id][spec_index % 4]
+      if semester == current_semester_by[campuse.id] && campuse == campuses[0]
+        time_slot = nil if spec_index == 1
+        classroom = nil if spec_index == 2
       end
 
       sk = SemesterKlass.create!(
         campuse:, semester:, grade: spec[:grade], subject: spec[:subject],
-        teacher:, genre: spec[:genre], seq: spec[:seq], times:
+        teacher:, genre: spec[:genre], seq: spec[:seq], times:, time_slot:, classroom:
       )
       # 给当前学期班级绑定上课日，演示「按校历开课 / 校正」；周末学期按序奇偶分周六 / 周日班
-      if semester == current_semester_by[campuse.id] && semester.weekend?
+      # 留一个当前学期班级不绑定上课日，验证「未排期」边界
+      if semester == current_semester_by[campuse.id] && semester.weekend? && !(campuse == campuses[0] && spec_index == 3)
         sk.update_column(:day_type, spec_index.even? ? "saturday" : "sunday")
       end
 
@@ -335,7 +354,7 @@ classes.each do |sk, semester_index|
   when 2
     courses.each_with_index do |course, index|
       date = term_starts[semester_index] + ((index + 1) * 7).days
-      course.update_column(:start_date, date) if date <= Date.today
+      course.update_column(:start_date, date) if index < 12 && date <= Date.today
     end
   end
 
