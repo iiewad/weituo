@@ -4,6 +4,10 @@
     <span class="block font-medium">班级管理</span>
     <span class="mt-0.5 block text-[11px] text-base-content/40">开班 · 考勤</span>
   <% end %>
+  <%= link_to admin_course_calendar_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+    <span class="block font-medium">课程日历</span>
+    <span class="mt-0.5 block text-[11px] text-base-content/40">日 · 周课表</span>
+  <% end %>
   <%= link_to admin_students_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
     <span class="block font-medium">学员管理</span>
     <span class="mt-0.5 block text-[11px] text-base-content/40">档案 · 入班</span>

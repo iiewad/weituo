@@ -1,0 +1,147 @@
+require "test_helper"
+
+class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
+  test "requires login" do
+    sign_out
+
+    get admin_course_calendar_path
+
+    assert_redirected_to new_session_path
+  end
+
+  test "day view renders planned entries for the selected date" do
+    get admin_course_calendar_path(date: "2026-09-05")
+
+    assert_response :success
+    assert_select "h1", text: "课程日历"
+    assert_select "[data-course-calendar-entry]", count: 1
+    assert_select "[data-course-calendar-entry][data-date='2026-09-05'][data-planned='true']"
+    assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
+    assert_select "[data-course-calendar-entry]", text: /计划/
+    assert_select "[data-course-calendar-entry]", text: /未设置时段/
+    assert_select "[data-course-calendar-entry]", text: /未设置教室/
+    assert_select "[data-course-calendar-entry]", text: /张/
+  end
+
+  test "empty day shows the empty state" do
+    get admin_course_calendar_path(date: "2026-09-06")
+
+    assert_response :success
+    assert_select "[data-course-calendar-entry]", count: 0
+    assert_select "p", text: "这一天没有课程安排"
+  end
+
+  test "started course moves to its actual date" do
+    courses(:sk_2_course_1).update!(start_date: Date.new(2026, 9, 8))
+
+    get admin_course_calendar_path(date: "2026-09-05")
+    assert_select "[data-course-calendar-entry]", count: 0
+
+    get admin_course_calendar_path(date: "2026-09-08")
+    assert_response :success
+    assert_select "[data-course-calendar-entry][data-planned='false']", count: 1
+    assert_select "[data-course-calendar-entry]", text: /已开课/
+  end
+
+  test "week view groups entries across monday to sunday" do
+    get admin_course_calendar_path(view: "week", date: "2026-09-12")
+
+    assert_response :success
+    assert_select "[data-calendar-day]", count: 7
+    assert_select "[data-calendar-day='2026-09-07']"
+    assert_select "[data-calendar-day='2026-09-13']"
+    assert_select "[data-course-calendar-entry][data-date='2026-09-12'][data-planned='true']", count: 1
+  end
+
+  test "invalid date and view fall back to today and day view" do
+    get admin_course_calendar_path(date: "not-a-date", view: "month")
+
+    assert_response :success
+    assert_select "h1", text: "课程日历"
+    assert_match Date.current.strftime("%Y-%m-%d"), response.body
+    assert_select "[data-calendar-day]", count: 0
+  end
+
+  test "view toggle and date navigation preserve the selected date" do
+    get admin_course_calendar_path(view: "week", date: "2026-09-12",
+                                  semester_id: semesters(:semester_current).id)
+
+    assert_select "a[href*='view=day'][href*='date=2026-09-12']"
+    assert_select "a[href*='view=week'][href*='date=2026-09-05']", count: 1
+    assert_select "a[href*='view=week'][href*='date=2026-09-19']"
+    assert_select "a[href*='date=#{Date.current.iso8601}']", text: "回到今日"
+  end
+
+  test "semester filter switches to another semester" do
+    get admin_course_calendar_path(date: "2026-09-05", semester_id: semesters(:semester_previous).id)
+
+    assert_response :success
+    assert_select "select[name='semester_id'] option[value='#{semesters(:semester_previous).id}'][selected]"
+    assert_select "[data-course-calendar-entry]", count: 0
+    # 上学期有 2 个班级，班级下拉为「全部班级」+ 2 个选项
+    assert_select "select[name='klass_id'] option", count: 3
+  end
+
+  test "phase and class filters narrow the calendar" do
+    semester_klasses(:sk_math_3).update!(phase: 2)
+
+    get admin_course_calendar_path(date: "2026-09-05", phase: 2)
+    assert_select "[data-course-calendar-entry]", count: 0
+    assert_select "select[name='klass_id'] option[value='#{semester_klasses(:sk_math_3).id}']"
+    assert_select "select[name='klass_id'] option[value='#{semester_klasses(:sk_math_2).id}']", count: 0
+
+    get admin_course_calendar_path(date: "2026-09-05", klass_id: semester_klasses(:sk_math_2).id)
+    assert_select "[data-course-calendar-entry]", count: 1
+    assert_select "select[name='klass_id'] option[value='#{semester_klasses(:sk_math_2).id}'][selected]"
+  end
+
+  test "manager only sees classes in authorized grades" do
+    sign_in_as users(:two)
+
+    get admin_course_calendar_path(date: "2026-09-05")
+
+    assert_response :success
+    assert_select "[data-course-calendar-entry]", count: 0
+    assert_select "select[name='klass_id'] option[value='#{semester_klasses(:sk_math_2).id}']", count: 0
+  end
+
+  test "grade director sees authorized grade classes regardless of genre permission" do
+    sign_in_as create_grade_director(genre_ids: [ "JY" ])
+
+    get admin_course_calendar_path(date: "2026-09-05")
+
+    assert_response :success
+    assert_select "[data-course-calendar-entry]", count: 1
+  end
+
+  test "campus without semester shows an empty state" do
+    campuse = Campuse.create!(school: schools(:school_1), name: "新校区")
+    user = User.create!(name: "新校区管理员#{User.count}", password: "password")
+    UserCampuse.create!(user: user, campuse: campuse, school: schools(:school_1), role: "admin", grade_ids: [])
+    sign_in_as user
+
+    get admin_course_calendar_path
+
+    assert_response :success
+    assert_select "p", text: "当前校区还没有学期"
+  end
+
+  test "sidebar and dashboard expose the calendar entry" do
+    get root_path
+
+    assert_select ".wt-sidebar a[href='#{admin_course_calendar_path}']", text: /课程日历/
+    assert_select "[href='#{admin_course_calendar_path}']", text: /课程日历/
+  end
+
+  private
+    def create_grade_director(genre_ids: [ "TG" ])
+      user = User.create!(name: "年级主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user:, campuse: campuses(:campuse_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: genre_ids
+      )
+      user
+    end
+end

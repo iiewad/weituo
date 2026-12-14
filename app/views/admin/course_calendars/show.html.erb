@@ -1,0 +1,103 @@
+<% content_for :page_title, "课程日历" %>
+<% subtitle = [ @semester&.name, Current.campuse&.name ] %>
+<% subtitle << (@view_mode == "week" ? "#{@range.begin.strftime("%m-%d")} ~ #{@range.end.strftime("%m-%d")}" : calendar_date_label(@date)) %>
+<% content_for :page_subtitle, subtitle.compact.join(" · ") %>
+<% filter_params = { semester_id: @semester&.id, phase: @phase, klass_id: @selected_klass&.id }.compact %>
+<% nav_params = filter_params.merge(date: @date.iso8601) %>
+<% prev_date = @view_mode == "week" ? @date - 7 : @date - 1 %>
+<% next_date = @view_mode == "week" ? @date + 7 : @date + 1 %>
+<% total_entries = @entries_by_date.values.sum(&:size) %>
+
+<div class="wt-surface mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="join" role="group" aria-label="视图切换">
+      <%= link_to "日", admin_course_calendar_path(nav_params.merge(view: "day")),
+            class: "btn btn-sm join-item #{'btn-primary' if @view_mode == 'day'}",
+            aria: { current: ("page" if @view_mode == "day") } %>
+      <%= link_to "周", admin_course_calendar_path(nav_params.merge(view: "week")),
+            class: "btn btn-sm join-item #{'btn-primary' if @view_mode == 'week'}",
+            aria: { current: ("page" if @view_mode == "week") } %>
+    </div>
+
+    <div class="flex items-center gap-1">
+      <%= link_to admin_course_calendar_path(nav_params.merge(view: @view_mode, date: prev_date.iso8601)),
+            class: "btn btn-sm btn-square btn-ghost", title: "上一#{@view_mode == 'week' ? '周' : '天'}", aria: { label: "上一#{@view_mode == 'week' ? '周' : '天'}" } do %>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+      <% end %>
+      <p class="min-w-44 text-center text-sm font-semibold">
+        <% if @view_mode == "week" %>
+          <%= calendar_date_label(@range.begin) %> ~ <%= calendar_date_label(@range.end) %>
+        <% else %>
+          <%= calendar_date_label(@date) %>
+        <% end %>
+      </p>
+      <%= link_to admin_course_calendar_path(nav_params.merge(view: @view_mode, date: next_date.iso8601)),
+            class: "btn btn-sm btn-square btn-ghost", title: "下一#{@view_mode == 'week' ? '周' : '天'}", aria: { label: "下一#{@view_mode == 'week' ? '周' : '天'}" } do %>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+      <% end %>
+    </div>
+
+    <%= link_to "回到今日", admin_course_calendar_path(filter_params.merge(view: @view_mode, date: Date.current.iso8601)),
+          class: "btn btn-sm btn-outline btn-primary" %>
+  </div>
+
+  <p class="text-xs text-base-content/50">
+    <%= @view_mode == "week" ? "本周" : "当天" %>共 <span class="font-semibold text-base-content"><%= total_entries %></span> 节课
+  </p>
+</div>
+
+<%= form_with url: admin_course_calendar_path, method: :get,
+      class: "wt-surface mb-4 grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-3",
+      data: { controller: "filter-form" } do %>
+  <%= hidden_field_tag :view, @view_mode %>
+  <%= hidden_field_tag :date, @date.iso8601 %>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">学期</legend>
+    <div class="mt-2">
+      <%= select_tag :semester_id, options_from_collection_for_select(@semesters, :id, :name, @semester&.id),
+            class: "select select-sm w-full", data: { action: "change->filter-form#submit" } %>
+    </div>
+  </fieldset>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">阶段</legend>
+    <div class="mt-2">
+      <%= select_tag :phase, options_for_select(SemesterKlass::PHASE_MAP.map { |value, label| [ label, value ] }, @phase),
+            include_blank: "全部阶段", class: "select select-sm w-full",
+            data: { action: "change->filter-form#submit" } %>
+    </div>
+  </fieldset>
+
+  <fieldset class="min-w-0">
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">班级</legend>
+    <div class="mt-2">
+      <%= select_tag :klass_id, options_from_collection_for_select(@klasses, :id, :name, @selected_klass&.id),
+            include_blank: "全部班级", class: "select select-sm w-full",
+            data: { action: "change->filter-form#submit" } %>
+    </div>
+  </fieldset>
+
+  <div class="flex items-center justify-between gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-3">
+    <span class="text-xs text-base-content/40">已开课按实际开课日期展示；未开课按校历计划日期展示，切换筛选项后自动刷新。</span>
+    <%= link_to "重置", admin_course_calendar_path(view: @view_mode, date: @date.iso8601), class: "btn btn-sm btn-ghost" %>
+  </div>
+<% end %>
+
+<% if @semester.nil? %>
+  <div class="wt-surface flex flex-col items-center gap-2 p-12 text-center">
+    <span class="flex h-12 w-12 items-center justify-center rounded-full bg-base-200 text-base-content/40">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3M4 11h16M5 21h14a1 1 0 001-1V7a1 1 0 00-1-1H5a1 1 0 00-1 1v13a1 1 0 001 1z" /></svg>
+    </span>
+    <p class="text-sm font-medium">当前校区还没有学期</p>
+    <p class="text-xs text-base-content/50">请先在「学期管理」创建学期并维护校历，再查看课程安排。</p>
+  </div>
+<% elsif @view_mode == "week" %>
+  <%= render "week", range: @range, entries_by_date: @entries_by_date %>
+<% else %>
+  <%= render "day", date: @date, entries: @entries_by_date.fetch(@date, []) %>
+<% end %>
+
+<p class="mt-4 text-xs text-base-content/40">
+  仅展示已绑定上课日、且校历维护了对应课次日期的班级；未绑定或校历缺日期的班级不会出现在这里。
+</p>

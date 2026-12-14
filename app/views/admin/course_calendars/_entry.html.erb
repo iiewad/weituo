@@ -1,0 +1,28 @@
+<% course = entry.course %>
+<% klass = course.semester_klass %>
+<% slot = course.effective_time_slot %>
+<% classroom = course.effective_classroom %>
+<li class="flex flex-wrap items-start gap-3 px-4 py-3"
+    data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
+    data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>">
+  <div class="w-24 shrink-0">
+    <p class="text-sm font-semibold"><%= slot ? slot.label : "未设置时段" %></p>
+    <p class="mt-0.5 text-[11px] text-base-content/40">第 <%= course.seq %> 课</p>
+  </div>
+
+  <div class="min-w-0 flex-1">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <p class="text-sm font-medium"><%= klass.name %></p>
+      <span class="badge badge-sm badge-outline <%= klass.genre_badge_class %>"><%= SemesterKlass::GENRE_MAP_REVERSE[klass.genre] %></span>
+      <span class="badge badge-sm badge-ghost"><%= SemesterKlass::PHASE_MAP[klass.phase] %></span>
+      <% if entry.planned? %>
+        <span class="badge badge-sm badge-warning badge-outline">计划</span>
+      <% else %>
+        <span class="badge badge-sm badge-success badge-outline">已开课</span>
+      <% end %>
+    </div>
+    <p class="mt-1 text-xs text-base-content/60">
+      <%= klass.grade.name %> · <%= klass.subject.name %> · <%= klass.teacher.name %> 老师 · <%= classroom&.name.presence || "未设置教室" %>
+    </p>
+  </div>
+</li>

@@ -1,0 +1,46 @@
+<% all_empty = entries_by_date.values.all?(&:empty?) %>
+<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
+  <% range.each do |date| %>
+    <% entries = entries_by_date.fetch(date, []) %>
+    <section class="wt-surface p-3 <%= 'ring-1 ring-primary/40' if date == Date.current %>"
+             data-calendar-day="<%= date.iso8601 %>">
+      <div class="flex items-center justify-between gap-1">
+        <p class="text-xs font-semibold">
+          <%= calendar_weekday_label(date) %>
+          <span class="ml-0.5 font-normal text-base-content/50"><%= date.strftime("%m-%d") %></span>
+        </p>
+        <span class="text-[11px] text-base-content/40"><%= entries.size %> 节</span>
+      </div>
+
+      <% if entries.any? %>
+        <ul class="mt-2 space-y-1.5">
+          <% entries.each do |entry| %>
+            <% course = entry.course %>
+            <% klass = course.semester_klass %>
+            <% slot = course.effective_time_slot %>
+            <% classroom = course.effective_classroom %>
+            <li class="rounded-box border border-base-200 p-2"
+                data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
+                data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>">
+              <div class="flex items-center justify-between gap-1">
+                <p class="text-[11px] font-semibold"><%= slot ? slot.label : "未设置时段" %></p>
+                <% if entry.planned? %>
+                  <span class="badge badge-xs badge-warning badge-outline">计划</span>
+                <% end %>
+              </div>
+              <p class="mt-1 text-xs font-medium leading-snug"><%= klass.name %></p>
+              <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher.name %> 老师</p>
+              <p class="text-[11px] leading-snug text-base-content/50"><%= classroom&.name.presence || "未设置教室" %></p>
+            </li>
+          <% end %>
+        </ul>
+      <% else %>
+        <p class="mt-2 text-[11px] text-base-content/40">无课程</p>
+      <% end %>
+    </section>
+  <% end %>
+</div>
+
+<% if all_empty %>
+  <p class="mt-3 text-xs text-base-content/40">本周没有课程安排，可切换日期或调整学期、阶段、班级筛选。</p>
+<% end %>

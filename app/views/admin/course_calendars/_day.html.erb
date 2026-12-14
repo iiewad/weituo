@@ -1,0 +1,27 @@
+<section class="wt-surface overflow-hidden">
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-4 py-3">
+    <div class="flex items-center gap-2">
+      <h2 class="text-sm font-semibold"><%= calendar_date_label(date) %></h2>
+      <% if date == Date.current %>
+        <span class="badge badge-primary badge-sm">今天</span>
+      <% end %>
+    </div>
+    <span class="text-xs text-base-content/50"><%= entries.size %> 节课</span>
+  </div>
+
+  <% if entries.any? %>
+    <ul class="divide-y divide-base-200">
+      <% entries.each do |entry| %>
+        <%= render "entry", entry: entry %>
+      <% end %>
+    </ul>
+  <% else %>
+    <div class="flex flex-col items-center gap-2 p-12 text-center">
+      <span class="flex h-12 w-12 items-center justify-center rounded-full bg-base-200 text-base-content/40">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3M4 11h16M5 21h14a1 1 0 001-1V7a1 1 0 00-1-1H5a1 1 0 00-1 1v13a1 1 0 001 1z" /></svg>
+      </span>
+      <p class="text-sm font-medium">这一天没有课程安排</p>
+      <p class="text-xs text-base-content/50">可切换日期或检查学期、阶段、班级筛选；非当前学期或未排期的班级不会显示。</p>
+    </div>
+  <% end %>
+</section>

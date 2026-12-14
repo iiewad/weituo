@@ -13,6 +13,8 @@ Rails.application.routes.draw do
   namespace :admin do
     get "guide", to: "guides#show", as: :guide
     post "guide/complete", to: "guides#complete", as: :complete_guide
+    # 课程日历：按天 / 周查看当前学期班级的课程安排（只读）
+    get "course_calendar", to: "course_calendars#show", as: :course_calendar
 
     resources :semester_klasses do
       member do
