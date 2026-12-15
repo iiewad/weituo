@@ -226,6 +226,135 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "不小于 0", flash[:alert]
   end
 
+  # ---- 批量编辑表格：逐格即时保存 ----
+  test "index renders the batch edit table when edit is on" do
+    sk = semester_klasses(:sk_math_2)
+
+    get admin_semester_klasses_path(edit: 1)
+
+    assert_response :success
+    assert_select "div#klass_batch_flash"
+    assert_select "a", text: "卡片视图"
+    assert_select "tr#klass_row_#{sk.id} form[action='#{update_field_admin_semester_klass_path(sk)}']"
+    # sk_math_2 已有学员：年级 / 阶段格锁定
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[phase]'][disabled]", count: 1
+  end
+
+  test "update_field saves one column and answers with a turbo stream" do
+    sk = semester_klasses(:sk_math_3)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "JY" } }
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_select "turbo-stream[action='replace'][target='klass_row_#{sk.id}']"
+    assert_equal "JY", sk.reload.genre
+  end
+
+  test "update_field rejects a teacher without grade or genre coverage" do
+    sk = semester_klasses(:sk_math_3)
+    sk.update!(genre: "JY")
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "teacher_id", semester_klass: { teacher_id: teachers(:teacher_7_tg).id } }
+
+    assert_match "该教师没有该年级 / 班型的带课权限", response.body
+    assert_equal teachers(:math_teacher_1).id, sk.reload.teacher_id
+  end
+
+  test "update_field rolls back a conflicting seq with an error flash" do
+    sk = semester_klasses(:sk_math_3)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "seq", semester_klass: { seq: 2 } }
+
+    assert_match "班级更新失败", response.body
+    assert_equal 3, sk.reload.seq
+  end
+
+  test "update_field keeps grade locked when the class has students" do
+    sk = semester_klasses(:sk_math_2)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "grade_id", semester_klass: { grade_id: grades(:grade_8).id } }
+
+    assert_match "班级已有学员，不能修改年级", response.body
+    assert_equal grades(:grade_7).id, sk.reload.grade_id
+  end
+
+  test "update_field refuses future semester classes" do
+    patch update_field_admin_semester_klass_path(semester_klasses(:sk_math_n2)),
+      params: { field: "seq", semester_klass: { seq: 9 } }
+
+    assert_response :not_found
+  end
+
+  test "update_field refuses a genre outside the grade director grant" do
+    director = create_grade_director(genres: [ "JY" ])
+    sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: director)
+    sign_in_as director
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "CC" } }
+
+    assert_match "无权开设该班型的班级", response.body
+    assert_equal "TG", sk.reload.genre
+  end
+
+  test "update_field ignores unknown fields" do
+    patch update_field_admin_semester_klass_path(semester_klasses(:sk_math_3)),
+      params: { field: "name", semester_klass: { name: "x" } }
+
+    assert_response :bad_request
+  end
+
+  # ---- 负责人限制：年级主任只能管理自己名下班级 ----
+  test "batch edit lists only the director's own classes" do
+    director = create_grade_director
+    own = semester_klasses(:sk_math_3)
+    other = semester_klasses(:sk_math_2)
+    own.update!(grade_director: director)
+
+    sign_in_as director
+    get admin_semester_klasses_path(edit: 1)
+
+    assert_response :success
+    assert_select "tr#klass_row_#{own.id}", count: 1
+    assert_select "tr#klass_row_#{other.id}", count: 0
+  end
+
+  test "update_field refuses a class the director does not own" do
+    director = create_grade_director
+    sign_in_as director
+    sk = semester_klasses(:sk_math_3)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "TG" } }
+
+    assert_match "只能修改自己负责的班级", response.body
+    assert_equal "TG", sk.reload.genre
+  end
+
+  test "update refuses a class the director does not own" do
+    director = create_grade_director
+    sign_in_as director
+    sk = semester_klasses(:sk_math_3)
+
+    patch admin_semester_klass_path(sk), params: { semester_klass: { teacher_id: teachers(:math_teacher_2).id } }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "只能编辑自己负责的班级", flash[:alert]
+    assert_equal teachers(:math_teacher_1).id, sk.reload.teacher_id
+  end
+
+  test "edit drawer refuses a class the director does not own" do
+    director = create_grade_director
+    sign_in_as director
+    sk = semester_klasses(:sk_math_3)
+
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "只能编辑自己负责的班级", flash[:alert]
+  end
+
   test "show queries do not scale with students and courses" do
     sk = semester_klasses(:sk_math_2)
     course = sk.courses.find_by!(seq: 1)

@@ -19,8 +19,12 @@
   </details>
   <%= render "admin/shared/drawer", item: SemesterKlass.new, drawer_id: "drawer-klass-new", button_name: "开班", button_class: "btn btn-sm btn-primary", drawer_width: "240",
         drawer_src: klass_drawer_src("new"), drawer_frame_id: klass_drawer_frame_id("new") %>
-  <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "编辑班级", button_class: "btn btn-sm btn-primary", drawer_width: "180",
-        drawer_src: klass_drawer_src("edit", @sk), drawer_frame_id: klass_drawer_frame_id("edit", @sk) %>
+  <% if access.owns_klass?(@sk) %>
+    <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "编辑班级", button_class: "btn btn-sm btn-primary", drawer_width: "180",
+          drawer_src: klass_drawer_src("edit", @sk), drawer_frame_id: klass_drawer_frame_id("edit", @sk) %>
+  <% else %>
+    <span class="btn btn-sm btn-primary btn-disabled" title="只能编辑自己负责的班级">编辑班级</span>
+  <% end %>
   <%# 复制只对当前学期、按下学期为目标的班级开放；没有学员预留时没有名单可带入，不显示入口；
       历史班级回填走首页的复制班级页；年级主任仅限自己负责的班级 %>
   <% if access.can?(:copy_klass) && access.owns_klass?(@sk) && @sk.semester_id == Current.semester&.id &&

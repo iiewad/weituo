@@ -1,0 +1,19 @@
+<% locked = @locked_klass_ids&.include?(sk.id) || false %>
+<tr id="klass_row_<%= sk.id %>" class="hover">
+  <td class="whitespace-nowrap">
+    <%= link_to sk.name, admin_semester_klass_path(sk), class: "font-semibold hover:text-primary", title: "进入班级详情" %>
+  </td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "grade_id", locked: locked %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "phase", locked: locked %></td>
+  <td class="whitespace-nowrap text-base-content/60"><%= sk.subject.name %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "genre", locked: false %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "seq", locked: false %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "teacher_id", locked: false %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "classroom_id", locked: false %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "time_slot_id", locked: false %></td>
+  <% unless sk.semester.daily? %>
+    <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "day_type", locked: false %></td>
+  <% end %>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "times", locked: false %></td>
+  <td class="text-center"><%= @active_counts&.fetch(sk.id, nil) || sk.klass_students.where(status: "in").count %></td>
+</tr>

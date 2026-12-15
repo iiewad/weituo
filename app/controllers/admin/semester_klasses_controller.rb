@@ -3,6 +3,9 @@ class Admin::SemesterKlassesController < AdminController
 
   before_action -> { require_capability!(:manage_klasses, message: "无权限访问该页面") }
 
+  # 批量编辑表格允许单格修改的字段
+  BATCH_EDIT_FIELDS = %i[grade_id phase genre seq teacher_id classroom_id time_slot_id day_type times].freeze
+
   # 复制：管理员 / 经理可复制任意班级；年级主任只能复制自己负责的班级（见 copy / copy_create）
   before_action -> { require_capability!(:copy_klass, message: "无权限访问该页面") },
     only: :copy_create
@@ -49,8 +52,10 @@ class Admin::SemesterKlassesController < AdminController
     @sks = visible_klasses(@q.result).where(
       campuse_id: Current.campuse.id,
       semester_id: @semester&.id,
-    ).includes(:grade, :subject, :teacher, :grade_director, :courses).distinct.to_a
-      .sort_by { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
+    ).includes(:grade, :subject, :teacher, :grade_director, :semester, :courses).distinct.to_a
+    # 批量编辑只对负责人开放：年级主任的表格只列自己名下班级（管理员 / 经理不受限）
+    @sks = @sks.select { |sk| access.owns_klass?(sk) } if batch_edit_mode?
+    @sks.sort_by! { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     # 预留率按预留表的登记口径：在班学员中已登记下学期同科目预留的人数 / 在班人数
     set_class_category_rates
@@ -61,6 +66,7 @@ class Admin::SemesterKlassesController < AdminController
     end
     @grade_groups = @sks.group_by(&:grade).sort_by { |grade, _| grade.level }
     set_klass_filter_options
+    set_batch_edit_context(@sks.map(&:id)) if batch_edit_mode?
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
 
@@ -128,6 +134,12 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     @sk = campuse_writable_klasses.find(params[:id])
+    # 班级管理只对负责人开放：年级主任只能编辑自己名下班级（管理员 / 经理不受限）
+    unless access.owns_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
+      return
+    end
+
     new_genre = params.dig(:semester_klass, :genre)
     if grade_director? && new_genre.present? && new_genre != @sk.genre && !allowed_genre_codes.include?(new_genre)
       redirect_to admin_semester_klasses_path, alert: "无权开设该班型的班级"
@@ -159,6 +171,37 @@ class Admin::SemesterKlassesController < AdminController
         notice: klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
     else
       redirect_to admin_semester_klasses_path, alert: "班级更新失败，#{@sk.errors.full_messages.join("；")}"
+    end
+  end
+
+  # 批量编辑表格：一次只提交一个字段，turbo_stream 回显整行（成功 / 失败都保持行内选项最新）
+  def update_field
+    @sk = campuse_writable_klasses.find(params[:id])
+    unless access.owns_klass?(@sk)
+      render_batch_row_update(alert: "只能修改自己负责的班级")
+      return
+    end
+
+    field = params[:field].to_s
+    unless BATCH_EDIT_FIELDS.map(&:to_s).include?(field)
+      head :bad_request
+      return
+    end
+
+    value = params.dig(:semester_klass, field)
+    error, subject_id = batch_field_check(field, value)
+    if error
+      render_batch_row_update(alert: error)
+      return
+    end
+
+    attrs = { field.to_sym => value }
+    attrs[:subject_id] = subject_id if subject_id
+    if @sk.update(attrs)
+      render_batch_row_update(notice: "已更新：#{@sk.name}")
+    else
+      @sk.reload
+      render_batch_row_update(alert: "班级更新失败，#{@sk.errors.full_messages.join("；")}")
     end
   end
 
@@ -339,6 +382,11 @@ class Admin::SemesterKlassesController < AdminController
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
         .find(params[:id])
+      # 编辑抽屉同样只对负责人开放
+      if @drawer_kind == "edit" && !access.owns_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
+        return
+      end
     end
     @drawer_frame_id = helpers.klass_drawer_frame_id(@drawer_kind, @sk.persisted? ? @sk : nil)
 
@@ -620,6 +668,62 @@ class Admin::SemesterKlassesController < AdminController
     @makeup_source_by_student = candidate_ids.to_h { |student_id|
       [ student_id, source_klasses[@makeup_source_klass_ids[student_id]] ]
     }
+  end
+
+  # 批量编辑表格：列表页 ?edit=1 时渲染可编辑表格，行内下拉 / 数字格逐格即时保存
+  def batch_edit_mode?
+    params[:edit] == "1"
+  end
+
+  def set_batch_edit_context(klass_ids)
+    @classrooms = Current.campuse.classrooms.order(:name)
+    @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
+    set_teacher_groups
+    @batch_grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
+    # 年级 / 阶段与模型锁定口径一致：有报名记录（含已移出）即不可改
+    @locked_klass_ids = KlassStudent.unscoped.where(semester_klass_id: klass_ids).distinct.pluck(:semester_klass_id).to_set
+  end
+
+  # 单格提交的权限与联动校验，返回 [错误文案, 联动科目 id]（教室 / 时段归属由模型校验兜底）
+  def batch_field_check(field, value)
+    case field
+    when "grade_id"
+      return [ "无权操作该年级的班级", nil ] unless allowed_grade_ids.include?(value.to_i)
+    when "genre"
+      if grade_director? && value != @sk.genre && !allowed_genre_codes.include?(value)
+        return [ "无权开设该班型的班级", nil ]
+      end
+    when "day_type"
+      if value.present? && @sk.semester.daily?
+        return [ "按天学期统一按校历日期上课，无需设置上课日", nil ]
+      end
+    end
+
+    # 教师 / 年级 / 班型任一变化都要满足带课范围（同 update 口径）；换教师时科目随之联动
+    if [ "teacher_id", "grade_id", "genre" ].include?(field)
+      teacher = field == "teacher_id" ? Current.campuse.teachers.find_by(id: value) : @sk.teacher
+      return [ "教师不存在", nil ] if teacher.nil?
+
+      grade_id = field == "grade_id" ? value.to_i : @sk.grade_id
+      genre = field == "genre" ? value : @sk.genre
+      return [ "该教师没有该年级 / 班型的带课权限", nil ] unless teacher.covers?(grade_id, genre)
+
+      return [ nil, field == "teacher_id" ? teacher.subject_id : nil ]
+    end
+
+    [ nil, nil ]
+  end
+
+  def render_batch_row_update(notice: nil, alert: nil)
+    flash.now[:notice] = notice if notice
+    flash.now[:alert] = alert if alert
+    set_batch_edit_context([ @sk.id ])
+    @active_counts = KlassStudent.active.where(semester_klass_id: @sk.id, status: "in").group(:semester_klass_id).count
+    render turbo_stream: [
+      turbo_stream.replace("klass_row_#{@sk.id}",
+        partial: "admin/semester_klasses/batch_edit_row", locals: { sk: @sk }),
+      turbo_stream.update("klass_batch_flash", partial: "admin/shared/alert")
+    ]
   end
 
   # 开班 / 复制时只列出当前校区的教师，科目按教师所属科目分组

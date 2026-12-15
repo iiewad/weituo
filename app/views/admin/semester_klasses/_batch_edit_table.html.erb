@@ -1,0 +1,39 @@
+<%# 批量编辑表格：列 = 班级属性，每格独立小表单，改动即提交（autosave 控制器），turbo_stream 回显整行 %>
+<% daily = @semester&.daily? %>
+<div class="wt-surface mb-5 overflow-x-auto">
+  <table class="table table-sm">
+    <thead>
+      <tr class="text-xs text-base-content/60">
+        <th>班级</th>
+        <th>年级</th>
+        <th>阶段</th>
+        <th>科目</th>
+        <th>班型</th>
+        <th>序号</th>
+        <th>教师</th>
+        <th>教室</th>
+        <th>时段</th>
+        <% unless daily %><th>上课日</th><% end %>
+        <th>课次</th>
+        <th class="text-center">在班</th>
+      </tr>
+    </thead>
+    <% @grade_groups.each do |grade, sks| %>
+      <tbody>
+        <tr>
+          <th colspan="<%= daily ? 11 : 12 %>" class="bg-base-200/60 text-left text-xs font-semibold">
+            <%= grade.name %> · <%= sks.size %> 个班
+          </th>
+        </tr>
+        <% sks.each do |sk| %>
+          <%= render "admin/semester_klasses/batch_edit_row", sk: sk %>
+        <% end %>
+      </tbody>
+    <% end %>
+  </table>
+</div>
+<p class="mb-4 text-[11px] leading-tight text-base-content/40">
+  下拉选择或数字格失焦后即时保存；换教师会同步调整科目，教师需覆盖该年级 / 班型。
+  序号不含 4，且同年级 / 科目 / 班型 / 阶段下不可重复；班级已有学员时年级与阶段不可修改。
+  <% if grade_director? %>表格只列出你负责的班级。<% end %>
+</p>
