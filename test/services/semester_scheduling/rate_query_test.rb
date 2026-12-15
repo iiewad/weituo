@@ -3,8 +3,8 @@ require "test_helper"
 class SemesterScheduling::RateQueryTest < ActiveSupport::TestCase
   setup do
     @campuse = campuses(:campuse_1)
-    @source_semester = semesters(:semester_previous)
-    @target_semester = semesters(:semester_current)
+    @source_semester = semesters(:semester_current)
+    @target_semester = semesters(:semester_next)
     @math = subjects(:math)
     @teacher = teachers(:math_teacher_1)
   end
@@ -50,7 +50,7 @@ class SemesterScheduling::RateQueryTest < ActiveSupport::TestCase
     # A reservations: s1 linked pending+paid (counts), s2 linked generated unpaid (counts),
     # s3 target-semester math reservation from another source (counts by subject+student only)
     reserve(s1, klass: source_a, paid: true)
-    reserve(s2, klass: source_a, paid: false, semester_klass: semester_klasses(:sk_math_2))
+    reserve(s2, klass: source_a, paid: false, semester_klass: semester_klasses(:sk_math_n1))
     Reservation.create!(
       student: s3, semester: @target_semester, subject: @math, grade: grades(:grade_8),
       genre: "TG", teacher: @teacher, paid: false, source_semester: nil, source_semester_klass: nil

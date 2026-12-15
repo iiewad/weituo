@@ -139,7 +139,7 @@ module SemesterScheduling
       @source_semester = source_semester
     end
 
-    # 复制来的班：当前学期 + source_semester_klass_id 非空 + 同校区 + visible_klasses
+    # 复制来的班：目标学期（下一学期）+ source_semester_klass_id 非空 + 同校区 + visible_klasses
     def available_copied_klasses
       @available_copied_klasses ||= begin
         scope = @access.visible_klasses(
@@ -163,7 +163,7 @@ module SemesterScheduling
       @access.visible_reservations
         .where(semester_id: @target_semester.id, source_semester_klass_id: source_ids)
         .pending
-        .includes(:teacher, :source_semester_klass, :semester_klass, student: :grade)
+        .includes(:grade, :subject, :teacher, :source_semester_klass, :semester_klass, student: :grade)
     end
 
     # 分组建议：优先同年级+同科目的复制班（同班型 > 同阶段 > 同教师），否则新建班沿用来源班配置
@@ -380,7 +380,7 @@ module SemesterScheduling
         klass_id = raw[:klass_id].presence || suggestion[:copied_klass]&.id
         klass = klass_id ? available_copied_klasses.find { |candidate| candidate.id == klass_id.to_i } : nil
         if klass.blank? || klass.grade_id != sample.grade_id || klass.subject_id != sample.subject_id
-          reason = "所选目标班不符合条件（须为本学期复制来的同年级同科目班级）"
+          reason = "所选目标班不符合条件（须为目标学期复制来的同年级同科目班级）"
           plan.rejected_groups << { key: key, label: label, reason: reason, hard: true }
           plan.hard_errors << "分组「#{label}」#{reason}"
           return

@@ -27,9 +27,10 @@ class GradeDirectorClassOwnershipTest < ActiveSupport::TestCase
     assert_equal manager, GradeDirectorClassOwnership.owner_for(campuse_id, grades(:grade_7).id, "TG")
     assert GradeDirectorClassOwnership.valid_owner?(manager, campuse_id, grades(:grade_7).id, "TG")
 
-    assert_equal 2, GradeDirectorClassOwnership.assign_current_semester!(manager)
+    assert_equal 3, GradeDirectorClassOwnership.assign_current_semester!(manager)
     assert_equal manager.id, semester_klasses(:sk_math_2).reload.grade_director_id
     assert_equal manager.id, semester_klasses(:sk_math_3).reload.grade_director_id
+    assert_equal manager.id, semester_klasses(:sk_eng_c1).reload.grade_director_id
   end
 
   test "visibility follows the authorized grade, not the owner label" do

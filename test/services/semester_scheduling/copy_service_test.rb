@@ -3,8 +3,8 @@ require "test_helper"
 class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
   setup do
     @campuse = campuses(:campuse_1)
-    @source_semester = semesters(:semester_previous)
-    @target_semester = semesters(:semester_current)
+    @source_semester = semesters(:semester_current)
+    @target_semester = semesters(:semester_next)
     @admin = users(:one)
     @access = AdminAccess.new(user: @admin, campuse: @campuse, semester: @target_semester)
     @service = SemesterScheduling::CopyService.new(

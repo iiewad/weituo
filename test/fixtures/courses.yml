@@ -27,3 +27,9 @@ sk_eng_1_course_<%= i + 1 %>:
   semester_klass_id: 4
   seq: <%= i + 1 %>
 <% end %>
+
+<% 16.times do |i| %>
+sk_n1_course_<%= i + 1 %>:
+  semester_klass_id: 6
+  seq: <%= i + 1 %>
+<% end %>

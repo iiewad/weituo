@@ -1,5 +1,5 @@
 module SemesterScheduling
-  # 学期交替排课：重排当前学期班级的上课时段 / 教室 / 上课日（只更新这三项）。
+  # 学期交替排课：重排下一学期（目标学期）班级的上课时段 / 教室 / 上课日（只更新这三项）。
   # 不调用现有 update 动作（不强制 teacher_id、不触发 apply_students、不改 teacher/grade/phase/times/seq）。
   class RescheduleService
     class BlockedError < StandardError; end
@@ -201,7 +201,7 @@ module SemesterScheduling
               errors << "上课日无效"
             end
           else
-            errors << "当前学期不是周末学期，不能修改上课日"
+            errors << "目标学期不是周末学期，不能修改上课日"
           end
         end
 

@@ -1,5 +1,5 @@
 module SemesterScheduling
-  # 学期交替排课：批量复制上学期班级到当前学期。
+  # 学期交替排课：批量复制当前学期班级到下一学期。
   # 同时抽出现有单班复制的名单 / 回填 / 增量规则供两处共用；单班 copy_create 的外部行为保持不变。
   class CopyService
     class BlockedError < StandardError; end

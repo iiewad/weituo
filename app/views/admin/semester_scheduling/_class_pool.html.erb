@@ -2,7 +2,7 @@
 <div class="wt-surface p-4">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
-      <h2 class="text-sm font-semibold">第一步：选历史班级（<%= @source_semester.name %>）</h2>
+      <h2 class="text-sm font-semibold">第一步：选当前学期班级（<%= @source_semester.name %>）</h2>
       <p class="mt-1 text-xs text-base-content/50">
         来源班级限本校区与授权年级；可手动勾选覆盖筛选结果。无在班学员的班按 0% 展示且不可勾选复制。
       </p>
@@ -176,7 +176,7 @@
 
     <% if @pool_rows.empty? %>
       <div class="p-8 text-center text-sm text-base-content/50">
-        当前筛选条件下没有历史班级。
+        当前筛选条件下没有可复制的班级。
       </div>
     <% end %>
 

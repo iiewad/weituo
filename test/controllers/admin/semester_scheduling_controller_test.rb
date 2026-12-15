@@ -20,10 +20,10 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     @classroom2 = classrooms(:two)
     @slot1 = time_slots(:one)
     @slot2 = time_slots(:two)
-    @source_math = semester_klasses(:sk_math_1)
-    @source_eng = semester_klasses(:sk_eng_1)
-    @target_math = semester_klasses(:sk_math_2)
-    @target_math_2 = semester_klasses(:sk_math_3)
+    @source_math = semester_klasses(:sk_math_2)
+    @source_eng = semester_klasses(:sk_eng_c1)
+    @target_math = semester_klasses(:sk_math_n1)
+    @target_math_2 = semester_klasses(:sk_math_n2)
     sign_in_as @admin
   end
 
@@ -84,7 +84,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_equal 50, @campuse.reload.reserve_rate_threshold
   end
 
-  test "show displays fixed current over previous context, pool metrics and sidebar entry" do
+  test "show displays fixed current to next context, pool metrics and sidebar entry" do
     create_reservation(student: students(:student_7_1), source_klass: @source_math)
     KlassStudent.create!(student: students(:student_7_2), semester_klass: @source_eng, status: "in")
 
@@ -92,8 +92,8 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match "学期交替排课", response.body
-    assert_match "当前学期 ← 上一学期", response.body
-    assert_match "#{@current.name} ← #{@previous.name}", response.body
+    assert_match "当前学期 → 下一学期", response.body
+    assert_match "#{@current.name} → #{@next.name}", response.body
     assert_select "tr[data-pool-row][data-klass-id='#{@source_math.id}']" do
       assert_select "td", text: /待分班 1 \/ 已分班 0 \/ 已缴 0/
       assert_select "span.badge", text: "达标"
@@ -109,29 +109,30 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[data-step-tab='placement']"
 
     get root_path
-    assert_select "a[title='学期交替排课']", count: 1
+    # 入口暂时隐藏，直达页仍可用
+    assert_select "a[title='学期交替排课']", count: 0
   end
 
-  test "show shows empty state and hides sidebar entry when previous semester is absent" do
-    @previous.update!(current: true)
+  test "show shows empty state and hides sidebar entry when next semester is absent" do
+    @next.update!(current: true)
 
     get admin_semester_scheduling_path
     assert_response :success
-    assert_match "没有上一学期，暂时无法使用学期交替排课", response.body
+    assert_match "还没有下一学期，暂时无法使用学期交替排课", response.body
     assert_select "tr[data-pool-row]", count: 0
 
     get root_path
     assert_select "a[title='学期交替排课']", count: 0
   end
 
-  test "switching current semester follows new previous and target context" do
-    @next.update!(current: true)
+  test "switching current semester follows new source and target context" do
+    @previous.update!(current: true)
 
     get admin_semester_scheduling_path
 
     assert_response :success
-    assert_match "#{@next.name} ← #{@current.name}", response.body
-    assert_select "tr[data-pool-row][data-klass-id='#{@target_math.id}']"
+    assert_match "#{@previous.name} → #{@current.name}", response.body
+    assert_select "tr[data-pool-row][data-klass-id='#{semester_klasses(:sk_math_1).id}']"
     assert_select "tr[data-pool-row][data-klass-id='#{@source_math.id}']", count: 0
   end
 
@@ -139,13 +140,13 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     create_reservation(student: students(:student_7_1), source_klass: @source_math)
     KlassStudent.create!(student: students(:student_7_2), semester_klass: @source_eng, status: "in")
     zero_active = create_klass(
-      semester: @previous, grade: @grade7, subject: @math, teacher: @teacher_math2,
-      seq: 2, genre: "TG", times: 2
+      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      seq: 4, genre: "TG", times: 2
     )
 
     get admin_semester_scheduling_path, params: { step: "classes", filter_subject_id: @math.id }
     assert_response :success
-    assert_select "tr[data-pool-row]", count: 2
+    assert_select "tr[data-pool-row]", count: 3
     assert_select "tr[data-pool-row][data-klass-id='#{zero_active.id}']"
     assert_select "tr[data-pool-row][data-klass-id='#{@source_eng.id}']", count: 0
 
@@ -242,9 +243,9 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_scheduling_path,
       params: { step: "copy", select_all_qualified: 1, threshold: 51 }
     assert_response :success
-    assert_match "还没有选择要复制或增量补充的历史班级", response.body
+    assert_match "还没有选择要复制或增量补充的当前学期班级", response.body
     assert_no_match @source_math.name, response.body
-    assert_equal 0, SemesterKlass.where(semester_id: @current.id).where.not(id: [ @target_math.id, @target_math_2.id ]).count
+    assert_equal 0, SemesterKlass.where(semester_id: @next.id).where.not(id: [ @target_math.id, @target_math_2.id ]).count
   end
 
   test "copy step form carries manually selected source ids and temporary threshold through preview and batch confirm" do
@@ -271,11 +272,11 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
 
     confirm_params = hidden_form_params("form[action='#{batch_copy_admin_semester_scheduling_path}']")
     assert_equal [ @source_math.id.to_s ], Array(confirm_params["source_klass_ids"]).map(&:to_s)
-    before_count = SemesterKlass.where(semester_id: @current.id).count
+    before_count = SemesterKlass.where(semester_id: @next.id).count
     post batch_copy_admin_semester_scheduling_path, params: confirm_params
     assert_redirected_to admin_semester_scheduling_path
-    assert_equal before_count + 1, SemesterKlass.where(semester_id: @current.id).count
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    assert_equal before_count + 1, SemesterKlass.where(semester_id: @next.id).count
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_equal @source_math.id, created.source_semester_klass_id
     assert_equal @math.id, created.subject_id
     assert_equal 50, @campuse.reload.reserve_rate_threshold
@@ -305,11 +306,11 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-preview-item='create'][data-source-id='#{@source_eng.id}']"
 
     confirm_params = hidden_form_params("form[action='#{batch_copy_admin_semester_scheduling_path}']")
-    before_count = SemesterKlass.where(semester_id: @current.id).count
+    before_count = SemesterKlass.where(semester_id: @next.id).count
     post batch_copy_admin_semester_scheduling_path, params: confirm_params
     assert_redirected_to admin_semester_scheduling_path
-    assert_equal before_count + 2, SemesterKlass.where(semester_id: @current.id).count
-    created_source_ids = SemesterKlass.where(semester_id: @current.id)
+    assert_equal before_count + 2, SemesterKlass.where(semester_id: @next.id).count
+    created_source_ids = SemesterKlass.where(semester_id: @next.id)
       .where.not(source_semester_klass_id: nil).pluck(:source_semester_klass_id).sort
     assert_equal [ @source_math.id, @source_eng.id ].sort, created_source_ids
     props = Ahoy::Event.where(name: "批量复制班级").last.properties.with_indifferent_access
@@ -320,7 +321,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     create_reservation(student: students(:student_7_1), source_klass: @source_math)
     post batch_copy_admin_semester_scheduling_path, params: { source_klass_ids: [ @source_math.id ] }
     assert_redirected_to admin_semester_scheduling_path
-    copied = SemesterKlass.find_by!(semester: @current, source_semester_klass_id: @source_math.id)
+    copied = SemesterKlass.find_by!(semester: @next, source_semester_klass_id: @source_math.id)
     assert KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: students(:student_7_1).id)
 
     create_reservation(student: students(:student_7_2), source_klass: @source_math)
@@ -332,14 +333,14 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     post preview_copy_admin_semester_scheduling_path, params: hidden_form_params("form[data-copy-form]")
     assert_response :success
     assert_select "[data-preview-item='incremental'][data-source-id='#{@source_math.id}']"
-    assert_equal 1, SemesterKlass.where(semester_id: @current.id, source_semester_klass_id: @source_math.id).count
+    assert_equal 1, SemesterKlass.where(semester_id: @next.id, source_semester_klass_id: @source_math.id).count
 
     confirm_params = hidden_form_params("form[action='#{batch_copy_admin_semester_scheduling_path}']")
     assert_difference -> { KlassStudent.active.where(semester_klass_id: copied.id, status: "in").count }, 1 do
       post batch_copy_admin_semester_scheduling_path, params: confirm_params
     end
     assert_redirected_to admin_semester_scheduling_path
-    assert_equal copied.id, Reservation.find_by!(student: students(:student_7_2), semester: @current, subject: @math).semester_klass_id
+    assert_equal copied.id, Reservation.find_by!(student: students(:student_7_2), semester: @next, subject: @math).semester_klass_id
   end
 
   test "zero active source class is rejected from copy without creating empty class" do
@@ -393,7 +394,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_match "入班 2 人", flash[:notice]
     assert_match "年级不符 1 人", flash[:notice]
 
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_equal @grade7.id, created.grade_id
     assert_equal @math.id, created.subject_id
     assert_equal "TG", created.genre
@@ -411,17 +412,17 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Attendance.joins(:course).where(courses: { semester_klass_id: created.id }).count
 
     [ students(:student_7_1), students(:student_7_2) ].each do |student|
-      reservation = Reservation.find_by!(student: student, semester: @current, subject: @math)
+      reservation = Reservation.find_by!(student: student, semester: @next, subject: @math)
       assert_equal created.id, reservation.semester_klass_id
       assert_equal created.teacher_id, reservation.teacher_id
     end
-    skipped = Reservation.find_by!(student: students(:student_8_1), semester: @current, subject: @math)
+    skipped = Reservation.find_by!(student: students(:student_8_1), semester: @next, subject: @math)
     assert_nil skipped.semester_klass_id
     assert_not KlassStudent.active.exists?(semester_klass_id: created.id, student_id: students(:student_8_1).id)
 
     @source_math.reload
     assert_equal 16, @source_math.times
-    assert_nil @source_math.day_type
+    assert_equal "saturday", @source_math.day_type
     assert_nil @source_math.classroom_id
     assert_nil @source_math.time_slot_id
     assert_equal 1, KlassStudent.active.where(semester_klass_id: @source_math.id, status: "in").count
@@ -454,18 +455,18 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
         params: { source_klass_ids: [ @source_math.id ], student_scope: "paid" }
     end
     assert_redirected_to admin_semester_scheduling_path
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_equal [ students(:student_7_2).id ], KlassStudent.active.where(semester_klass_id: created.id, status: "in").pluck(:student_id)
-    unpaid = Reservation.find_by!(student: students(:student_7_1), semester: @current, subject: @math)
-    paid = Reservation.find_by!(student: students(:student_7_2), semester: @current, subject: @math)
+    unpaid = Reservation.find_by!(student: students(:student_7_1), semester: @next, subject: @math)
+    paid = Reservation.find_by!(student: students(:student_7_2), semester: @next, subject: @math)
     assert_nil unpaid.semester_klass_id
     assert_equal created.id, paid.semester_klass_id
     props = Ahoy::Event.where(name: "批量复制班级").last.properties.with_indifferent_access
     assert_equal "paid", props[:student_scope]
 
     other_source = create_klass(
-      semester: @previous, grade: @grade7, subject: @math, teacher: @teacher_math2,
-      seq: 2, genre: "TG", times: 2
+      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      seq: 4, genre: "TG", times: 2
     )
     KlassStudent.create!(student: students(:student_7_3), semester_klass: other_source, status: "in")
     create_reservation(student: students(:student_7_3), source_klass: other_source, paid: false)
@@ -509,7 +510,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
   test "copy teacher and classroom conflict blocks by default and override saves with ahoy detail" do
     create_reservation(student: students(:student_7_1), source_klass: @source_math)
     blocking_class = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math1,
       seq: 5, genre: "TG", phase: 1, times: 2, classroom: @classroom1,
       time_slot: @slot1, day_type: "saturday"
     )
@@ -565,12 +566,12 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
         params: { source_klass_ids: [ @source_math.id ] }
     end
     assert_redirected_to admin_semester_scheduling_path
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_equal director.id, created.created_by_id
     assert_equal director.id, created.grade_director_id
 
     jy_source = create_klass(
-      semester: @previous, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
       seq: 1, genre: "JY", times: 2, grade_director_id: director.id
     )
     KlassStudent.create!(student: students(:student_7_2), semester_klass: jy_source, status: "in")
@@ -584,7 +585,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_match "无权操作该班型的班级", response.body
 
     hidden_source = create_klass(
-      semester: @previous, grade: @grade8, subject: @math, teacher: @teacher_math2,
+      semester: @current, grade: @grade8, subject: @math, teacher: @teacher_math2,
       seq: 1, genre: "TG", times: 2
     )
     KlassStudent.create!(student: students(:student_8_1), semester_klass: hidden_source, status: "in")
@@ -618,7 +619,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
       school: @school, name: "合成复制外校区", score_entry_pin: "9876"
     )
     other_klass = create_klass(
-      semester: @previous, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math1,
       seq: 9, genre: "TG", times: 2, campuse: other_campus
     )
 
@@ -668,7 +669,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     post batch_copy_admin_semester_scheduling_path,
       params: { source_klass_ids: [ @source_math.id ], unified: { classroom_id: @classroom1.id } }
     assert_redirected_to admin_semester_scheduling_path
-    copied = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    copied = SemesterKlass.where(semester_id: @next.id).order(:id).last
     original_attrs = copied.attributes.slice(
       "times", "teacher_id", "classroom_id", "time_slot_id", "day_type", "seq", "grade_id", "subject_id", "genre", "phase"
     )
@@ -700,7 +701,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     )
     assert_equal [ students(:student_7_1).id, students(:student_7_2).id ],
       KlassStudent.active.where(semester_klass_id: copied.id, status: "in").pluck(:student_id).sort
-    new_reservation = Reservation.find_by!(student: students(:student_7_2), semester: @current, subject: @math)
+    new_reservation = Reservation.find_by!(student: students(:student_7_2), semester: @next, subject: @math)
     assert_equal copied.id, new_reservation.semester_klass_id
     props = Ahoy::Event.where(name: "批量复制班级").last.properties.with_indifferent_access
     assert_equal 0, props[:created_count]
@@ -717,7 +718,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     props = Ahoy::Event.where(name: "批量复制班级").last.properties.with_indifferent_access
     assert_equal 0, props[:enrolled_count]
     assert_equal 0, props[:incremental_added_count]
-    assert_equal copied.id, Reservation.find_by!(student: students(:student_7_2), semester: @current, subject: @math).semester_klass_id
+    assert_equal copied.id, Reservation.find_by!(student: students(:student_7_2), semester: @next, subject: @math).semester_klass_id
   end
 
   test "reschedule preview shows impact notes and batch updates only three fields with started course untouched" do
@@ -807,9 +808,12 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
 
   test "reschedule student conflict hard blocks even with override and leaves whole batch unchanged" do
     conflicting_class = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math2,
       seq: 5, genre: "TG", phase: 1, times: 2, classroom: @classroom2,
       time_slot: @slot1, day_type: "saturday"
+    )
+    KlassStudent.create!(
+      student: students(:student_7_1), semester_klass: @target_math, status: "in"
     )
     KlassStudent.create!(
       student: students(:student_7_1), semester_klass: conflicting_class, status: "in"
@@ -878,7 +882,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "reschedule rejects day type on daily semester cross campus resources and missing changes" do
-    @current.update_columns(calendar_type: "daily")
+    @next.update_columns(calendar_type: "daily")
     get admin_semester_scheduling_path, params: { step: "reschedule" }
     assert_response :success
     assert_match "当前为按天学期，不展示也不接受上课日修改", response.body
@@ -890,7 +894,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
         unified: { day_type: "sunday", classroom_id: @classroom2.id }
       }
     assert_response :success
-    assert_match "当前学期不是周末学期，不能修改上课日", response.body
+    assert_match "目标学期不是周末学期，不能修改上课日", response.body
     assert_no_difference -> { Ahoy::Event.where(name: "批量重排").count } do
       post batch_reschedule_admin_semester_scheduling_path,
         params: { klass_ids: [ @target_math.id ], unified: { day_type: "sunday" } }
@@ -898,7 +902,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "saturday", @target_math.reload.day_type
 
-    @current.update_columns(calendar_type: "weekend")
+    @next.update_columns(calendar_type: "weekend")
     other_campus = Campuse.create!(school: @school, name: "合成重排外校区", score_entry_pin: "8765")
     other_classroom = Classroom.create!(campuse: other_campus, name: "合成重排教室", capacity: 20)
     other_slot = TimeSlot.create!(campuse: other_campus, start_time: "17:00", end_time: "18:00")
@@ -924,7 +928,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_no_match @source_math.name, response.body
 
     cross_campus_klass = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math2,
       seq: 5, genre: "TG", times: 2, campuse: other_campus
     )
     post preview_reschedule_admin_semester_scheduling_path,
@@ -937,7 +941,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     director = create_grade_director
     sign_in_as director
     hidden = create_klass(
-      semester: @current, grade: @grade8, subject: @math, teacher: @teacher_math2,
+      semester: @next, grade: @grade8, subject: @math, teacher: @teacher_math2,
       seq: 1, genre: "TG", times: 2
     )
 
@@ -968,7 +972,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
       student: students(:student_7_2), source_klass: @source_math
     )
     qualified_source = create_klass(
-      semester: @previous, grade: @grade8, subject: @math, teacher: @teacher_math1,
+      semester: @current, grade: @grade8, subject: @math, teacher: @teacher_math1,
       seq: 1, genre: "TG", times: 2
     )
     KlassStudent.create!(student: students(:student_8_1), semester_klass: qualified_source, status: "in")
@@ -1034,7 +1038,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_semester_scheduling_path
     assert_match "安置完成：新安置 1 人，目标班 1 个", flash[:notice]
 
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_equal @grade7.id, created.grade_id
     assert_equal @math.id, created.subject_id
     assert_equal "TG", created.genre
@@ -1076,7 +1080,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
   test "placement into copied class enrolls without creating new class or attendance" do
     reservation = create_reservation(student: students(:student_7_2), source_klass: @source_math)
     copied = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math2,
       seq: 5, genre: "TG", phase: 1, times: 2, classroom: @classroom1,
       time_slot: @slot1, day_type: "saturday", source_semester_klass: @source_math
     )
@@ -1121,7 +1125,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
         groups: { reservation.group_key_string => { target_type: "copied", klass_id: @target_math.id } }
       }
     assert_response :success
-    assert_match "所选目标班不符合条件（须为本学期复制来的同年级同科目班级）", response.body
+    assert_match "所选目标班不符合条件（须为目标学期复制来的同年级同科目班级）", response.body
     assert_nil reservation.reload.semester_klass_id
     assert_no_difference -> { SemesterKlass.count } do
       post batch_placement_admin_semester_scheduling_path,
@@ -1167,12 +1171,12 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
   test "placement copied class conflict skips student and keeps reservation pending" do
     reservation = create_reservation(student: students(:student_7_2), source_klass: @source_math)
     copied = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math2,
       seq: 5, genre: "TG", phase: 1, times: 2, classroom: @classroom1,
       time_slot: @slot1, day_type: "saturday", source_semester_klass: @source_math
     )
     other = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math1,
       seq: 6, genre: "TG", phase: 1, times: 2, classroom: @classroom2,
       time_slot: @slot1, day_type: "saturday"
     )
@@ -1203,7 +1207,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
   test "placement new class teacher and classroom conflict requires override and writes ahoy detail" do
     reservation = create_reservation(student: students(:student_7_2), source_klass: @source_math)
     blocking_class = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math1,
       seq: 5, genre: "TG", phase: 1, times: 2, classroom: @classroom1,
       time_slot: @slot1, day_type: "saturday"
     )
@@ -1237,7 +1241,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     end
     assert_redirected_to admin_semester_scheduling_path
     assert_match "已确认覆盖 2 条教师/教室冲突", flash[:notice]
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_not_equal blocking_class.id, created.id
     assert_equal blocking_class.id, blocking_class.reload.id
     reservation.reload
@@ -1276,7 +1280,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
       post batch_placement_admin_semester_scheduling_path, params: params
     end
     assert_redirected_to admin_semester_scheduling_path
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_equal created.id, pending_reservation.reload.semester_klass_id
     assert_equal @target_math.id, generated_reservation.reload.semester_klass_id
     assert_not KlassStudent.active.exists?(semester_klass_id: created.id, student_id: students(:student_7_3).id)
@@ -1316,7 +1320,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_match "无权操作该年级的班级", response.body
 
     hidden_source = create_klass(
-      semester: @previous, grade: @grade8, subject: @math, teacher: @teacher_math2,
+      semester: @current, grade: @grade8, subject: @math, teacher: @teacher_math2,
       seq: 1, genre: "TG", times: 2
     )
     hidden_reservation = create_reservation(
@@ -1341,7 +1345,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
       post batch_placement_admin_semester_scheduling_path, params: tg_params
     end
     assert_redirected_to admin_semester_scheduling_path
-    created = SemesterKlass.where(semester_id: @current.id).order(:id).last
+    created = SemesterKlass.where(semester_id: @next.id).order(:id).last
     assert_equal director.id, created.created_by_id
     assert_equal director.id, created.grade_director_id
     assert_equal allowed_reservation.id, Reservation.find(allowed_reservation.id).id
@@ -1350,11 +1354,11 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
 
   test "same-batch new placement classes mutually conflict, block by default and record ahoy details on override" do
     source_a = create_klass(
-      semester: @previous, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math1,
       seq: 110, genre: "JY", phase: 1, times: 2
     )
     source_b = create_klass(
-      semester: @previous, grade: @grade8, subject: @math, teacher: @teacher_math1,
+      semester: @current, grade: @grade8, subject: @math, teacher: @teacher_math1,
       seq: 111, genre: "JY", phase: 1, times: 2
     )
     reservation_a = create_reservation(student: students(:student_7_1), source_klass: source_a)
@@ -1382,8 +1386,8 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_match "已知晓，仍然保存", response.body
     assert_select "input[name='override_conflicts']", count: 1
     assert_match "存在 2 条教师 / 教室冲突", flash[:alert].to_s
-    assert_not SemesterKlass.exists?(semester: @current, grade: @grade7, subject: @math, genre: "JY")
-    assert_not SemesterKlass.exists?(semester: @current, grade: @grade8, subject: @math, genre: "JY")
+    assert_not SemesterKlass.exists?(semester: @next, grade: @grade7, subject: @math, genre: "JY")
+    assert_not SemesterKlass.exists?(semester: @next, grade: @grade8, subject: @math, genre: "JY")
 
     assert_no_difference -> { SemesterKlass.count } do
       post batch_placement_admin_semester_scheduling_path, params: preview_params
@@ -1400,8 +1404,8 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     end
     assert_redirected_to admin_semester_scheduling_path
     assert_match "已确认覆盖 2 条教师/教室冲突", flash[:notice].to_s
-    created_a = SemesterKlass.find_by!(semester: @current, grade: @grade7, subject: @math, genre: "JY", source_semester_klass_id: nil)
-    created_b = SemesterKlass.find_by!(semester: @current, grade: @grade8, subject: @math, genre: "JY", source_semester_klass_id: nil)
+    created_a = SemesterKlass.find_by!(semester: @next, grade: @grade7, subject: @math, genre: "JY", source_semester_klass_id: nil)
+    created_b = SemesterKlass.find_by!(semester: @next, grade: @grade8, subject: @math, genre: "JY", source_semester_klass_id: nil)
     [ created_a, created_b ].each do |created|
       assert_equal @teacher_math1.id, created.teacher_id
       assert_equal @classroom1.id, created.classroom_id
@@ -1426,12 +1430,12 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     director = create_grade_director
     reservation = create_reservation(student: students(:student_7_2), source_klass: @source_math)
     allowed_copied = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math2,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math2,
       seq: 5, genre: "TG", phase: 1, times: 2, classroom: @classroom1,
       time_slot: @slot1, day_type: "saturday", source_semester_klass: @source_math
     )
     unauthorized_copied = create_klass(
-      semester: @current, grade: @grade7, subject: @math, teacher: @teacher_math1,
+      semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math1,
       seq: 6, genre: "JY", phase: 1, times: 2, classroom: @classroom2,
       time_slot: @slot2, day_type: "sunday", source_semester_klass: @source_math
     )
@@ -1487,7 +1491,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
   test "manager is scoped to authorized grades while saving threshold succeeds" do
     sign_in_as @manager
     visible_source = create_klass(
-      semester: @previous, grade: @grade8, subject: @math, teacher: @teacher_math2,
+      semester: @current, grade: @grade8, subject: @math, teacher: @teacher_math2,
       seq: 1, genre: "TG", times: 2
     )
     KlassStudent.create!(student: students(:student_8_1), semester_klass: visible_source, status: "in")
@@ -1532,7 +1536,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     end
 
     def create_reservation(student:, subject: @math, grade: @grade7, source_klass:,
-                           semester: @current, genre: "TG", paid: false,
+                           semester: @next, genre: "TG", paid: false,
                            semester_klass: nil, teacher: nil)
       Reservation.create!(
         student: student, semester: semester, subject: subject, grade: grade,

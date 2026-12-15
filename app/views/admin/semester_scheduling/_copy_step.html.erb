@@ -5,7 +5,7 @@
     <div>
       <h2 class="text-sm font-semibold">第二步：批量复制到 <%= @target_semester.name %></h2>
       <p class="mt-1 text-xs text-base-content/50">
-        目标学期固定为当前学期（<%= @target_semester.name %>），来源学期固定为 <%= @source_semester.name %>。
+        目标学期固定为下一学期（<%= @target_semester.name %>），来源学期固定为当前学期（<%= @source_semester.name %>）。
         只复制班级配置与预留学员名单，不复制历史课次与考勤。
       </p>
       <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
@@ -26,9 +26,9 @@
     <%= render "copy_preview" %>
   <% elsif @selected_copy_rows.empty? %>
     <div class="mt-4 rounded-box border border-dashed border-base-300 p-8 text-center text-sm text-base-content/50">
-      <p>还没有选择要复制或增量补充的历史班级。</p>
+      <p>还没有选择要复制或增量补充的当前学期班级。</p>
       <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
-        <%= link_to "返回选历史班级", admin_semester_scheduling_path({ step: "classes", threshold: threshold_param }.compact), class: "btn btn-sm btn-primary" %>
+        <%= link_to "返回选当前学期班级", admin_semester_scheduling_path({ step: "classes", threshold: threshold_param }.compact), class: "btn btn-sm btn-primary" %>
         <%= link_to "全选达标班",
               admin_semester_scheduling_path({ step: "copy", select_all_qualified: 1, threshold: threshold_param }.compact),
               class: "btn btn-sm btn-outline" %>
@@ -102,7 +102,7 @@
       <div class="wt-surface p-4">
         <h3 class="text-sm font-semibold">学员范围</h3>
         <p class="mt-1 text-xs text-base-content/50">
-          名单严格来自「本来源班在当前学期的预留记录」；冲突、年级不符的学员跳过并列出，不回滚整批。
+          名单严格来自「本来源班在目标学期（下一学期）的预留记录」；冲突、年级不符的学员跳过并列出，不回滚整批。
         </p>
         <div class="mt-3 flex flex-wrap items-center gap-4 text-sm">
           <label class="flex cursor-pointer items-center gap-2">

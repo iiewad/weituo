@@ -3,8 +3,8 @@ require "test_helper"
 class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
   setup do
     @campuse = campuses(:campuse_1)
-    @source_semester = semesters(:semester_previous)
-    @target_semester = semesters(:semester_current)
+    @source_semester = semesters(:semester_current)
+    @target_semester = semesters(:semester_next)
     @admin = users(:one)
     @access = AdminAccess.new(user: @admin, campuse: @campuse, semester: @target_semester)
     @service = SemesterScheduling::PlacementService.new(
@@ -157,27 +157,27 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     source_klass = create_klass(seq: 20, genre: "JY", times: 2)
     reservation = create_reservation(students(:student_7_1), source_klass: source_klass)
     copied_tg = create_klass(
-      seq: 20, genre: "TG", semester: @target_semester, source_semester_klass: semester_klasses(:sk_math_1)
+      seq: 20, genre: "TG", semester: @target_semester, source_semester_klass: semester_klasses(:sk_math_2)
     )
     copied_teacher_two = create_klass(
       seq: 2, genre: "JY", semester: @target_semester, teacher: teachers(:math_teacher_2),
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     copied_best = create_klass(
       seq: 1, genre: "JY", semester: @target_semester,
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     copied_previous = create_klass(
       seq: 21, genre: "JY", semester: @source_semester,
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     copied_eng = create_klass(
       seq: 1, genre: "JY", subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
-      semester: @target_semester, source_semester_klass: semester_klasses(:sk_eng_1)
+      semester: @target_semester, source_semester_klass: semester_klasses(:sk_eng_c1)
     )
     copied_grade8 = create_klass(
       seq: 1, genre: "JY", grade: grades(:grade_8), semester: @target_semester,
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
 
     available_ids = @service.available_copied_klasses.map(&:id)
@@ -185,7 +185,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     assert_includes available_ids, copied_teacher_two.id
     assert_includes available_ids, copied_tg.id
     refute_includes available_ids, copied_previous.id
-    refute_includes available_ids, semester_klasses(:sk_math_2).id
+    refute_includes available_ids, semester_klasses(:sk_math_n1).id
 
     plan = @service.build_plan(reservation_ids: [ reservation.id ])
     assert_not plan.blocking?
@@ -198,10 +198,10 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
 
     arbitrary = @service.build_plan(
       reservation_ids: [ reservation.id ],
-      groups: { reservation.group_key_string => { target_type: "copied", klass_id: semester_klasses(:sk_math_2).id.to_s } }
+      groups: { reservation.group_key_string => { target_type: "copied", klass_id: semester_klasses(:sk_math_n1).id.to_s } }
     )
     assert arbitrary.blocking?
-    assert_includes arbitrary.rejected_groups.first[:reason], "所选目标班不符合条件（须为本学期复制来的同年级同科目班级）"
+    assert_includes arbitrary.rejected_groups.first[:reason], "所选目标班不符合条件（须为目标学期复制来的同年级同科目班级）"
     assert_match "所选目标班不符合条件", arbitrary.hard_errors.join
 
     wrong_subject = @service.build_plan(
@@ -235,7 +235,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     source_b = create_klass(seq: 30, genre: "JY", phase: 2)
     pending_reservation = create_reservation(students(:student_7_1), source_klass: source_a, paid: true)
     generated_reservation = create_reservation(
-      students(:student_7_2), source_klass: source_a, semester_klass: semester_klasses(:sk_math_2)
+      students(:student_7_2), source_klass: source_a, semester_klass: semester_klasses(:sk_math_n1)
     )
     source_b_reservation = create_reservation(students(:student_7_3), source_klass: source_b)
     nil_source_reservation = create_reservation(
@@ -258,14 +258,14 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     rejected = plan.rejected_reservations.first
     assert_equal generated_reservation, rejected[:reservation]
     assert_not rejected[:hard]
-    assert_equal "该预留已分班（当前归属：#{semester_klasses(:sk_math_2).name}），不参与安置", rejected[:reason]
+    assert_equal "该预留已分班（当前归属：#{semester_klasses(:sk_math_n1).name}），不参与安置", rejected[:reason]
     assert_equal [ pending_reservation.id ], plan.groups.first[:reservations].map(&:id)
 
     result = @service.execute(plan)
     assert_equal 1, result.placed_count
     assert_equal [ pending_reservation.id ], result.reservation_ids
     assert_equal 1, result.targets.size
-    assert_equal semester_klasses(:sk_math_2).id, generated_reservation.reload.semester_klass_id
+    assert_equal semester_klasses(:sk_math_n1).id, generated_reservation.reload.semester_klass_id
     assert_equal @source_semester.id, other_semester_reservation.reload.semester_id
   end
 
@@ -357,7 +357,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     source_klass = create_klass(seq: 50, genre: "JY", times: 2)
     copied = create_klass(
       seq: 30, genre: "JY", semester: @target_semester,
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     reservation = create_reservation(
       students(:student_7_1), source_klass: source_klass, grade: grades(:grade_8)
@@ -398,17 +398,18 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
   end
 
   test "conflicting students stay pending, while same-subject students are enrolled with a warning" do
-    skipped_klass = semester_klasses(:sk_math_2)
+    skipped_klass = semester_klasses(:sk_math_n1)
     skipped_klass.update_columns(time_slot_id: time_slots(:one).id, day_type: "saturday")
     copied = create_klass(
       seq: 31, genre: "JY", semester: @target_semester, time_slot: time_slots(:one),
-      day_type: "saturday", source_semester_klass: semester_klasses(:sk_math_1)
+      day_type: "saturday", source_semester_klass: semester_klasses(:sk_math_2)
     )
     source_klass = create_klass(seq: 60, genre: "JY", times: 2)
     conflict_student = students(:student_7_1)
     same_subject_student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: skipped_klass, student: conflict_student, status: "in")
     assert KlassStudent.active.exists?(semester_klass_id: skipped_klass.id, student_id: conflict_student.id)
-    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_3), student: same_subject_student, status: "in")
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_n2), student: same_subject_student, status: "in")
     conflict_reservation = create_reservation(conflict_student, source_klass: source_klass)
     ok_reservation = create_reservation(same_subject_student, source_klass: source_klass)
 
@@ -440,7 +441,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
   end
 
   test "teacher and classroom conflicts on a new class block by default and can be overridden with detail" do
-    existing = semester_klasses(:sk_math_2)
+    existing = semester_klasses(:sk_math_n1)
     existing.update_columns(
       classroom_id: classrooms(:one).id, time_slot_id: time_slots(:one).id, day_type: "saturday"
     )
@@ -595,7 +596,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     source_grade8 = create_klass(seq: 104, genre: "TG", grade: grades(:grade_8), times: 2)
     copied_hidden = create_klass(
       seq: 30, genre: "TG", grade: grades(:grade_8), semester: @target_semester,
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     refute_includes director_service.available_copied_klasses.map(&:id), copied_hidden.id
 
@@ -760,7 +761,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     copied = create_klass(
       seq: 40, genre: "JY", semester: @target_semester,
       classroom: classrooms(:one), time_slot: time_slots(:one), day_type: "saturday",
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     source_a = create_klass(seq: 150, genre: "JY", times: 2)
     source_b = create_klass(seq: 151, genre: "JY", grade: grades(:grade_8), teacher: teacher_two, times: 2)
@@ -821,11 +822,11 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     source_tg = create_klass(seq: 160, genre: "TG", times: 2)
     copied_tg = create_klass(
       seq: 40, genre: "TG", semester: @target_semester, teacher: teachers(:math_teacher_2),
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     copied_jy = create_klass(
       seq: 41, genre: "JY", semester: @target_semester,
-      source_semester_klass: semester_klasses(:sk_math_1)
+      source_semester_klass: semester_klasses(:sk_math_2)
     )
     reservation = create_reservation(students(:student_7_4), source_klass: source_tg)
 

@@ -3,7 +3,7 @@ require "test_helper"
 class SemesterScheduling::RescheduleServiceTest < ActiveSupport::TestCase
   setup do
     @campuse = campuses(:campuse_1)
-    @semester = semesters(:semester_current)
+    @semester = semesters(:semester_next)
     @admin = users(:one)
     @access = AdminAccess.new(user: @admin, campuse: @campuse, semester: @semester)
     @service = SemesterScheduling::RescheduleService.new(
@@ -136,7 +136,7 @@ class SemesterScheduling::RescheduleServiceTest < ActiveSupport::TestCase
     other_campus = Campuse.create!(school: schools(:school_1), name: "合成重排校区", score_entry_pin: "7777")
     other_room = Classroom.create!(campuse: other_campus, name: "跨校区教室")
     other_slot = TimeSlot.create!(campuse: other_campus, start_time: "08:00", end_time: "09:00")
-    previous_klass = create_klass(seq: 12, genre: "JY", semester: semesters(:semester_previous))
+    previous_klass = create_klass(seq: 12, genre: "JY", semester: semesters(:semester_current))
     other_semester = Semester.create!(
       campuse: other_campus, name: "合成重排学期", seq: 1, calendar_type: "weekend", current: false
     )
@@ -180,7 +180,7 @@ class SemesterScheduling::RescheduleServiceTest < ActiveSupport::TestCase
     )
     daily_plan = daily.build_plan(klass_ids: [ klass.id ], unified: { day_type: "saturday" })
     assert daily_plan.blocking?
-    assert_match "当前学期不是周末学期，不能修改上课日", daily_plan.hard_errors.join
+    assert_match "目标学期不是周末学期，不能修改上课日", daily_plan.hard_errors.join
 
     slot_plan = daily.build_plan(klass_ids: [ klass.id ], unified: { time_slot_id: time_slots(:one).id.to_s })
     assert_not slot_plan.blocking?

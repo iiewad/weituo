@@ -34,7 +34,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index empty semester offers 开班" do
-    semesters(:semester_next).update!(current: true)
+    empty = campuses(:campuse_1).semesters.create!(name: "空学期", seq: 99)
+    empty.update!(current: true)
 
     get admin_semester_klasses_path
 
@@ -56,7 +57,9 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "empty other semester explains that the semester has no classes" do
-    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_next).id })
+    empty = campuses(:campuse_1).semesters.create!(name: "空其它学期", seq: 98)
+
+    get admin_semester_klasses_path(q: { semester_id_eq: empty.id })
 
     assert_response :success
     assert_select "p", text: "该学期还没有班级"
@@ -254,7 +257,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     baseline = count_queries { get admin_semester_klass_path(sk) }
     assert_response :success
 
-    [ 1, 2, 3, 5 ].each do |seq|
+    [ 4, 5, 6, 7 ].each do |seq|
       SemesterKlass.create!(
         campuse: sk.campuse, semester: semesters(:semester_next), grade: sk.grade,
         subject: sk.subject, teacher: sk.teacher, genre: "TG", seq:, times: 2

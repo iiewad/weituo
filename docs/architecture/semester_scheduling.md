@@ -1,10 +1,10 @@
 # 学期交替排课工作台
 
-固定上下文：**当前学期**为目标学期（`Current.semester`），其 `related_previous_semester` 为来源学期；所有读写只落在 `Current.campuse` 与这两个学期内，不跨校区、不跨其它学期。无上一学期时侧边栏入口不显示，非 `show` 动作重定向回空态页。
+固定上下文：**当前学期**（`Current.semester`）为来源学期，其 `related_next_semester` 为目标学期；所有读写只落在 `Current.campuse` 与这两个学期内，不跨校区、不跨其它学期。无下一学期时侧边栏入口不显示，非 `show` 动作重定向回空态页。下一学期班级在被设为当前学期前，其它管理页面（`campuse_writable_klasses` 口径）保持只读——本工作台是其唯一写入口。
 
 ## 入口与路由
 
-- 侧边栏「学期交替排课」：仅 `access.can?(:manage_klasses)` 且 `Current.semester&.related_previous_semester.present?` 时显示。
+- 侧边栏「学期交替排课」：仅 `access.can?(:manage_klasses)` 且 `Current.semester&.related_next_semester.present?` 时显示。
 - `namespace :admin` 下单数资源：
   - `GET /admin/semester_scheduling` → `show`（工作台，`step=classes|copy|reschedule|placement`）
   - `POST preview_copy` / `POST batch_copy`
@@ -23,7 +23,7 @@
 | `manage_reserve_setting` | `update_threshold` | 年级主任无此能力，阈值只读；默认 50，整数 0..100 |
 
 - 跨校区 / 跨学期 / 越权的班级、教室、时段、预留 id 均通过当前上下文 scope 查询，查不到时返回 `404`（`head :not_found`）或拒绝，不返回名称。
-- 所有写操作只写 `Current.semester`（当前学期）；不修改上一学期数据。
+- 所有写操作只写目标学期（下一学期）；不修改当前学期（来源）数据。
 
 ## 迁移与模型
 
@@ -33,7 +33,7 @@
 
 ## 服务（`app/services/semester_scheduling/`）
 
-- `RateQuery`：班级池与预留率预览口径。分母为当前学期在班人数（active `KlassStudent`）；分子为目标学期同科目预留去重人数；零在班班级预留率 0% 且不参与可复制/达标判断；阈值比较用原始比例 `>=` 阈值；可按年级 / 科目 / 班型 / 期段 / 教师 / 达标状态筛选。
+- `RateQuery`：班级池与预留率预览口径。分母为来源学期（当前学期）在班人数（active `KlassStudent`）；分子为目标学期同科目预留去重人数；零在班班级预留率 0% 且不参与可复制/达标判断；阈值比较用原始比例 `>=` 阈值；可按年级 / 科目 / 班型 / 期段 / 教师 / 达标状态筛选。
 - `ConflictChecker`：班级级冲突（教师 / 教室）与学员冲突判断，返回带 `type` / `type_label` / `detail_label` 的冲突对象。
 - `CopyService`：
   - `build_plan(source_ids:, student_scope:, unified:, overrides:, override_conflicts:)` 生成预览（不写库）与拒绝原因；
@@ -46,8 +46,8 @@
   - 教师 / 教室冲突覆盖全部期段，默认拦截，勾选「已知晓，仍然保存」后允许执行；
   - 预览给出未开课次 / 已开课次统计与 `day_type` 影响说明。
 - `PlacementService`：
-  - 仅处理上一学期来源班的 pending（待分班）预留；
-  - 默认展示未达标学员；可切换达标学员；目标只能为本学期新建班（可设置年级 / 科目 / 班型 / 期段 / 教师 / 教室 / 时段 / 上课日 / 课次）或已复制班，不能选择任意其它班；
+  - 仅处理当前学期来源班的 pending（待分班）预留；
+  - 默认展示未达标学员；可切换达标学员；目标只能为下一学期（目标学期）新建班（可设置年级 / 科目 / 班型 / 期段 / 教师 / 教室 / 时段 / 上课日 / 课次）或已复制班，不能选择任意其它班；
   - 年级不符、时段冲突、已生成等跳过并保持 pending；教师 / 教室冲突默认拦截，可勾选覆盖；
   - 班级级失败整批回滚，`UnauthorizedGenre` 单独提示。
 

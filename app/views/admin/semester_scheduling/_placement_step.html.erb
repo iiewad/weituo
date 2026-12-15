@@ -11,7 +11,7 @@ end %>
       <h2 class="text-sm font-semibold">第四步：安置未达标学员（<%= @target_semester.name %>）</h2>
       <p class="mt-1 text-xs text-base-content/50">
         安置对象仅限目标学期 + 来源班 + 待分班（semester_klass_id 为空）的预留学员；
-        只能安置到「新建班」或本学期「复制来的班」，不修改来源班与历史考勤。
+        只能安置到「新建班」或目标学期「复制来的班」，不修改来源班与历史考勤。
       </p>
       <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
         <span class="badge badge-ghost">待分班组 <%= @placement_groups.size %> 组</span>

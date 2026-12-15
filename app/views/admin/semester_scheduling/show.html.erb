@@ -1,13 +1,13 @@
 <% content_for :page_title, "学期交替排课" %>
 <% content_for :page_subtitle, [ Current.campuse&.name, @target_semester&.name ].compact.join(" · ") %>
 
-<% if @source_semester.blank? %>
+<% if @target_semester.blank? %>
   <div class="wt-surface p-6">
     <h2 class="text-base font-semibold">学期交替排课</h2>
     <div class="mt-4 rounded-box border border-dashed border-base-300 p-6 text-center text-sm text-base-content/60">
-      <p>当前学期（<%= @target_semester&.name || "未设置" %>）没有上一学期，暂时无法使用学期交替排课。</p>
+      <p>当前学期（<%= @source_semester&.name || "未设置" %>）还没有下一学期，暂时无法使用学期交替排课。</p>
       <p class="mt-2 text-xs text-base-content/50">
-        请先在「学期管理」中维护上一学期与当前学期的顺序，并确认当前学期已设为「当前」。
+        请先在「学期管理」中新建下一学期（次序号排在当前学期之后），再回到这里把当前学期班级复制到下一学期。
       </p>
       <% if access.can?(:manage_semesters) %>
         <div class="mt-4">
@@ -19,7 +19,7 @@
 <% else %>
   <%
     step_tabs = [
-      [ "classes", "1. 选历史班级", @all_pool_rows.size ],
+      [ "classes", "1. 选当前学期班级", @all_pool_rows.size ],
       [ "copy", "2. 批量复制", @selected_copy_ids.size ],
       [ "reschedule", "3. 重排", @reschedule_klasses.size ],
       [ "placement", "4. 安置未达标学员", @placement_groups.sum { |group| group[:reservations].size } ]
@@ -28,9 +28,9 @@
   %>
 
   <div class="mb-4 flex flex-wrap items-center gap-2">
-    <span class="badge badge-soft badge-primary">当前学期 ← 上一学期</span>
-    <span class="text-sm font-medium"><%= @target_semester.name %> ← <%= @source_semester.name %></span>
-    <span class="text-xs text-base-content/50">目标学期与来源学期固定跟随当前学期，不提供跨学期选择；所有写操作只写当前学期。</span>
+    <span class="badge badge-soft badge-primary">当前学期 → 下一学期</span>
+    <span class="text-sm font-medium"><%= @source_semester.name %> → <%= @target_semester.name %></span>
+    <span class="text-xs text-base-content/50">来源固定为当前学期、目标固定为其下一学期，不提供跨学期选择；所有写操作只写下一学期，下一学期班级在它被设为当前学期前，其它管理页面保持只读。</span>
   </div>
 
   <div class="wt-surface mb-4 p-4">

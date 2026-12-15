@@ -102,7 +102,7 @@ class StudentTest < ActiveSupport::TestCase
     english = SemesterKlass.create!(
       semester: semesters(:semester_current), campuse: campuses(:campuse_1),
       grade: grades(:grade_7), subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
-      genre: "TG", seq: 1, times: 1
+      genre: "TG", seq: 2, times: 1
     )
     assert student.join_klass(english)
   end

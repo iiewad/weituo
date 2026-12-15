@@ -12,9 +12,9 @@ class Admin::SemesterSchedulingController < AdminController
                 only: [ :preview_placement, :batch_placement ]
   before_action -> { require_capability!(:manage_reserve_setting, message: "无权限保存预留率阈值") },
                 only: [ :update_threshold ]
-  before_action :ensure_previous_semester, unless: -> { action_name == "show" }
+  before_action :ensure_next_semester, unless: -> { action_name == "show" }
 
-  # 工作台首页：固定「当前学期 ← 上一学期」，只读班级池与预留率；所有写操作走下方 preview/batch 端点
+  # 工作台首页：固定「当前学期 → 下一学期」，只读班级池与预留率；所有写操作走下方 preview/batch 端点
   def show
     prepare_workspace(step: normalized_step || "classes")
     render :show
@@ -142,15 +142,15 @@ class Admin::SemesterSchedulingController < AdminController
 
   private
     def require_scheduling_context
-      @target_semester = Current.semester
-      @source_semester = @target_semester&.related_previous_semester
+      @source_semester = Current.semester
+      @target_semester = @source_semester&.related_next_semester
     end
 
-    # 无上一学期时固定上下文无法成立：非 show 动作直接回到空态页
-    def ensure_previous_semester
-      return if @source_semester.present?
+    # 无下一学期时固定上下文无法成立：非 show 动作直接回到空态页
+    def ensure_next_semester
+      return if @target_semester.present?
 
-      redirect_to admin_semester_scheduling_path, alert: "当前学期没有上一学期，无法使用学期交替排课"
+      redirect_to admin_semester_scheduling_path, alert: "当前学期没有下一学期，无法使用学期交替排课，请先在学期管理中创建下一学期"
     end
 
     def normalized_step
@@ -216,11 +216,11 @@ class Admin::SemesterSchedulingController < AdminController
         flash.now[:alert] ||= "预留率阈值需为 0-100 的整数，已按校区设置 #{@persisted_threshold}% 显示"
       end
       @can_save_threshold = access.can?(:manage_reserve_setting)
-      @weekend_semester = @target_semester.weekend?
+      @weekend_semester = @target_semester&.weekend? || false
 
-      load_source_pool if @source_semester.present?
-      load_reschedule_klasses
-      load_placement_workspace if @source_semester.present?
+      load_source_pool if @target_semester.present?
+      load_reschedule_klasses if @target_semester.present?
+      load_placement_workspace if @target_semester.present?
     end
 
     def load_source_pool
@@ -367,7 +367,7 @@ class Admin::SemesterSchedulingController < AdminController
     def copy_params
       source_ids = Array(params[:source_klass_ids]).reject(&:blank?).map(&:to_i).select(&:positive?).uniq
       source_ids = Array(params[:klass_ids]).reject(&:blank?).map(&:to_i).select(&:positive?).uniq if source_ids.empty?
-      source_ids = qualified_source_ids if truthy_param?(params[:select_all_qualified]) && @source_semester.present?
+      source_ids = qualified_source_ids if truthy_param?(params[:select_all_qualified]) && @target_semester.present?
       scope = params[:student_scope].to_s == "paid" ? "paid" : "all"
       unified = normalize_plain_hash(params[:unified])
       unified = unified.merge(flat_unified_fields("unified_")) if unified.empty?
@@ -382,7 +382,7 @@ class Admin::SemesterSchedulingController < AdminController
     end
 
     def build_copy_plan
-      load_source_pool if @all_pool_rows.nil? && @source_semester.present?
+      load_source_pool if @all_pool_rows.nil? && @target_semester.present?
       submission = copy_params
       @copy_submission_params = submission
       copy_service.build_plan(
