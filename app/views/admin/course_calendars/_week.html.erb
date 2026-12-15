@@ -1,44 +1,55 @@
+<%# 周视图：daisyUI table-pin-rows / table-pin-cols，表头（自然周按星期）吸顶、班级列吸左，横向滚动看全七天 %>
 <% all_empty = entries_by_date.values.all?(&:empty?) %>
-<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
-  <% range.each do |date| %>
-    <% entries = entries_by_date.fetch(date, []) %>
-    <section class="wt-surface p-3 <%= 'ring-1 ring-primary/40' if date == Date.current %>"
-             data-calendar-day="<%= date.iso8601 %>">
-      <div class="flex items-center justify-between gap-1">
-        <p class="text-xs font-semibold">
-          <%= calendar_weekday_label(date) %>
-          <span class="ml-0.5 font-normal text-base-content/50"><%= date.strftime("%m-%d") %></span>
-        </p>
-        <span class="text-[11px] text-base-content/40"><%= entries.size %> 节</span>
-      </div>
-
-      <% if entries.any? %>
-        <ul class="mt-2 space-y-1.5">
-          <% entries.each do |entry| %>
-            <% course = entry.course %>
-            <% klass = course.semester_klass %>
-            <% slot = course.effective_time_slot %>
-            <% classroom = course.effective_classroom %>
-            <li class="rounded-box border border-base-200 p-2"
-                data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
-                data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>">
-              <div class="flex items-center justify-between gap-1">
-                <p class="text-[11px] font-semibold"><%= slot ? slot.label : "未设置时段" %></p>
-                <% if entry.planned? %>
-                  <span class="badge badge-xs badge-warning badge-outline">计划</span>
-                <% end %>
-              </div>
-              <p class="mt-1 text-xs font-medium leading-snug"><%= klass.name %></p>
-              <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher.name %> 老师</p>
-              <p class="text-[11px] leading-snug text-base-content/50"><%= classroom&.name.presence || "未设置教室" %></p>
-            </li>
+<div class="wt-surface max-h-[70vh] overflow-auto">
+  <table class="table table-sm table-pin-rows table-pin-cols">
+    <thead>
+      <tr class="text-xs text-base-content/60">
+        <th>班级</th>
+        <% range.each do |date| %>
+          <th data-calendar-day="<%= date.iso8601 %>" class="whitespace-nowrap">
+            <%= calendar_weekday_label(date) %>
+            <span class="ml-0.5 font-normal text-base-content/50"><%= date.strftime("%m-%d") %></span>
+            <% if date == Date.current %><span class="badge badge-xs badge-primary">今天</span><% end %>
+          </th>
+        <% end %>
+      </tr>
+    </thead>
+    <% entries_by_date.values.flatten.group_by { |entry| entry.course.semester_klass }.each do |klass, klass_entries| %>
+      <tbody>
+        <tr>
+          <%# 班级列用 th：table-pin-cols 只钉行内 th，横向滚动时吸在左侧 %>
+          <th class="whitespace-nowrap">
+            <%= link_to klass.name, admin_semester_klass_path(klass), class: "font-semibold hover:text-primary", title: "进入班级详情" %>
+          </th>
+          <% range.each do |date| %>
+            <% entry = klass_entries.find { |e| e.date == date } %>
+            <% if entry %>
+              <% course = entry.course %>
+              <% slot = course.effective_time_slot %>
+              <% classroom = course.effective_classroom %>
+              <td class="align-top <%= "bg-primary/5" if date == Date.current %>">
+                <div data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
+                     data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>">
+                  <div class="flex flex-wrap items-center gap-1">
+                    <p class="text-xs font-semibold"><%= slot ? slot.label : "未设置时段" %></p>
+                    <% if entry.planned? %>
+                      <span class="badge badge-xs badge-warning badge-outline">计划</span>
+                    <% else %>
+                      <span class="badge badge-xs badge-success badge-outline">已开课</span>
+                    <% end %>
+                  </div>
+                  <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher.name %> 老师</p>
+                  <p class="text-[11px] leading-snug text-base-content/50"><%= classroom&.name.presence || "未设置教室" %></p>
+                </div>
+              </td>
+            <% else %>
+              <td class="bg-base-200/40"></td>
+            <% end %>
           <% end %>
-        </ul>
-      <% else %>
-        <p class="mt-2 text-[11px] text-base-content/40">无课程</p>
-      <% end %>
-    </section>
-  <% end %>
+        </tr>
+      </tbody>
+    <% end %>
+  </table>
 </div>
 
 <% if all_empty %>

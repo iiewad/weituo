@@ -1,8 +1,9 @@
 <% locked = @locked_klass_ids&.include?(sk.id) || false %>
 <tr id="klass_row_<%= sk.id %>" class="hover">
-  <td class="whitespace-nowrap">
+  <%# 班级列用 th：table-pin-cols 只钉行内 th，把它吸在左侧 %>
+  <th class="whitespace-nowrap">
     <%= link_to sk.name, admin_semester_klass_path(sk), class: "font-semibold hover:text-primary", title: "进入班级详情" %>
-  </td>
+  </th>
   <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "grade_id", locked: locked %></td>
   <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "phase", locked: locked %></td>
   <td class="whitespace-nowrap text-base-content/60"><%= sk.subject.name %></td>

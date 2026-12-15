@@ -1,7 +1,8 @@
 <%# 批量编辑表格：列 = 班级属性，每格独立小表单，改动即提交（autosave 控制器），turbo_stream 回显整行 %>
 <% daily = @semester&.daily? %>
-<div class="wt-surface mb-5 overflow-x-auto">
-  <table class="table table-sm">
+<%# 固定表头行与班级列（daisyUI table-pin-rows / table-pin-cols），需要纵向滚动才有意义 %>
+<div class="wt-surface mb-5 max-h-[75vh] overflow-auto">
+  <table class="table table-sm table-pin-rows table-pin-cols">
     <thead>
       <tr class="text-xs text-base-content/60">
         <th>班级</th>
@@ -19,12 +20,15 @@
       </tr>
     </thead>
     <% @grade_groups.each do |grade, sks| %>
-      <tbody>
+      <%# 分组标题用 thead：table-pin-rows 让每段标题吸顶，且避免 colspan 的 th 被 table-pin-cols 钉成吸左列 %>
+      <thead>
         <tr>
-          <th colspan="<%= daily ? 11 : 12 %>" class="bg-base-200/60 text-left text-xs font-semibold">
+          <th colspan="<%= daily ? 11 : 12 %>" class="text-left text-xs font-semibold">
             <%= grade.name %> · <%= sks.size %> 个班
           </th>
         </tr>
+      </thead>
+      <tbody>
         <% sks.each do |sk| %>
           <%= render "admin/semester_klasses/batch_edit_row", sk: sk %>
         <% end %>

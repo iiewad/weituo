@@ -1,3 +1,4 @@
+<%# 日视图：daisyUI table-pin-rows / table-pin-cols，表头吸顶、时段列（行内 th）吸左 %>
 <section class="wt-surface overflow-hidden">
   <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-4 py-3">
     <div class="flex items-center gap-2">
@@ -10,11 +11,24 @@
   </div>
 
   <% if entries.any? %>
-    <ul class="divide-y divide-base-200">
-      <% entries.each do |entry| %>
-        <%= render "entry", entry: entry %>
-      <% end %>
-    </ul>
+    <div class="max-h-[70vh] overflow-auto">
+      <table class="table table-sm table-pin-rows table-pin-cols">
+        <thead>
+          <tr class="text-xs text-base-content/60">
+            <th scope="col" class="whitespace-nowrap">时段</th>
+            <td class="whitespace-nowrap">课次</td>
+            <td>班级</td>
+            <td>年级 / 科目 / 教师 / 教室</td>
+            <td class="whitespace-nowrap">状态</td>
+          </tr>
+        </thead>
+        <tbody>
+          <% entries.each do |entry| %>
+            <%= render "entry", entry: entry %>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
   <% else %>
     <div class="flex flex-col items-center gap-2 p-12 text-center">
       <span class="flex h-12 w-12 items-center justify-center rounded-full bg-base-200 text-base-content/40">
