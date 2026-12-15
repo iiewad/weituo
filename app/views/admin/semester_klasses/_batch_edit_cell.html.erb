@@ -1,49 +1,51 @@
 <%# 批量编辑单格：一个小表单，字段名放 hidden，改动由 autosave 控制器即时提交 %>
 <% select_class = "select select-xs w-full min-w-24" %>
+<%# 控件 id 必须整表唯一：Turbo 回显后会按 id 找回焦点，重复 id 会把焦点抢回第一行并滚动过去 %>
+<% cell_id = "klass_#{sk.id}_#{field}" %>
 <%= form_with url: update_field_admin_semester_klass_path(sk), method: :patch, class: "w-full",
       data: { controller: "autosave", action: "change->autosave#submit" } do %>
-  <%= hidden_field_tag :field, field %>
+  <%= hidden_field_tag :field, field, id: "#{cell_id}_name" %>
   <% case field %>
   <% when "grade_id" %>
     <% grades = @batch_grades.to_a %>
     <% grades |= [ sk.grade ] unless grades.any? { |g| g.id == sk.grade_id } %>
     <%= select_tag "semester_klass[grade_id]",
           options_from_collection_for_select(grades, :id, :name, sk.grade_id),
-          class: select_class, disabled: locked,
+          id: cell_id, class: select_class, disabled: locked,
           title: (locked ? "班级已有学员，不能修改年级" : nil) %>
   <% when "phase" %>
     <%= select_tag "semester_klass[phase]",
           options_for_select(SemesterKlass::PHASE_MAP.map { |value, label| [ label, value ] }, sk.phase),
-          class: select_class, disabled: locked,
+          id: cell_id, class: select_class, disabled: locked,
           title: (locked ? "班级已有学员，不能修改阶段" : nil) %>
   <% when "genre" %>
     <% genres = SemesterKlass::GENRE_MAP.reject { |_, code| grade_director? && !allowed_genre_codes.include?(code) } %>
     <%= select_tag "semester_klass[genre]",
           options_for_select(genres.map { |name, code| [ name, code ] }, sk.genre),
-          class: select_class %>
+          id: cell_id, class: select_class %>
   <% when "seq" %>
-    <%= number_field_tag "semester_klass[seq]", sk.seq, min: 1, class: "input input-xs w-14",
+    <%= number_field_tag "semester_klass[seq]", sk.seq, min: 1, id: cell_id, class: "input input-xs w-14",
           title: "同年级 / 科目 / 班型 / 阶段下不可重复",
           oninput: "this.value = this.value.replace(/4/g, '')" %>
   <% when "teacher_id" %>
     <% teachers = (@teacher_groups || []).flat_map { |_, list| list } %>
     <% teachers |= [ [ sk.teacher.name, sk.teacher.id ] ] if sk.teacher && teachers.none? { |_, id| id == sk.teacher.id } %>
     <%= select_tag "semester_klass[teacher_id]", options_for_select(teachers, sk.teacher_id),
-          class: "select select-xs w-full min-w-28" %>
+          id: cell_id, class: "select select-xs w-full min-w-28" %>
   <% when "classroom_id" %>
     <%= select_tag "semester_klass[classroom_id]",
           options_from_collection_for_select(@classrooms || [], :id, :name, sk.classroom_id),
-          include_blank: "未指定", class: select_class %>
+          id: cell_id, include_blank: "未指定", class: select_class %>
   <% when "time_slot_id" %>
     <%= select_tag "semester_klass[time_slot_id]",
           options_from_collection_for_select(@time_slots || [], :id, :label, sk.time_slot_id),
-          include_blank: "未指定", class: select_class %>
+          id: cell_id, include_blank: "未指定", class: select_class %>
   <% when "day_type" %>
     <%= select_tag "semester_klass[day_type]",
           options_for_select(SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] }, sk.day_type),
-          include_blank: "未指定", class: select_class %>
+          id: cell_id, include_blank: "未指定", class: select_class %>
   <% when "times" %>
-    <%= number_field_tag "semester_klass[times]", sk.times, min: 1, class: "input input-xs w-14",
+    <%= number_field_tag "semester_klass[times]", sk.times, min: 1, id: cell_id, class: "input input-xs w-14",
           title: "已开课的课次不能删除，课次不能小于已开课次数" %>
   <% end %>
 <% end %>

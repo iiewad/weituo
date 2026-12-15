@@ -90,7 +90,8 @@
   </div>
 
 <% if batch_edit %>
-  <div id="klass_batch_flash"></div>
+  <%# 提示浮在右下角：表格上方插消息会把整张表推下去，逐格保存时看起来像页面抖动 %>
+  <div id="klass_batch_flash" class="toast z-50"></div>
   <% if @sks.empty? %>
     <%# 批量视图只列负责人自己的班级：空表时给出针对性说明，避免误以为该学期没班 %>
     <div class="wt-surface mb-5 p-10 text-center text-sm text-base-content/50">

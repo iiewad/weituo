@@ -241,6 +241,16 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[phase]'][disabled]", count: 1
   end
 
+  # Turbo 回显后会按当前焦点元素的 id 找回焦点：整表 id 重复时会命中第一行并把页面滚上去
+  test "batch edit cells carry unique ids" do
+    get admin_semester_klasses_path(edit: 1)
+
+    ids = response.body.scan(/<tr id="klass_row_\d+".*?<\/tr>/m)
+      .flat_map { |row| row.scan(/\sid="([^"]+)"/).flatten }
+    assert_operator ids.size, :>, 10
+    assert_equal ids.uniq, ids, "批量编辑表格的控件 id 必须整表唯一"
+  end
+
   test "update_field saves one column and answers with a turbo stream" do
     sk = semester_klasses(:sk_math_3)
 
@@ -249,6 +259,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "text/vnd.turbo-stream.html", response.media_type
     assert_select "turbo-stream[action='replace'][target='klass_row_#{sk.id}']"
+    # 回显行的控件 id 与提交前一致，焦点才会落回同一格
+    assert_select "turbo-stream[action='replace'] select#klass_#{sk.id}_genre"
     assert_equal "JY", sk.reload.genre
   end
 
