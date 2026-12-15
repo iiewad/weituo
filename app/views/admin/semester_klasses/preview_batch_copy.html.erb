@@ -1,0 +1,18 @@
+<%# 复制视图「批量复制」的 drawer 响应：预览 / 执行结果都装进 copy_preview_frame，由页面右侧抽屉呈现，不跳页 %>
+<turbo-frame id="copy_preview_frame">
+  <div class="p-5 pt-14 text-xs">
+    <h3 class="text-sm font-semibold">
+      <% if @copy_batch_result %>批量复制结果<% elsif @copy_batch_plan %>复制预览（尚未写入）<% else %>批量复制<% end %>
+    </h3>
+    <% if @copy_batch_alert.present? %>
+      <div class="mt-3 rounded-box border border-error/30 bg-error/5 p-3 text-error"><%= @copy_batch_alert %></div>
+    <% end %>
+    <% if @copy_batch_result %>
+      <%= render "copy_batch_result", result: @copy_batch_result %>
+    <% elsif @copy_batch_plan %>
+      <%= render "copy_batch_preview", plan: @copy_batch_plan %>
+    <% elsif @copy_batch_alert.blank? %>
+      <p class="mt-3 text-base-content/50">没有可显示的结果。</p>
+    <% end %>
+  </div>
+</turbo-frame>

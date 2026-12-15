@@ -19,12 +19,14 @@ module SemesterScheduling
       end
     end
 
-    def initialize(campuse:, source_semester:, target_semester:, klasses:, threshold:)
+    def initialize(campuse:, source_semester:, target_semester:, klasses:, threshold:, thresholds: {})
       @campuse = campuse
       @source_semester = source_semester
       @target_semester = target_semester
       @klasses = Array(klasses)
       @threshold = threshold.to_i
+      # 年级 / 科目 / 班型维度阈值（ReserveRateRule.threshold_map），未命中用 threshold 兜底
+      @thresholds = thresholds || {}
     end
 
     def results
@@ -79,6 +81,7 @@ module SemesterScheduling
           rate = active_count.zero? ? 0.0 : reserved_count.to_f / active_count
           copied = copied_by_source[klass.id]
           aux = aux_by_source[klass.id]
+          threshold = @thresholds[klass.id] || @threshold
 
           memo[klass.id] = Result.new(
             klass: klass,
@@ -86,7 +89,7 @@ module SemesterScheduling
             reserved_count: reserved_count,
             rate: rate,
             rate_text: format("%.1f%%", rate * 100),
-            qualified: active_count.positive? && (reserved_count * 100 >= @threshold * active_count),
+            qualified: active_count.positive? && (reserved_count * 100 >= threshold * active_count),
             pending_count: aux[:pending],
             generated_count: aux[:generated],
             paid_count: aux[:paid],

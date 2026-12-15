@@ -1,0 +1,25 @@
+<%# 批量复制执行结果：来源学期数据未被改动，只展示汇总并关闭抽屉，不刷新整页 %>
+<div class="mt-3 space-y-3">
+  <div class="flex flex-wrap gap-2">
+    <span class="badge badge-soft badge-primary">新建班 <%= result.created_count %></span>
+    <span class="badge badge-soft badge-info">增量补充 <%= result.incremental_count %></span>
+    <span class="badge badge-ghost">入班合计 <%= result.enrolled_count %>（新增 <%= result.new_enrolled_count %> / 补入 <%= result.incremental_added_count %>）</span>
+    <span class="badge badge-ghost">年级不符跳过 <%= result.grade_skipped_count %></span>
+    <span class="badge badge-ghost">时段冲突跳过 <%= result.conflict_count %></span>
+    <% if result.failed_count.positive? %>
+      <span class="badge badge-soft badge-error">未加入 <%= result.failed_count %></span>
+    <% end %>
+  </div>
+  <% if result.conflict_labels.any? %>
+    <p class="text-error">时段冲突跳过：<%= result.conflict_labels.join("；") %></p>
+  <% end %>
+  <% if result.same_subject_names.any? %>
+    <p class="text-warning">同科目已在其他班（仍已加入）：<%= result.same_subject_names.join("、") %></p>
+  <% end %>
+  <p class="text-base-content/50 leading-relaxed">
+    新班级已生成在下一学期，来源学期数据与预留率不受影响；可切换到下一学期查看复制结果。
+  </p>
+  <div class="flex justify-end">
+    <button type="button" class="btn btn-sm btn-primary" data-action="copy-select#closeDrawer">完成</button>
+  </div>
+</div>

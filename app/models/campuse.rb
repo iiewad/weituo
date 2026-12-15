@@ -3,7 +3,8 @@ class Campuse < ApplicationRecord
 
   # 删除校区时级联删除全部下属资源；声明顺序即删除顺序，须满足外键约束：
   # 班级依赖教师，学员依赖日校，所以先删班级、学员，再删教师、日校；
-  # 年级科目配置依赖学期/年级/科目，须先于它们删除；学期删除会带走预留记录
+  # 年级科目配置 / 预留率规则依赖学期/年级/科目，须先于它们删除；学期删除会带走预留记录
+  has_many :reserve_rate_rules, dependent: :destroy
   has_many :semester_klasses, dependent: :destroy
   has_many :students, dependent: :destroy
   has_many :student_exclusions, dependent: :destroy

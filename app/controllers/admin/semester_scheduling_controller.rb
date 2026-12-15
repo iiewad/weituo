@@ -232,9 +232,14 @@ class Admin::SemesterSchedulingController < AdminController
         .to_a
         .sort_by { |klass| [ klass.grade.level, klass.subject_id, *klass.display_order_key, klass.id ] }
 
+      # 临时阈值全局覆盖；否则按年级 / 科目 / 班型维度规则取每班阈值，未命中回落 @threshold
+      @reserve_rule_count = ReserveRateRule.where(campuse_id: Current.campuse.id, semester_id: @source_semester.id).count
+      rule_thresholds = @threshold_temporary ? {} :
+        ReserveRateRule.threshold_map(campuse: Current.campuse, semester: @source_semester, klasses: @source_klasses)
       @rate_query = SemesterScheduling::RateQuery.new(
         campuse: Current.campuse, source_semester: @source_semester,
-        target_semester: @target_semester, klasses: @source_klasses, threshold: @threshold
+        target_semester: @target_semester, klasses: @source_klasses,
+        threshold: @threshold, thresholds: rule_thresholds
       )
       @rate_by_id = @rate_query.results
       @copied_klass_by_source_id = SemesterKlass.where(

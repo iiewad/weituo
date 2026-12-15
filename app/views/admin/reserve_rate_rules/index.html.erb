@@ -1,0 +1,124 @@
+<% content_for :page_title, "预留率阈值规则" %>
+<% content_for :page_subtitle, "#{Current.school&.name} · #{Current.campuse&.name} · #{@semester.name} · 按 年级 / 科目 / 班型 细分复制达标阈值" %>
+<% content_for :breadcrumb do %>
+  <span>教务管理</span>
+  <span>/</span>
+  <span>预留率阈值规则</span>
+<% end %>
+<% content_for :page_actions do %>
+  <%= link_to "返回班级管理", admin_semester_klasses_path, class: "btn btn-outline btn-sm" %>
+<% end %>
+
+<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
+  <span class="badge badge-soft badge-primary badge-sm">说明</span>
+  <span>班级复制达标按「<%= @semester.name %>」的规则判定：年级 / 科目 / 班型留空表示该维度不限，越具体的规则优先命中。</span>
+  <span class="text-base-content/30">·</span>
+  <span>没有规则命中时回落校区默认阈值 <span class="font-semibold text-base-content"><%= @default_threshold %>%</span>。</span>
+  <span class="text-base-content/30">·</span>
+  <span>排课工作台填写「本次临时阈值」时全局覆盖规则，不写回。</span>
+</div>
+
+<div class="wt-surface mb-5 p-4">
+  <%= form_with url: admin_reserve_rate_rules_path, method: :post, class: "flex flex-wrap items-end gap-3" do %>
+    <%= hidden_field_tag :semester_id, @semester.id %>
+    <label class="form-control w-40">
+      <span class="label-text mb-1 text-xs">年级（留空 = 全部）</span>
+      <%= select_tag "reserve_rate_rule[grade_id]",
+            options_from_collection_for_select(@grades, :id, :name), include_blank: "全部", class: "select select-sm w-full" %>
+    </label>
+    <label class="form-control w-40">
+      <span class="label-text mb-1 text-xs">科目（留空 = 全部）</span>
+      <%= select_tag "reserve_rate_rule[subject_id]",
+            options_from_collection_for_select(@subjects, :id, :name), include_blank: "全部", class: "select select-sm w-full" %>
+    </label>
+    <label class="form-control w-32">
+      <span class="label-text mb-1 text-xs">班型（留空 = 全部）</span>
+      <%= select_tag "reserve_rate_rule[genre]",
+            options_for_select(@genres.map { |name, code| [ name, code ] }), include_blank: "全部", class: "select select-sm w-full" %>
+    </label>
+    <label class="form-control w-28">
+      <span class="label-text mb-1 text-xs">阈值（%）</span>
+      <%= number_field_tag "reserve_rate_rule[threshold]", @default_threshold, min: 0, max: 100, step: 1, class: "input input-sm w-full" %>
+    </label>
+    <%= submit_tag "添加规则", class: "btn btn-sm btn-primary" %>
+  <% end %>
+</div>
+
+<div class="wt-surface mb-5 overflow-x-auto">
+  <table class="table table-sm">
+    <thead>
+      <tr class="text-xs text-base-content/60">
+        <th>年级</th>
+        <th>科目</th>
+        <th>班型</th>
+        <th class="text-center">阈值</th>
+        <th class="text-center">优先级</th>
+        <th class="text-center">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @rules.each do |rule| %>
+        <% if @editing.to_s == rule.id.to_s %>
+          <%# form 不能直接包 td：编辑态整行合并成一个格，内联表单提交 %>
+          <tr>
+            <td colspan="6">
+              <%= form_with url: admin_reserve_rate_rule_path(rule), method: :patch, class: "flex flex-wrap items-center gap-2" do %>
+                <%= hidden_field_tag :semester_id, @semester.id %>
+                <label class="flex items-center gap-1 text-xs">年级
+                  <%= select_tag "reserve_rate_rule[grade_id]",
+                        options_from_collection_for_select(@grades, :id, :name, rule.grade_id),
+                        include_blank: "全部", class: "select select-xs w-32" %>
+                </label>
+                <label class="flex items-center gap-1 text-xs">科目
+                  <%= select_tag "reserve_rate_rule[subject_id]",
+                        options_from_collection_for_select(@subjects, :id, :name, rule.subject_id),
+                        include_blank: "全部", class: "select select-xs w-32" %>
+                </label>
+                <label class="flex items-center gap-1 text-xs">班型
+                  <%= select_tag "reserve_rate_rule[genre]",
+                        options_for_select(@genres.map { |name, code| [ name, code ] }, rule.genre),
+                        include_blank: "全部", class: "select select-xs w-32" %>
+                </label>
+                <label class="flex items-center gap-1 text-xs">阈值
+                  <%= number_field_tag "reserve_rate_rule[threshold]", rule.threshold, min: 0, max: 100, step: 1, class: "input input-xs w-16 text-center" %>%
+                </label>
+                <%= submit_tag "保存", class: "btn btn-xs btn-primary" %>
+                <%= link_to "取消", admin_reserve_rate_rules_path(semester_id: @semester.id), class: "btn btn-xs btn-ghost" %>
+              <% end %>
+            </td>
+          </tr>
+        <% else %>
+          <tr>
+            <%# 通配规则 dimension_labels 只有「全部」一格，补齐剩余维度列保持对齐 %>
+            <% labels = rule.dimension_labels %>
+            <% labels.each_with_index do |label, i| %>
+              <%= tag.td label, class: i.zero? ? "whitespace-nowrap font-semibold" : "whitespace-nowrap" %>
+            <% end %>
+            <% (3 - labels.size).times { concat tag.td("", class: "whitespace-nowrap") } %>
+            <td class="text-center"><span class="badge badge-soft badge-primary badge-sm"><%= rule.threshold %>%</span></td>
+            <td class="text-center text-xs text-base-content/50"><%= rule.specificity %> 维</td>
+            <td class="whitespace-nowrap text-center">
+              <%= link_to "编辑", admin_reserve_rate_rules_path(semester_id: @semester.id, edit_id: rule.id), class: "btn btn-xs btn-outline" %>
+              <% confirm_text = "删除「#{rule.dimension_labels.join(' / ')} · #{rule.threshold}%」这条规则？" %>
+              <%= button_to "删除", admin_reserve_rate_rule_path(rule), method: :delete,
+                    form: { data: { turbo_confirm: confirm_text } },
+                    class: "btn btn-xs btn-outline btn-error" %>
+            </td>
+          </tr>
+        <% end %>
+      <% end %>
+      <% if @rules.empty? %>
+        <tr>
+          <td colspan="6" class="py-10 text-center text-xs text-base-content/50">
+            「<%= @semester.name %>」还没有维度规则，全部班级按校区默认阈值 <%= @default_threshold %>% 判定。
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
+
+<p class="mb-4 text-[11px] leading-tight text-base-content/40">
+  规则作用于「<%= @semester.name %> → 下一学期」的班级复制：排课工作台班级池达标筛选、批量复制计划、
+  班级管理批量编辑的预留率列与行尾复制入口。匹配优先级：三维 &gt; 两维 &gt; 单维 &gt; 全通配，同级组合唯一由校验保证。
+</p>

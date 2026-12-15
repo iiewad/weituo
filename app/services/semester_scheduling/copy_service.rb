@@ -166,7 +166,8 @@ module SemesterScheduling
       sources = load_sources(normalized_ids)
       rate_results = RateQuery.new(
         campuse: @campuse, source_semester: @source_semester, target_semester: @target_semester,
-        klasses: sources, threshold: @campuse.reserve_rate_threshold
+        klasses: sources, threshold: @campuse.reserve_rate_threshold,
+        thresholds: ReserveRateRule.threshold_map(campuse: @campuse, semester: @source_semester, klasses: sources)
       ).results
 
       prepare_batch_context(sources)

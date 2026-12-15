@@ -28,6 +28,9 @@ Rails.application.routes.draw do
       collection do
         get :drawer
         post :copy_create
+        # 复制视图批量复制：预览与执行都在页面右侧 drawer（turbo-frame）内完成，不跳页
+        post :preview_batch_copy
+        post :batch_copy
         get :export_attendances
         patch :update_reserve_setting
       end
@@ -152,6 +155,8 @@ Rails.application.routes.draw do
         put :sync
       end
     end
+    # 预留率阈值维度规则：按学期维护 年级 / 科目 / 班型 组合，留空 = 通配
+    resources :reserve_rate_rules, only: [ :index, :create, :update, :destroy ]
     resources :grades, only: [ :create, :update, :destroy ]
     resources :subjects, only: [ :create, :update, :destroy ]
     resources :users, only: [ :index, :create, :update ] do

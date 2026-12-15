@@ -198,6 +198,31 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_equal 50, @campuse.reload.reserve_rate_threshold
   end
 
+  test "dimension rules apply per class and temporary threshold overrides them globally" do
+    # student_7_1 已由 fixture 在班，再进 7_2 => 2 在班
+    KlassStudent.create!(student: students(:student_7_2), semester_klass: @source_math, status: "in")
+    create_reservation(student: students(:student_7_1), source_klass: @source_math)
+    # 2 active, 1 reserved = 50%，校区默认 50 => 达标
+    get admin_semester_scheduling_path, params: { step: "classes" }
+    assert_select "tr[data-pool-row][data-klass-id='#{@source_math.id}'] span.badge", text: "达标"
+
+    @campuse.reserve_rate_rules.create!(semester: @current, grade: @grade7, subject: @math,
+      genre: "TG", threshold: 70)
+    get admin_semester_scheduling_path, params: { step: "classes" }
+    assert_select "tr[data-pool-row][data-klass-id='#{@source_math.id}'] span.badge", text: "未达标"
+    assert_match "条年级 / 科目 / 班型维度规则", response.body
+
+    # 临时阈值全局覆盖规则
+    get admin_semester_scheduling_path, params: { step: "classes", threshold: 40 }
+    assert_select "tr[data-pool-row][data-klass-id='#{@source_math.id}'] span.badge", text: "达标"
+    assert_match "本次临时阈值已全局覆盖规则", response.body
+
+    # 不匹配该班的规则不影响
+    @campuse.reserve_rate_rules.create!(semester: @current, grade: @grade8, threshold: 90)
+    get admin_semester_scheduling_path, params: { step: "classes" }
+    assert_select "tr[data-pool-row][data-klass-id='#{@source_math.id}'] span.badge", text: "未达标"
+  end
+
   test "admin and manager save threshold with PATCH while invalid values are rejected" do
     assert_difference -> { Ahoy::Event.where(name: "保存预留率阈值").count }, 1 do
       patch update_threshold_admin_semester_scheduling_path, params: { threshold: 75 }

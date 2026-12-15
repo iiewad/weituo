@@ -1,0 +1,46 @@
+<%# 复制视图单行：勾选框（批量复制用）+ 只读列 + 预留率（含达标徽章与阈值悬停提示）+ 行尾复制抽屉；已复制的班置灰并显示「已复制」 %>
+<% batch_copy ||= false %>
+<% copied_klass ||= nil %>
+<tr id="copy_row_<%= sk.id %>" class="hover">
+  <%# 班级列用 th：table-pin-cols 只钉行内 th，把它吸在左侧 %>
+  <th class="whitespace-nowrap">
+    <%= link_to sk.name, admin_semester_klass_path(sk), class: "font-semibold hover:text-primary", title: "进入班级详情" %>
+  </th>
+  <% if batch_copy %>
+    <td class="text-center">
+      <%= check_box_tag "source_klass_ids[]", sk.id, false, id: "copy_pick_#{sk.id}", disabled: !copyable, class: "checkbox checkbox-xs align-middle",
+            data: { copy_select_target: "rowCheckbox", action: "copy-select#refresh" },
+            title: copyable ? "加入批量复制" : (copied_klass ? "已复制到下一学期，不再重复复制" : "未达标或名下无预留登记，不能批量复制") %>
+    </td>
+  <% end %>
+  <td class="whitespace-nowrap"><%= sk.grade.name %></td>
+  <td class="whitespace-nowrap text-base-content/60"><%= sk.subject.name %></td>
+  <td class="whitespace-nowrap"><%= SemesterKlass::GENRE_MAP_REVERSE[sk.genre] || sk.genre %></td>
+  <td class="whitespace-nowrap"><%= sk.teacher&.name %></td>
+  <% unless sk.semester.daily? %>
+    <td class="whitespace-nowrap text-base-content/60"><%= SemesterKlass::DAY_TYPE_LABELS[sk.day_type] %></td>
+  <% end %>
+  <td class="text-center"><%= @active_counts&.fetch(sk.id, nil) || 0 %></td>
+  <% rate = @batch_reserve_rates&.fetch(sk.id, nil) %>
+  <td class="whitespace-nowrap text-center text-xs">
+    <% if rate && rate[:text] != "-" %>
+      <span class="<%= rate[:qualified] ? "text-success" : "text-base-content/60" %>"
+            title="下学期预留 <%= rate[:reserve_count] %> 人 / 阈值 <%= rate[:threshold] %>%"><%= rate[:text] %></span>
+      <span class="badge badge-xs <%= rate[:qualified] ? "badge-success" : "badge-ghost" %>"><%= rate[:qualified] ? "达标" : "未达标" %></span>
+    <% else %>
+      <span class="text-base-content/40" title="<%= rate ? "无在班学员" : "无法计算" %>">-</span>
+    <% end %>
+  </td>
+  <td class="text-center whitespace-nowrap">
+    <% if copyable %>
+      <%# 与班级详情页同一个按需加载复制抽屉；frame / 开关 id 按班级唯一 %>
+      <%= render "admin/shared/drawer", item: sk, drawer_id: "klass-#{sk.id}-copy", button_name: "复制", button_class: "btn btn-xs btn-outline btn-primary", drawer_width: "240",
+            drawer_src: klass_drawer_src("copy", sk), drawer_frame_id: klass_drawer_frame_id("copy", sk) %>
+    <% elsif copied_klass %>
+      <%= link_to "已复制", admin_semester_klass_path(copied_klass), class: "badge badge-soft badge-success",
+            title: "已复制到 #{copied_klass.name}，不再重复复制" %>
+    <% else %>
+      <span class="text-xs text-base-content/30">—</span>
+    <% end %>
+  </td>
+</tr>

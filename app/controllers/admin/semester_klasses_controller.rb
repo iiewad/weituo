@@ -66,7 +66,12 @@ class Admin::SemesterKlassesController < AdminController
     end
     @grade_groups = @sks.group_by(&:grade).sort_by { |grade, _| grade.level }
     set_klass_filter_options
-    set_batch_edit_context(@sks.map(&:id)) if batch_edit_mode?
+    @copy_view = copy_view_mode? && access.can?(:copy_klass)
+    if batch_edit_mode?
+      set_batch_edit_context(@sks.map(&:id))
+    elsif @copy_view
+      set_copy_view_context(@sks.map(&:id))
+    end
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
 
@@ -283,6 +288,43 @@ class Admin::SemesterKlassesController < AdminController
       destination = source ? admin_semester_klass_path(source) : admin_semester_klasses_path
       redirect_to destination, alert: "复制失败，#{@sk.errors.full_messages.join("；")}"
     end
+  end
+
+  # 复制视图批量复制：复用排课 CopyService 生成预览，写进页面右侧 drawer 的 turbo-frame，不跳页
+  def preview_batch_copy
+    return head :not_found unless batch_copy_allowed?
+
+    @copy_batch_submission = batch_copy_submission
+    @copy_batch_plan = batch_copy_service.build_plan(**@copy_batch_submission)
+    render :preview_batch_copy, layout: false
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  end
+
+  # 批量复制执行：整批单事务（同工作台口径）；阻断或失败时把原因回写到同一 drawer
+  def batch_copy
+    return head :not_found unless batch_copy_allowed?
+
+    @copy_batch_submission = batch_copy_submission
+    plan = batch_copy_service.build_plan(**@copy_batch_submission)
+    if plan.blocking?
+      @copy_batch_plan = plan
+      @copy_batch_alert = "无法执行批量复制：#{plan.blocking_reasons.join("；")}"
+      render :preview_batch_copy, status: :unprocessable_entity, layout: false
+      return
+    end
+
+    @copy_batch_result = batch_copy_service.execute(plan)
+    track_klass_batch_copy(plan, @copy_batch_result)
+    render :preview_batch_copy, layout: false
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  rescue SemesterScheduling::CopyService::BlockedError => e
+    @copy_batch_alert = "无法执行批量复制：#{e.message}"
+    render :preview_batch_copy, status: :unprocessable_entity, layout: false
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::StatementInvalid, ActiveRecord::ActiveRecordError => e
+    @copy_batch_alert = "批量复制失败，已整批回滚：#{e.message}"
+    render :preview_batch_copy, status: :unprocessable_entity, layout: false
   end
 
   def export_attendance
@@ -675,6 +717,11 @@ class Admin::SemesterKlassesController < AdminController
     params[:edit] == "1"
   end
 
+  # 复制视图：只读展示预留率与达标标记，行尾给出复制班级抽屉入口
+  def copy_view_mode?
+    params[:edit] == "copy"
+  end
+
   def set_batch_edit_context(klass_ids)
     @classrooms = Current.campuse.classrooms.order(:name)
     @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
@@ -682,6 +729,80 @@ class Admin::SemesterKlassesController < AdminController
     @batch_grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
     # 年级 / 阶段与模型锁定口径一致：有报名记录（含已移出）即不可改
     @locked_klass_ids = KlassStudent.unscoped.where(semester_klass_id: klass_ids).distinct.pluck(:semester_klass_id).to_set
+  end
+
+  # 复制视图上下文：预留率与可复制标记（列全部筛选班级，不只达标的）
+  def set_copy_view_context(klass_ids)
+    set_batch_edit_reserve_rates(klass_ids)
+    @copied_klasses_by_source = copied_klasses_by_source(klass_ids)
+    # 已复制过的班不再重复复制：勾选框与行尾抽屉入口一并关掉（增量补充仍走工作台）
+    @copyable_klass_ids = copyable_klass_ids(klass_ids) - @copied_klasses_by_source.keys.to_set
+  end
+
+  # 下一学期中按 source_semester_klass_id 回链到本班集合的复制班（与 CopyService 的已复制判定一致）
+  def copied_klasses_by_source(klass_ids)
+    return {} if klass_ids.empty? || !access.can?(:copy_klass)
+
+    target = SemesterKlass.where(id: klass_ids).first&.semester&.related_next_semester
+    return {} if target.blank?
+
+    SemesterKlass.where(semester_id: target.id, source_semester_klass_id: klass_ids).index_by(&:source_semester_klass_id)
+  end
+
+  # 批量编辑「预留率」列：与班级卡片同口径（本班在班学员中登记下学期同科目预留的人数 / 在班人数）；
+  # 阈值按 年级 / 科目 / 班型 维度规则取每班自己的值，未命中回落校区默认
+  def set_batch_edit_reserve_rates(klass_ids)
+    @batch_reserve_rates = {}
+    return if klass_ids.empty? || @semester.nil?
+
+    next_semester = @semester.related_next_semester
+    default_threshold = Current.campuse.reserve_rate_threshold.to_i
+    klasses = SemesterKlass.where(id: klass_ids).to_a
+    rule_thresholds = ReserveRateRule.threshold_map(campuse: Current.campuse, semester: @semester, klasses: klasses)
+    student_ids = KlassStudent.active.where(semester_klass_id: klass_ids, status: "in")
+      .pluck(:semester_klass_id, :student_id).group_by(&:first)
+      .transform_values { |pairs| pairs.map(&:last) }
+    reserved_rows = if next_semester
+      Reservation.where(
+        semester_id: next_semester.id,
+        subject_id: SemesterKlass.where(id: klass_ids).select(:subject_id),
+        student_id: student_ids.values.flatten.uniq
+      ).pluck(:subject_id, :student_id)
+    else
+      []
+    end
+    reserved_pairs = reserved_rows.to_set
+    klasses.each do |sk|
+      threshold = rule_thresholds[sk.id] || default_threshold
+      ids = student_ids.fetch(sk.id, [])
+      reserve_count = ids.count { |id| reserved_pairs.include?([ sk.subject_id, id ]) }
+      active_count = ids.size
+      @batch_reserve_rates[sk.id] = {
+        text: active_count.positive? ? format("%.1f%%", reserve_count * 100.0 / active_count) : "-",
+        qualified: active_count.positive? && reserve_count * 100 >= threshold * active_count,
+        reserve_count: reserve_count,
+        threshold: threshold
+      }
+    end
+  end
+
+  # 复制视图行尾「复制班级」入口：有 copy_klass 权限、存在下一学期、预留率达到该班的维度阈值（规则或校区默认），
+  # 且本班名下确有预留（无在班学员但直接挂在班上的预留仍可复制，与抽屉的名单口径一致）
+  def copyable_klass_ids(klass_ids)
+    return Set.new if klass_ids.empty? || !access.can?(:copy_klass)
+
+    klasses = SemesterKlass.includes(:semester).where(id: klass_ids).to_a
+    target = klasses.first&.semester&.related_next_semester
+    return Set.new if target.blank?
+
+    direct_ids = Reservation.where(semester_id: target.id, source_semester_klass_id: klass_ids).distinct.pluck(:source_semester_klass_id).to_set
+    klasses.select do |sk|
+      # 年级主任只可复制自己名下的班（与抽屉 action 的 owns_klass? 闸门一致）
+      next false unless direct_ids.include?(sk.id) && access.owns_klass?(sk)
+      # 算不出预留率（无在班学员 / 无下学期）时沿用原口径放行；算得出则必须达到阈值
+      rate = @batch_reserve_rates[sk.id]
+      rate.nil? || rate[:reserve_count].zero? || rate[:qualified]
+    end.map(&:id).to_set
   end
 
   # 单格提交的权限与联动校验，返回 [错误文案, 联动科目 id]（教室 / 时段归属由模型校验兜底）
@@ -993,6 +1114,56 @@ class Admin::SemesterKlassesController < AdminController
     Current.campuse.semesters
       .where("seq >= ?", Current.semester.seq)
       .find_by(id: params[:target_semester_id]) || Current.semester
+  end
+
+  # 复制视图批量复制入口：能力 + 当前学期存在下一学期（与视图 batch_copy 开关同口径）
+  def batch_copy_allowed?
+    access.can?(:copy_klass) && Current.semester&.related_next_semester.present?
+  end
+
+  def batch_copy_submission
+    source_ids = Array(params[:source_klass_ids]).reject(&:blank?).map(&:to_i).uniq
+    # 已复制过的班级不再进入计划（与复制视图置灰口径一致），名单回显到预览里说明原因
+    copied_ids = SemesterKlass.where(
+      semester_id: Current.semester.related_next_semester.id, source_semester_klass_id: source_ids
+    ).pluck(:source_semester_klass_id)
+    @batch_copy_copied_names = SemesterKlass.where(id: copied_ids).to_a.map(&:name)
+    {
+      source_ids: source_ids - copied_ids,
+      student_scope: params[:student_scope] == "paid" ? "paid" : "all",
+      override_conflicts: %w[1 true on].include?(params[:override_conflicts].to_s)
+    }
+  end
+
+  def batch_copy_service
+    @batch_copy_service ||= SemesterScheduling::CopyService.new(
+      campuse: Current.campuse, user: Current.user, access: access,
+      target_semester: Current.semester.related_next_semester, source_semester: Current.semester
+    )
+  end
+
+  # 与工作台的「批量复制班级」事件同名同属性，来源渠道靠班级页上下文区分
+  def track_klass_batch_copy(plan, result)
+    skipped_count = result.grade_skipped_count + result.conflict_count + result.failed_count
+    ahoy.track "批量复制班级",
+      source_klass_ids: result.source_klasses.map(&:id),
+      target_klass_ids: result.target_klass_ids,
+      created_count: result.created_count,
+      incremental_count: result.incremental_count,
+      enrolled_count: result.enrolled_count,
+      new_enrolled_count: result.new_enrolled_count,
+      incremental_added_count: result.incremental_added_count,
+      skipped_count: skipped_count,
+      grade_skipped_count: result.grade_skipped_count,
+      conflict_count: result.conflict_count,
+      conflict_labels: result.conflict_labels,
+      failed_count: result.failed_count,
+      same_subject_names: result.same_subject_names,
+      student_scope: plan.student_scope,
+      override_conflicts: result.override_conflicts,
+      source_semester_id: Current.semester.id,
+      target_semester_id: Current.semester.related_next_semester.id,
+      channel: analytics_channel
   end
 
   # 预留设置表单在统计报表页头，保存后回到当前页签

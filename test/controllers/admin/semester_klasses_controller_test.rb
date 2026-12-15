@@ -251,6 +251,145 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal ids.uniq, ids, "批量编辑表格的控件 id 必须整表唯一"
   end
 
+  # 复制视图的预留率列与复制入口按「年级 / 科目 / 班型」维度规则阈值判定
+  test "copy view reserve rate and copy entry honor dimension threshold rules" do
+    sk = semester_klasses(:sk_math_2)
+    s2 = students(:student_7_2) # student_7_1 已由 fixture 在班
+    KlassStudent.create!(semester_klass: sk, student: s2, status: "in")
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_7), genre: "TG", paid: false,
+      source_semester: semesters(:semester_current), source_semester_klass: sk
+    )
+
+    get admin_semester_klasses_path(edit: "copy")
+    assert_response :success
+    assert_select "form[action='#{preview_batch_copy_admin_semester_klasses_path}']"
+    assert_select "dialog#batch_copy_modal" # 学员范围 modal
+    assert_select "turbo-frame#copy_preview_frame" # drawer 预览容器
+    assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[name='source_klass_ids[]']", count: 1
+    assert_select "tr#copy_row_#{sk.id} span[title*='阈值 50%'] ~ span.badge", text: "达标"
+    assert_select "tr#copy_row_#{sk.id} input#klass-#{sk.id}-copy", count: 1
+
+    campuses(:campuse_1).reserve_rate_rules.create!(
+      semester: semesters(:semester_current), grade: grades(:grade_7),
+      subject: subjects(:math), genre: "TG", threshold: 70
+    )
+
+    get admin_semester_klasses_path(edit: "copy")
+    assert_select "tr#copy_row_#{sk.id} span[title*='阈值 70%'] ~ span.badge", text: "未达标"
+    assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[disabled]", count: 1
+    assert_select "tr#copy_row_#{sk.id} input#klass-#{sk.id}-copy", count: 0
+    # 班级仍列出（复制视图含未达标班级）
+    assert_select "tr#copy_row_#{sk.id} th a", text: sk.name
+  end
+
+  # 批量复制预览：turbo-frame 响应进本页 drawer，带执行表单与所选班级回传
+  test "preview_batch_copy answers the drawer frame with plan and execute form" do
+    sk = semester_klasses(:sk_math_2)
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
+    Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_7), genre: "TG", paid: false,
+      source_semester: semesters(:semester_current), source_semester_klass: sk
+    )
+
+    post preview_batch_copy_admin_semester_klasses_path, params: { source_klass_ids: [ sk.id ], student_scope: "all" }
+
+    assert_response :success
+    assert_select "turbo-frame#copy_preview_frame"
+    assert_match "复制预览", response.body
+    assert_select "form[action='#{batch_copy_admin_semester_klasses_path}']"
+    assert_select "input[name='source_klass_ids[]'][value='#{sk.id}']", visible: false
+    assert_select "input[name='student_scope'][value='all']", visible: false
+  end
+
+  # 未勾选班级时预览给出阻断原因，不出现执行按钮
+  test "preview_batch_copy without selection shows blocking reason" do
+    post preview_batch_copy_admin_semester_klasses_path, params: { source_klass_ids: [], student_scope: "all" }
+
+    assert_response :success
+    assert_select "turbo-frame#copy_preview_frame"
+    assert_match "没有可执行的复制班级", response.body
+    assert_select "form[action='#{batch_copy_admin_semester_klasses_path}']", count: 0
+  end
+
+  # 批量复制执行：下一学期新建班、预留回填已生成，结果 drawer 内呈现不跳页
+  test "batch_copy executes through the drawer and marks reservations" do
+    sk = semester_klasses(:sk_math_2)
+    reservation = Reservation.create!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_7), genre: "TG", paid: true,
+      source_semester: semesters(:semester_current), source_semester_klass: sk
+    )
+    next_klass_count = SemesterKlass.where(semester_id: semesters(:semester_next).id).count
+
+    assert_difference -> { SemesterKlass.where(semester_id: semesters(:semester_next).id).count }, 1 do
+      post batch_copy_admin_semester_klasses_path, params: { source_klass_ids: [ sk.id ], student_scope: "paid" }
+    end
+
+    assert_response :success
+    assert_select "turbo-frame#copy_preview_frame"
+    assert_match "批量复制结果", response.body
+    assert reservation.reload.generated?
+    assert_equal semesters(:semester_next).id, reservation.semester_klass.semester_id
+  end
+
+  # 来源班不在当前上下文（跨校区 / 跨学期 id）一律 404，不产生新班
+  test "batch_copy refuses classes outside authorization without writing" do
+    sk = semester_klasses(:sk_math_2)
+    next_klass_count = SemesterKlass.where(semester_id: semesters(:semester_next).id).count
+
+    assert_no_difference -> { SemesterKlass.where(semester_id: semesters(:semester_next).id).count } do
+      post batch_copy_admin_semester_klasses_path, params: { source_klass_ids: [ sk.id + 9_999 ], student_scope: "all" }
+    end
+
+    assert_response :not_found # 来源班不存在（跨校区 / 跨学期 id 一律 404）
+    assert_equal next_klass_count, SemesterKlass.where(semester_id: semesters(:semester_next).id).count
+  end
+
+  # 已复制到下一学期的班级：勾选框置灰、行尾换成「已复制」标记，复制抽屉入口关闭
+  test "copy view blocks classes already copied to next semester" do
+    sk = semester_klasses(:sk_math_2)
+    copied = SemesterKlass.create!(campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), genre: "TG", phase: sk.phase, teacher: sk.teacher,
+      seq: 5, times: 16, source_semester_klass: sk)
+
+    get admin_semester_klasses_path(edit: "copy")
+    assert_response :success
+    assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[disabled][title*='已复制']", count: 1
+    assert_select "tr#copy_row_#{sk.id} a[href='#{admin_semester_klass_path(copied)}']", text: "已复制"
+    assert_select "tr#copy_row_#{sk.id} input#klass-#{sk.id}-copy", count: 0
+  end
+
+  # 批量复制提交里混入已复制班：自动剔除并在预览中说明，不再进入执行计划
+  test "preview_batch_copy drops already copied classes with a note" do
+    sk = semester_klasses(:sk_math_2)
+    SemesterKlass.create!(campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), genre: "TG", phase: sk.phase, teacher: sk.teacher,
+      seq: 5, times: 16, source_semester_klass: sk)
+
+    post preview_batch_copy_admin_semester_klasses_path, params: { source_klass_ids: [ sk.id ], student_scope: "all" }
+
+    assert_response :success
+    assert_match "已复制过的班级不再重复复制", response.body
+    assert_match sk.name, response.body
+    assert_select "form[action='#{batch_copy_admin_semester_klasses_path}']", count: 0
+  end
+
+  # 批量编辑视图不再包含预留率 / 复制列，复制入口只在复制视图出现
+  test "batch edit table has no reserve rate or copy columns" do
+    get admin_semester_klasses_path(edit: 1)
+
+    assert_response :success
+    assert_select "thead th", text: "预留率", count: 0
+    assert_select "thead th", text: "复制", count: 0
+    assert_select "input[id^='klass-'][id$='-copy']", count: 0
+
+    get admin_semester_klasses_path(edit: "copy")
+    assert_select "thead th", text: "预留率", count: 1
+  end
+
   test "update_field saves one column and answers with a turbo stream" do
     sk = semester_klasses(:sk_math_3)
 

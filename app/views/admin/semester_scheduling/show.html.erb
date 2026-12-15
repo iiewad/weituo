@@ -48,6 +48,17 @@
         <p class="mt-1 text-[11px] text-base-content/40">
           达标比较使用原始分数（含等于），预留率展示四舍五入 1 位小数；无在班学员的班按 0% 展示且不参与达标筛选与批量复制。
         </p>
+        <% if @reserve_rule_count.to_i.positive? %>
+          <p class="mt-1 text-[11px] text-base-content/50">
+            已配置 <span class="font-semibold text-base-content"><%= @reserve_rule_count %></span> 条年级 / 科目 / 班型维度规则，达标按每班最具体命中的规则判定
+            <% if @threshold_temporary %>
+              <span class="badge badge-soft badge-warning badge-xs">本次临时阈值已全局覆盖规则</span>
+            <% end %>
+            <% if @can_save_threshold %>
+              · <%= link_to "规则配置", admin_reserve_rate_rules_path(semester_id: @source_semester.id), class: "link link-primary" %>
+            <% end %>
+          </p>
+        <% end %>
       </div>
 
       <div class="flex flex-wrap items-end gap-3">

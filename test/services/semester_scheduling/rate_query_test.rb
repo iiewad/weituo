@@ -151,4 +151,31 @@ class SemesterScheduling::RateQueryTest < ActiveSupport::TestCase
       assert_equal card_reserved, result.reserved_count
     end
   end
+
+  test "per-class thresholds map overrides the scalar fallback" do
+    source_a = create_klass(semester: @source_semester, seq: 30)
+    source_b = create_klass(semester: @source_semester, seq: 31)
+    s1, s2, s3, s4 = students(:student_7_1), students(:student_7_2), students(:student_7_3), students(:student_7_4)
+    enroll(source_a, s1)
+    enroll(source_a, s2)
+    enroll(source_b, s3)
+    enroll(source_b, s4)
+    reserve(s1, klass: source_a, paid: true) # A = 50%
+    reserve(s3, klass: source_b, paid: true) # B = 50%
+
+    base = SemesterScheduling::RateQuery.new(
+      campuse: @campuse, source_semester: @source_semester, target_semester: @target_semester,
+      klasses: [ source_a, source_b ], threshold: 60
+    ).results
+    refute base.fetch(source_a.id).qualified
+    refute base.fetch(source_b.id).qualified
+
+    results = SemesterScheduling::RateQuery.new(
+      campuse: @campuse, source_semester: @source_semester, target_semester: @target_semester,
+      klasses: [ source_a, source_b ], threshold: 60,
+      thresholds: { source_a.id => 50 }
+    ).results
+    assert results.fetch(source_a.id).qualified, "命中 50% 规则后达标"
+    refute results.fetch(source_b.id).qualified, "未命中仍按兜底 60%"
+  end
 end
