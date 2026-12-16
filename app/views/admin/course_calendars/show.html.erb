@@ -17,6 +17,9 @@
       <%= link_to "周", admin_course_calendar_path(nav_params.merge(view: "week")),
             class: "btn btn-sm join-item #{'btn-primary' if @view_mode == 'week'}",
             aria: { current: ("page" if @view_mode == "week") } %>
+      <%= link_to "教室", admin_course_calendar_path(nav_params.merge(view: "classroom")),
+            class: "btn btn-sm join-item #{'btn-primary' if @view_mode == 'classroom'}",
+            aria: { current: ("page" if @view_mode == "classroom") } %>
     </div>
 
     <div class="flex items-center gap-1">
@@ -94,6 +97,8 @@
   </div>
 <% elsif @view_mode == "week" %>
   <%= render "week", range: @range, entries_by_date: @entries_by_date %>
+<% elsif @view_mode == "classroom" %>
+  <%= render "classroom", date: @date, slots: @classroom_slots, rooms: @classroom_rooms, cells: @classroom_cells %>
 <% else %>
   <%= render "day", date: @date, entries: @entries_by_date.fetch(@date, []) %>
 <% end %>

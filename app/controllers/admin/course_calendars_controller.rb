@@ -1,5 +1,5 @@
 class Admin::CourseCalendarsController < AdminController
-  VIEW_MODES = %w[day week].freeze
+  VIEW_MODES = %w[day week classroom].freeze
   PHASE_VALUES = %w[1 2].freeze
 
   def show
@@ -20,9 +20,28 @@ class Admin::CourseCalendarsController < AdminController
 
     @entries_by_date = @range.each_with_object({}) { |date, grouped| grouped[date] = [] }
     entries.each { |entry| @entries_by_date[entry.date] << entry }
+
+    build_classroom_matrix if @view_mode == "classroom"
   end
 
   private
+    # 教室视图矩阵：行 = 当天出现的时段（按开始时间，未设置排最后），列 = 当天出现的教室（按名称，未设置排最后）
+    def build_classroom_matrix
+      day_entries = @entries_by_date.fetch(@date, [])
+
+      @classroom_slots = day_entries.map { |entry| entry.course.effective_time_slot }.uniq
+                                    .sort_by { |slot| slot ? [ 0, slot_seconds(slot.start_time) ] : [ 1, 0 ] }
+      @classroom_rooms = day_entries.map { |entry| entry.course.effective_classroom }.uniq
+                                    .sort_by { |room| room ? [ 0, room.name.to_s ] : [ 1, "" ] }
+      @classroom_cells = day_entries.group_by do |entry|
+        [ entry.course.effective_time_slot, entry.course.effective_classroom ]
+      end
+    end
+
+    def slot_seconds(time)
+      time.hour * 3600 + time.min * 60 + time.sec
+    end
+
     # 班级筛选下拉：当前学期、当前校区、授权年级内可见班级，随阶段筛选收窄
     def calendar_klasses
       return [] if @semester.nil?

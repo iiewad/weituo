@@ -55,6 +55,30 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-course-calendar-entry][data-date='2026-09-12'][data-planned='true']", count: 1
   end
 
+  test "classroom view renders a room-by-slot matrix" do
+    semester_klasses(:sk_math_2).update!(time_slot: time_slots(:one), classroom: classrooms(:two))
+
+    get admin_course_calendar_path(view: "classroom", date: "2026-09-05")
+
+    assert_response :success
+    assert_select "[data-course-calendar-matrix]"
+    assert_select "[data-course-calendar-entry]", count: 1
+    assert_select "[data-course-calendar-entry][data-date='2026-09-05'][data-planned='true']"
+    assert_select "table th", text: "B202"
+    assert_select "table th", text: "08:00-09:30"
+    assert_select "table th", text: "未设置时段", count: 0
+    assert_select "table th", text: "未设置教室", count: 0
+  end
+
+  test "classroom view falls back to labels for entries without slot or room" do
+    get admin_course_calendar_path(view: "classroom", date: "2026-09-05")
+
+    assert_response :success
+    assert_select "[data-course-calendar-entry]", count: 1
+    assert_select "table th", text: "未设置时段"
+    assert_select "table th", text: "未设置教室"
+  end
+
   test "invalid date and view fall back to today and day view" do
     get admin_course_calendar_path(date: "not-a-date", view: "month")
 
