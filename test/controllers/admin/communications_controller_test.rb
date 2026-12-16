@@ -10,10 +10,33 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     @admin = users(:one)
   end
 
-  test "index lists current-semester in-class students within authorized grades" do
-    get admin_communications_path
+  test "index lists in-class students within authorized grades" do
+    get admin_communications_path, params: { only_warning: "" }
     assert_response :success
     assert_select "td", text: /#{@student.identity_label}/
+  end
+
+  test "index checks warning filter by default and keeps all five score levels" do
+    other = students(:student_7_3)
+    enroll_in_current_semester(other)
+    create_note(@student, score: 1)
+    create_note(other, score: 5)
+
+    get admin_communications_path
+
+    assert_response :success
+    assert_select "input[type='checkbox'][name='only_warning'][checked]", count: 1
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "td", text: /#{other.identity_label}/
+  end
+
+  test "warning filter drops students whose latest note is unevaluated" do
+    create_note(@student, score: 2)
+    create_note(@student, score: nil, happened_at: 1.hour.ago)
+
+    get admin_communications_path
+
+    assert_select "td", text: /#{@student.identity_label}/, count: 0
   end
 
   test "grade director sees rates instead of in-class student counts" do
@@ -34,11 +57,22 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "名学员", response.body
   end
 
-  test "index excludes students not in current semester" do
+  test "index excludes students not enrolled in any class" do
     not_enrolled = students(:student_7_2)
-    get admin_communications_path
+    get admin_communications_path, params: { only_warning: "" }
     assert_response :success
     assert_select "td", text: /#{not_enrolled.identity_label}/, count: 0
+  end
+
+  test "index roster is not limited to the current semester" do
+    past = students(:student_7_2)
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: past, status: "in")
+    create_note(past, score: 3)
+
+    get admin_communications_path
+
+    assert_select "td", text: /#{past.identity_label}/
+    assert_select "select[name='klass_id'] option", text: /#{semester_klasses(:sk_math_1).name}/
   end
 
   test "timeline shows student notes and creation form" do
@@ -347,7 +381,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "keyword filter matches student names" do
-    get admin_communications_path, params: { keyword: @student.name }
+    get admin_communications_path, params: { keyword: @student.name, only_warning: "" }
     assert_response :success
     assert_select "td", text: /#{@student.identity_label}/
     assert_select "td", text: /#{students(:student_8_1).identity_label}/, count: 0
@@ -408,44 +442,41 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "warning filter lists only students whose latest note scored low" do
+  test "warning filter follows the latest note including levels three to five" do
     other = students(:student_7_3)
     enroll_in_current_semester(other)
-    CommunicationNote.create!(
-      student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "phone",
-      student_issue: "状态下滑", parent_feedback: "家长焦虑", school_plan: "约谈", score: 2
-    )
-    CommunicationNote.create!(
-      student: other, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 2.days.ago, channel: "wechat",
-      student_issue: "旧问题", parent_feedback: "旧反馈", school_plan: "旧方案", score: 1
-    )
-    # 最近一次未评价，也视为正常并解除预警
-    CommunicationNote.create!(
-      student: other, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.hour.ago, channel: "phone",
-      student_issue: "已改善", parent_feedback: "家长认可", school_plan: "保持", score: nil
-    )
+    create_note(@student, score: 2)
+    # 第 5 档也算预警学员
+    create_note(other, score: 1, happened_at: 2.days.ago)
+    create_note(other, score: 5, happened_at: 1.hour.ago)
 
     get admin_communications_path, params: { only_warning: "1" }
 
     assert_response :success
     assert_select "td", text: /#{@student.identity_label}/
-    assert_select "td", text: /#{other.identity_label}/, count: 0
+    assert_select "td", text: /#{other.identity_label}/
     assert_select "span.badge.badge-error", text: "预警"
   end
 
   test "director filter narrows list to that director's managed students" do
     director = create_director(grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ])
 
-    get admin_communications_path, params: { director_id: director.id }
+    get admin_communications_path, params: { director_id: director.id, only_warning: "" }
     assert_response :success
     assert_select "td", text: /#{@student.identity_label}/
     assert_select "td", text: /#{students(:student_8_1).identity_label}/, count: 0
   end
 
   private
+    def create_note(student, score:, happened_at: 1.day.ago)
+      CommunicationNote.create!(
+        student: student, campuse: @campuse, semester: @semester,
+        author: @admin, happened_at: happened_at, channel: "phone",
+        student_issue: "沟通内容", parent_feedback: "家长反馈：沟通内容", school_plan: "学校方案：沟通内容",
+        score: score
+      )
+    end
+
     def enroll_in_current_semester(student)
       KlassStudent.find_or_create_by!(
         semester_klass: semester_klasses(:sk_math_2), student: student

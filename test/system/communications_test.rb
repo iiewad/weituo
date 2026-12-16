@@ -23,6 +23,17 @@ class CommunicationsTest < ApplicationSystemTestCase
       student: @classmate, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 2.days.ago, channel: "wechat", student_issue: "反馈课堂表现", parent_feedback: "家长反馈：反馈课堂表现", school_plan: "学校方案：反馈课堂表现", score: 3
     )
+    # 八年级学员：只有一条 60 天前的评价记录（通过默认开启的预警筛选，但属于近 30 天未沟通）
+    CommunicationNote.create!(
+      student: students(:student_8_1), campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 60.days.ago, channel: "phone", student_issue: "开学回访", parent_feedback: "家长反馈：开学回访", school_plan: "学校方案：开学回访", score: 4
+    )
+  end
+
+  test "进入页面默认勾选仅看沟通预警" do
+    visit admin_communications_path
+
+    assert_selector "input[name='only_warning'][type='checkbox'][checked]"
   end
 
   test "关键词点查找后筛选姓名与沟通要点" do

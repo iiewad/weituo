@@ -11,7 +11,8 @@ class Admin::CommunicationsController < AdminController
     @klass_id = params[:klass_id].presence
     @director_id = params[:director_id].presence
     @only_no_contact = params[:only_no_contact].present?
-    @only_warning = params[:only_warning].present?
+    # 预警筛选默认勾选；表单用隐藏空值 + 复选框同名提交，取消勾选时只发隐藏空值 → 关闭。
+    @only_warning = warning_filter_param
     @per_page = per_page_param
 
     load_grade_options
@@ -87,6 +88,14 @@ class Admin::CommunicationsController < AdminController
   end
 
   private
+    # 复选框默认勾选：无 query 时视为开；取消勾选时只提交隐藏空值（关闭）；勾选提交 ["", "1"]。
+    def warning_filter_param
+      raw = params[:only_warning]
+      return true if raw.nil?
+
+      Array(raw).compact.any?(&:present?)
+    end
+
     # 编辑 / 删除同一口径：本人登记的记录，或管理员 / 经理可操作任意记录。
     def editable_note
       note = visible_notes.find(params[:id])
@@ -110,16 +119,14 @@ class Admin::CommunicationsController < AdminController
       access.editable_students(Student)
     end
 
-    # 台账名单 = 当前校区 + 当前学期在班 + 授权年级，排除学员不剔除
+    # 台账名单 = 当前校区任一学期在班 + 授权年级（不按学期筛选），排除学员不剔除
     def roster_students
-      return Student.none unless Current.semester
-
-      in_current_semester = KlassStudent.active
+      in_klass = KlassStudent.active
         .joins(:semester_klass)
-        .where(semester_klasses: { semester_id: Current.semester.id, campuse_id: Current.campuse.id }, status: "in")
+        .where(semester_klasses: { campuse_id: Current.campuse.id }, status: "in")
         .select(:student_id)
 
-      access.editable_students(Student).active.where(id: in_current_semester)
+      access.editable_students(Student).active.where(id: in_klass)
     end
 
     def visible_notes
@@ -150,7 +157,7 @@ class Admin::CommunicationsController < AdminController
     end
 
     def klass_student_ids
-      SemesterKlass.where(id: @klass_id, semester_id: Current.semester.id).joins(:klass_students)
+      SemesterKlass.where(id: @klass_id, campuse_id: Current.campuse.id).joins(:klass_students)
         .merge(KlassStudent.active.where(status: "in")).select(:student_id)
     end
 
@@ -164,22 +171,24 @@ class Admin::CommunicationsController < AdminController
       visible_notes.where("happened_at >= ?", RECENT_DAYS.days.ago).select(:student_id)
     end
 
-    # 预警看「最近一次沟通」的评分：最近一条不高于 WARNING_SCORE_MAX 才算，历史低分被更新的一次覆盖后自动解除。
+    # 预警看「最近一次沟通」的评分：最近一次已评定 1-5 任意档位即入列；最近一条未评价的不算。
     def warning_student_ids
       latest_scores = visible_notes.where(student_id: roster_students.ids).recent
         .pluck(:student_id, :score)
         .each_with_object({}) { |(student_id, score), latest| latest[student_id] = score unless latest.key?(student_id) }
-      latest_scores.select { |_student_id, score| score.present? && score <= CommunicationNote::WARNING_SCORE_MAX }.keys
+      latest_scores.select { |_student_id, score| score.present? }.keys
     end
 
     def load_grade_options
       @grade_options = Current.campuse.grades.where(id: allowed_grade_ids).order(:level)
     end
 
+    # 班级下拉覆盖本校区全部学期（列表不按学期筛选），按学期倒序排列
     def load_klass_options
-      @klass_options = Current.semester ? access.visible_klasses(
-        SemesterKlass.where(campuse_id: Current.campuse.id, semester_id: Current.semester.id)
-      ).includes(:grade, :subject, :teacher).order(:grade_id, :seq) : SemesterKlass.none
+      @klass_options = access.visible_klasses(
+        SemesterKlass.where(campuse_id: Current.campuse.id)
+      ).includes(:grade, :subject, :teacher, :semester).joins(:semester)
+        .order("semesters.seq DESC, semester_klasses.grade_id, semester_klasses.seq")
     end
 
     def load_director_options
