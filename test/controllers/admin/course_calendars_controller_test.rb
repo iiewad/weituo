@@ -25,6 +25,15 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-course-calendar-entry]", text: /七年级|数学|未设置教室|第 \d+ 课|老师/, count: 0
   end
 
+  test "calendar cards link to the class attendance page" do
+    %w[day week classroom].each do |view|
+      get admin_course_calendar_path(view: view, date: "2026-09-05")
+
+      assert_response :success
+      assert_select "a[data-course-calendar-entry][href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']", count: 1
+    end
+  end
+
   test "empty day shows the empty state" do
     get admin_course_calendar_path(date: "2026-09-06")
 

@@ -43,10 +43,10 @@
                                     else
                                       "border-success/50 bg-success/5"
                                     end %>
-                      <div class="rounded-lg border px-2 py-1 <%= card_tone %>"
-                           data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
-                           data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>"
-                           data-in-progress="<%= in_progress %>">
+                      <%= link_to admin_semester_klass_path(klass),
+                            class: "block rounded-lg border px-2 py-1 transition hover:border-primary/60 #{card_tone}",
+                            data: { course_calendar_entry: 1, date: entry.date.iso8601, course_id: course.id,
+                                    planned: entry.planned?, in_progress: in_progress } do %>
                         <div class="flex items-center justify-between gap-1">
                           <p class="text-xs font-medium leading-snug"><%= klass.name %></p>
                           <% if in_progress %>
@@ -58,7 +58,7 @@
                         <p class="text-[11px] leading-tight text-base-content/50">
                           <%= klass.teacher.name %>
                         </p>
-                      </div>
+                      <% end %>
                     <% end %>
                   </div>
                 </td>
