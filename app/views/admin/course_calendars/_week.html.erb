@@ -18,7 +18,6 @@
             <% course = entry.course %>
             <% klass = course.semester_klass %>
             <% slot = course.effective_time_slot %>
-            <% classroom = course.effective_classroom %>
             <li class="rounded-box border border-base-200 p-2"
                 data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
                 data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>">
@@ -30,7 +29,6 @@
               </div>
               <p class="mt-1 text-xs font-medium leading-snug"><%= klass.name %></p>
               <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher.name %> 老师</p>
-              <p class="text-[11px] leading-snug text-base-content/50"><%= classroom&.name.presence || "未设置教室" %></p>
             </li>
           <% end %>
         </ul>

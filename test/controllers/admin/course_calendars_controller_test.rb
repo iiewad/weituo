@@ -21,8 +21,8 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
     assert_select "[data-course-calendar-entry]", text: /计划/
     assert_select "[data-course-calendar-entry]", text: /未设置时段/
-    assert_select "[data-course-calendar-entry]", text: /未设置教室/
     assert_select "[data-course-calendar-entry]", text: /张/
+    assert_select "[data-course-calendar-entry]", text: /七年级|数学|未设置教室|第 \d+ 课/, count: 0
   end
 
   test "empty day shows the empty state" do
@@ -53,6 +53,8 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-calendar-day='2026-09-07']"
     assert_select "[data-calendar-day='2026-09-13']"
     assert_select "[data-course-calendar-entry][data-date='2026-09-12'][data-planned='true']", count: 1
+    assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
+    assert_select "[data-course-calendar-entry]", text: /张/
   end
 
   test "classroom view renders a room-by-slot matrix" do
@@ -64,6 +66,9 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-course-calendar-matrix]"
     assert_select "[data-course-calendar-entry]", count: 1
     assert_select "[data-course-calendar-entry][data-date='2026-09-05'][data-planned='true']"
+    assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
+    assert_select "[data-course-calendar-entry]", text: /张/
+    assert_select "[data-course-calendar-entry]", text: /数学|第 \d+ 课/, count: 0
     assert_select "table th", text: "B202"
     assert_select "table th", text: "08:00-09:30"
     assert_select "table th", text: "未设置时段", count: 0
