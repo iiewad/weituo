@@ -18,17 +18,21 @@
             <% course = entry.course %>
             <% klass = course.semester_klass %>
             <% slot = course.effective_time_slot %>
-            <li class="rounded-box border border-base-200 p-2"
+            <% in_progress = entry.in_progress? %>
+            <li class="rounded-box border p-2 <%= in_progress ? 'border-primary bg-primary/10' : 'border-base-200' %>"
                 data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
-                data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>">
+                data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>"
+                data-in-progress="<%= in_progress %>">
               <div class="flex items-center justify-between gap-1">
                 <p class="text-[11px] font-semibold"><%= slot ? slot.label : "未设置时段" %></p>
-                <% if entry.planned? %>
+                <% if in_progress %>
+                  <span class="badge badge-xs badge-primary">上课中</span>
+                <% elsif entry.planned? %>
                   <span class="badge badge-xs badge-warning badge-outline">计划</span>
                 <% end %>
               </div>
               <p class="mt-1 text-xs font-medium leading-snug"><%= klass.name %></p>
-              <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher.name %> 老师</p>
+              <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher.name %></p>
             </li>
           <% end %>
         </ul>

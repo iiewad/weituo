@@ -14,12 +14,12 @@
 
   <% if entry_total > 0 %>
     <div class="overflow-x-auto">
-      <table class="table table-sm w-full">
+      <table class="table table-xs w-full">
         <thead>
           <tr class="bg-base-200/60">
             <th class="sticky left-0 z-10 bg-base-200/95 text-xs backdrop-blur-sm">时段 \ 教室</th>
             <% rooms.each do |room| %>
-              <th class="min-w-44 text-xs"><%= room ? room.name : "未设置教室" %></th>
+              <th class="min-w-28 text-xs"><%= room ? room.name : "未设置教室" %></th>
             <% end %>
           </tr>
         </thead>
@@ -31,21 +31,32 @@
               </th>
               <% rooms.each do |room| %>
                 <td class="align-top">
-                  <div class="flex flex-col gap-1.5 py-0.5">
+                  <div class="flex flex-col gap-1">
                     <% (cells.fetch([ slot, room ], [])).each do |entry| %>
                       <% course = entry.course %>
                       <% klass = course.semester_klass %>
-                      <div class="rounded-box border p-2 <%= entry.planned? ? "border-warning/50 bg-warning/5" : "border-success/50 bg-success/5" %>"
+                      <% in_progress = entry.in_progress? %>
+                      <% card_tone = if in_progress
+                                      "border-primary bg-primary/10"
+                                    elsif entry.planned?
+                                      "border-warning/50 bg-warning/5"
+                                    else
+                                      "border-success/50 bg-success/5"
+                                    end %>
+                      <div class="rounded-lg border px-2 py-1 <%= card_tone %>"
                            data-course-calendar-entry="1" data-date="<%= entry.date.iso8601 %>"
-                           data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>">
+                           data-course-id="<%= course.id %>" data-planned="<%= entry.planned? %>"
+                           data-in-progress="<%= in_progress %>">
                         <div class="flex items-center justify-between gap-1">
                           <p class="text-xs font-medium leading-snug"><%= klass.name %></p>
-                          <% if entry.planned? %>
+                          <% if in_progress %>
+                            <span class="badge badge-xs badge-primary">上课中</span>
+                          <% elsif entry.planned? %>
                             <span class="badge badge-xs badge-warning badge-outline">计划</span>
                           <% end %>
                         </div>
-                        <p class="mt-0.5 text-[11px] leading-snug text-base-content/50">
-                          <%= klass.teacher.name %> 老师
+                        <p class="text-[11px] leading-tight text-base-content/50">
+                          <%= klass.teacher.name %>
                         </p>
                       </div>
                     <% end %>

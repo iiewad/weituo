@@ -6,6 +6,23 @@ class CourseCalendar
     def planned?
       planned
     end
+
+    # 已开课且日期为今天、当前时间落在有效时段内
+    def in_progress?(now = Time.current)
+      return false if planned? || date != now.to_date
+
+      slot = course.effective_time_slot
+      return false if slot.nil?
+
+      now_seconds = seconds_since_midnight(now)
+      seconds_since_midnight(slot.start_time) <= now_seconds &&
+        now_seconds < seconds_since_midnight(slot.end_time)
+    end
+
+    private
+      def seconds_since_midnight(time)
+        time.hour * 3600 + time.min * 60 + time.sec
+      end
   end
 
   COURSE_INCLUDES = [

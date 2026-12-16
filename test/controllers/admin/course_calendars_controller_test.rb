@@ -22,7 +22,7 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-course-calendar-entry]", text: /计划/
     assert_select "[data-course-calendar-entry]", text: /未设置时段/
     assert_select "[data-course-calendar-entry]", text: /张/
-    assert_select "[data-course-calendar-entry]", text: /七年级|数学|未设置教室|第 \d+ 课/, count: 0
+    assert_select "[data-course-calendar-entry]", text: /七年级|数学|未设置教室|第 \d+ 课|老师/, count: 0
   end
 
   test "empty day shows the empty state" do
@@ -43,6 +43,33 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[data-course-calendar-entry][data-planned='false']", count: 1
     assert_select "[data-course-calendar-entry]", text: /已开课/
+  end
+
+  test "in-progress course is highlighted across calendar views" do
+    semester_klasses(:sk_math_2).update!(time_slot: time_slots(:one))
+    courses(:sk_2_course_1).update!(start_date: Date.new(2026, 9, 5))
+
+    travel_to Time.utc(2026, 9, 5, 8, 30, 0) do
+      %w[day week classroom].each do |view|
+        get admin_course_calendar_path(view: view, date: "2026-09-05")
+
+        assert_response :success
+        assert_select "[data-course-calendar-entry][data-in-progress='true']", count: 1
+        assert_select "[data-course-calendar-entry][data-in-progress='true']", text: /上课中/
+      end
+    end
+  end
+
+  test "course outside its time slot is not highlighted" do
+    semester_klasses(:sk_math_2).update!(time_slot: time_slots(:one))
+    courses(:sk_2_course_1).update!(start_date: Date.new(2026, 9, 5))
+
+    travel_to Time.utc(2026, 9, 5, 9, 30, 0) do
+      get admin_course_calendar_path(date: "2026-09-05")
+
+      assert_select "[data-course-calendar-entry][data-in-progress='true']", count: 0
+      assert_select "[data-course-calendar-entry]", text: /已开课/
+    end
   end
 
   test "week view groups entries across monday to sunday" do
@@ -68,7 +95,7 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-course-calendar-entry][data-date='2026-09-05'][data-planned='true']"
     assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
     assert_select "[data-course-calendar-entry]", text: /张/
-    assert_select "[data-course-calendar-entry]", text: /数学|第 \d+ 课/, count: 0
+    assert_select "[data-course-calendar-entry]", text: /数学|第 \d+ 课|老师/, count: 0
     assert_select "table th", text: "B202"
     assert_select "table th", text: "08:00-09:30"
     assert_select "table th", text: "未设置时段", count: 0

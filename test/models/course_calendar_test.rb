@@ -86,6 +86,31 @@ class CourseCalendarTest < ActiveSupport::TestCase
     assert_equal [ klass_three.id, klass_two.id ], entries.map { |entry| entry.course.semester_klass_id }
   end
 
+  test "entry is in progress only when started today within its time slot" do
+    klass = semester_klasses(:sk_math_2)
+    klass.update!(time_slot: time_slots(:one))
+    courses(:sk_2_course_1).update!(start_date: Date.new(2026, 9, 5))
+    entry = calendar_for(klass).entries(Date.new(2026, 9, 5)..Date.new(2026, 9, 5)).first
+
+    assert entry.in_progress?(Time.utc(2026, 9, 5, 8, 0, 0))
+    assert entry.in_progress?(Time.utc(2026, 9, 5, 9, 29, 59))
+    assert_not entry.in_progress?(Time.utc(2026, 9, 5, 7, 59, 59))
+    assert_not entry.in_progress?(Time.utc(2026, 9, 5, 9, 30, 0))
+    assert_not entry.in_progress?(Time.utc(2026, 9, 6, 8, 30, 0))
+  end
+
+  test "planned entry and entry without time slot are never in progress" do
+    klass = semester_klasses(:sk_math_2)
+    klass.update!(time_slot: time_slots(:one))
+    planned_entry = calendar_for(klass).entries(Date.new(2026, 9, 5)..Date.new(2026, 9, 5)).first
+    assert_not planned_entry.in_progress?(Time.utc(2026, 9, 5, 8, 30, 0))
+
+    klass.update!(time_slot: nil)
+    courses(:sk_2_course_1).update!(start_date: Date.new(2026, 9, 5))
+    started_entry = calendar_for(klass).entries(Date.new(2026, 9, 5)..Date.new(2026, 9, 5)).first
+    assert_not started_entry.in_progress?(Time.utc(2026, 9, 5, 8, 30, 0))
+  end
+
   private
     def calendar_for(klass, semester: semesters(:semester_current))
       CourseCalendar.new(semester: semester, klasses: [ klass ])
