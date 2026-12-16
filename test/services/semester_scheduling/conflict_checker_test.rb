@@ -142,6 +142,22 @@ class SemesterScheduling::ConflictCheckerTest < ActiveSupport::TestCase
     assert_equal({ 1 => one, 2 => two }, indexed)
   end
 
+  test "batch_by_klass groups conflicts per klass and omits clean klasses" do
+    one = build_klass(id: 1, seq: 1)
+    two = build_klass(id: 2, seq: 2, teacher: @teacher_two, classroom: @room_two)
+    three = build_klass(id: 3, seq: 3, classroom: nil)
+
+    conflicts = SemesterScheduling::ConflictChecker.batch_by_klass([ one, two, three ])
+
+    assert_equal [ 1, 3 ], conflicts.keys.sort
+    assert_equal 1, conflicts[1].size
+    assert conflicts[1].first.teacher?
+    assert_equal three.name, conflicts[1].first.klass_name
+    assert_equal one.name, conflicts[1].first.candidate_klass_name
+    assert_equal 1, conflicts[3].size
+    assert_equal one.name, conflicts[3].first.klass_name
+  end
+
   test "student conflict struct is not overridable" do
     conflict = SemesterScheduling::ConflictChecker::Conflict.new(
       type: "student", object_name: "合成学员", klass_id: 2, klass_name: "冲突班",

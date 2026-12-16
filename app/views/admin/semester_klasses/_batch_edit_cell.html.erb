@@ -1,5 +1,10 @@
 <%# 批量编辑单格：一个小表单，字段名放 hidden，改动由 autosave 控制器即时提交 %>
 <% select_class = "select select-xs w-full min-w-24" %>
+<%# 教师 / 教室冲突标红：红框红字 + 悬停明细；data-conflict 是回归测试钩子 %>
+<% conflicts = local_assigns.fetch(:conflicts, []) %>
+<% conflict_class = conflicts.any? ? "select-error text-error" : "" %>
+<% conflict_title = conflicts.map(&:detail_label).uniq.join("；").presence %>
+<% conflict_data = conflicts.first&.type %>
 <%# 控件 id 必须整表唯一：Turbo 回显后会按 id 找回焦点，重复 id 会把焦点抢回第一行并滚动过去 %>
 <% cell_id = "klass_#{sk.id}_#{field}" %>
 <%= form_with url: update_field_admin_semester_klass_path(sk), method: :patch, class: "w-full",
@@ -19,23 +24,28 @@
           id: cell_id, class: select_class, disabled: locked,
           title: (locked ? "班级已有学员，不能修改阶段" : nil) %>
   <% when "genre" %>
-    <% genres = SemesterKlass::GENRE_MAP.reject { |_, code| grade_director? && !allowed_genre_codes.include?(code) } %>
     <%= select_tag "semester_klass[genre]",
-          options_for_select(genres.map { |name, code| [ name, code ] }, sk.genre),
-          id: cell_id, class: select_class %>
+          options_for_select(SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] }, sk.genre),
+          id: cell_id, class: select_class, disabled: locked,
+          title: (locked ? "批量编辑不能修改班型，请进入班级详情编辑" : nil) %>
   <% when "seq" %>
     <%= number_field_tag "semester_klass[seq]", sk.seq, min: 1, id: cell_id, class: "input input-xs w-14",
           title: "同年级 / 科目 / 班型 / 阶段下不可重复",
           oninput: "this.value = this.value.replace(/4/g, '')" %>
   <% when "teacher_id" %>
-    <% teachers = (@teacher_groups || []).flat_map { |_, list| list } %>
-    <% teachers |= [ [ sk.teacher.name, sk.teacher.id ] ] if sk.teacher && teachers.none? { |_, id| id == sk.teacher.id } %>
-    <%= select_tag "semester_klass[teacher_id]", options_for_select(teachers, sk.teacher_id),
-          id: cell_id, class: "select select-xs w-full min-w-28" %>
+    <%# 只列该行 年级 + 科目 + 班型 下有带课权限的教师；换教师不再联动科目 %>
+    <% teachers = (@batch_edit_teachers || []).select { |t| t.subject_id == sk.subject_id && t.covers?(sk.grade_id, sk.genre) } %>
+    <% options = teachers.map { |t| [ t.name, t.id ] } %>
+    <%# 存量不匹配 / 已存档的当前教师保留，避免下拉回显丢值 %>
+    <% options |= [ [ sk.teacher.name, sk.teacher.id ] ] if sk.teacher && options.none? { |_, id| id == sk.teacher.id } %>
+    <%= select_tag "semester_klass[teacher_id]", options_for_select(options, sk.teacher_id),
+          id: cell_id, class: "select select-xs w-full min-w-28 #{conflict_class}",
+          title: conflict_title, data: { conflict: conflict_data } %>
   <% when "classroom_id" %>
     <%= select_tag "semester_klass[classroom_id]",
           options_from_collection_for_select(@classrooms || [], :id, :name, sk.classroom_id),
-          id: cell_id, include_blank: "未指定", class: select_class %>
+          id: cell_id, include_blank: "未指定", class: "#{select_class} #{conflict_class}",
+          title: conflict_title, data: { conflict: conflict_data } %>
   <% when "time_slot_id" %>
     <%= select_tag "semester_klass[time_slot_id]",
           options_from_collection_for_select(@time_slots || [], :id, :label, sk.time_slot_id),

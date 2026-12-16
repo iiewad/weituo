@@ -1,16 +1,21 @@
 <% locked = @locked_klass_ids&.include?(sk.id) || false %>
+<% conflicts = @klass_conflicts&.fetch(sk.id, []) || [] %>
 <tr id="klass_row_<%= sk.id %>" class="hover">
   <%# 班级列用 th：table-pin-cols 只钉行内 th，把它吸在左侧 %>
   <th class="whitespace-nowrap">
     <%= link_to sk.name, admin_semester_klass_path(sk), class: "font-semibold hover:text-primary", title: "进入班级详情" %>
+    <%# 冲突徽章钉在首列：表格横向滚动时也能看出该行有冲突 %>
+    <% if conflicts.any? %>
+      <span class="badge badge-soft badge-error badge-xs" title="<%= conflicts.map(&:detail_label).uniq.join("；") %>">冲突 <%= conflicts.size %></span>
+    <% end %>
   </th>
   <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "grade_id", locked: locked %></td>
   <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "phase", locked: locked %></td>
   <td class="whitespace-nowrap text-base-content/60"><%= sk.subject.name %></td>
-  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "genre", locked: false %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "genre", locked: true %></td>
   <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "seq", locked: false %></td>
-  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "teacher_id", locked: false %></td>
-  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "classroom_id", locked: false %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "teacher_id", locked: false, conflicts: conflicts.select(&:teacher?) %></td>
+  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "classroom_id", locked: false, conflicts: conflicts.select(&:classroom?) %></td>
   <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "time_slot_id", locked: false %></td>
   <% unless sk.semester.daily? %>
     <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "day_type", locked: false %></td>

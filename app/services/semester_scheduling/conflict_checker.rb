@@ -81,6 +81,12 @@ module SemesterScheduling
       conflicts
     end
 
+    # 批量分级：{ klass_id => [Conflict, ...] }，只保留有冲突的班；班级之间互检（against 即自身集合）
+    def self.batch_by_klass(klasses)
+      list = Array(klasses)
+      list.to_h { |klass| [ klass.id, klass_conflicts(klass, against: list) ] }.compact_blank
+    end
+
     # 对已有班级按 id 建索引，批量检查时复用
     def self.index_by_id(klasses)
       Array(klasses).each_with_object({}) { |klass, memo| memo[klass.id] = klass }

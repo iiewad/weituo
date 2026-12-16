@@ -3,8 +3,8 @@ class Admin::SemesterKlassesController < AdminController
 
   before_action -> { require_capability!(:manage_klasses, message: "无权限访问该页面") }
 
-  # 批量编辑表格允许单格修改的字段
-  BATCH_EDIT_FIELDS = %i[grade_id phase genre seq teacher_id classroom_id time_slot_id day_type times].freeze
+  # 批量编辑表格允许单格修改的字段（班型不进白名单：改班型走班级详情抽屉）
+  BATCH_EDIT_FIELDS = %i[grade_id phase seq teacher_id classroom_id time_slot_id day_type times].freeze
 
   # 复制：管理员 / 经理可复制任意班级；年级主任只能复制自己负责的班级（见 copy / copy_create）
   before_action -> { require_capability!(:copy_klass, message: "无权限访问该页面") },
@@ -194,16 +194,22 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     value = params.dig(:semester_klass, field)
-    error, subject_id = batch_field_check(field, value)
+    error, = batch_field_check(field, value)
     if error
       render_batch_row_update(alert: error)
       return
     end
 
-    attrs = { field.to_sym => value }
-    attrs[:subject_id] = subject_id if subject_id
-    if @sk.update(attrs)
-      render_batch_row_update(notice: "已更新：#{@sk.name}")
+    if @sk.update(field.to_sym => value)
+      # 冲突照常保存，只给红色告警（与排课预览「教师 / 教室冲突可覆盖」口径一致）
+      set_batch_edit_context([ @sk.id ])
+      conflicts = @klass_conflicts.fetch(@sk.id, [])
+      if conflicts.any?
+        render_batch_row_update(alert: "已更新：#{@sk.name}，存在#{conflicts.map(&:type_label).uniq.join("/")}：" \
+          "#{conflicts.map(&:detail_label).uniq.join("；")}")
+      else
+        render_batch_row_update(notice: "已更新：#{@sk.name}")
+      end
     else
       @sk.reload
       render_batch_row_update(alert: "班级更新失败，#{@sk.errors.full_messages.join("；")}")
@@ -726,9 +732,27 @@ class Admin::SemesterKlassesController < AdminController
     @classrooms = Current.campuse.classrooms.order(:name)
     @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
     set_teacher_groups
+    # 教师格选项按行过滤（年级 + 科目 + 班型），一次载入全校区在任教师避免逐行查询
+    @batch_edit_teachers = Current.campuse.teachers.active.includes(:subject).to_a
     @batch_grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
     # 年级 / 阶段与模型锁定口径一致：有报名记录（含已移出）即不可改
     @locked_klass_ids = KlassStudent.unscoped.where(semester_klass_id: klass_ids).distinct.pluck(:semester_klass_id).to_set
+    set_batch_edit_conflicts
+  end
+
+  # 冲突标记范围 = 同校区同学期全部班级（年级主任表内只列自己的班，撞别人的班也是真冲突）；
+  # 请求内 memo：update_field 成功分支先算一次拿 alert 明细，回显整行时不再重算
+  def set_batch_edit_conflicts
+    return @klass_conflicts if defined?(@klass_conflicts)
+
+    semester = @semester || @sk&.semester
+    @klass_conflicts = if semester
+      scope = SemesterKlass.where(campuse_id: semester.campuse_id, semester_id: semester.id)
+        .includes(:semester, :grade, :subject, :teacher, :classroom, :time_slot).to_a
+      SemesterScheduling::ConflictChecker.batch_by_klass(scope)
+    else
+      {}
+    end
   end
 
   # 复制视图上下文：预留率与可复制标记（列全部筛选班级，不只达标的）
@@ -810,26 +834,21 @@ class Admin::SemesterKlassesController < AdminController
     case field
     when "grade_id"
       return [ "无权操作该年级的班级", nil ] unless allowed_grade_ids.include?(value.to_i)
-    when "genre"
-      if grade_director? && value != @sk.genre && !allowed_genre_codes.include?(value)
-        return [ "无权开设该班型的班级", nil ]
-      end
     when "day_type"
       if value.present? && @sk.semester.daily?
         return [ "按天学期统一按校历日期上课，无需设置上课日", nil ]
       end
     end
 
-    # 教师 / 年级 / 班型任一变化都要满足带课范围（同 update 口径）；换教师时科目随之联动
-    if [ "teacher_id", "grade_id", "genre" ].include?(field)
+    # 换教师 / 换年级都要满足带课范围（班型批量编辑已锁定，恒取本班现值）；
+    # 教师限定本科目，批量编辑不再联动换科目
+    if [ "teacher_id", "grade_id" ].include?(field)
       teacher = field == "teacher_id" ? Current.campuse.teachers.find_by(id: value) : @sk.teacher
       return [ "教师不存在", nil ] if teacher.nil?
+      return [ "该教师不带本科目", nil ] if teacher.subject_id != @sk.subject_id
 
       grade_id = field == "grade_id" ? value.to_i : @sk.grade_id
-      genre = field == "genre" ? value : @sk.genre
-      return [ "该教师没有该年级 / 班型的带课权限", nil ] unless teacher.covers?(grade_id, genre)
-
-      return [ nil, field == "teacher_id" ? teacher.subject_id : nil ]
+      return [ "该教师没有该年级 / 班型的带课权限", nil ] unless teacher.covers?(grade_id, @sk.genre)
     end
 
     [ nil, nil ]
