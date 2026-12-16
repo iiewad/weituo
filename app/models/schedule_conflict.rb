@@ -22,6 +22,44 @@ class ScheduleConflict
     conflicting_klasses(student, klass, exclude_klass_ids:).map(&:name).uniq
   end
 
+  # 批量统计各班在班学员中与同学期同阶段其它在班班级时段冲突的人数（学员去重）。
+  # 入参为要统计的班级；对照范围取这些班级所在学期的全部班级（筛选 / 负责人子集也能撞到表外班级）。
+  # 返回 { klass_id => 人数 }，只包含有冲突学员的班级。
+  def self.conflicting_student_counts(klasses, all_klasses: nil)
+    targets = Array(klasses).compact
+    return {} if targets.empty?
+
+    all_klasses ||= SemesterKlass.where(semester_id: targets.map(&:semester_id).uniq)
+      .includes(:semester, :time_slot).to_a
+    conflicting_ids_by_klass = Hash.new { |hash, klass_id| hash[klass_id] = Set.new }
+    all_klasses.group_by { |klass| [ klass.semester_id, klass.phase ] }.each_value do |group|
+      group.combination(2) do |klass_a, klass_b|
+        next unless between?(klass_a, klass_b)
+
+        conflicting_ids_by_klass[klass_a.id] << klass_b.id
+        conflicting_ids_by_klass[klass_b.id] << klass_a.id
+      end
+    end
+
+    target_ids = targets.map(&:id).to_set
+    memberships_by_student = Hash.new { |hash, student_id| hash[student_id] = Set.new }
+    roster_by_klass = Hash.new { |hash, klass_id| hash[klass_id] = [] }
+    KlassStudent.active.where(status: "in", semester_klass_id: all_klasses.map(&:id))
+      .pluck(:student_id, :semester_klass_id)
+      .each do |student_id, klass_id|
+        memberships_by_student[student_id] << klass_id
+        roster_by_klass[klass_id] << student_id if target_ids.include?(klass_id)
+      end
+
+    target_ids.each_with_object({}) do |klass_id, counts|
+      conflict_ids = conflicting_ids_by_klass[klass_id]
+      next if conflict_ids.empty?
+
+      count = roster_by_klass[klass_id].count { |student_id| memberships_by_student[student_id].intersect?(conflict_ids) }
+      counts[klass_id] = count if count.positive?
+    end
+  end
+
   # 两个班是否会撞在同一时间段：同学期同阶段、时段有交集、可能同一天上课
   def self.between?(klass_a, klass_b)
     return false if klass_a.semester_id != klass_b.semester_id

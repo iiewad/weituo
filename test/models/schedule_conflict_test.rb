@@ -98,6 +98,33 @@ class ScheduleConflictTest < ActiveSupport::TestCase
     assert_empty ScheduleConflict.conflicting_klasses(@student, target, exclude_klass_ids: [ source.id ])
   end
 
+  test "batch conflicting student counts mark conflicting classes and ignore clean rosters" do
+    overlapping = create_klass(seq: 59, time_slot: time_slots(:one))
+    partner = create_klass(seq: 60, time_slot: time_slots(:one))
+    separate = create_klass(seq: 61, time_slot: time_slots(:two))
+    clean_student = students(:student_7_2)
+    out_student = students(:student_7_3)
+    enroll(@student, overlapping)
+    enroll(@student, partner)
+    enroll(clean_student, overlapping)
+    enroll(clean_student, separate)
+    enroll(out_student, overlapping)
+    KlassStudent.create!(semester_klass: partner, student: out_student, status: "out")
+
+    counts = ScheduleConflict.conflicting_student_counts([ overlapping, partner, separate ])
+
+    assert_equal({ overlapping.id => 1, partner.id => 1 }, counts)
+  end
+
+  test "batch conflicting student counts check against classes outside the requested subset" do
+    visible = create_klass(seq: 62, time_slot: time_slots(:one))
+    hidden = create_klass(seq: 63, time_slot: time_slots(:one))
+    enroll(@student, visible)
+    enroll(@student, hidden)
+
+    assert_equal({ visible.id => 1 }, ScheduleConflict.conflicting_student_counts([ visible ]))
+  end
+
   private
     def create_klass(seq:, time_slot:, semester: @semester, phase: 1, day_type: nil)
       SemesterKlass.create!(

@@ -21,5 +21,14 @@
     <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "day_type", locked: false %></td>
   <% end %>
   <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "times", locked: false %></td>
-  <td class="text-center"><%= @active_counts&.fetch(sk.id, nil) || sk.klass_students.where(status: "in").count %></td>
+  <% conflicting_students = @conflicting_student_counts&.fetch(sk.id, 0).to_i %>
+  <% active_students = @active_counts&.fetch(sk.id, nil) || sk.klass_students.where(status: "in").count %>
+  <td class="text-center">
+    <% if conflicting_students.positive? %>
+      <span class="font-semibold text-error" data-student-conflict="<%= conflicting_students %>"
+            title="冲突学员 <%= conflicting_students %> 人 / 在班 <%= active_students %> 人：与同学期同阶段其它在班班级时段冲突"><%= conflicting_students %>/<%= active_students %></span>
+    <% else %>
+      <%= active_students %>
+    <% end %>
+  </td>
 </tr>

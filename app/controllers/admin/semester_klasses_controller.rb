@@ -746,12 +746,14 @@ class Admin::SemesterKlassesController < AdminController
     return @klass_conflicts if defined?(@klass_conflicts)
 
     semester = @semester || @sk&.semester
-    @klass_conflicts = if semester
+    if semester
       scope = SemesterKlass.where(campuse_id: semester.campuse_id, semester_id: semester.id)
         .includes(:semester, :grade, :subject, :teacher, :classroom, :time_slot).to_a
-      SemesterScheduling::ConflictChecker.batch_by_klass(scope)
+      @klass_conflicts = SemesterScheduling::ConflictChecker.batch_by_klass(scope)
+      @conflicting_student_counts = ScheduleConflict.conflicting_student_counts(scope, all_klasses: scope)
     else
-      {}
+      @klass_conflicts = {}
+      @conflicting_student_counts = {}
     end
   end
 

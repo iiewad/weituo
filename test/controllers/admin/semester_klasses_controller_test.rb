@@ -546,6 +546,40 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#klass_row_#{semester_klasses(:sk_eng_c1).id} select[data-conflict]", count: 0
   end
 
+  test "batch edit table marks conflicting students as n/m in the active column" do
+    sk2 = semester_klasses(:sk_math_2) # 已有在班学员 student_7_1
+    sk3 = semester_klasses(:sk_math_3)
+    sk2.update!(time_slot: time_slots(:one), day_type: "saturday")
+    sk3.update!(teacher: teachers(:math_teacher_2), time_slot: time_slots(:one), day_type: "saturday")
+    KlassStudent.create!(semester_klass: sk2, student: students(:student_7_2), status: "in")
+    KlassStudent.create!(semester_klass: sk3, student: students(:student_7_1), status: "in")
+
+    get admin_semester_klasses_path(edit: 1)
+
+    assert_response :success
+    assert_select "tr#klass_row_#{sk2.id} td span[data-student-conflict='1']", text: "1/2", count: 1
+    assert_select "tr#klass_row_#{sk3.id} td span[data-student-conflict='1']", text: "1/1", count: 1
+    assert_select "tr#klass_row_#{semester_klasses(:sk_eng_c1).id} span[data-student-conflict]", count: 0
+  end
+
+  test "update_field row echoes the conflicting student count after a time slot change" do
+    sk2 = semester_klasses(:sk_math_2)
+    sk3 = semester_klasses(:sk_math_3)
+    sk2.update!(time_slot: time_slots(:one), day_type: "saturday")
+    sk3.update!(teacher: teachers(:math_teacher_2), time_slot: time_slots(:one), day_type: "saturday")
+    KlassStudent.create!(semester_klass: sk2, student: students(:student_7_2), status: "in")
+    KlassStudent.create!(semester_klass: sk3, student: students(:student_7_1), status: "in")
+
+    patch update_field_admin_semester_klass_path(sk3),
+      params: { field: "time_slot_id", semester_klass: { time_slot_id: time_slots(:two).id } }
+    assert_select "tr#klass_row_#{sk3.id} span[data-student-conflict]", count: 0
+    assert_select "tr#klass_row_#{sk3.id} td:last-child", text: "1"
+
+    patch update_field_admin_semester_klass_path(sk3),
+      params: { field: "time_slot_id", semester_klass: { time_slot_id: time_slots(:one).id } }
+    assert_select "tr#klass_row_#{sk3.id} span[data-student-conflict='1']", text: "1/1"
+  end
+
   # ---- 负责人限制：年级主任只能管理自己名下班级 ----
   test "batch edit lists only the director's own classes" do
     director = create_grade_director
