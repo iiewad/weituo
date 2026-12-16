@@ -236,9 +236,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "div#klass_batch_flash"
     assert_select "a", text: "卡片视图"
     assert_select "tr#klass_row_#{sk.id} form[action='#{update_field_admin_semester_klass_path(sk)}']"
-    # sk_math_2 已有学员：年级 / 阶段格锁定
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]'][disabled]", count: 1
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[phase]'][disabled]", count: 1
+    # 年级 / 阶段 / 班型 / 课次已移出批量编辑表格
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]']", count: 0
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[phase]']", count: 0
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]']", count: 0
+    assert_select "tr#klass_row_#{sk.id} input[name='semester_klass[times]']", count: 0
   end
 
   # Turbo 回显后会按当前焦点元素的 id 找回焦点：整表 id 重复时会命中第一行并把页面滚上去
@@ -377,14 +379,20 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{batch_copy_admin_semester_klasses_path}']", count: 0
   end
 
-  # 批量编辑视图不再包含预留率 / 复制列，复制入口只在复制视图出现
-  test "batch edit table has no reserve rate or copy columns" do
+  # 批量编辑视图不再包含预留率 / 复制 / 年级 / 阶段 / 科目 / 班型 / 课次列
+  test "batch edit table only keeps editable columns" do
     get admin_semester_klasses_path(edit: 1)
 
     assert_response :success
     assert_select "thead th", text: "预留率", count: 0
     assert_select "thead th", text: "复制", count: 0
     assert_select "input[id^='klass-'][id$='-copy']", count: 0
+    %w[年级 阶段 科目 班型 课次].each do |header|
+      assert_select "thead th", text: /\A#{header}\z/, count: 0
+    end
+    assert_select "thead th", text: /\A班级\z/, count: 1
+    assert_select "thead th", text: /\A序号\z/, count: 1
+    assert_select "select[name='semester_klass[grade_id]'], select[name='semester_klass[phase]'], select[name='semester_klass[genre]'], input[name='semester_klass[times]']", count: 0
 
     get admin_semester_klasses_path(edit: "copy")
     assert_select "thead th", text: "预留率", count: 1
@@ -403,13 +411,20 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "sunday", sk.reload.day_type
   end
 
-  # 班型不进批量编辑白名单：陈旧页面 / 手工提交直接拒绝
-  test "update_field refuses genre edits" do
-    patch update_field_admin_semester_klass_path(semester_klasses(:sk_math_3)),
-      params: { field: "genre", semester_klass: { genre: "JY" } }
+  # 已从批量编辑表格移除的字段不进白名单：陈旧页面 / 手工提交直接拒绝
+  test "update_field refuses removed batch edit fields" do
+    sk = semester_klasses(:sk_math_3)
+    original = sk.attributes.slice("grade_id", "phase", "genre", "times")
 
-    assert_response :bad_request
-    assert_equal "TG", semester_klasses(:sk_math_3).reload.genre
+    [ [ "grade_id", { grade_id: grades(:grade_8).id } ],
+      [ "phase", { phase: 2 } ],
+      [ "genre", { genre: "JY" } ],
+      [ "times", { times: 20 } ] ].each do |field, attrs|
+      patch update_field_admin_semester_klass_path(sk), params: { field: field, semester_klass: attrs }
+      assert_response :bad_request
+    end
+
+    assert_equal original, sk.reload.attributes.slice("grade_id", "phase", "genre", "times")
   end
 
   # 教师限定本科目：换教师不再联动科目，跨科目提交被拒绝
@@ -423,7 +438,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal teachers(:math_teacher_1).id, sk.reload.teacher_id
   end
 
-  test "batch edit locks the genre cell and scopes teacher options to the row" do
+  test "batch edit scopes teacher options to the row" do
     sk = semester_klasses(:sk_math_3) # 七年级 · 数学 · 提高班
     jy_only = Teacher.create!(name: "贾", campuse: campuses(:campuse_1), subject: subjects(:math),
       grade_ids: [], genre_ids: [ "JY" ])
@@ -433,7 +448,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path(edit: 1)
 
     assert_response :success
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]']", count: 0
     # sk_math_3 行：科目+年级+班型都匹配的教师出现，跨科目 / 班型不符的教师不出现
     assert_select "tr#klass_row_#{sk.id} select#klass_#{sk.id}_teacher_id option[value='#{teachers(:teacher_7_tg).id}']", count: 1
     assert_select "tr#klass_row_#{sk.id} select#klass_#{sk.id}_teacher_id option[value='#{teachers(:eng_teacher_1).id}']", count: 0
@@ -459,15 +474,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_match "班级更新失败", response.body
     assert_equal 3, sk.reload.seq
-  end
-
-  test "update_field keeps grade locked when the class has students" do
-    sk = semester_klasses(:sk_math_2)
-
-    patch update_field_admin_semester_klass_path(sk), params: { field: "grade_id", semester_klass: { grade_id: grades(:grade_8).id } }
-
-    assert_match "班级已有学员，不能修改年级", response.body
-    assert_equal grades(:grade_7).id, sk.reload.grade_id
   end
 
   test "update_field refuses future semester classes" do
@@ -557,9 +563,26 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path(edit: 1)
 
     assert_response :success
-    assert_select "tr#klass_row_#{sk2.id} td span[data-student-conflict='1']", text: "1/2", count: 1
-    assert_select "tr#klass_row_#{sk3.id} td span[data-student-conflict='1']", text: "1/1", count: 1
-    assert_select "tr#klass_row_#{semester_klasses(:sk_eng_c1).id} span[data-student-conflict]", count: 0
+    assert_select "tr#klass_row_#{sk2.id} td a[data-student-conflict='1'][href='#{admin_semester_klass_path(sk2)}']", text: "1/2", count: 1
+    assert_select "tr#klass_row_#{sk3.id} td a[data-student-conflict='1'][href='#{admin_semester_klass_path(sk3)}']", text: "1/1", count: 1
+    assert_select "tr#klass_row_#{semester_klasses(:sk_eng_c1).id} [data-student-conflict]", count: 0
+  end
+
+  test "show marks conflicting students with a badge and summary" do
+    sk2 = semester_klasses(:sk_math_2) # 已有在班学员 student_7_1
+    sk3 = semester_klasses(:sk_math_3)
+    sk2.update!(time_slot: time_slots(:one), day_type: "saturday")
+    sk3.update!(teacher: teachers(:math_teacher_2), time_slot: time_slots(:one), day_type: "saturday")
+    clean_ks = KlassStudent.create!(semester_klass: sk2, student: students(:student_7_2), status: "in")
+    conflict_ks = klass_students(:ks_2)
+    KlassStudent.create!(semester_klass: sk3, student: students(:student_7_1), status: "in")
+
+    get admin_semester_klass_path(sk2)
+
+    assert_response :success
+    assert_select "span[data-student-conflict-summary='1']", text: /冲突学员 1 人/
+    assert_select "tr#klass_student_#{conflict_ks.id} span[data-student-conflict='#{sk3.name}']", text: "冲突"
+    assert_select "tr#klass_student_#{clean_ks.id} [data-student-conflict]", count: 0
   end
 
   test "update_field row echoes the conflicting student count after a time slot change" do
@@ -572,12 +595,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     patch update_field_admin_semester_klass_path(sk3),
       params: { field: "time_slot_id", semester_klass: { time_slot_id: time_slots(:two).id } }
-    assert_select "tr#klass_row_#{sk3.id} span[data-student-conflict]", count: 0
+    assert_select "tr#klass_row_#{sk3.id} [data-student-conflict]", count: 0
     assert_select "tr#klass_row_#{sk3.id} td:last-child", text: "1"
 
     patch update_field_admin_semester_klass_path(sk3),
       params: { field: "time_slot_id", semester_klass: { time_slot_id: time_slots(:one).id } }
-    assert_select "tr#klass_row_#{sk3.id} span[data-student-conflict='1']", text: "1/1"
+    assert_select "tr#klass_row_#{sk3.id} td a[data-student-conflict='1'][href='#{admin_semester_klass_path(sk3)}']", text: "1/1"
   end
 
   # ---- 负责人限制：年级主任只能管理自己名下班级 ----
@@ -600,10 +623,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as director
     sk = semester_klasses(:sk_math_3)
 
-    patch update_field_admin_semester_klass_path(sk), params: { field: "times", semester_klass: { times: "20" } }
+    patch update_field_admin_semester_klass_path(sk), params: { field: "seq", semester_klass: { seq: 9 } }
 
     assert_match "只能修改自己负责的班级", response.body
-    assert_equal 16, sk.reload.times
+    assert_equal 3, sk.reload.seq
   end
 
   test "update refuses a class the director does not own" do

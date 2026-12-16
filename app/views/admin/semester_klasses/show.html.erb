@@ -54,6 +54,11 @@
     <span class="h-1.5 w-1.5 rounded-full bg-primary-content"></span>
     在班 <%= @active_student_count %> 人
   </span>
+  <% conflicting_student_count = @conflicting_klass_names_by_student_id&.size.to_i %>
+  <% if conflicting_student_count.positive? %>
+    <span class="badge badge-soft badge-error badge-sm" data-student-conflict-summary="<%= conflicting_student_count %>"
+          title="这些在班学员与同学期同阶段其它在班班级的上课时段冲突，行内「冲突」徽章可查看冲突班级">冲突学员 <%= conflicting_student_count %> 人</span>
+  <% end %>
   <span class="badge badge-ghost badge-sm">共 <%= @courses.size %> 课次</span>
   <span class="badge badge-ghost badge-sm">已开 <%= @courses.count(&:started?) %> 课</span>
   <% if @next_semester %>

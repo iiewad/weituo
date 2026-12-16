@@ -11,23 +11,6 @@
       data: { controller: "autosave", action: "change->autosave#submit" } do %>
   <%= hidden_field_tag :field, field, id: "#{cell_id}_name" %>
   <% case field %>
-  <% when "grade_id" %>
-    <% grades = @batch_grades.to_a %>
-    <% grades |= [ sk.grade ] unless grades.any? { |g| g.id == sk.grade_id } %>
-    <%= select_tag "semester_klass[grade_id]",
-          options_from_collection_for_select(grades, :id, :name, sk.grade_id),
-          id: cell_id, class: select_class, disabled: locked,
-          title: (locked ? "班级已有学员，不能修改年级" : nil) %>
-  <% when "phase" %>
-    <%= select_tag "semester_klass[phase]",
-          options_for_select(SemesterKlass::PHASE_MAP.map { |value, label| [ label, value ] }, sk.phase),
-          id: cell_id, class: select_class, disabled: locked,
-          title: (locked ? "班级已有学员，不能修改阶段" : nil) %>
-  <% when "genre" %>
-    <%= select_tag "semester_klass[genre]",
-          options_for_select(SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] }, sk.genre),
-          id: cell_id, class: select_class, disabled: locked,
-          title: (locked ? "批量编辑不能修改班型，请进入班级详情编辑" : nil) %>
   <% when "seq" %>
     <%= number_field_tag "semester_klass[seq]", sk.seq, min: 1, id: cell_id, class: "input input-xs w-14",
           title: "同年级 / 科目 / 班型 / 阶段下不可重复",
@@ -54,8 +37,5 @@
     <%= select_tag "semester_klass[day_type]",
           options_for_select(SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] }, sk.day_type),
           id: cell_id, include_blank: "未指定", class: select_class %>
-  <% when "times" %>
-    <%= number_field_tag "semester_klass[times]", sk.times, min: 1, id: cell_id, class: "input input-xs w-14",
-          title: "已开课的课次不能删除，课次不能小于已开课次数" %>
   <% end %>
 <% end %>

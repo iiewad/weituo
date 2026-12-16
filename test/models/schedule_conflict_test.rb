@@ -125,6 +125,24 @@ class ScheduleConflictTest < ActiveSupport::TestCase
     assert_equal({ visible.id => 1 }, ScheduleConflict.conflicting_student_counts([ visible ]))
   end
 
+  test "conflicting class names by student only lists active conflicts" do
+    target = create_klass(seq: 64, time_slot: time_slots(:one), day_type: "saturday")
+    conflicting = create_klass(seq: 65, time_slot: time_slots(:one), day_type: "saturday")
+    sunday = create_klass(seq: 66, time_slot: time_slots(:one), day_type: "sunday")
+    clean_student = students(:student_7_2)
+    enroll(@student, target)
+    enroll(@student, conflicting)
+    enroll(@student, sunday)
+    enroll(clean_student, target)
+    KlassStudent.create!(semester_klass: conflicting, student: clean_student, status: "out")
+
+    names = ScheduleConflict.conflicting_klass_names_by_student(
+      target, student_ids: [ @student.id, clean_student.id ]
+    )
+
+    assert_equal({ @student.id => [ conflicting.name ] }, names)
+  end
+
   private
     def create_klass(seq:, time_slot:, semester: @semester, phase: 1, day_type: nil)
       SemesterKlass.create!(

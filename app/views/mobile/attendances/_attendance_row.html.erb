@@ -3,6 +3,11 @@
 <div id="<%= dom_id(ks) %>" class="m-attendance-row">
   <div class="m-attendance-row__name">
     <%= ks.student.name %>
+    <% conflict_names = @conflicting_klass_names_by_student_id&.fetch(ks.student_id, nil) %>
+    <% if conflict_names.present? %>
+      <span class="m-status m-status--error" data-student-conflict="<%= conflict_names.join("、") %>"
+            title="时段冲突：与 <%= conflict_names.join("、") %> 的上课时间重叠">冲突</span>
+    <% end %>
     <div class="m-attendance-row__meta">
       <%= ks.student.grade.name %>
       <% if ks.student.day_school %><span> · <%= ks.student.day_school.name %></span><% end %>

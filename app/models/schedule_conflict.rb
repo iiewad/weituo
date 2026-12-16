@@ -60,6 +60,28 @@ class ScheduleConflict
     end
   end
 
+  # 单个班级在班名单中与同学期同阶段其它在班班级时段冲突的学员明细：{ student_id => [冲突班级名, ...] }
+  def self.conflicting_klass_names_by_student(klass, student_ids:)
+    student_ids = Array(student_ids)
+    return {} if klass.time_slot_id.blank? || klass.semester_id.blank? || student_ids.empty?
+
+    conflicting_by_id = SemesterKlass
+      .where(semester_id: klass.semester_id, phase: klass.phase)
+      .where.not(id: klass.id)
+      .includes(:semester, :time_slot)
+      .to_a
+      .select { |other| between?(klass, other) }
+      .index_by(&:id)
+    return {} if conflicting_by_id.empty?
+
+    KlassStudent.active
+      .where(status: "in", student_id: student_ids, semester_klass_id: conflicting_by_id.keys)
+      .distinct
+      .pluck(:student_id, :semester_klass_id)
+      .group_by(&:first)
+      .transform_values { |pairs| pairs.map { |_, klass_id| conflicting_by_id.fetch(klass_id).name }.uniq }
+  end
+
   # 两个班是否会撞在同一时间段：同学期同阶段、时段有交集、可能同一天上课
   def self.between?(klass_a, klass_b)
     return false if klass_a.semester_id != klass_b.semester_id

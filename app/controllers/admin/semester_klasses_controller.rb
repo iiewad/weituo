@@ -3,8 +3,8 @@ class Admin::SemesterKlassesController < AdminController
 
   before_action -> { require_capability!(:manage_klasses, message: "无权限访问该页面") }
 
-  # 批量编辑表格允许单格修改的字段（班型不进白名单：改班型走班级详情抽屉）
-  BATCH_EDIT_FIELDS = %i[grade_id phase seq teacher_id classroom_id time_slot_id day_type times].freeze
+  # 批量编辑表格允许单格修改的字段（年级 / 阶段 / 科目 / 班型 / 课次不进表格，改走班级详情编辑）
+  BATCH_EDIT_FIELDS = %i[seq teacher_id classroom_id time_slot_id day_type].freeze
 
   # 复制：管理员 / 经理可复制任意班级；年级主任只能复制自己负责的班级（见 copy / copy_create）
   before_action -> { require_capability!(:copy_klass, message: "无权限访问该页面") },
@@ -68,7 +68,7 @@ class Admin::SemesterKlassesController < AdminController
     set_klass_filter_options
     @copy_view = copy_view_mode? && access.can?(:copy_klass)
     if batch_edit_mode?
-      set_batch_edit_context(@sks.map(&:id))
+      set_batch_edit_context
     elsif @copy_view
       set_copy_view_context(@sks.map(&:id))
     end
@@ -194,7 +194,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     value = params.dig(:semester_klass, field)
-    error, = batch_field_check(field, value)
+    error = batch_field_check(field, value)
     if error
       render_batch_row_update(alert: error)
       return
@@ -202,7 +202,7 @@ class Admin::SemesterKlassesController < AdminController
 
     if @sk.update(field.to_sym => value)
       # 冲突照常保存，只给红色告警（与排课预览「教师 / 教室冲突可覆盖」口径一致）
-      set_batch_edit_context([ @sk.id ])
+      set_batch_edit_context
       conflicts = @klass_conflicts.fetch(@sk.id, [])
       if conflicts.any?
         render_batch_row_update(alert: "已更新：#{@sk.name}，存在#{conflicts.map(&:type_label).uniq.join("/")}：" \
@@ -728,15 +728,12 @@ class Admin::SemesterKlassesController < AdminController
     params[:edit] == "copy"
   end
 
-  def set_batch_edit_context(klass_ids)
+  def set_batch_edit_context
     @classrooms = Current.campuse.classrooms.order(:name)
     @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
     set_teacher_groups
     # 教师格选项按行过滤（年级 + 科目 + 班型），一次载入全校区在任教师避免逐行查询
     @batch_edit_teachers = Current.campuse.teachers.active.includes(:subject).to_a
-    @batch_grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
-    # 年级 / 阶段与模型锁定口径一致：有报名记录（含已移出）即不可改
-    @locked_klass_ids = KlassStudent.unscoped.where(semester_klass_id: klass_ids).distinct.pluck(:semester_klass_id).to_set
     set_batch_edit_conflicts
   end
 
@@ -832,35 +829,27 @@ class Admin::SemesterKlassesController < AdminController
     end.map(&:id).to_set
   end
 
-  # 单格提交的权限与联动校验，返回 [错误文案, 联动科目 id]（教室 / 时段归属由模型校验兜底）
+  # 单格提交的权限与联动校验；教室 / 时段归属由模型校验兜底
   def batch_field_check(field, value)
-    case field
-    when "grade_id"
-      return [ "无权操作该年级的班级", nil ] unless allowed_grade_ids.include?(value.to_i)
-    when "day_type"
-      if value.present? && @sk.semester.daily?
-        return [ "按天学期统一按校历日期上课，无需设置上课日", nil ]
-      end
+    if field == "day_type" && value.present? && @sk.semester.daily?
+      return "按天学期统一按校历日期上课，无需设置上课日"
     end
 
-    # 换教师 / 换年级都要满足带课范围（班型批量编辑已锁定，恒取本班现值）；
-    # 教师限定本科目，批量编辑不再联动换科目
-    if [ "teacher_id", "grade_id" ].include?(field)
-      teacher = field == "teacher_id" ? Current.campuse.teachers.find_by(id: value) : @sk.teacher
-      return [ "教师不存在", nil ] if teacher.nil?
-      return [ "该教师不带本科目", nil ] if teacher.subject_id != @sk.subject_id
-
-      grade_id = field == "grade_id" ? value.to_i : @sk.grade_id
-      return [ "该教师没有该年级 / 班型的带课权限", nil ] unless teacher.covers?(grade_id, @sk.genre)
+    # 换教师需满足本科目与年级 / 班型带课范围；批量编辑不改科目 / 年级 / 班型
+    if field == "teacher_id"
+      teacher = Current.campuse.teachers.find_by(id: value)
+      return "教师不存在" if teacher.nil?
+      return "该教师不带本科目" if teacher.subject_id != @sk.subject_id
+      return "该教师没有该年级 / 班型的带课权限" unless teacher.covers?(@sk.grade_id, @sk.genre)
     end
 
-    [ nil, nil ]
+    nil
   end
 
   def render_batch_row_update(notice: nil, alert: nil)
     flash.now[:notice] = notice if notice
     flash.now[:alert] = alert if alert
-    set_batch_edit_context([ @sk.id ])
+    set_batch_edit_context
     @active_counts = KlassStudent.active.where(semester_klass_id: @sk.id, status: "in").group(:semester_klass_id).count
     render turbo_stream: [
       turbo_stream.replace("klass_row_#{@sk.id}",

@@ -7,6 +7,11 @@ module KlassDetailContext
       @klass_students = @sk.klass_students
         .includes(student: [ :grade, :day_school ], transfer_source_klass: [ :grade, :subject ])
         .to_a
+      # 在班学员中与同学期同阶段其它在班班级时段冲突的明细：考勤行标「冲突」并悬停看冲突班级
+      @conflicting_klass_names_by_student_id = ScheduleConflict.conflicting_klass_names_by_student(
+        @sk,
+        student_ids: @klass_students.select { |klass_student| klass_student.status == "in" }.map(&:student_id)
+      )
       # 本学期已排除 / 审批中的学员，考勤页行内标记并跳过重复发起
       @exclusion_by_student_id = if Current.semester && @sk.semester_id == Current.semester.id
         StudentExclusion.active

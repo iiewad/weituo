@@ -22,6 +22,11 @@
         <% if ks.transfer? %>
           <span class="badge badge-soft badge-neutral badge-sm shrink-0">转出</span>
         <% end %>
+        <% conflict_names = @conflicting_klass_names_by_student_id&.fetch(ks.student_id, nil) %>
+        <% if conflict_names.present? %>
+          <span class="badge badge-soft badge-error badge-sm shrink-0" data-student-conflict="<%= conflict_names.join("、") %>"
+                title="时段冲突：与 <%= conflict_names.join("、") %> 的上课时间重叠">冲突</span>
+        <% end %>
         <% exclusion = @exclusion_by_student_id[ks.student_id] %>
         <% if exclusion&.approved? %>
           <span class="shrink-0 text-base-content/40" role="img" aria-label="已排除"
