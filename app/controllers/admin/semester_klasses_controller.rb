@@ -770,7 +770,8 @@ class Admin::SemesterKlassesController < AdminController
     target = SemesterKlass.where(id: klass_ids).first&.semester&.related_next_semester
     return {} if target.blank?
 
-    SemesterKlass.where(semester_id: target.id, source_semester_klass_id: klass_ids).index_by(&:source_semester_klass_id)
+    SemesterKlass.where(semester_id: target.id, source_semester_klass_id: klass_ids)
+      .includes(:grade, :subject).index_by(&:source_semester_klass_id)
   end
 
   # 批量编辑「预留率」列：与班级卡片同口径（本班在班学员中登记下学期同科目预留的人数 / 在班人数）；
@@ -1146,7 +1147,7 @@ class Admin::SemesterKlassesController < AdminController
     copied_ids = SemesterKlass.where(
       semester_id: Current.semester.related_next_semester.id, source_semester_klass_id: source_ids
     ).pluck(:source_semester_klass_id)
-    @batch_copy_copied_names = SemesterKlass.where(id: copied_ids).to_a.map(&:name)
+    @batch_copy_copied_names = SemesterKlass.where(id: copied_ids).includes(:grade, :subject).map(&:name)
     {
       source_ids: source_ids - copied_ids,
       student_scope: params[:student_scope] == "paid" ? "paid" : "all",
