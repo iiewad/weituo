@@ -246,7 +246,7 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     assert_nil pr2.reload.semester_klass_id
   end
 
-  test "business skips (no reservation / zero active) do not roll back valid classes in the same batch" do
+  test "classes without reservations copy as empty classes while zero-active classes are still skipped" do
     valid_source = create_klass(semester: @source_semester, seq: 10, genre: "JY")
     no_reservation_source = create_klass(semester: @source_semester, seq: 11, genre: "JY", phase: 2)
     zero_active_source = create_klass(semester: @source_semester, seq: 12, genre: "XQ")
@@ -259,23 +259,23 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
 
     plan = @service.build_plan(source_ids: [ valid_source.id, no_reservation_source.id, zero_active_source.id ])
     refute plan.blocking?
-    assert_equal 1, plan.items.size
-    assert_equal valid_source.id, plan.items.first[:source_id]
-    reasons = plan.skippable_rejected.map { |entry| entry[:reason] }
-    assert_includes reasons, "目标学期没有预留学员，无法复制"
-    assert_includes reasons, "无在班学员，不参与批量复制"
+    assert_equal [ valid_source.id, no_reservation_source.id ], plan.items.map { |item| item[:source_id] }
+    assert_equal [ "无在班学员，不参与批量复制" ], plan.skippable_rejected.map { |entry| entry[:reason] }
     assert_empty plan.hard_errors
 
-    result = @service.execute(plan)
-    assert_equal 1, result.created_count
-    assert_equal 1, result.enrolled_count
-
     empty_plan = @service.build_plan(source_ids: [ no_reservation_source.id ])
-    assert empty_plan.blocking?
-    assert_equal [ "目标学期没有预留学员，无法复制" ], empty_plan.skippable_rejected.map { |entry| entry[:reason] }
-    assert_raises SemesterScheduling::CopyService::BlockedError do
-      @service.execute(empty_plan)
-    end
+    refute empty_plan.blocking?
+    assert_equal 1, empty_plan.items.size
+    assert_equal 0, empty_plan.items.first[:roster_count]
+    paid_empty_plan = @service.build_plan(source_ids: [ no_reservation_source.id ], student_scope: "paid")
+    refute paid_empty_plan.blocking?
+    assert_equal 0, paid_empty_plan.items.first[:roster_count]
+
+    result = @service.execute(plan)
+    assert_equal 2, result.created_count
+    assert_equal 1, result.enrolled_count
+    empty_copy = SemesterKlass.find_by!(semester: @target_semester, source_semester_klass: no_reservation_source)
+    assert_empty empty_copy.klass_students
 
     zero_plan = @service.build_plan(source_ids: [ zero_active_source.id ])
     assert zero_plan.blocking?

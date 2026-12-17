@@ -204,7 +204,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     if @sk.update(field.to_sym => value)
-      # 冲突照常保存，只给红色告警（与排课预览「教师 / 教室冲突可覆盖」口径一致）
+      # 冲突照常保存，只给红色告警（与 CopyService 冲突可覆盖口径一致）
       set_batch_edit_context
       conflicts = @klass_conflicts.fetch(@sk.id, [])
       if conflicts.any?
@@ -237,15 +237,13 @@ class Admin::SemesterKlassesController < AdminController
     target_semester = copy_target_semester
     source = campuse_klasses.find_by(id: params[:source_klass_id].presence || params[:return_klass_id])
 
-    if grade_director? && !(source && access.owns_klass?(source))
-      redirect_to admin_semester_klasses_path, alert: "只能复制自己负责的班级"
+    if source.nil?
+      redirect_to admin_semester_klasses_path, alert: "未找到要复制的班级"
       return
     end
 
-    # 没有下学期预留就没有学员名单，不生成空班级
-    unless copy_source_reserved?(source, target_semester)
-      destination = source ? admin_semester_klass_path(source) : admin_semester_klasses_path
-      redirect_to destination, alert: "本班在 #{target_semester.name} 还没有预留学员，无法复制"
+    if grade_director? && !access.owns_klass?(source)
+      redirect_to admin_semester_klasses_path, alert: "只能复制自己负责的班级"
       return
     end
 
@@ -261,6 +259,12 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id))
+    if params.dig(:semester_klass, :phase).blank?
+      @sk.phase = SemesterScheduling::CopyService.default_phase_for(source)
+    end
+    if target_semester.weekend? && !params[:semester_klass].key?(:day_type)
+      @sk.day_type = SemesterScheduling::CopyService.default_day_type_for(@sk.phase)
+    end
     @sk.source_semester_klass = source
     @sk.semester_id = target_semester.id
     @sk.campuse_id = Current.campuse.id
@@ -301,7 +305,7 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 复制视图批量复制：复用排课 CopyService 生成预览，写进页面右侧 drawer 的 turbo-frame，不跳页
+  # 复制视图批量复制：复用 CopyService 生成预览，写进页面右侧 drawer 的 turbo-frame，不跳页
   def preview_batch_copy
     return head :not_found unless batch_copy_allowed?
 
@@ -312,7 +316,7 @@ class Admin::SemesterKlassesController < AdminController
     head :not_found
   end
 
-  # 批量复制执行：整批单事务（同工作台口径）；阻断或失败时把原因回写到同一 drawer
+  # 批量复制执行：整批单事务；阻断或失败时把原因回写到同一 drawer
   def batch_copy
     return head :not_found unless batch_copy_allowed?
 
@@ -468,8 +472,6 @@ class Admin::SemesterKlassesController < AdminController
 
       @target_semester = @sk.semester.related_next_semester
       return head :not_found if @target_semester.blank?
-      # 没有下学期预留就没有名单可带入，复制抽屉不提供
-      return head :not_found unless copy_source_reserved?(@sk, @target_semester)
 
       @active_counts = { @sk.id => @sk.klass_students.where(status: "in").count }
       @copy_reservations_by_klass = copy_reservations_by_klass([ @sk.id ])
@@ -659,8 +661,6 @@ class Admin::SemesterKlassesController < AdminController
       .order("courses.seq DESC")
       .to_a
       .index_by(&:klass_student_id)
-    # 复制入口只在本班有下学期预留（有名单可带入）时出现
-    @copy_reservations_available = copy_source_reserved?(@sk, @sk.semester.related_next_semester)
     # 开班 / 编辑抽屉按需加载（drawer action），这里不再预置表单用的教师、归属、年级科目配置
   end
 
@@ -741,7 +741,7 @@ class Admin::SemesterKlassesController < AdminController
     params[:edit] == "1"
   end
 
-  # 复制视图：只读展示预留率与达标标记，行尾给出复制班级抽屉入口
+  # 复制视图：只读展示预留率与复制入口
   def copy_view_mode?
     params[:edit] == "copy"
   end
@@ -780,11 +780,11 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 复制视图上下文：预留率与可复制标记（列全部筛选班级，不只达标的）
+  # 复制视图上下文：预留率与可复制标记（列全部筛选班级）
   def set_copy_view_context(klass_ids)
-    set_batch_edit_reserve_rates(klass_ids)
+    set_copy_view_reserve_rates(klass_ids)
     @copied_klasses_by_source = copied_klasses_by_source(klass_ids)
-    # 已复制过的班不再重复复制：勾选框与行尾抽屉入口一并关掉（增量补充仍走工作台）
+    # 已复制过的班不再重复复制：勾选框与行尾抽屉入口一并关掉（增量补充走单班复制抽屉）
     @copyable_klass_ids = copyable_klass_ids(klass_ids) - @copied_klasses_by_source.keys.to_set
   end
 
@@ -799,16 +799,13 @@ class Admin::SemesterKlassesController < AdminController
       .includes(:grade, :subject).index_by(&:source_semester_klass_id)
   end
 
-  # 批量编辑「预留率」列：与班级卡片同口径（本班在班学员中登记下学期同科目预留的人数 / 在班人数）；
-  # 阈值按 年级 / 科目 / 班型 维度规则取每班自己的值，未命中回落校区默认
-  def set_batch_edit_reserve_rates(klass_ids)
-    @batch_reserve_rates = {}
+  # 复制视图「预留率」列：本班在班学员中登记下学期同科目预留的人数 / 在班人数，仅展示不做门槛判断
+  def set_copy_view_reserve_rates(klass_ids)
+    @copy_reserve_rates = {}
     return if klass_ids.empty? || @semester.nil?
 
     next_semester = @semester.related_next_semester
-    default_threshold = Current.campuse.reserve_rate_threshold.to_i
     klasses = SemesterKlass.where(id: klass_ids).to_a
-    rule_thresholds = ReserveRateRule.threshold_map(campuse: Current.campuse, semester: @semester, klasses: klasses)
     student_ids = KlassStudent.active.where(semester_klass_id: klass_ids, status: "in")
       .pluck(:semester_klass_id, :student_id).group_by(&:first)
       .transform_values { |pairs| pairs.map(&:last) }
@@ -823,21 +820,19 @@ class Admin::SemesterKlassesController < AdminController
     end
     reserved_pairs = reserved_rows.to_set
     klasses.each do |sk|
-      threshold = rule_thresholds[sk.id] || default_threshold
       ids = student_ids.fetch(sk.id, [])
       reserve_count = ids.count { |id| reserved_pairs.include?([ sk.subject_id, id ]) }
       active_count = ids.size
-      @batch_reserve_rates[sk.id] = {
+      @copy_reserve_rates[sk.id] = {
         text: active_count.positive? ? format("%.1f%%", reserve_count * 100.0 / active_count) : "-",
-        qualified: active_count.positive? && reserve_count * 100 >= threshold * active_count,
         reserve_count: reserve_count,
-        threshold: threshold
+        active_count: active_count
       }
     end
   end
 
-  # 复制视图行尾「复制班级」入口：有 copy_klass 权限、存在下一学期、预留率达到该班的维度阈值（规则或校区默认），
-  # 且本班名下确有预留（无在班学员但直接挂在班上的预留仍可复制，与抽屉的名单口径一致）
+  # 复制视图可复制范围：有 copy_klass 权限、存在下一学期且归属当前账号；
+  # 无学员预留也可勾选 / 打开复制抽屉（复制后班级暂无学员），是否复制由用户自行判断
   def copyable_klass_ids(klass_ids)
     return Set.new if klass_ids.empty? || !access.can?(:copy_klass)
 
@@ -845,14 +840,8 @@ class Admin::SemesterKlassesController < AdminController
     target = klasses.first&.semester&.related_next_semester
     return Set.new if target.blank?
 
-    direct_ids = Reservation.where(semester_id: target.id, source_semester_klass_id: klass_ids).distinct.pluck(:source_semester_klass_id).to_set
-    klasses.select do |sk|
-      # 年级主任只可复制自己名下的班（与抽屉 action 的 owns_klass? 闸门一致）
-      next false unless direct_ids.include?(sk.id) && access.owns_klass?(sk)
-      # 算不出预留率（无在班学员 / 无下学期）时沿用原口径放行；算得出则必须达到阈值
-      rate = @batch_reserve_rates[sk.id]
-      rate.nil? || rate[:reserve_count].zero? || rate[:qualified]
-    end.map(&:id).to_set
+    # 年级主任只可复制自己名下的班（与抽屉 action 的 owns_klass? 闸门一致）
+    klasses.select { |sk| access.owns_klass?(sk) }.map(&:id).to_set
   end
 
   # 单格提交的权限与联动校验；教室 / 时段归属由模型校验兜底
@@ -1115,11 +1104,6 @@ class Admin::SemesterKlassesController < AdminController
     redirect_to admin_semester_klass_path(copied_klass), flash: conflict_labels.any? ? { warning: message } : { notice: message }
   end
 
-  # 复制的学员名单只来自本班在目标学期的预留；没有预留就不提供复制
-  def copy_source_reserved?(source, target_semester)
-    SemesterScheduling::CopyService.source_reserved?(source, target_semester)
-  end
-
   # 复制的学员名单只有两种口径：全部登记预留 / 仅预留已缴费
   def copy_roster_reservations(source, target_semester)
     SemesterScheduling::CopyService.roster_reservations(
@@ -1171,7 +1155,7 @@ class Admin::SemesterKlassesController < AdminController
     )
   end
 
-  # 与工作台的「批量复制班级」事件同名同属性，来源渠道靠班级页上下文区分
+  # 班级管理复制视图批量复制的 Ahoy 事件
   def track_klass_batch_copy(plan, result)
     skipped_count = result.grade_skipped_count + result.failed_count
     ahoy.track "批量复制班级",

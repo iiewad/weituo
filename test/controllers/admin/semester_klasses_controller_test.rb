@@ -253,11 +253,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal ids.uniq, ids, "批量编辑表格的控件 id 必须整表唯一"
   end
 
-  # 复制视图的预留率列与复制入口按「年级 / 科目 / 班型」维度规则阈值判定
-  test "copy view reserve rate and copy entry honor dimension threshold rules" do
+  # 复制视图的预留率列只展示比例，不设达标门槛
+  test "copy view shows reserve rate and allows copying with reservations regardless of rate" do
     sk = semester_klasses(:sk_math_2)
-    s2 = students(:student_7_2) # student_7_1 已由 fixture 在班
-    KlassStudent.create!(semester_klass: sk, student: s2, status: "in")
+    # student_7_1 已由 fixture 在班，再补 3 人使预留率为 25%
+    [ students(:student_7_2), students(:student_7_3), students(:student_7_4) ].each do |student|
+      KlassStudent.create!(semester_klass: sk, student: student, status: "in")
+    end
     Reservation.create!(
       student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
       grade: grades(:grade_7), genre: "TG", paid: false,
@@ -269,21 +271,24 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{preview_batch_copy_admin_semester_klasses_path}']"
     assert_select "dialog#batch_copy_modal" # 学员范围 modal
     assert_select "turbo-frame#copy_preview_frame" # drawer 预览容器
+    assert_select "tr#copy_row_#{sk.id} span[title='下学期预留 1 人 / 在班 4 人']", text: "25.0%"
+    assert_no_match(/达标/, css_select("tr#copy_row_#{sk.id}").to_html)
     assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[name='source_klass_ids[]']", count: 1
-    assert_select "tr#copy_row_#{sk.id} span[title*='阈值 50%'] ~ span.badge", text: "达标"
+    assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[disabled]", count: 0
     assert_select "tr#copy_row_#{sk.id} input#klass-#{sk.id}-copy", count: 1
+    assert_select "tr#copy_row_#{sk.id} th a", text: sk.name
+  end
 
-    campuses(:campuse_1).reserve_rate_rules.create!(
-      semester: semesters(:semester_current), grade: grades(:grade_7),
-      subject: subjects(:math), genre: "TG", threshold: 70
-    )
+  # 复制视图的复制按钮与批量勾选都不要求预留登记
+  test "copy view offers copy button and checkbox without next semester reservations" do
+    sk = semester_klasses(:sk_math_2)
 
     get admin_semester_klasses_path(edit: "copy")
-    assert_select "tr#copy_row_#{sk.id} span[title*='阈值 70%'] ~ span.badge", text: "未达标"
-    assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[disabled]", count: 1
-    assert_select "tr#copy_row_#{sk.id} input#klass-#{sk.id}-copy", count: 0
-    # 班级仍列出（复制视图含未达标班级）
-    assert_select "tr#copy_row_#{sk.id} th a", text: sk.name
+
+    assert_response :success
+    assert_select "tr#copy_row_#{sk.id} input#klass-#{sk.id}-copy", count: 1
+    assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[name='source_klass_ids[]']", count: 1
+    assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[disabled]", count: 0
   end
 
   # 批量复制预览：turbo-frame 响应进本页 drawer，带执行表单与所选班级回传
@@ -335,6 +340,21 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "批量复制结果", response.body
     assert reservation.reload.generated?
     assert_equal semesters(:semester_next).id, reservation.semester_klass.semester_id
+  end
+
+  # 无预留时批量复制照常创建空班
+  test "batch_copy creates an empty class without next semester reservations" do
+    sk = semester_klasses(:sk_math_2)
+
+    assert_difference -> { SemesterKlass.where(semester_id: semesters(:semester_next).id).count }, 1 do
+      post batch_copy_admin_semester_klasses_path, params: { source_klass_ids: [ sk.id ], student_scope: "all" }
+    end
+
+    assert_response :success
+    assert_match "批量复制结果", response.body
+    copy = SemesterKlass.where(semester_id: semesters(:semester_next).id, source_semester_klass_id: sk.id).last
+    refute_nil copy
+    assert_empty copy.klass_students
   end
 
   # 来源班不在当前上下文（跨校区 / 跨学期 id）一律 404，不产生新班
@@ -1068,27 +1088,28 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input#drawer-klass-copy", count: 0
   end
 
-  test "show hides the copy button when the class has no next semester reservations" do
+  test "show offers the copy button even without next semester reservations" do
     sk = semester_klasses(:sk_math_2)
 
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "input#drawer-klass-copy", count: 0
+    assert_select "input#drawer-klass-copy"
   end
 
-  test "copy drawer is not available without next semester reservations" do
+  test "copy drawer is available without next semester reservations" do
     sk = semester_klasses(:sk_math_2)
 
     get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
 
-    assert_response :not_found
+    assert_response :success
+    assert_match "复制后班级暂无学员", response.body
   end
 
-  test "copy_create refuses a class without next semester reservations" do
+  test "copy_create creates an empty class without next semester reservations" do
     source = semester_klasses(:sk_math_2)
 
-    assert_no_difference -> { SemesterKlass.count } do
+    assert_difference -> { SemesterKlass.count }, 1 do
       post copy_create_admin_semester_klasses_path, params: {
         target_semester_id: semesters(:semester_next).id,
         source_klass_id: source.id,
@@ -1101,8 +1122,61 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
-    assert_redirected_to admin_semester_klass_path(source)
-    assert_match "还没有预留学员", flash[:alert]
+    copy = SemesterKlass.order(:id).last
+    assert_equal source, copy.source_semester_klass
+    assert_equal semesters(:semester_next), copy.semester
+    assert_equal 1, copy.phase
+    assert_equal "saturday", copy.day_type
+    assert_empty copy.klass_students
+    assert_redirected_to admin_semester_klass_path(copy)
+    assert_match "复制成功", flash[:notice]
+  end
+
+  test "copy_create saves the selected class phase" do
+    source = semester_klasses(:sk_math_2)
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: semesters(:semester_next).id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 88, times: 2, phase: 2
+        }
+      }
+    end
+
+    copy = SemesterKlass.order(:id).last
+    assert_equal 2, copy.phase
+    assert_equal "sunday", copy.day_type
+    assert_match "二期", copy.name
+    assert_redirected_to admin_semester_klass_path(copy)
+  end
+
+  test "copy_create defaults a Sunday weekend class to second phase and sunday" do
+    source = semester_klasses(:sk_math_2)
+    source.update!(day_type: "sunday")
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: semesters(:semester_next).id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 88, times: 2
+        }
+      }
+    end
+
+    copy = SemesterKlass.order(:id).last
+    assert_equal 2, copy.phase
+    assert_equal "sunday", copy.day_type
+    assert_match "二期", copy.name
+    assert_redirected_to admin_semester_klass_path(copy)
   end
 
   test "copy drawer is available to grade directors for their own class" do
@@ -1230,6 +1304,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='semester_klass[genre]']", count: 0
     assert_select "select[name='semester_klass[teacher_id]']", count: 0
     assert_select "input[name='semester_klass[seq]']", count: 0
+    assert_select "input[type='radio'][name='semester_klass[phase]']", count: 0
     assert_select "input[type='submit'][value='补充学员到 #{semesters(:semester_next).name}']"
     assert_select "span", text: "全部登记预留学员（新增 0 人）"
     assert_select "span", text: copied.name
@@ -1285,9 +1360,42 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='target_semester_id'][value='#{next_semester.id}']"
     assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='return_klass_id'][value='#{sk.id}']"
     assert_select "select[name='semester_klass[genre]'] option[selected][value='#{sk.genre}']"
+    assert_select "input[type='radio'][name='semester_klass[phase]']", count: 2
+    assert_select "input[type='radio'][name='semester_klass[phase]'][value='1'][checked][aria-label='第一阶段']"
+    assert_select "select[name='semester_klass[day_type]'] option[selected][value='saturday']"
     assert_select "input[name='source_klass_id'][value='#{sk.id}']"
     assert_select "input[type='radio'][name='student_scope'][value='all'][checked]"
     assert_select "span", text: "全部登记预留学员（1 人）"
+  end
+
+  test "copy drawer defaults a Sunday weekend class to second phase and sunday" do
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(day_type: "sunday")
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
+
+    assert_response :success
+    assert_select "input[type='radio'][name='semester_klass[phase]'][value='2'][checked][aria-label='第二阶段']"
+    assert_select "input[type='radio'][name='semester_klass[phase]'][value='1'][checked]", count: 0
+    assert_select "select[name='semester_klass[day_type]'] option[selected][value='sunday']"
+  end
+
+  test "copy drawer defaults a daily class to first phase and saturday with synced day type targets" do
+    daily_semester = Semester.create!(campuse: campuses(:campuse_1), name: "合成暑寒", seq: 4, calendar_type: "daily")
+    target_semester = Semester.create!(campuse: campuses(:campuse_1), name: "合成秋季", seq: 5, calendar_type: "weekend")
+    source = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: daily_semester, grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", phase: 2, seq: 1, times: 2
+    )
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: source.id)
+
+    assert_response :success
+    assert_select "form[data-controller='copy-phase']"
+    assert_select "input[type='radio'][name='semester_klass[phase]'][value='1'][checked][data-copy-phase-target='phase']"
+    assert_select "input[type='radio'][name='semester_klass[phase]'][data-copy-phase-target='phase']", count: 2
+    assert_select "select[name='semester_klass[day_type]'][data-copy-phase-target='dayType'] option[selected][value='saturday']"
+    assert_select "input[name='target_semester_id'][value='#{target_semester.id}']"
   end
 
   test "copy form offers only the two reservation roster scopes" do

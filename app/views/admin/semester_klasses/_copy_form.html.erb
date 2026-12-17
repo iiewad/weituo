@@ -2,12 +2,12 @@
       url: copy_create_admin_semester_klasses_path,
       namespace: "copy_#{item.id}",
       local: true,
-      data: { turbo_frame: "_top" },
+      data: { turbo_frame: "_top", controller: "copy-phase" },
       class: "space-y-4" do |f| %>
 <% active_count = @active_counts ? @active_counts.fetch(item.id, 0) : item.current_active_students.count %>
 <% copied_klass = (@copied_klass_by_source_id || {})[item.id] %>
+<% default_phase = SemesterScheduling::CopyService.default_phase_for(item) %>
   <%= hidden_field_tag :target_semester_id, @target_semester.id %>
-  <%= f.hidden_field :phase, value: item.phase %>
   <% if local_assigns[:return_klass_id].present? %>
     <%= hidden_field_tag :return_klass_id, return_klass_id %>
   <% end %>
@@ -92,6 +92,18 @@
       </div>
 
       <div class="sm:col-span-2">
+        <span class="mb-1 block text-xs font-medium text-base-content/60">班级阶段</span>
+        <div class="flex flex-wrap gap-1.5">
+          <% SemesterKlass::PHASE_MAP.each do |value, label| %>
+            <%= f.radio_button :phase, value, checked: value == default_phase,
+                  aria: { label: label }, required: value == default_phase, class: "btn btn-xs",
+                  data: { copy_phase_target: "phase", action: "change->copy-phase#syncDayType" } %>
+          <% end %>
+        </div>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">春秋学期周六班默认第一阶段、周日班默认第二阶段；暑寒学期默认第一阶段。同一学期两个阶段可重复使用班型与序号。</p>
+      </div>
+
+      <div class="sm:col-span-2">
         <%= f.label :classroom_id, "默认教室", class: "mb-1 block text-xs font-medium text-base-content/60" %>
         <%= f.select :classroom_id,
               options_from_collection_for_select(@classrooms || [], :id, :name, item.classroom_id),
@@ -113,10 +125,11 @@
         <div class="sm:col-span-2">
           <%= f.label :day_type, "上课日", class: "mb-1 block text-xs font-medium text-base-content/60" %>
           <%= f.select :day_type,
-                options_for_select(SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] }, item.day_type),
+                options_for_select(SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] },
+                  SemesterScheduling::CopyService.default_day_type_for(default_phase)),
                 { include_blank: "未指定" },
-                class: "select select-sm w-full" %>
-          <p class="mt-1 text-[11px] leading-tight text-base-content/40">默认沿用原班级；绑定后可按校历开课，周日班默认取周六班日期的次日。</p>
+                { class: "select select-sm w-full", data: { copy_phase_target: "dayType" } } %>
+          <p class="mt-1 text-[11px] leading-tight text-base-content/40">第一阶段默认周六班、第二阶段默认周日班；绑定后可按校历开课，周日班默认取周六班日期的次日。</p>
         </div>
       <% end %>
 

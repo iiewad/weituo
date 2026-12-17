@@ -27,7 +27,6 @@
   （班级详情、课次、考勤、进班），其他学期的班级可直接打开。
 - 变更类操作走 `campuse_writable_klasses`（同过滤，限制 `semester.seq <= Current.semester.seq`）：
   历史学期可补录/更正，未来学期的班级在其被标为当前前只读（404）。
-  例外：学期交替排课工作台可对下一学期班级写入（复制/重排/安置），见 `semester_scheduling.md`。
 
 ## 页面级学期筛选
 

@@ -1,4 +1,4 @@
-<%# 复制视图批量复制预览：口径与工作台一致（CopyService#build_plan），但只暴露学员范围，不做统一字段覆盖 %>
+<%# 复制视图批量复制预览：口径复用 CopyService#build_plan，只暴露学员范围，不做统一字段覆盖 %>
 <%
   create_items = plan.items.select { |item| item[:action] == :create }
   incremental_items = plan.items.select { |item| item[:action] == :incremental }

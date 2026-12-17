@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="copy-select"
-// 班级管理复制视图：勾选达标班级 →「批量复制」modal 选学员范围 → 预览/执行结果在本页右侧 drawer（turbo-frame）内完成。
+// 班级管理复制视图：勾选班级 →「批量复制」modal 选学员范围 → 预览/执行结果在本页右侧 drawer（turbo-frame）内完成。
 export default class extends Controller {
   static targets = [ "rowCheckbox", "selectAll", "count", "modal", "drawerToggle", "previewFrame" ]
   static values = { unit: { type: String, default: "个班" } }

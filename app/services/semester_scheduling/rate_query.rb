@@ -1,11 +1,11 @@
 module SemesterScheduling
-  # 学期交替排课：按「班级卡片口径」独立聚合计算来源班预留率。
+  # 按「班级卡片口径」独立聚合计算来源班预留率。
   # 分母 = 来源班 KlassStudent.active.where(status: "in")；分子 = 分母学员中目标学期同科目有 Reservation 的人数
   # （按 [subject_id, student_id] 去重，不限定来源班、不区分 paid、不应用排除名单）。
   # 不调用 GradeReport / StatementReport 的报表口径。
   class RateQuery
     Result = Struct.new(
-      :klass, :active_count, :reserved_count, :rate, :rate_text, :qualified,
+      :klass, :active_count, :reserved_count, :rate, :rate_text,
       :pending_count, :generated_count, :paid_count, :target_reservation_count,
       :copied_klass_id, :copied_klass_name, :copied_active_count,
       keyword_init: true
@@ -13,20 +13,13 @@ module SemesterScheduling
       def zero_active?
         active_count.to_i.zero?
       end
-
-      def below_threshold?
-        active_count.to_i.positive? && !qualified
-      end
     end
 
-    def initialize(campuse:, source_semester:, target_semester:, klasses:, threshold:, thresholds: {})
+    def initialize(campuse:, source_semester:, target_semester:, klasses:)
       @campuse = campuse
       @source_semester = source_semester
       @target_semester = target_semester
       @klasses = Array(klasses)
-      @threshold = threshold.to_i
-      # 年级 / 科目 / 班型维度阈值（ReserveRateRule.threshold_map），未命中用 threshold 兜底
-      @thresholds = thresholds || {}
     end
 
     def results
@@ -81,7 +74,6 @@ module SemesterScheduling
           rate = active_count.zero? ? 0.0 : reserved_count.to_f / active_count
           copied = copied_by_source[klass.id]
           aux = aux_by_source[klass.id]
-          threshold = @thresholds[klass.id] || @threshold
 
           memo[klass.id] = Result.new(
             klass: klass,
@@ -89,7 +81,6 @@ module SemesterScheduling
             reserved_count: reserved_count,
             rate: rate,
             rate_text: format("%.1f%%", rate * 100),
-            qualified: active_count.positive? && (reserved_count * 100 >= threshold * active_count),
             pending_count: aux[:pending],
             generated_count: aux[:generated],
             paid_count: aux[:paid],

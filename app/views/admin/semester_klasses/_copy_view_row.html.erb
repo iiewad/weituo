@@ -1,4 +1,4 @@
-<%# 复制视图单行：勾选框（批量复制用）+ 只读列 + 预留率（含达标徽章与阈值悬停提示）+ 行尾复制抽屉；已复制的班置灰并显示「已复制」 %>
+<%# 复制视图单行：勾选框（批量复制用）+ 只读列 + 预留率 + 行尾复制抽屉；已复制的班置灰并显示「已复制」 %>
 <% batch_copy ||= false %>
 <% copied_klass ||= nil %>
 <tr id="copy_row_<%= sk.id %>" class="hover">
@@ -10,7 +10,7 @@
     <td class="text-center">
       <%= check_box_tag "source_klass_ids[]", sk.id, false, id: "copy_pick_#{sk.id}", disabled: !copyable, class: "checkbox checkbox-xs align-middle",
             data: { copy_select_target: "rowCheckbox", action: "copy-select#refresh" },
-            title: copyable ? "加入批量复制" : (copied_klass ? "已复制到下一学期，不再重复复制" : "未达标或名下无预留登记，不能批量复制") %>
+            title: copyable ? "加入批量复制" : (copied_klass ? "已复制到下一学期，不再重复复制" : "不在可复制范围，不能批量复制") %>
     </td>
   <% end %>
   <td class="whitespace-nowrap"><%= sk.grade.name %></td>
@@ -21,12 +21,11 @@
     <td class="whitespace-nowrap text-base-content/60"><%= SemesterKlass::DAY_TYPE_LABELS[sk.day_type] %></td>
   <% end %>
   <td class="text-center"><%= @active_counts&.fetch(sk.id, nil) || 0 %></td>
-  <% rate = @batch_reserve_rates&.fetch(sk.id, nil) %>
+  <% rate = @copy_reserve_rates&.fetch(sk.id, nil) %>
   <td class="whitespace-nowrap text-center text-xs">
     <% if rate && rate[:text] != "-" %>
-      <span class="<%= rate[:qualified] ? "text-success" : "text-base-content/60" %>"
-            title="下学期预留 <%= rate[:reserve_count] %> 人 / 阈值 <%= rate[:threshold] %>%"><%= rate[:text] %></span>
-      <span class="badge badge-xs <%= rate[:qualified] ? "badge-success" : "badge-ghost" %>"><%= rate[:qualified] ? "达标" : "未达标" %></span>
+      <span class="text-base-content/60"
+            title="下学期预留 <%= rate[:reserve_count] %> 人 / 在班 <%= rate[:active_count] %> 人"><%= rate[:text] %></span>
     <% else %>
       <span class="text-base-content/40" title="<%= rate ? "无在班学员" : "无法计算" %>">-</span>
     <% end %>

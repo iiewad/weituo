@@ -13,7 +13,7 @@ class SemesterKlassesCopyViewTest < ApplicationSystemTestCase
         source_semester: semesters(:semester_current), source_semester_klass: sk)
 
       visit admin_semester_klasses_path(edit: "copy")
-      first("input[name='source_klass_ids[]']:not([disabled])").click
+      find("input#copy_pick_#{sk.id}").click
       click_button "批量复制"
       assert_selector "#batch_copy_modal[open]"
 

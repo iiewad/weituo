@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_140000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -112,7 +112,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_120000) do
     t.bigint "school_id", null: false
     t.integer "reserve_min_attendances", default: 4, null: false
     t.string "score_entry_pin"
-    t.integer "reserve_rate_threshold", default: 50, null: false
     t.index ["school_id"], name: "index_campuses_on_school_id"
   end
 
@@ -399,22 +398,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_120000) do
     t.index ["teacher_id"], name: "index_reservations_on_teacher_id"
   end
 
-  create_table "reserve_rate_rules", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
-    t.bigint "campuse_id", null: false
-    t.bigint "semester_id", null: false
-    t.bigint "grade_id"
-    t.bigint "subject_id"
-    t.string "genre"
-    t.integer "threshold", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["campuse_id", "semester_id"], name: "idx_reserve_rate_rules_scope"
-    t.index ["campuse_id"], name: "index_reserve_rate_rules_on_campuse_id"
-    t.index ["grade_id"], name: "index_reserve_rate_rules_on_grade_id"
-    t.index ["semester_id"], name: "index_reserve_rate_rules_on_semester_id"
-    t.index ["subject_id"], name: "index_reserve_rate_rules_on_subject_id"
-  end
-
   create_table "schools", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
   end
@@ -663,10 +646,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_120000) do
   add_foreign_key "reservations", "students"
   add_foreign_key "reservations", "subjects"
   add_foreign_key "reservations", "teachers"
-  add_foreign_key "reserve_rate_rules", "campuses"
-  add_foreign_key "reserve_rate_rules", "grades"
-  add_foreign_key "reserve_rate_rules", "semesters"
-  add_foreign_key "reserve_rate_rules", "subjects"
   add_foreign_key "semester_calendar_entries", "semesters"
   add_foreign_key "semester_klasses", "campuses"
   add_foreign_key "semester_klasses", "classrooms"

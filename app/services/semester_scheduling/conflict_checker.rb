@@ -1,5 +1,5 @@
 module SemesterScheduling
-  # 学期交替排课的冲突检查：学员冲突沿用 ScheduleConflict 口径；
+  # 班级与学员冲突检查：学员冲突沿用 ScheduleConflict 口径；
   # 新增教师 / 教室班级级检查（同 campuse + 同学期同阶段 + 双方有默认时段 + 时段重叠 + 可能同天；一期 / 二期互不冲突）。
   class ConflictChecker
     Conflict = Struct.new(

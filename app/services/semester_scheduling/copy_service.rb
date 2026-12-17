@@ -1,6 +1,6 @@
 module SemesterScheduling
-  # 学期交替排课：批量复制当前学期班级到下一学期。
-  # 同时抽出现有单班复制的名单 / 回填 / 增量规则供两处共用；单班 copy_create 的外部行为保持不变。
+  # 复制班级：把当前学期班级复制到下一学期（单班复制、班级管理复制视图批量复制共用）。
+  # 同时抽出现有单班复制的名单 / 回填 / 增量规则供两处共用；无预留时也可创建空班。
   class CopyService
     class BlockedError < StandardError; end
 
@@ -44,6 +44,18 @@ module SemesterScheduling
     end
 
     class << self
+      # 复制抽屉默认阶段：春秋学期周六班第一阶段 / 周日班第二阶段，暑寒学期统一第一阶段
+      def default_phase_for(source)
+        return 1 if source.semester.daily?
+
+        source.day_type == "sunday" ? 2 : 1
+      end
+
+      # 复制到春秋学期时上课日随阶段推导：第一阶段周六班 / 第二阶段周日班
+      def default_day_type_for(phase)
+        phase.to_i == 2 ? "sunday" : "saturday"
+      end
+
       # 复制的学员名单只来自本班在目标学期的预留；可限定全部 / 仅已缴
       def roster_reservations(source, target_semester, student_scope: "all")
         return Reservation.none if source.blank? || target_semester.blank?
@@ -51,11 +63,6 @@ module SemesterScheduling
         scope = Reservation.where(semester_id: target_semester.id, source_semester_klass_id: source.id)
         scope = scope.where(paid: true) if student_scope.to_s == "paid"
         scope.includes(:student)
-      end
-
-      def source_reserved?(source, target_semester)
-        source.present? && target_semester.present? &&
-          Reservation.where(semester_id: target_semester.id, source_semester_klass_id: source.id).exists?
       end
 
       def copied_klass_for(source_id, target_semester, campuse: nil)
@@ -158,8 +165,7 @@ module SemesterScheduling
       sources = load_sources(normalized_ids)
       rate_results = RateQuery.new(
         campuse: @campuse, source_semester: @source_semester, target_semester: @target_semester,
-        klasses: sources, threshold: @campuse.reserve_rate_threshold,
-        thresholds: ReserveRateRule.threshold_map(campuse: @campuse, semester: @source_semester, klasses: sources)
+        klasses: sources
       ).results
 
       prepare_batch_context(sources)
@@ -326,18 +332,7 @@ module SemesterScheduling
       end
 
       def build_create_item(source, plan, virtual_enrollments)
-        unless self.class.source_reserved?(source, @target_semester)
-          plan.rejected << { source_id: source.id, source_name: source.name, reason: "目标学期没有预留学员，无法复制", hard: false }
-          return
-        end
-
         roster = self.class.roster_reservations(source, @target_semester, student_scope: plan.student_scope).to_a
-        if roster.empty?
-          reason = plan.student_scope == "paid" ? "目标学期没有已缴预留学员，无法复制" : "目标学期没有预留学员，无法复制"
-          plan.rejected << { source_id: source.id, source_name: source.name, reason: reason, hard: false }
-          return
-        end
-
         override = plan.overrides[source.id.to_s] || {}
         unified = plan.unified
         errors = []

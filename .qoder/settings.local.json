@@ -27,7 +27,8 @@
       "Bash(git -C /home/lw/projects/weituo show --stat HEAD | head -40 && git -C /home/lw/projects/weituo show HEAD -- test/integration/mcp_operations_test.rb | head -60)",
       "Bash(grep -rn \"import\" /home/lw/projects/weituo/test/controllers --include=\"*.rb\" | head -30; echo ---; grep -rn \"add_by_text\\\\|def import\" /home/lw/projects/weituo/app/models /home/lw/projects/weituo/app/controllers | head -20)",
       "Bash(grep -n \"教室\" /home/lw/projects/weituo/docs/user_guide.md | head -20; echo ---; grep -rn \"classroom\" /home/lw/projects/weituo/test/fixtures/classrooms.yml 2>/dev/null | head; ls /home/lw/projects/weituo/test/controllers/admin | grep classroom)",
-      "Bash(cd /home/lw/projects/weituo && bin/rails test test/models/classroom_test.rb test/controllers/admin/classrooms_controller_test.rb 2>&1 | tail -20)"
+      "Bash(cd /home/lw/projects/weituo && bin/rails test test/models/classroom_test.rb test/controllers/admin/classrooms_controller_test.rb 2>&1 | tail -20)",
+      "Bash(cd /home/lw/projects/weituo && git log --oneline -15 -- app/services/semester_scheduling app/controllers/admin/semester_klasses_controller.rb app/models/schedule_conflict.rb)"
     ]
   }
 }
