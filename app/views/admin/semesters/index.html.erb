@@ -20,6 +20,16 @@
   <span>删除学期会连同其下班级、课次、考勤与预留记录一并删除，不可恢复。</span>
 </div>
 
+<%= form_with url: admin_semesters_path, method: :get, data: { controller: "filter-form" },
+      class: "mb-4 flex flex-wrap items-center gap-2 rounded-box border border-base-300 bg-base-200/40 px-4 py-2.5" do %>
+  <%# 同名隐藏空值：取消勾选也能显式提交「关」，避免回到按角色默认值 %>
+  <%= hidden_field_tag :mine, "" %>
+  <%= check_box_tag :mine, "1", @mine, class: "checkbox checkbox-sm checkbox-primary",
+        data: { action: "change->filter-form#submit" } %>
+  <label for="mine" class="cursor-pointer text-sm">只看归属于我的班级</label>
+  <span class="text-xs text-base-content/40">仅列出班级归属挂在我名下的班级所在学期，班级数也只计归属我的班。</span>
+<% end %>
+
 <div class="wt-surface overflow-x-auto">
   <table class="table table-sm">
     <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
@@ -50,6 +60,7 @@
               <span class="badge badge-primary badge-sm">当前学期</span>
             <% else %>
               <%= button_to "设为当前", admin_semester_path(semester, semester: { current: "1" }), method: :put,
+                    params: { mine: @mine ? "1" : "" },
                     class: "btn btn-xs btn-ghost text-primary" %>
             <% end %>
           </td>
@@ -66,6 +77,7 @@
                     button_name: "编辑", button_class: "btn btn-xs btn-outline btn-primary",
                     drawer_width: "120", drawer_content: "admin/semesters/form" %>
               <%= button_to admin_semester_path(semester), method: :delete,
+                    params: { mine: @mine ? "1" : "" },
                     class: "btn btn-xs btn-square btn-ghost text-error",
                     title: "删除", aria: { label: "删除学期" },
                     data: { turbo_confirm: "确定删除学期「#{semester.name}」吗？将连同该学期下 #{klass_count} 个班级及全部课次、考勤、预留记录一并删除，不可恢复。" } do %>
@@ -79,6 +91,12 @@
   </table>
 
   <% if @semesters.empty? %>
-    <div class="p-10 text-center text-sm text-base-content/50">当前校区还没有学期，点右上角「学期准备」创建。</div>
+    <div class="p-10 text-center text-sm text-base-content/50">
+      <% if @mine %>
+        勾选范围内没有你名下班级所在的学期，取消「只看归属于我的班级」可查看全部学期。
+      <% else %>
+        当前校区还没有学期，点右上角「学期准备」创建。
+      <% end %>
+    </div>
   <% end %>
 </div>

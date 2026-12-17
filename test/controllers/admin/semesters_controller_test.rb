@@ -30,6 +30,34 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: "其他校区学期", count: 0
   end
 
+  test "index mine filter keeps only semesters holding my classes" do
+    semester_klasses(:sk_math_2).update!(grade_director: users(:one))
+
+    get admin_semesters_path(mine: "1")
+
+    assert_response :success
+    assert_select "input[type='checkbox'][name='mine'][checked]"
+    assert_select "td", text: semesters(:semester_current).name
+    assert_select "td", text: semesters(:semester_previous).name, count: 0
+    assert_select "td", text: semesters(:semester_next).name, count: 0
+    assert_select "span.badge", text: "1 个"
+  end
+
+  test "index mine filter defaults to off for admins and managers" do
+    get admin_semesters_path
+
+    assert_response :success
+    assert_select "input[type='checkbox'][name='mine'][checked]", count: 0
+    assert_select "td", text: semesters(:semester_next).name
+  end
+
+  test "update keeps the mine filter when redirecting back" do
+    put admin_semester_path(semesters(:semester_next)),
+      params: { semester: { name: "改名学期" }, mine: "1" }
+
+    assert_redirected_to admin_semesters_path(mine: "1")
+  end
+
   test "create adds a semester to the current campuse" do
     assert_difference -> { Semester.count }, 1 do
       post admin_semesters_path, params: { semester: { name: "新学期", seq: 4 } }

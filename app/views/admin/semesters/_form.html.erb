@@ -4,6 +4,8 @@
       namespace: "semester_#{item.id || 'new'}",
       local: true,
       class: "space-y-4" do |form| %>
+  <%# 保存后回到列表时保持「只看归属于我的班级」的勾选状态 %>
+  <%= hidden_field_tag :mine, @mine ? "1" : "" %>
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold"><%= item.new_record? ? "新增学期" : "编辑学期" %></h3>
     <p class="mt-1 text-xs text-base-content/50"><%= Current.campuse&.name %> · 序号决定学期先后顺序，同一校区内不能重复。</p>
