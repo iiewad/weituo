@@ -22,7 +22,8 @@
   <%# drawer-side 默认 z-index:10，会被 sticky 顶栏(z-30)与常驻侧栏(z-40)盖住；提到 z-50 让抽屉与遮罩浮于其上 %>
   <div class="drawer-side z-50">
     <label for="<%= drawer_id %>" aria-label="close sidebar" class="drawer-overlay"></label>
-    <div class="bg-base-200 min-h-full p-4 sm:p-6" style="<%= panel_style %>">
+    <%# 行内抽屉可能嵌在表格单元格里，会继承 text-align / white-space / font-size，这里重置为页面默认基线 %>
+    <div class="bg-base-200 min-h-full p-4 sm:p-6 text-left whitespace-normal text-base" style="<%= panel_style %>">
       <% if drawer_src %>
         <turbo-frame id="<%= drawer_frame_id %>" data-drawer-lazy-target="frame">
           <p class="text-xs text-base-content/50">加载中…</p>

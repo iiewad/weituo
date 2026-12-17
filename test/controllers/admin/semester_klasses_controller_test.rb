@@ -276,6 +276,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[name='source_klass_ids[]']", count: 1
     assert_select "tr#copy_row_#{sk.id} input#copy_pick_#{sk.id}[disabled]", count: 0
     assert_select "tr#copy_row_#{sk.id} input#klass-#{sk.id}-copy", count: 1
+    # 行内抽屉嵌在 table-sm / text-center / whitespace-nowrap 单元格里，面板需重置为与详情页抽屉一致的排版
+    assert_select "tr#copy_row_#{sk.id} .drawer-side > div.text-left.whitespace-normal.text-base", count: 1
     assert_select "tr#copy_row_#{sk.id} th a", text: sk.name
   end
 
@@ -1396,6 +1398,22 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type='radio'][name='semester_klass[phase]'][data-copy-phase-target='phase']", count: 2
     assert_select "select[name='semester_klass[day_type]'][data-copy-phase-target='dayType'] option[selected][value='saturday']"
     assert_select "input[name='target_semester_id'][value='#{target_semester.id}']"
+  end
+
+  test "copy drawer shows the daily day type note when the target semester is daily" do
+    source_semester = Semester.create!(campuse: campuses(:campuse_1), name: "合成秋季", seq: 10, calendar_type: "weekend")
+    Semester.create!(campuse: campuses(:campuse_1), name: "合成寒假", seq: 11, calendar_type: "daily")
+    source = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: source_semester, grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", phase: 1, seq: 1, times: 2
+    )
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: source.id)
+
+    assert_response :success
+    assert_select "span", text: "上课日"
+    assert_select "p", text: "暑寒学期按班级期段（一期 / 二期）取校历日期，无需选择周六班 / 周日班。"
+    assert_select "select[name='semester_klass[day_type]']", count: 0
   end
 
   test "copy form offers only the two reservation roster scopes" do

@@ -121,8 +121,11 @@
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">课次默认使用该时段；复制后可在班级详情按课次单独调整。</p>
       </div>
 
-      <% if @target_semester.weekend? %>
-        <div class="sm:col-span-2">
+      <div class="sm:col-span-2">
+        <% if @target_semester.daily? %>
+          <span class="mb-1 block text-xs font-medium text-base-content/60">上课日</span>
+          <p class="pt-1 text-xs text-base-content/50">暑寒学期按班级期段（一期 / 二期）取校历日期，无需选择周六班 / 周日班。</p>
+        <% else %>
           <%= f.label :day_type, "上课日", class: "mb-1 block text-xs font-medium text-base-content/60" %>
           <%= f.select :day_type,
                 options_for_select(SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] },
@@ -130,8 +133,8 @@
                 { include_blank: "未指定" },
                 { class: "select select-sm w-full", data: { copy_phase_target: "dayType" } } %>
           <p class="mt-1 text-[11px] leading-tight text-base-content/40">第一阶段默认周六班、第二阶段默认周日班；绑定后可按校历开课，周日班默认取周六班日期的次日。</p>
-        </div>
-      <% end %>
+        <% end %>
+      </div>
 
       <div class="sm:col-span-2">
         <%= f.label :times, "课次", class: "mb-1 block text-xs font-medium text-base-content/60" %>
