@@ -31,11 +31,22 @@ class ScheduleConflict
 
     all_klasses ||= SemesterKlass.where(semester_id: targets.map(&:semester_id).uniq)
       .includes(:semester, :time_slot).to_a
+    entries = all_klasses.map do |klass|
+      semester = klass.semester
+      slot = klass.time_slot
+      {
+        klass: klass, semester_id: klass.semester_id, phase: klass.phase, day_type: klass.day_type,
+        daily: semester&.daily? || false, time_slot_present: slot.present?,
+        slot_start: slot&.start_time, slot_end: slot&.end_time
+      }
+    end
     conflicting_ids_by_klass = Hash.new { |hash, klass_id| hash[klass_id] = Set.new }
-    all_klasses.group_by { |klass| [ klass.semester_id, klass.phase ] }.each_value do |group|
-      group.combination(2) do |klass_a, klass_b|
-        next unless between?(klass_a, klass_b)
+    entries.group_by { |entry| [ entry[:semester_id], entry[:phase] ] }.each_value do |group|
+      group.combination(2) do |entry_a, entry_b|
+        next unless batch_between?(entry_a, entry_b)
 
+        klass_a = entry_a[:klass]
+        klass_b = entry_b[:klass]
         conflicting_ids_by_klass[klass_a.id] << klass_b.id
         conflicting_ids_by_klass[klass_b.id] << klass_a.id
       end
@@ -104,4 +115,14 @@ class ScheduleConflict
   def self.slot_overlap?(slot_a, slot_b)
     slot_a.start_time < slot_b.end_time && slot_b.start_time < slot_a.end_time
   end
+
+  def self.batch_between?(entry_a, entry_b)
+    return false unless entry_a[:time_slot_present] && entry_b[:time_slot_present]
+    return false unless entry_a[:daily] || entry_b[:daily] ||
+      entry_a[:day_type].blank? || entry_b[:day_type].blank? ||
+      entry_a[:day_type] == entry_b[:day_type]
+
+    entry_a[:slot_start] < entry_b[:slot_end] && entry_b[:slot_start] < entry_a[:slot_end]
+  end
+  private_class_method :batch_between?
 end

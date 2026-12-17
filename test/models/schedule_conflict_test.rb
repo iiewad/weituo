@@ -125,6 +125,23 @@ class ScheduleConflictTest < ActiveSupport::TestCase
     assert_equal({ visible.id => 1 }, ScheduleConflict.conflicting_student_counts([ visible ]))
   end
 
+  test "batch conflicting student counts respect day types, phases and non-overlapping slots" do
+    saturday = create_klass(seq: 67, time_slot: time_slots(:one), day_type: "saturday")
+    sunday = create_klass(seq: 68, time_slot: time_slots(:one), day_type: "sunday")
+    other_phase = create_klass(seq: 69, time_slot: time_slots(:one), day_type: "saturday", phase: 2)
+    non_overlap = create_klass(seq: 70, time_slot: time_slots(:two), day_type: "saturday")
+    same_day = create_klass(seq: 71, time_slot: time_slots(:one), day_type: "saturday")
+    enroll(@student, saturday)
+    enroll(@student, sunday)
+    enroll(@student, other_phase)
+    enroll(@student, non_overlap)
+    enroll(@student, same_day)
+
+    counts = ScheduleConflict.conflicting_student_counts([ saturday, sunday, other_phase, non_overlap, same_day ])
+
+    assert_equal({ saturday.id => 1, same_day.id => 1 }, counts)
+  end
+
   test "conflicting class names by student only lists active conflicts" do
     target = create_klass(seq: 64, time_slot: time_slots(:one), day_type: "saturday")
     conflicting = create_klass(seq: 65, time_slot: time_slots(:one), day_type: "saturday")

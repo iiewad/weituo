@@ -115,6 +115,36 @@ class GradeReportModelTest < ActiveSupport::TestCase
     assert_not_includes previous_row.active_students.map(&:name), student.identity_label
   end
 
+  test "category_student_ids matches rows classifications without loading roster details" do
+    students(:student_7_2).join_klass(semester_klasses(:sk_math_2))
+    eng_klass = create_klass(semester: @current, subject: subjects(:eng), teacher: teachers(:eng_teacher_1), seq: 10)
+    students(:student_7_3).join_klass(semester_klasses(:sk_math_1))
+    students(:student_7_3).join_klass(semester_klasses(:sk_math_2))
+    students(:student_7_3).join_klass(eng_klass)
+
+    rows = GradeReport.new(
+      campuse: @campuse, grade_ids: [ @grade_7.id ], semester_id: @current.id
+    ).rows
+    report = GradeReport.new(
+      campuse: @campuse, grade_ids: [ @grade_7.id ], semester_id: @current.id, apply_exclusions: false
+    )
+    queries = 0
+    test_thread = Thread.current
+    callback = ->(_name, _start, _finish, _id, payload) {
+      if Thread.current == test_thread && !payload[:name].in?([ "SCHEMA", "TRANSACTION" ])
+        queries += 1
+      end
+    }
+    category_ids = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      report.category_student_ids
+    end
+
+    assert_equal rows.flat_map(&:new_students).map(&:student_id).to_set, category_ids[:new]
+    assert_equal rows.flat_map(&:expand_students).map(&:student_id).to_set, category_ids[:expand]
+    assert_equal rows.flat_map(&:return_students).map(&:student_id).to_set, category_ids[:return]
+    assert_equal 2, queries
+  end
+
   test "computes every row with a fixed number of queries" do
     queries = 0
     test_thread = Thread.current

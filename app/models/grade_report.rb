@@ -52,6 +52,26 @@ class GradeReport
     }
   end
 
+  # 只返回报表分类口径的学员 id 集合，不构造明细条目（班级列表分类率用）
+  def category_student_ids
+    @category_student_ids ||= begin
+      load_semester_data
+      @grades_by_id = Grade.where(id: @grade_ids).index_by(&:id)
+      category_ids = { new: Set.new, expand: Set.new, return: Set.new }
+      target_semesters.each do |semester|
+        @grades_by_id.each_key do |grade_id|
+          next unless @semester_grade_students.key?([ semester.id, grade_id ])
+
+          classification = classify_cohort(semester, @grades_by_id[grade_id])
+          category_ids[:new].merge(classification[:new_ids])
+          category_ids[:expand].merge(classification[:expand_ids])
+          category_ids[:return].merge(classification[:return_ids])
+        end
+      end
+      category_ids
+    end
+  end
+
   def summary
     {
       semester_count: semester_groups.size,
@@ -76,6 +96,15 @@ class GradeReport
 
     # 一次取回本校区所有在班报名：历史判定需要跨年级数据，行展示再按授权年级过滤
     def load_student_data
+      load_semester_data
+      @grades_by_id = Grade.where(id: @grade_ids).index_by(&:id)
+      @student_info = Student.where(id: @semester_students.each_value.flat_map(&:to_a).uniq)
+        .includes(:day_school)
+        .index_by(&:id)
+      @subject_names = Subject.pluck(:id, :name).to_h
+    end
+
+    def load_semester_data
       @excluded_student_ids_by_semester = @apply_exclusions ? StudentExclusion.approved_student_ids_by_semester(@campuse.id) : {}
       # 概览按统计学期剔除：分类学期的数据也用统计学期的排除名单
       @excluded_override = @excluded_student_ids_by_semester[@exclusion_semester_id] || Set.new if @exclusion_semester_id
@@ -95,19 +124,15 @@ class GradeReport
           @semester_students[semester_id] << student_id
           @student_semester_subjects[[ semester_id, student_id ]] << subject_id
         end
+    end
 
-      @grades_by_id = Grade.where(id: @grade_ids).index_by(&:id)
-      @student_info = Student.where(id: @semester_students.each_value.flat_map(&:to_a).uniq)
-        .includes(:day_school)
-        .index_by(&:id)
-      @subject_names = Subject.pluck(:id, :name).to_h
+    def target_semesters
+      @semesters.select { |semester|
+        @semester_filter.nil? || semester.id == @semester_filter
+      }.sort_by { |semester| -semester.seq }
     end
 
     def build_rows
-      target_semesters = @semesters.select { |semester|
-        @semester_filter.nil? || semester.id == @semester_filter
-      }.sort_by { |semester| -semester.seq }
-
       target_semesters.flat_map { |semester|
         grade_ids = @semester_grade_students.keys.filter_map { |(semester_id, grade_id)|
           grade_id if semester_id == semester.id && @grades_by_id.key?(grade_id)
@@ -118,6 +143,28 @@ class GradeReport
     end
 
     def build_row(semester, grade)
+      classification = classify_cohort(semester, grade)
+      cohort_ids = classification[:cohort_ids]
+      new_ids = classification[:new_ids]
+      expand_ids = classification[:expand_ids]
+      return_ids = classification[:return_ids]
+      previous_id = classification[:previous_id]
+
+      Row.new(
+        semester:,
+        grade:,
+        active_count: cohort_ids.size,
+        new_count: new_ids.size,
+        expand_count: expand_ids.size,
+        return_count: return_ids.size,
+        active_students: roster_entries(cohort_ids, new_ids, expand_ids, return_ids),
+        new_students: new_entries(new_ids, semester.id),
+        expand_students: expand_entries(expand_ids, semester.id, previous_id),
+        return_students: return_entries(return_ids, semester.id, previous_id)
+      )
+    end
+
+    def classify_cohort(semester, grade)
       excluded_ids = @excluded_override || @excluded_student_ids_by_semester[semester.id] || Set.new
       cohort_ids = @semester_grade_students[[ semester.id, grade.id ]].uniq
         .reject { |student_id| excluded_ids.include?(student_id) }
@@ -141,18 +188,9 @@ class GradeReport
         end
       end
 
-      Row.new(
-        semester:,
-        grade:,
-        active_count: cohort_ids.size,
-        new_count: new_ids.size,
-        expand_count: expand_ids.size,
-        return_count: return_ids.size,
-        active_students: roster_entries(cohort_ids, new_ids, expand_ids, return_ids),
-        new_students: new_entries(new_ids, semester.id),
-        expand_students: expand_entries(expand_ids, semester.id, previous_id),
-        return_students: return_entries(return_ids, semester.id, previous_id)
-      )
+      {
+        cohort_ids:, new_ids:, expand_ids:, return_ids:, previous_id:
+      }
     end
 
     # 拓科：上学期有入班记录，且本学期出现上学期没学过的科目（换科也算）

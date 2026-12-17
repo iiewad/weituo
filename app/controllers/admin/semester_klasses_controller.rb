@@ -492,13 +492,13 @@ class Admin::SemesterKlassesController < AdminController
     }
     return unless @semester && @sks.any?
 
-    rows = GradeReport.new(
+    category_ids = GradeReport.new(
       campuse: Current.campuse, grade_ids: allowed_grade_ids,
       semester_id: @semester.id, apply_exclusions: false
-    ).rows
-    new_ids = rows.flat_map(&:new_students).map(&:student_id).to_set
-    expand_ids = rows.flat_map(&:expand_students).map(&:student_id).to_set
-    return_ids = rows.flat_map(&:return_students).map(&:student_id).to_set
+    ).category_student_ids
+    new_ids = category_ids[:new]
+    expand_ids = category_ids[:expand]
+    return_ids = category_ids[:return]
     student_ids = KlassStudent.active
       .where(semester_klass_id: @sks.map(&:id), status: "in")
       .pluck(:semester_klass_id, :student_id)
@@ -747,11 +747,19 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def set_batch_edit_context
-    @classrooms = Current.campuse.classrooms.order(:name)
-    @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
-    set_teacher_groups
-    # 教师格选项按行过滤（年级 + 科目 + 班型），一次载入全校区在任教师避免逐行查询
-    @batch_edit_teachers = Current.campuse.teachers.active.includes(:subject).to_a
+    @classrooms = Current.campuse.classrooms.order(:name).to_a
+    @time_slots = Current.campuse.time_slots.order(:start_time, :end_time).to_a
+    @classroom_options = @classrooms.map { |classroom| [ classroom.name, classroom.id ] }
+    @time_slot_options = @time_slots.map { |slot| [ slot.label, slot.id ] }
+    @day_type_options = SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] }
+    # 教师格选项按行过滤（年级 + 科目 + 班型），一次载入全校区在任教师并按组合缓存，避免逐行过滤 / 查询
+    @batch_edit_teachers = Current.campuse.teachers.active.to_a
+    @batch_edit_teacher_options = Hash.new do |hash, key|
+      subject_id, grade_id, genre = key
+      hash[key] = @batch_edit_teachers
+        .select { |teacher| teacher.subject_id == subject_id && teacher.covers?(grade_id, genre) }
+        .map { |teacher| [ teacher.name, teacher.id ] }
+    end
     set_batch_edit_conflicts
   end
 

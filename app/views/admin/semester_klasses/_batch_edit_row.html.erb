@@ -1,4 +1,10 @@
 <% conflicts = @klass_conflicts&.fetch(sk.id, []) || [] %>
+<% teacher_conflicts = conflicts.select(&:teacher?) %>
+<% classroom_conflicts = conflicts.select(&:classroom?) %>
+<% conflicting_students = @conflicting_student_counts&.fetch(sk.id, 0).to_i %>
+<% active_students = @active_counts&.fetch(sk.id, 0).to_i %>
+<% select_class = "select select-xs w-full min-w-24" %>
+<% fields = sk.semester.daily? ? %w[seq teacher_id classroom_id time_slot_id] : %w[seq teacher_id classroom_id time_slot_id day_type] %>
 <tr id="klass_row_<%= sk.id %>" class="hover">
   <%# 班级列用 th：table-pin-cols 只钉行内 th，把它吸在左侧 %>
   <th class="whitespace-nowrap">
@@ -8,15 +14,48 @@
       <span class="badge badge-soft badge-error badge-xs" title="<%= conflicts.map(&:detail_label).uniq.join("；") %>">冲突 <%= conflicts.size %></span>
     <% end %>
   </th>
-  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "seq" %></td>
-  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "teacher_id", conflicts: conflicts.select(&:teacher?) %></td>
-  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "classroom_id", conflicts: conflicts.select(&:classroom?) %></td>
-  <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "time_slot_id" %></td>
-  <% unless sk.semester.daily? %>
-    <td><%= render "admin/semester_klasses/batch_edit_cell", sk: sk, field: "day_type" %></td>
+  <% fields.each do |field| %>
+    <% cell_id = "klass_#{sk.id}_#{field}" %>
+    <% field_conflicts = field == "teacher_id" ? teacher_conflicts : (field == "classroom_id" ? classroom_conflicts : []) %>
+    <% conflict_class = field_conflicts.any? ? "select-error text-error" : "" %>
+    <% conflict_title = field_conflicts.map(&:detail_label).uniq.join("；").presence %>
+    <% conflict_data = field_conflicts.first&.type %>
+    <td>
+      <%# 单格小表单由 autosave 控制器在改动时提交，字段名放在 hidden 里；Turbo 回显后按控件 id 找回焦点 %>
+      <%= form_tag update_field_admin_semester_klass_path(sk), method: :patch, class: "w-full",
+            data: { controller: "autosave", action: "change->autosave#submit" } do %>
+        <%= hidden_field_tag :field, field, id: "#{cell_id}_name" %>
+        <% case field %>
+        <% when "seq" %>
+          <%= number_field_tag "semester_klass[seq]", sk.seq, min: 1, id: cell_id, class: "input input-xs w-14",
+                title: "同年级 / 科目 / 班型 / 阶段下不可重复",
+                oninput: "this.value = this.value.replace(/4/g, '')" %>
+        <% when "teacher_id" %>
+          <% options = @batch_edit_teacher_options[[ sk.subject_id, sk.grade_id, sk.genre ]] %>
+          <% if sk.teacher && options.none? { |_, id| id == sk.teacher.id } %>
+            <% options = options + [ [ sk.teacher.name, sk.teacher.id ] ] %>
+          <% end %>
+          <%= select_tag "semester_klass[teacher_id]",
+                batch_edit_options_for_select([ :teacher, sk.subject_id, sk.grade_id, sk.genre ], options, sk.teacher_id),
+                id: cell_id, class: "select select-xs w-full min-w-28 #{conflict_class}",
+                title: conflict_title, data: { conflict: conflict_data } %>
+        <% when "classroom_id" %>
+          <%= select_tag "semester_klass[classroom_id]",
+                batch_edit_options_for_select(:classroom, @classroom_options, sk.classroom_id),
+                id: cell_id, include_blank: "未指定", class: "#{select_class} #{conflict_class}",
+                title: conflict_title, data: { conflict: conflict_data } %>
+        <% when "time_slot_id" %>
+          <%= select_tag "semester_klass[time_slot_id]",
+                batch_edit_options_for_select(:time_slot, @time_slot_options, sk.time_slot_id),
+                id: cell_id, include_blank: "未指定", class: select_class %>
+        <% when "day_type" %>
+          <%= select_tag "semester_klass[day_type]",
+                batch_edit_options_for_select(:day_type, @day_type_options, sk.day_type),
+                id: cell_id, include_blank: "未指定", class: select_class %>
+        <% end %>
+      <% end %>
+    </td>
   <% end %>
-  <% conflicting_students = @conflicting_student_counts&.fetch(sk.id, 0).to_i %>
-  <% active_students = @active_counts&.fetch(sk.id, nil) || sk.klass_students.where(status: "in").count %>
   <td class="text-center">
     <% if conflicting_students.positive? %>
       <%= link_to admin_semester_klass_path(sk),

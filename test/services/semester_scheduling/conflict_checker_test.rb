@@ -165,6 +165,24 @@ class SemesterScheduling::ConflictCheckerTest < ActiveSupport::TestCase
     assert_equal one.name, conflicts[3].first.klass_name
   end
 
+  test "batch_by_klass ignores different day types, phases and non-overlapping slots" do
+    saturday = build_klass(id: 10, seq: 10, day_type: "saturday")
+    sunday = build_klass(id: 11, seq: 11, day_type: "sunday")
+    non_overlap = build_klass(id: 12, seq: 12, time_slot: @slot_two)
+    other_phase = build_klass(id: 13, seq: 13, phase: 2)
+    unspecified_day = build_klass(id: 14, seq: 14, day_type: nil)
+
+    conflicts = SemesterScheduling::ConflictChecker.batch_by_klass(
+      [ saturday, sunday, non_overlap, other_phase ]
+    )
+    assert_empty conflicts
+
+    conservative = SemesterScheduling::ConflictChecker.batch_by_klass([ saturday, unspecified_day ])
+    assert_equal [ saturday.id, unspecified_day.id ].sort, conservative.keys.sort
+    assert_equal 2, conservative[saturday.id].size
+    assert_equal 2, conservative[unspecified_day.id].size
+  end
+
   test "student conflict struct is not overridable" do
     conflict = SemesterScheduling::ConflictChecker::Conflict.new(
       type: "student", object_name: "合成学员", klass_id: 2, klass_name: "冲突班",
