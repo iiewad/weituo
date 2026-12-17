@@ -127,8 +127,8 @@ class Admin::SemesterKlassesController < AdminController
       ahoy.track "创建班级", klass_id: @sk.id, semester_id: @sk.semester_id, grade_id: @sk.grade_id,
         subject_id: @sk.subject_id, genre: @sk.genre, phase: @sk.phase, added_count: added,
         channel: analytics_channel
-      redirect_to admin_semester_klass_path(@sk),
-        notice: klass_saved_notice("班级创建成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
+      message = klass_saved_notice("班级创建成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
+      redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
     else
       redirect_to admin_semester_klasses_path(semester_id: semester.id), alert: "班级创建失败，#{@sk.errors.full_messages.join("；")}"
     end
@@ -175,8 +175,8 @@ class Admin::SemesterKlassesController < AdminController
 
     if @sk.update(attrs)
       added, created, skipped, grade_mismatch, same_subject_names, conflict_labels = apply_students(@sk)
-      redirect_to admin_semester_klass_path(@sk),
-        notice: klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
+      message = klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
+      redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
     else
       redirect_to admin_semester_klasses_path, alert: "班级更新失败，#{@sk.errors.full_messages.join("；")}"
     end
@@ -282,17 +282,19 @@ class Admin::SemesterKlassesController < AdminController
       same_subject_names = outcome[:same_subject_names]
       conflict_labels = outcome[:conflict_labels]
       same_subject_notice = same_subject_names.any? ? "，其中 #{same_subject_names.join("、")} 已在同学期同科目其他班，请确认" : ""
-      conflict_notice = conflict_labels.any? ? "，#{conflict_labels.size} 人因时段冲突未加入：#{conflict_labels.join("、")}" : ""
+      conflict_notice = conflict_labels.any? ? "，#{conflict_labels.size} 人因时段冲突已一并加入，请后续手动调整：#{conflict_labels.join("、")}" : ""
       ahoy.track "复制班级", klass_id: @sk.id, target_semester_id: target_semester.id,
         source_klass_id: source&.id, grade_id: @sk.grade_id,
         subject_id: @sk.subject_id, channel: analytics_channel
 
       if target_semester == Current.semester
-        redirect_to admin_semester_klass_path(@sk), notice: "复制成功，已生成 #{@sk.name}#{same_subject_notice}#{conflict_notice}"
+        destination = admin_semester_klass_path(@sk)
+        message = "复制成功，已生成 #{@sk.name}#{same_subject_notice}#{conflict_notice}"
       else
         destination = params[:return_klass_id].present? && source ? admin_semester_klass_path(source) : admin_semester_klass_path(@sk)
-        redirect_to destination, notice: "复制成功，已在 #{target_semester.name} 生成 #{@sk.name}#{same_subject_notice}#{conflict_notice}"
+        message = "复制成功，已在 #{target_semester.name} 生成 #{@sk.name}#{same_subject_notice}#{conflict_notice}"
       end
+      redirect_to destination, flash: conflict_labels.any? ? { warning: message } : { notice: message }
     else
       destination = source ? admin_semester_klass_path(source) : admin_semester_klasses_path
       redirect_to destination, alert: "复制失败，#{@sk.errors.full_messages.join("；")}"
@@ -989,16 +991,12 @@ class Admin::SemesterKlassesController < AdminController
     conflict_labels = []
     grade_ok.each do |student|
       conflict_names = ScheduleConflict.conflicting_klass_names(student, semester_klass)
-      if conflict_names.any?
-        conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-        next
-      end
-
       # 同科目已在其他班仍允许加入，记录姓名在提示里提醒确认
       same_subject_conflict = student.enrolled_in_same_subject?(semester_klass)
       if student.join_klass(semester_klass, course_seq: join_seq)
         added += 1
         same_subject_names << student.identity_label if same_subject_conflict
+        conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
       end
     end
 
@@ -1050,15 +1048,11 @@ class Admin::SemesterKlassesController < AdminController
       end
 
       conflict_names = ScheduleConflict.conflicting_klass_names(student, semester_klass)
-      if conflict_names.any?
-        conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-        next
-      end
-
       same_subject_conflict = student.enrolled_in_same_subject?(semester_klass)
       if student.join_klass(semester_klass, course_seq: [ seq || fallback, max_seq ].min)
         added += 1
         same_subject_names << student.identity_label if same_subject_conflict
+        conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
       end
     end
 
@@ -1079,7 +1073,7 @@ class Admin::SemesterKlassesController < AdminController
     parts << "其中新建 #{created} 名学员" if created.positive?
     parts << "跳过 #{skipped} 行（已在班或姓名无效）" if skipped.positive?
     parts << "#{grade_mismatch} 人因年级与班级不符未加入" if grade_mismatch.positive?
-    parts << "#{conflict_labels.size} 人因时段冲突未加入：#{conflict_labels.join("、")}" if conflict_labels.any?
+    parts << "#{conflict_labels.size} 人因时段冲突已一并加入，请后续手动调整：#{conflict_labels.join("、")}" if conflict_labels.any?
     parts << "#{same_subject_names.join("、")} 已在同学期同科目其他班，已一并加入，请确认" if same_subject_names.any?
     parts.empty? ? base : "#{base}，#{parts.join("，")}"
   end
@@ -1108,9 +1102,9 @@ class Admin::SemesterKlassesController < AdminController
     conflict_labels = outcome[:conflict_labels]
     ahoy.track "补充预留学员", klass_id: copied_klass.id, source_klass_id: source.id,
       target_semester_id: target_semester.id, added: added, channel: analytics_channel
-    notice = "本班已复制，班级信息不可再修改；已补充 #{added} 名新预留学员到 #{copied_klass.name}"
-    notice += "，#{conflict_labels.size} 人因时段冲突未加入：#{conflict_labels.join("、")}" if conflict_labels.any?
-    redirect_to admin_semester_klass_path(copied_klass), notice: notice
+    message = "本班已复制，班级信息不可再修改；已补充 #{added} 名新预留学员到 #{copied_klass.name}"
+    message += "，#{conflict_labels.size} 人因时段冲突已一并加入，请后续手动调整：#{conflict_labels.join("、")}" if conflict_labels.any?
+    redirect_to admin_semester_klass_path(copied_klass), flash: conflict_labels.any? ? { warning: message } : { notice: message }
   end
 
   # 复制的学员名单只来自本班在目标学期的预留；没有预留就不提供复制
@@ -1171,7 +1165,7 @@ class Admin::SemesterKlassesController < AdminController
 
   # 与工作台的「批量复制班级」事件同名同属性，来源渠道靠班级页上下文区分
   def track_klass_batch_copy(plan, result)
-    skipped_count = result.grade_skipped_count + result.conflict_count + result.failed_count
+    skipped_count = result.grade_skipped_count + result.failed_count
     ahoy.track "批量复制班级",
       source_klass_ids: result.source_klasses.map(&:id),
       target_klass_ids: result.target_klass_ids,

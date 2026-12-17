@@ -1193,7 +1193,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_equal [], props[:target_klass_ids]
   end
 
-  test "placement copied class conflict skips student and keeps reservation pending" do
+  test "placement copied class conflict enrolls student with warning" do
     reservation = create_reservation(student: students(:student_7_2), source_klass: @source_math)
     copied = create_klass(
       semester: @next, grade: @grade7, subject: @math, teacher: @teacher_math2,
@@ -1213,20 +1213,21 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
 
     post preview_placement_admin_semester_scheduling_path, params: params
     assert_response :success
-    assert_match "时段冲突：#{other.name}", response.body
-    assert_match "跳过", response.body
+    assert_match "时段冲突（已一并加入，请后续手动调整）", response.body
+    assert_match other.name, response.body
 
     post batch_placement_admin_semester_scheduling_path, params: params
     assert_redirected_to admin_semester_scheduling_path
-    assert_match "安置完成：新安置 0 人", flash[:notice]
-    assert_match "跳过 1 人", flash[:notice]
-    assert_match "时段冲突 1 人", flash[:notice]
-    assert_nil reservation.reload.semester_klass_id
-    assert_not KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: students(:student_7_2).id)
+    assert_match "安置完成：新安置 1 人", flash[:warning]
+    assert_match "时段冲突 1 人（已一并加入，请后续手动调整）", flash[:warning]
+    assert_no_match(/跳过 \d+ 人/, flash[:warning])
+    assert_nil flash[:notice]
+    assert_equal copied.id, reservation.reload.semester_klass_id
+    assert KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: students(:student_7_2).id)
     props = Ahoy::Event.where(name: "安置预留学员").last.properties.with_indifferent_access
-    assert_equal 0, props[:placed_count]
+    assert_equal 1, props[:placed_count]
     assert_equal 1, props[:conflict_count]
-    assert_equal 1, props[:skipped_count]
+    assert_equal 0, props[:skipped_count]
   end
 
   test "placement new class teacher and classroom conflict requires override and writes ahoy detail" do

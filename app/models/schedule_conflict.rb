@@ -13,7 +13,7 @@ class ScheduleConflict
       semester_id: klass.semester_id,
       phase: klass.phase,
       id: KlassStudent.active.where(student_id: student.id, status: "in").select(:semester_klass_id)
-    ).where.not(id: exclude_ids).includes(:semester, :time_slot)
+    ).where.not(id: exclude_ids).includes(:semester, :time_slot, :grade, :subject)
 
     other_klasses.select { |other| between?(klass, other) }
   end
@@ -68,7 +68,7 @@ class ScheduleConflict
     conflicting_by_id = SemesterKlass
       .where(semester_id: klass.semester_id, phase: klass.phase)
       .where.not(id: klass.id)
-      .includes(:semester, :time_slot)
+      .includes(:semester, :time_slot, :grade, :subject)
       .to_a
       .select { |other| between?(klass, other) }
       .index_by(&:id)

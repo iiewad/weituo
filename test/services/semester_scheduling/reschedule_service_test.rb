@@ -269,16 +269,20 @@ class SemesterScheduling::RescheduleServiceTest < ActiveSupport::TestCase
     assert_equal time_slots(:one).id, class_e.reload.time_slot_id
   end
 
-  test "teacher and classroom conflicts across phases block unless overridden; blank classroom does not report" do
+  test "teacher and classroom conflicts in the same phase block unless overridden; different phases and blank classroom do not report" do
     class_a = create_klass(
       seq: 10, genre: "JY", phase: 1, teacher: @math_teacher,
       classroom: classrooms(:one), time_slot: time_slots(:one), day_type: "saturday"
     )
     class_b = create_klass(
-      seq: 10, genre: "JY", phase: 2, teacher: @math_teacher, classroom: classrooms(:one), day_type: "saturday"
+      seq: 11, genre: "JY", phase: 1, teacher: @math_teacher, classroom: classrooms(:one), day_type: "saturday"
+    )
+    class_other_phase = create_klass(
+      seq: 12, genre: "JY", phase: 2, teacher: @math_teacher,
+      classroom: classrooms(:one), day_type: "saturday"
     )
     class_blank_room = create_klass(
-      seq: 11, genre: "JY", phase: 2, teacher: teachers(:math_teacher_2), classroom: nil, day_type: "saturday"
+      seq: 13, genre: "JY", phase: 1, teacher: teachers(:math_teacher_2), classroom: nil, day_type: "saturday"
     )
 
     plan = @service.build_plan(
@@ -289,7 +293,7 @@ class SemesterScheduling::RescheduleServiceTest < ActiveSupport::TestCase
     assert_equal %w[classroom teacher], plan.class_conflicts.map(&:type).sort
     assert plan.class_conflicts.all? { |conflict| conflict.klass_id == class_a.id }
     assert plan.class_conflicts.all? { |conflict| conflict.candidate_klass_id == class_b.id }
-    assert plan.class_conflicts.all? { |conflict| conflict.candidate_phase == 2 }
+    assert plan.class_conflicts.all? { |conflict| conflict.candidate_phase == 1 }
     assert plan.class_conflicts.all? { |conflict| conflict.detail_label.present? }
     assert_includes plan.blocking_reasons.join, "已知晓，仍然保存"
     assert_raises SemesterScheduling::RescheduleService::BlockedError do
@@ -307,6 +311,12 @@ class SemesterScheduling::RescheduleServiceTest < ActiveSupport::TestCase
     assert_equal %w[classroom teacher], result.override_conflicts.map { |detail| detail[:type] }.sort
     assert result.override_conflicts.all? { |detail| detail[:candidate_klass_id] == class_b.id }
     assert_equal time_slots(:one).id, class_b.reload.time_slot_id
+
+    other_phase_plan = @service.build_plan(
+      klass_ids: [ class_other_phase.id ], unified: { time_slot_id: time_slots(:one).id.to_s }
+    )
+    assert_not other_phase_plan.blocking?, "different phase must not produce teacher or classroom conflicts"
+    assert_empty other_phase_plan.class_conflicts
 
     blank_room_plan = @service.build_plan(
       klass_ids: [ class_blank_room.id ], unified: { time_slot_id: time_slots(:one).id.to_s }

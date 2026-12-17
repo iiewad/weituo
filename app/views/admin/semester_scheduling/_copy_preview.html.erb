@@ -73,7 +73,7 @@
               <div class="mt-1 flex flex-wrap gap-1 text-[11px]">
                 <span class="badge badge-ghost badge-xs">年级不符跳过 <%= item[:preview_grade_skipped] %></span>
                 <% if item[:preview_conflicts].any? %>
-                  <span class="badge badge-soft badge-error badge-xs">时段冲突 <%= item[:preview_conflicts].size %></span>
+                  <span class="badge badge-soft badge-warning badge-xs">时段冲突 <%= item[:preview_conflicts].size %>（已加入）</span>
                 <% end %>
                 <% if item[:preview_same_subject].any? %>
                   <span class="badge badge-soft badge-warning badge-xs">同科目提示 <%= item[:preview_same_subject].size %></span>
@@ -83,7 +83,7 @@
                 <% end %>
               </div>
               <% if item[:preview_conflicts].any? %>
-                <p class="mt-1 text-error">时段冲突跳过：<%= item[:preview_conflicts].join("；") %></p>
+                <p class="mt-1 text-warning">时段冲突已一并加入，请后续手动调整：<%= item[:preview_conflicts].join("；") %></p>
               <% end %>
               <% if item[:preview_same_subject].any? %>
                 <p class="mt-1 text-warning">同科目已在其他班（仍允许加入）：<%= item[:preview_same_subject].join("、") %></p>
@@ -100,13 +100,13 @@
               <div class="mt-1.5 flex flex-wrap gap-2 text-base-content/70">
                 <span>本班预留名单 <%= item[:roster_count] %> 人</span>
                 <span>新增可入班 <%= item[:preview_increment_added] %> 人</span>
-                <span>冲突跳过 <%= item[:preview_increment_conflicts].size %> 人</span>
+                <span>时段冲突 <%= item[:preview_increment_conflicts].size %> 人（已一并加入）</span>
                 <% if item[:preview_failed].to_i.positive? %>
                   <span>未能加入 <%= item[:preview_failed] %> 人</span>
                 <% end %>
               </div>
               <% if item[:preview_increment_conflicts].any? %>
-                <p class="mt-1 text-error">时段冲突跳过：<%= item[:preview_increment_conflicts].join("；") %></p>
+                <p class="mt-1 text-warning">时段冲突已一并加入，请后续手动调整：<%= item[:preview_increment_conflicts].join("；") %></p>
               <% end %>
             </div>
           <% end %>

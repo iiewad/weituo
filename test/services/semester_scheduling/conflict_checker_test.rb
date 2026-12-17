@@ -24,9 +24,9 @@ class SemesterScheduling::ConflictCheckerTest < ActiveSupport::TestCase
     klass
   end
 
-  test "reports teacher and classroom conflicts across phases in the same campus and semester" do
+  test "reports teacher and classroom conflicts in the same campus, semester and phase" do
     candidate = build_klass(id: 1, phase: 1, day_type: "saturday")
-    other = build_klass(id: 2, phase: 2, day_type: "saturday")
+    other = build_klass(id: 2, phase: 1, day_type: "saturday")
 
     conflicts = SemesterScheduling::ConflictChecker.klass_conflicts(candidate, against: [ other ])
 
@@ -49,6 +49,13 @@ class SemesterScheduling::ConflictCheckerTest < ActiveSupport::TestCase
     assert_equal "teacher", json[:type]
     assert_equal @teacher_one.name, json[:object]
     assert_equal other.id, json[:klass_id]
+  end
+
+  test "classes in different phases do not conflict" do
+    candidate = build_klass(id: 1, phase: 1, day_type: "saturday")
+    other = build_klass(id: 2, phase: 2, day_type: "saturday")
+
+    assert_empty SemesterScheduling::ConflictChecker.klass_conflicts(candidate, against: [ other ])
   end
 
   test "teacher conflict only when the classroom is blank" do

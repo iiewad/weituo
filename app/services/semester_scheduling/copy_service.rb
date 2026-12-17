@@ -71,7 +71,7 @@ module SemesterScheduling
         reservation.update!(semester_klass_id: klass.id, teacher: klass.teacher)
       end
 
-      # 新建复制班后的入班循环：年级一致 -> 时段冲突跳过 -> 同科目提醒 -> join_klass -> 回填预留
+      # 新建复制班后的入班循环：年级一致 -> join_klass -> 同科目 / 时段冲突记录 -> 回填预留
       def enroll_roster(klass, reservations)
         by_student = reservations.index_by(&:student_id)
         students = Student.where(
@@ -84,11 +84,6 @@ module SemesterScheduling
 
         students.each do |student|
           conflict_names = ScheduleConflict.conflicting_klass_names(student, klass)
-          if conflict_names.any?
-            conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-            next
-          end
-
           conflict = student.enrolled_in_same_subject?(klass)
           unless student.join_klass(klass, course_seq: 1)
             failed += 1
@@ -96,6 +91,7 @@ module SemesterScheduling
           end
 
           same_subject_names << student.identity_label if conflict
+          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
           mark_reservation_generated(by_student[student.id], klass)
           enrolled += 1
         end
@@ -120,16 +116,12 @@ module SemesterScheduling
           id: reservations.keys - enrolled_ids, campuse_id: copied_klass.campuse_id, grade_id: copied_klass.grade_id
         ).order(:id).each do |student|
           conflict_names = ScheduleConflict.conflicting_klass_names(student, copied_klass)
-          if conflict_names.any?
-            conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-            next
-          end
-
           unless student.join_klass(copied_klass, course_seq: 1)
             failed += 1
             next
           end
 
+          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
           added += 1
         end
         enrolled_ids = copied_klass.klass_students.pluck(:student_id).to_set
@@ -313,17 +305,14 @@ module SemesterScheduling
         has_first_course = Course.exists?(semester_klass_id: copied.id, seq: 1)
 
         students.each do |student|
-          conflict_names = ScheduleConflict.conflicting_klass_names(student, copied) +
-            virtual_conflict_names(student.id, copied, virtual_enrollments)
-          if conflict_names.any?
-            conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-            next
-          end
           unless has_first_course
             failed += 1
             next
           end
 
+          conflict_names = ScheduleConflict.conflicting_klass_names(student, copied) +
+            virtual_conflict_names(student.id, copied, virtual_enrollments)
+          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
           added += 1
           virtual_enrollments[student.id] << copied
         end
@@ -422,10 +411,7 @@ module SemesterScheduling
         students.each do |student|
           conflict_names = ScheduleConflict.conflicting_klass_names(student, klass) +
             virtual_conflict_names(student.id, klass, virtual_enrollments)
-          if conflict_names.any?
-            conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-            next
-          end
+          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
 
           same_subject = student.enrolled_in_same_subject?(klass) ||
             virtual_enrollments[student.id].any? do |virtual_klass|

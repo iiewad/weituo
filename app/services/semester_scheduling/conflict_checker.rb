@@ -1,6 +1,6 @@
 module SemesterScheduling
   # 学期交替排课的冲突检查：学员冲突沿用 ScheduleConflict 口径；
-  # 新增教师 / 教室班级级检查（同 campuse + 同学期全部阶段 + 双方有默认时段 + 时段重叠 + 可能同天）。
+  # 新增教师 / 教室班级级检查（同 campuse + 同学期同阶段 + 双方有默认时段 + 时段重叠 + 可能同天；一期 / 二期互不冲突）。
   class ConflictChecker
     Conflict = Struct.new(
       :type, :object_name, :klass_id, :klass_name,
@@ -94,7 +94,8 @@ module SemesterScheduling
 
     def self.same_semester_scope?(candidate, other)
       candidate.campuse_id == other.campuse_id &&
-        candidate.semester_id == other.semester_id
+        candidate.semester_id == other.semester_id &&
+        candidate.phase == other.phase
     end
 
     def self.class_conflict?(conflict)

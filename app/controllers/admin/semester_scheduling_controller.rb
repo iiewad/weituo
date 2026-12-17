@@ -61,7 +61,8 @@ class Admin::SemesterSchedulingController < AdminController
 
     result = copy_service.execute(plan)
     track_batch_copy(plan, result)
-    redirect_to admin_semester_scheduling_path, notice: copy_result_notice(result)
+    message = copy_result_notice(result)
+    redirect_to admin_semester_scheduling_path, flash: result.conflict_count.positive? ? { warning: message } : { notice: message }
   rescue ActiveRecord::RecordNotFound
     head :not_found
   rescue SemesterScheduling::CopyService::BlockedError => e
@@ -116,7 +117,7 @@ class Admin::SemesterSchedulingController < AdminController
     head :not_found
   end
 
-  # 安置执行：整批单事务；年级不符 / 冲突学员跳过并保持 pending，班级级失败整批回滚
+  # 安置执行：整批单事务；年级不符学员跳过并保持 pending，时段冲突一并加入并提示，班级级失败整批回滚
   def batch_placement
     plan = build_placement_plan
     if plan.blocking?
@@ -129,7 +130,8 @@ class Admin::SemesterSchedulingController < AdminController
 
     result = placement_service.execute(plan)
     track_batch_placement(result)
-    redirect_to admin_semester_scheduling_path, notice: placement_result_notice(result)
+    message = placement_result_notice(result)
+    redirect_to admin_semester_scheduling_path, flash: result.conflict_count.positive? ? { warning: message } : { notice: message }
   rescue ActiveRecord::RecordNotFound
     head :not_found
   rescue SemesterScheduling::PlacementService::UnauthorizedGenre => e
@@ -499,11 +501,11 @@ class Admin::SemesterSchedulingController < AdminController
     end
 
     def copy_result_notice(result)
-      skipped = result.grade_skipped_count + result.conflict_count + result.failed_count
+      skipped = result.grade_skipped_count + result.failed_count
       parts = [ "批量复制完成：新建 #{result.created_count} 个班", "增量补充 #{result.incremental_count} 个班", "入班 #{result.enrolled_count} 人" ]
       parts << "跳过 #{skipped} 人" if skipped.positive?
       parts << "年级不符 #{result.grade_skipped_count} 人" if result.grade_skipped_count.positive?
-      parts << "时段冲突 #{result.conflict_count} 人" if result.conflict_count.positive?
+      parts << "时段冲突 #{result.conflict_count} 人（已一并加入，请后续手动调整）" if result.conflict_count.positive?
       parts << "同科目提示 #{result.same_subject_names.size} 人" if result.same_subject_names.any?
       parts << "未加入 #{result.failed_count} 人" if result.failed_count.positive?
       parts << "已确认覆盖 #{result.override_conflicts.size} 条教师/教室冲突" if result.override_conflicts.any?
@@ -528,11 +530,11 @@ class Admin::SemesterSchedulingController < AdminController
     end
 
     def placement_result_notice(result)
-      skipped = result.grade_skipped_count + result.conflict_count + result.failed_count
+      skipped = result.grade_skipped_count + result.failed_count
       parts = [ "安置完成：新安置 #{result.placed_count} 人", "目标班 #{result.targets.size} 个" ]
       parts << "跳过 #{skipped} 人" if skipped.positive?
       parts << "年级不符 #{result.grade_skipped_count} 人" if result.grade_skipped_count.positive?
-      parts << "时段冲突 #{result.conflict_count} 人" if result.conflict_count.positive?
+      parts << "时段冲突 #{result.conflict_count} 人（已一并加入，请后续手动调整）" if result.conflict_count.positive?
       parts << "同科目提示 #{result.same_subject_names.size} 人" if result.same_subject_names.any?
       parts << "未加入 #{result.failed_count} 人" if result.failed_count.positive?
       parts << "已确认覆盖 #{result.override_conflicts.size} 条教师/教室冲突" if result.override_conflicts.any?
@@ -540,7 +542,7 @@ class Admin::SemesterSchedulingController < AdminController
     end
 
     def track_batch_copy(plan, result)
-      skipped_count = result.grade_skipped_count + result.conflict_count + result.failed_count
+      skipped_count = result.grade_skipped_count + result.failed_count
       ahoy.track "批量复制班级",
         source_klass_ids: result.source_klasses.map(&:id),
         target_klass_ids: result.target_klass_ids,
@@ -586,7 +588,7 @@ class Admin::SemesterSchedulingController < AdminController
     end
 
     def track_batch_placement(result)
-      skipped_count = result.grade_skipped_count + result.conflict_count + result.failed_count
+      skipped_count = result.grade_skipped_count + result.failed_count
       ahoy.track "安置预留学员",
         source_klass_ids: result.source_klass_ids,
         targets: result.targets,

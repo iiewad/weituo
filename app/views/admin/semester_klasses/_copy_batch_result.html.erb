@@ -5,13 +5,15 @@
     <span class="badge badge-soft badge-info">增量补充 <%= result.incremental_count %></span>
     <span class="badge badge-ghost">入班合计 <%= result.enrolled_count %>（新增 <%= result.new_enrolled_count %> / 补入 <%= result.incremental_added_count %>）</span>
     <span class="badge badge-ghost">年级不符跳过 <%= result.grade_skipped_count %></span>
-    <span class="badge badge-ghost">时段冲突跳过 <%= result.conflict_count %></span>
+    <% if result.conflict_count.positive? %>
+      <span class="badge badge-soft badge-warning">时段冲突 <%= result.conflict_count %> 人（已一并加入）</span>
+    <% end %>
     <% if result.failed_count.positive? %>
       <span class="badge badge-soft badge-error">未加入 <%= result.failed_count %></span>
     <% end %>
   </div>
   <% if result.conflict_labels.any? %>
-    <p class="text-error">时段冲突跳过：<%= result.conflict_labels.join("；") %></p>
+    <p class="text-warning">时段冲突已一并加入，请后续手动调整：<%= result.conflict_labels.join("；") %></p>
   <% end %>
   <% if result.same_subject_names.any? %>
     <p class="text-warning">同科目已在其他班（仍已加入）：<%= result.same_subject_names.join("、") %></p>

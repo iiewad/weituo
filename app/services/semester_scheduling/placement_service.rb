@@ -90,8 +90,8 @@ module SemesterScheduling
       end
 
       # 学员年级与班级年级一致才可进班：未升级跳过并保持待分班；同学期已在同科目其他班仍加入并提醒；
-      # 与同学期其他班时段冲突的不加入保持待分班。
-      # 返回 [已加入, 年级不符跳过, 同科目重复加入, 时段冲突未加入, 未能加入]
+      # 与同学期其他班时段冲突的也一并加入，返回冲突名单供黄色警告提示，请后续手动调整。
+      # 返回 [已加入, 年级不符跳过, 同科目重复加入, 时段冲突已加入, 未能加入]
       def enroll(klass, reservations)
         enrolled = 0
         grade_skipped = 0
@@ -106,11 +106,6 @@ module SemesterScheduling
 
           student = reservation.student
           conflict_names = ScheduleConflict.conflicting_klass_names(student, klass)
-          if conflict_names.any?
-            conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）"
-            next
-          end
-
           conflict = student.enrolled_in_same_subject?(klass)
           unless student.join_klass(klass, course_seq: 1)
             failed += 1
@@ -118,6 +113,7 @@ module SemesterScheduling
           end
 
           subject_conflicts << student.identity_label if conflict
+          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
           reservation.update!(semester_klass_id: klass.id, teacher: klass.teacher)
           enrolled += 1
         end
@@ -277,7 +273,7 @@ module SemesterScheduling
       plan
     end
 
-    # 整批一个事务：学员年级不符 / 冲突跳过并保持 pending 不回滚；班级级校验 / 异常整批回滚
+    # 整批一个事务：学员年级不符跳过并保持 pending 不回滚；时段冲突一并加入并记录 warning；班级级校验 / 异常整批回滚
     def execute(plan)
       raise BlockedError, plan.blocking_reasons.join("；") if plan.blocking?
 
@@ -495,14 +491,6 @@ module SemesterScheduling
             next
           end
 
-          conflict_names = ScheduleConflict.conflicting_klass_names(student, klass) +
-            virtual_conflict_names(student.id, klass, virtual_enrollments)
-          if conflict_names.any?
-            label = "#{student.identity_label}（#{conflict_names.join("、")}）"
-            conflict_labels << label
-            skipped << { reservation: reservation, reason: "时段冲突：#{conflict_names.join("、")}" }
-            next
-          end
           unless has_first_course
             failed += 1
             skipped << { reservation: reservation, reason: "班级缺少第 1 课次，未能加入" }
@@ -513,6 +501,10 @@ module SemesterScheduling
             skipped << { reservation: reservation, reason: "学员不属于当前校区，未能加入" }
             next
           end
+
+          conflict_names = ScheduleConflict.conflicting_klass_names(student, klass) +
+            virtual_conflict_names(student.id, klass, virtual_enrollments)
+          conflict_labels << "#{student.identity_label}（#{conflict_names.join("、")}）" if conflict_names.any?
 
           if record_same_subject
             same_subject = student.enrolled_in_same_subject?(klass) ||

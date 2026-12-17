@@ -397,7 +397,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     refute KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: mismatch.student_id)
   end
 
-  test "conflicting students stay pending, while same-subject students are enrolled with a warning" do
+  test "conflicting and same-subject students are enrolled with warnings" do
     skipped_klass = semester_klasses(:sk_math_n1)
     skipped_klass.update_columns(time_slot_id: time_slots(:one).id, day_type: "saturday")
     copied = create_klass(
@@ -418,25 +418,26 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     group = plan.groups.first
     assert_equal :copied, group[:target_type]
     assert_equal copied.id, group[:copied_klass].id
-    assert_equal 1, group[:preview_enrolled]
+    assert_equal 2, group[:preview_enrolled]
     assert_equal 1, group[:preview_conflicts].size
     assert_includes group[:preview_conflicts].first, conflict_student.identity_label
     assert_includes group[:preview_conflicts].first, skipped_klass.name
-    assert_equal [ same_subject_student.identity_label ], group[:preview_same_subject]
-    assert_includes group[:preview_skipped].first[:reason], "时段冲突"
+    assert_equal [ conflict_student.identity_label, same_subject_student.identity_label ], group[:preview_same_subject]
+    assert_empty group[:preview_skipped]
 
     result = @service.execute(plan)
-    assert_equal 1, result.placed_count
+    assert_equal 2, result.placed_count
     assert_equal 0, result.grade_skipped_count
     assert_equal 1, result.conflict_count
     assert_includes result.conflict_labels.first, conflict_student.identity_label
-    assert_equal [ same_subject_student.identity_label ], result.same_subject_names
-    assert_equal 1, result.same_subject_count
-    assert_nil conflict_reservation.reload.semester_klass_id
+    assert_equal [ conflict_student.identity_label, same_subject_student.identity_label ], result.same_subject_names
+    assert_equal 2, result.same_subject_count
+    assert_equal copied.id, conflict_reservation.reload.semester_klass_id
+    assert_equal copied.teacher_id, conflict_reservation.teacher_id
     assert_equal copied.id, ok_reservation.reload.semester_klass_id
     assert_equal copied.teacher_id, ok_reservation.teacher_id
     assert KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: same_subject_student.id)
-    refute KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: conflict_student.id)
+    assert KlassStudent.active.exists?(semester_klass_id: copied.id, student_id: conflict_student.id)
     assert_equal 0, Attendance.where(course_id: copied.courses.select(:id)).count
   end
 
@@ -448,7 +449,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     source_klass = create_klass(seq: 70, genre: "JY", times: 2)
     reservation = create_reservation(students(:student_7_1), source_klass: source_klass)
     fields = new_fields(
-      phase: "2", classroom_id: classrooms(:one).id.to_s,
+      phase: "1", classroom_id: classrooms(:one).id.to_s,
       time_slot_id: time_slots(:one).id.to_s, day_type: "saturday"
     )
 
@@ -460,7 +461,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     assert_equal %w[classroom teacher], plan.class_conflicts.map(&:type).sort
     assert plan.class_conflicts.all? { |conflict| conflict.klass_id == existing.id }
     assert plan.class_conflicts.all? { |conflict| conflict.candidate_klass_id == -1 }
-    assert plan.class_conflicts.all? { |conflict| conflict.candidate_phase == 2 }
+    assert plan.class_conflicts.all? { |conflict| conflict.candidate_phase == 1 }
     assert_includes plan.blocking_reasons.join, "已知晓，仍然保存"
     assert_no_difference "SemesterKlass.count" do
       assert_raises SemesterScheduling::PlacementService::BlockedError do
@@ -486,7 +487,7 @@ class SemesterScheduling::PlacementServiceTest < ActiveSupport::TestCase
     assert_equal classrooms(:one).id, created.classroom_id
     assert_equal time_slots(:one).id, created.time_slot_id
     assert_equal "saturday", created.day_type
-    assert_equal 2, created.phase
+    assert_equal 1, created.phase
     assert_equal created.id, reservation.reload.semester_klass_id
   end
 

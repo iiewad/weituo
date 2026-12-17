@@ -340,12 +340,12 @@ class Admin::ReservationsController < AdminController
       ahoy.track "预留生成班级", klass_count: klasses.size, enrolled_count: enrolled_total,
         semester_id: klasses.first.semester_id, channel: analytics_channel
 
-      notice = "已生成 #{klasses.size} 个班级，加入 #{enrolled_total} 名预留学员"
-      notice += "（另有 #{grade_skipped_total} 名未升级，已跳过，升级后可再次生成）" if grade_skipped_total.positive?
-      notice += "（另有 #{conflict_labels.size} 人因时段冲突未加入：#{conflict_labels.join("、")}）" if conflict_labels.any?
-      notice += "（另有 #{same_subject_names.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if same_subject_names.any?
-      notice += "（另有 #{failed_total} 名未能加入，请检查班级课次）" if failed_total.positive?
-      redirect_to back, notice: notice
+      message = "已生成 #{klasses.size} 个班级，加入 #{enrolled_total} 名预留学员"
+      message += "（另有 #{grade_skipped_total} 名未升级，已跳过，升级后可再次生成）" if grade_skipped_total.positive?
+      message += "（另有 #{conflict_labels.size} 人因时段冲突已一并加入，请后续手动调整：#{conflict_labels.join("、")}）" if conflict_labels.any?
+      message += "（另有 #{same_subject_names.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if same_subject_names.any?
+      message += "（另有 #{failed_total} 名未能加入，请检查班级课次）" if failed_total.positive?
+      redirect_to back, flash: conflict_labels.any? ? { warning: message } : { notice: message }
     rescue ActiveRecord::RecordInvalid => e
       redirect_to back, alert: "生成班级失败：#{e.record.errors.full_messages.join("；")}"
     end
@@ -378,12 +378,12 @@ class Admin::ReservationsController < AdminController
 
       ahoy.track "预留加入班级", enrolled_count: enrolled, klass_id: klass.id, channel: analytics_channel
 
-      notice = "已将 #{enrolled} 名学员加入班级 #{klass.name}"
-      notice += "（另有 #{grade_skipped} 名年级与班级不符，已跳过）" if grade_skipped.positive?
-      notice += "（另有 #{conflict_labels.size} 人因时段冲突未加入：#{conflict_labels.join("、")}）" if conflict_labels.any?
-      notice += "（另有 #{subject_conflicts.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if subject_conflicts.any?
-      notice += "（另有 #{failed} 名未能加入，请检查班级课次）" if failed.positive?
-      redirect_to back, notice: notice
+      message = "已将 #{enrolled} 名学员加入班级 #{klass.name}"
+      message += "（另有 #{grade_skipped} 名年级与班级不符，已跳过）" if grade_skipped.positive?
+      message += "（另有 #{conflict_labels.size} 人因时段冲突已一并加入，请后续手动调整：#{conflict_labels.join("、")}）" if conflict_labels.any?
+      message += "（另有 #{subject_conflicts.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if subject_conflicts.any?
+      message += "（另有 #{failed} 名未能加入，请检查班级课次）" if failed.positive?
+      redirect_to back, flash: conflict_labels.any? ? { warning: message } : { notice: message }
     rescue ActiveRecord::RecordInvalid => e
       redirect_to back, alert: "加入班级失败：#{e.record.errors.full_messages.join("；")}"
     end
@@ -403,8 +403,8 @@ class Admin::ReservationsController < AdminController
 
     # 学员年级与班级年级一致才可进班：只加入已升级到目标年级的预留学员，
     # 未升级的跳过（预留保持待分班，升级后可再次生成 / 进班）；同学期已在同科目其他班的仍加入，只做提醒；
-    # 与同学期其他班时段冲突的不加入，预留保持待分班。
-    # 返回 [已加入, 年级不符跳过, 同科目重复加入数, 时段冲突未加入, 未能加入数]
+    # 与同学期其他班时段冲突的也一并加入，返回冲突名单供黄色警告提示，请后续手动调整。
+    # 返回 [已加入, 年级不符跳过, 同科目重复加入数, 时段冲突已加入, 未能加入数]
     def enroll(klass, reservations)
       SemesterScheduling::PlacementService.enroll(klass, reservations)
     end

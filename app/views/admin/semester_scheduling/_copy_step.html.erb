@@ -102,7 +102,7 @@
       <div class="wt-surface p-4">
         <h3 class="text-sm font-semibold">学员范围</h3>
         <p class="mt-1 text-xs text-base-content/50">
-          名单严格来自「本来源班在目标学期（下一学期）的预留记录」；冲突、年级不符的学员跳过并列出，不回滚整批。
+          名单严格来自「本来源班在目标学期（下一学期）的预留记录」；年级不符的学员跳过并列出，时段冲突的学员一并加入并标黄提示，请后续手动调整；均不回滚整批。
         </p>
         <div class="mt-3 flex flex-wrap items-center gap-4 text-sm">
           <label class="flex cursor-pointer items-center gap-2">
@@ -228,7 +228,7 @@
 
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-base-content/50">
-          点击预览后不会立即写入；预览会列出新建 / 增量班级、跳过与冲突学员、序号冲突建议，确认后才执行。
+          点击预览后不会立即写入；预览会列出新建 / 增量班级、跳过学员、时段冲突提醒与序号冲突建议，确认后才执行。
         </p>
         <%= submit_tag "预览批量复制", class: "btn btn-sm btn-primary", name: nil %>
       </div>

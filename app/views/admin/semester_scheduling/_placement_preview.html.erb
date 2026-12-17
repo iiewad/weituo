@@ -81,7 +81,7 @@
             <span class="badge badge-soft badge-warning badge-xs">年级不符跳过 <%= group[:preview_grade_skipped] %> 人</span>
           <% end %>
           <% if group[:preview_conflicts].any? %>
-            <span class="badge badge-soft badge-error badge-xs">时段冲突 <%= group[:preview_conflicts].size %> 人</span>
+            <span class="badge badge-soft badge-warning badge-xs">时段冲突 <%= group[:preview_conflicts].size %> 人（已加入）</span>
           <% end %>
           <% if group[:preview_failed].to_i.positive? %>
             <span class="badge badge-soft badge-error badge-xs">未能加入 <%= group[:preview_failed] %> 人</span>
@@ -111,6 +111,17 @@
             </li>
           <% end %>
         </ul>
+      <% end %>
+
+      <% if group[:preview_conflicts].any? %>
+        <div class="mt-2 rounded-box border border-warning/40 bg-warning/5 p-2 text-xs">
+          <p class="font-medium text-warning">时段冲突（已一并加入，请后续手动调整）：</p>
+          <ul class="mt-1 space-y-1">
+            <% group[:preview_conflicts].each do |label| %>
+              <li><%= label %></li>
+            <% end %>
+          </ul>
+        </div>
       <% end %>
 
       <% if group[:preview_same_subject].any? %>

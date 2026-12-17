@@ -2753,7 +2753,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='semester_klass[time_slot_id]'] option", text: "08:00-09:30"
   end
 
-  test "create skips a student whose time slot conflicts with an enrolled class" do
+  test "create enrolls a student whose time slot conflicts with an enrolled class and warns" do
     enrolled = semester_klasses(:sk_math_2)
     enrolled.update!(time_slot: time_slots(:one))
     student = students(:student_7_1)
@@ -2771,11 +2771,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     created = SemesterKlass.order(:id).last
     assert_redirected_to admin_semester_klass_path(created)
-    assert_not created.klass_students.exists?(student_id: student.id)
-    assert_match "1 人因时段冲突未加入：#{student.identity_label}（#{enrolled.name}）", flash[:notice]
+    assert created.klass_students.exists?(student_id: student.id)
+    assert_match "1 人因时段冲突已一并加入，请后续手动调整：#{student.identity_label}（#{enrolled.name}）", flash[:warning]
+    assert_nil flash[:notice]
   end
 
-  test "update skips a selected student who conflicts with another class" do
+  test "update enrolls a selected student who conflicts with another class and warns" do
     sk = semester_klasses(:sk_math_2)
     blocking = semester_klasses(:sk_math_3)
     blocking.update!(time_slot: time_slots(:one))
@@ -2790,11 +2791,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       }
     }
 
-    assert_not sk.klass_students.exists?(student_id: student.id)
-    assert_match "1 人因时段冲突未加入：#{student.identity_label}（#{blocking.name}）", flash[:notice]
+    assert sk.klass_students.exists?(student_id: student.id)
+    assert_match "1 人因时段冲突已一并加入，请后续手动调整：#{student.identity_label}（#{blocking.name}）", flash[:warning]
+    assert_nil flash[:notice]
   end
 
-  test "copy_create skips a reserved student who conflicts with an existing next semester class" do
+  test "copy_create enrolls a reserved student who conflicts with an existing next semester class and warns" do
     source = semester_klasses(:sk_math_2)
     next_semester = semesters(:semester_next)
     student = students(:student_7_1)
@@ -2825,12 +2827,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     copy = SemesterKlass.order(:id).last
     assert_equal source, copy.source_semester_klass
-    assert_not copy.klass_students.exists?(student_id: student.id)
-    assert_nil reservation.reload.semester_klass_id
-    assert_match "1 人因时段冲突未加入：#{student.identity_label}（#{blocking.name}）", flash[:notice]
+    assert copy.klass_students.exists?(student_id: student.id)
+    assert_equal copy.id, reservation.reload.semester_klass_id
+    assert_match "1 人因时段冲突已一并加入，请后续手动调整：#{student.identity_label}（#{blocking.name}）", flash[:warning]
+    assert_nil flash[:notice]
   end
 
-  test "supplemental copy skips a newcomer who conflicts with an existing next semester class" do
+  test "supplemental copy enrolls a newcomer who conflicts with an existing next semester class and warns" do
     source = semester_klasses(:sk_math_2)
     next_semester = semesters(:semester_next)
     existing = students(:student_7_1)
@@ -2868,10 +2871,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klass_path(copied)
-    assert_not copied.klass_students.exists?(student_id: newcomer.id)
-    assert_nil reservations.last.reload.semester_klass_id
-    assert_match "已补充 0 名新预留学员", flash[:notice]
-    assert_match "1 人因时段冲突未加入：#{newcomer.identity_label}（#{blocking.name}）", flash[:notice]
+    assert copied.klass_students.exists?(student_id: newcomer.id)
+    assert_equal copied.id, reservations.last.reload.semester_klass_id
+    assert_match "已补充 1 名新预留学员", flash[:warning]
+    assert_match "1 人因时段冲突已一并加入，请后续手动调整：#{newcomer.identity_label}（#{blocking.name}）", flash[:warning]
+    assert_nil flash[:notice]
   end
 
   private

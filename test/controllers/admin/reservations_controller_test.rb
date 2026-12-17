@@ -917,7 +917,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_match "#{semesters(:semester_current).name}续#{semesters(:semester_next).name}", response.body
   end
 
-  test "batch_enroll skips a conflicting student when joining an existing class" do
+  test "batch_enroll enrolls a conflicting student when joining an existing class and warns" do
     @student.update!(grade: grades(:grade_8))
     reservation = reserve(@student, genre: "JY")
     target = SemesterKlass.create!(
@@ -935,10 +935,11 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     post batch_enroll_admin_reservations_path, params: { mode: "join", reservation_ids: [ reservation.id ], klass_id: target.id }
 
     assert_redirected_to admin_reservations_path
-    assert_match "已将 0 名学员加入班级", flash[:notice]
-    assert_match "1 人因时段冲突未加入：#{@student.identity_label}（#{blocking.name}）", flash[:notice]
-    assert Reservation.pending.exists?(id: reservation.id)
-    assert_not target.klass_students.exists?(student_id: @student.id)
+    assert_match "已将 1 名学员加入班级", flash[:warning]
+    assert_match "1 人因时段冲突已一并加入，请后续手动调整：#{@student.identity_label}（#{blocking.name}）", flash[:warning]
+    assert_nil flash[:notice]
+    assert_equal target.id, reservation.reload.semester_klass_id
+    assert target.klass_students.exists?(student_id: @student.id)
   end
 
   private

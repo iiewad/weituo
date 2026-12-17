@@ -263,6 +263,10 @@ body {
   background: rgba(250, 81, 81, 0.94);
 }
 
+.m-flash__item--warning {
+  background: rgba(217, 119, 6, 0.95);
+}
+
 /* 学员列表 */
 .m-student-row {
   display: flex;

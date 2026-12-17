@@ -41,7 +41,7 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     )
   end
 
-  test "preview creates no writes and execute copies fields, rosters, skips conflicts, backfills reservations and seq skips 4" do
+  test "preview creates no writes and execute copies fields, rosters, enrolls conflicts, backfills reservations and seq skips 4" do
     source = create_klass(
       semester: @source_semester, seq: 10, genre: "JY", times: 3,
       classroom: classrooms(:one), time_slot: time_slots(:one), day_type: "saturday"
@@ -80,7 +80,7 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     assert_equal :create, item[:action]
     assert_equal 5, item[:seq], "auto seq skips 4 after existing 1..3"
     refute item[:manual_seq]
-    assert_equal 2, item[:preview_enrolled]
+    assert_equal 3, item[:preview_enrolled]
     assert_equal 1, item[:preview_grade_skipped]
     assert_equal 1, item[:preview_conflicts].size
     assert_match s3.name, item[:preview_conflicts].first
@@ -99,7 +99,7 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     result = @service.execute(plan)
     assert_equal 1, result.created_count
     assert_equal 0, result.incremental_count
-    assert_equal 2, result.enrolled_count
+    assert_equal 3, result.enrolled_count
     assert_equal 1, result.grade_skipped_count
     assert_equal 1, result.conflict_count
     assert_equal 0, result.failed_count
@@ -126,17 +126,16 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     assert_equal 0, Attendance.where(klass_student_id: copied.klass_students.select(:id)).count
 
     enrolled_ids = copied.klass_students.active.where(status: "in").pluck(:student_id).sort
-    assert_equal [ s1.id, s2.id ].sort, enrolled_ids
-    refute_includes enrolled_ids, s3.id
+    assert_equal [ s1.id, s2.id, s3.id ].sort, enrolled_ids
     refute_includes enrolled_ids, s4.id
     refute_includes enrolled_ids, r_other.student_id
 
-    [ r1, r2 ].each do |reservation|
+    [ r1, r2, r3 ].each do |reservation|
       reservation.reload
       assert_equal copied.id, reservation.semester_klass_id
       assert_equal copied.teacher_id, reservation.teacher_id
     end
-    [ r3, r8, r_other ].each do |reservation|
+    [ r8, r_other ].each do |reservation|
       reservation.reload
       assert_nil reservation.semester_klass_id
     end
@@ -354,7 +353,7 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
       classroom: classrooms(:one), time_slot: time_slots(:one), day_type: "saturday"
     )
     existing = create_klass(
-      semester: @target_semester, seq: 8, genre: "JY", phase: 2,
+      semester: @target_semester, seq: 8, genre: "JY", phase: 1,
       teacher: @math_teacher, classroom: classrooms(:one),
       time_slot: overlapping_slot, day_type: "saturday", times: 1
     )
