@@ -2,6 +2,8 @@ class Admin::StudentsController < AdminController
   include StudentScope
 
   before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
+  before_action -> { require_capability!(:delete_students, message: "无权限删除学员") }, only: %i[destroy delete_batch]
+  before_action -> { require_capability!(:delete_students, message: "无权限恢复学员") }, only: :restore
 
   PER_PAGE = 30
   ABSENCE_STATUSES = %w[absent personal_leave sick_leave].freeze

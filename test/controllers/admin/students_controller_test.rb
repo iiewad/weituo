@@ -992,7 +992,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "delete_batch only touches students in the authorized grades" do
-    sign_in_as create_grade_director
+    sign_in_as create_manager
     outside = students(:student_8_1)
 
     delete delete_batch_admin_students_path, params: { ids: [ outside.id ] }
@@ -1000,6 +1000,62 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_students_path
     assert_not outside.reload.deleted?
     assert_match "请选择要删除的学员", flash[:alert]
+  end
+
+  test "grade director cannot delete a student" do
+    sign_in_as create_grade_director
+    student = students(:student_7_1)
+
+    delete admin_student_path(student)
+
+    assert_redirected_to root_path
+    assert_match "无权限删除学员", flash[:alert]
+    assert_not student.reload.deleted?
+  end
+
+  test "grade director cannot batch delete students" do
+    sign_in_as create_grade_director
+    student = students(:student_7_1)
+
+    delete delete_batch_admin_students_path, params: { ids: [ student.id ] }
+
+    assert_redirected_to root_path
+    assert_match "无权限删除学员", flash[:alert]
+    assert_not student.reload.deleted?
+  end
+
+  test "grade director cannot restore a deleted student" do
+    student = students(:student_7_1)
+    student.soft_delete!
+    sign_in_as create_grade_director
+
+    patch restore_admin_student_path(student)
+
+    assert_redirected_to root_path
+    assert_match "无权限恢复学员", flash[:alert]
+    assert student.reload.deleted?
+  end
+
+  test "grade director index hides delete, restore and batch delete controls" do
+    deleted = students(:student_7_2)
+    deleted.soft_delete!
+    sign_in_as create_grade_director
+    active = students(:student_7_1)
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "button[data-student-batch-target='deleteButton']", count: 0
+    assert_select "input[data-student-batch-target='selectAll']", count: 0
+    assert_select "input[data-student-batch-target='rowCheckbox']", count: 0
+    assert_select "[data-controller='student-batch']", count: 0
+    assert_select "form[action='#{admin_student_path(active)}'] button", count: 0
+
+    get admin_students_path(filter: "deleted")
+
+    assert_response :success
+    assert_select "tr#student-row-#{deleted.id}"
+    assert_select "form[action='#{restore_admin_student_path(deleted)}'] button", count: 0
   end
 
   test "options excludes deleted students" do

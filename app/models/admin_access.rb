@@ -7,7 +7,7 @@ class AdminAccess
       manage_exams view_exam_scores edit_exam_scores
       view_reports export_reports manage_reserve_setting view_reservations
       generate_reservation_classes manage_klasses create_klass copy_klass
-      manage_students import_students search_all_students
+      manage_students delete_students import_students search_all_students
       view_student_exclusions request_student_exclusion review_student_exclusion
       view_communication_ledger
     ].freeze,
@@ -15,7 +15,7 @@ class AdminAccess
       manage_semesters manage_grade_subjects manage_day_schools manage_classrooms manage_time_slots manage_users
       manage_teachers manage_referrals view_exam_scores view_reports export_reports
       manage_reserve_setting view_reservations generate_reservation_classes
-      manage_klasses create_klass copy_klass manage_students
+      manage_klasses create_klass copy_klass manage_students delete_students
       import_students
       view_student_exclusions request_student_exclusion review_student_exclusion
       view_communication_ledger
@@ -53,6 +53,7 @@ class AdminAccess
     create_klass: "开班",
     copy_klass: "复制班级",
     manage_students: "学员管理",
+    delete_students: "删除学员",
     import_students: "批量导入",
     search_all_students: "全校区搜索学员",
     view_student_exclusions: "排除名单",

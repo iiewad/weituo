@@ -24,6 +24,7 @@
   持有 `can?` 能力与共享 scope（`visible_klasses`、`editable_students`、`visible_reservations`、`report_scope`）；
   旧的 `allowed_grade_ids` / `grade_director?` / `allowed_genre_codes` / `visible_klasses` 助手是 delegates。
 - 能力中文名与模块分组：`AdminAccess::CAPABILITY_LABELS` / `AdminAccess.module_labels_for`。
+- 删除 / 恢复学员归 `delete_students` 能力，仅 `admin` / `manager` 具备；`grade_director` 可在授权年级内查看、新增、编辑与导入学员，但没有删除 / 恢复入口，直接请求 `destroy` / `restore` / `delete_batch` 会被 `require_capability!` 拒绝。
 - 非 admin 的老带新检索限制在授权年级；非超管的预留生班也限制在授权年级（年级主任另受 genre 限制）；
   manager 仍管理校区全部教师（年级主任不能）。
 

@@ -23,6 +23,7 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert access.can?(:manage_teachers)
     assert access.can?(:export_reports)
     assert access.can?(:search_all_students)
+    assert access.can?(:delete_students)
   end
 
   test "manager can manage school affairs but not system settings" do
@@ -39,6 +40,7 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_not access.can?(:manage_system_settings)
     assert_not access.can?(:manage_school)
     assert_not access.can?(:search_all_students)
+    assert access.can?(:delete_students)
   end
 
   test "grade director is limited to authorized grades and genre" do
@@ -52,6 +54,7 @@ class AdminAccessTest < ActiveSupport::TestCase
     assert_equal [ grades(:grade_7).id ], access.allowed_grade_ids
     assert_equal [ "TG" ], access.allowed_genre_codes
     assert access.can?(:manage_students)
+    assert_not access.can?(:delete_students)
     assert access.can?(:edit_exam_scores)
     assert_not access.can?(:view_reports)
     assert_not access.can?(:manage_teachers)
