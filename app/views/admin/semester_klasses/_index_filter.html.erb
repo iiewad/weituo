@@ -102,11 +102,20 @@
     </div>
   </fieldset>
 
-  <div class="flex items-center justify-between gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-4">
-    <span class="text-xs text-base-content/40">勾选即筛选；「×」清除对应条件。</span>
-    <% if @filter_active %>
-      <%# 只清空筛选条件，保留当前查看的学期 %>
-      <%= link_to "重置", admin_semester_klasses_path(q: { semester_id_eq: @semester&.id }), class: "btn btn-sm btn-ghost" %>
-    <% end %>
+  <div class="flex flex-wrap items-center justify-between gap-3 border-t border-base-200 pt-3 sm:col-span-2 xl:col-span-4">
+    <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content/60">
+      <%# 同名隐藏空值：取消勾选也能显式提交「关」，避免回到按角色默认值 %>
+      <%= hidden_field_tag :mine, "" %>
+      <%= check_box_tag :mine, "1", @mine, class: "checkbox checkbox-sm checkbox-primary",
+            data: { action: "change->filter-form#submit" } %>
+      只看归属于我的班级
+    </label>
+    <div class="flex items-center gap-3">
+      <span class="text-xs text-base-content/40">勾选即筛选；「×」清除对应条件。</span>
+      <% if @filter_active %>
+        <%# 只清空筛选条件，保留当前查看的学期；归属勾选回到按角色的默认值 %>
+        <%= link_to "重置", admin_semester_klasses_path(q: { semester_id_eq: @semester&.id }), class: "btn btn-sm btn-ghost" %>
+      <% end %>
+    </div>
   </div>
 <% end %>

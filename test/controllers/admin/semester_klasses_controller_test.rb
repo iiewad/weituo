@@ -2451,11 +2451,44 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     peer.update!(grade_director: create_grade_director(genres: [ "JY" ]))
     sign_in_as director
 
-    get admin_semester_klasses_path
+    # 取消「只看归属于我的班级」后，同年级共享可见
+    get admin_semester_klasses_path(mine: "")
 
     assert_response :success
     assert_select "a[href='#{admin_semester_klass_path(own)}']", minimum: 1
     assert_select "a[href='#{admin_semester_klass_path(peer)}']", minimum: 1
+  end
+
+  test "class list defaults to owned classes for grade directors" do
+    director = create_grade_director
+    own = semester_klasses(:sk_math_2)
+    own.update!(grade_director: director)
+    peer = semester_klasses(:sk_math_3)
+    peer.update!(grade_director: create_grade_director(genres: [ "JY" ]))
+    sign_in_as director
+
+    get admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "input[type='checkbox'][name='mine'][checked]"
+    assert_select "a[href='#{admin_semester_klass_path(own)}']", minimum: 1
+    assert_select "a[href='#{admin_semester_klass_path(peer)}']", count: 0
+  end
+
+  test "admins see the whole list by default and can filter to owned classes" do
+    mine = semester_klasses(:sk_math_2)
+    mine.update!(grade_director: users(:one))
+
+    get admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "input[type='checkbox'][name='mine'][checked]", count: 0
+    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']", minimum: 1
+
+    get admin_semester_klasses_path(mine: "1")
+
+    assert_select "a[href='#{admin_semester_klass_path(mine)}']", minimum: 1
+    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_3))}']", count: 0
   end
 
   test "grade director sees the category summary cards scoped to authorized classes" do
@@ -2470,7 +2503,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     KlassStudent.create!(semester_klass: grade_8_klass, student: students(:student_8_1), status: "in")
     sign_in_as director
 
-    get admin_semester_klasses_path
+    # 汇总卡口径是授权年级共享可见，显式取消归属勾选
+    get admin_semester_klasses_path(mine: "")
 
     assert_response :success
     # 全校规模统计卡仍不显示，业务汇总卡按可见班级展示，且年级主任只看到比率、不显示人数

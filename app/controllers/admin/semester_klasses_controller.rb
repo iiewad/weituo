@@ -48,11 +48,14 @@ class Admin::SemesterKlassesController < AdminController
   def index
     @semesters = Current.campuse.semesters.order(:seq)
     @semester = selected_semester
+    # 只看归属于我：按班级归属（grade_director_id）过滤；超级管理员 / 管理员默认不勾选，年级主任默认勾选
+    @mine = params.key?(:mine) ? params[:mine].present? : grade_director?
     @q = SemesterKlass.ransack(klass_search_params)
     @sks = visible_klasses(@q.result).where(
       campuse_id: Current.campuse.id,
       semester_id: @semester&.id,
     ).includes(:grade, :subject, :teacher, :grade_director, :semester, :courses).distinct.to_a
+    @sks = @sks.select { |sk| sk.grade_director_id == Current.user.id } if @mine
     # 批量编辑只对负责人开放：年级主任的表格只列自己名下班级（管理员 / 经理不受限）
     @sks = @sks.select { |sk| access.owns_klass?(sk) } if batch_edit_mode?
     @sks.sort_by! { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
