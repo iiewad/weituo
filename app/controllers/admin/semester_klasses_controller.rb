@@ -364,8 +364,20 @@ class Admin::SemesterKlassesController < AdminController
     # 教师可不指定，留到预留表生成分班时再选
     teacher = @sk.campuse.teachers.active.find_by(id: params[:new_teacher_id], subject_id: @sk.subject_id) if params[:new_teacher_id].present?
     genre = params[:new_genre].presence
-    if grade.blank? || !reserve_grade_ids.include?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre) ||
-       !klass_genre_allowed?(genre)
+    reserve_checks = {
+      grade_found: grade.present?,
+      grade_in_reserve_ids: grade.present? && reserve_grade_ids.include?(grade&.id),
+      genre_valid: SemesterKlass::GENRE_MAP.value?(genre),
+      genre_allowed: klass_genre_allowed?(genre)
+    }
+    unless reserve_checks.values.all?
+      Rails.logger.warn format(
+        "[reserve_check] failed klass_id=%d sk_grade_id=%d reserve_grade_ids=%s user_id=%d user_role=%s " \
+        "campuse_id=%d allowed_genre_codes=%s new_grade_id=%s new_genre=%s checks=%s",
+        @sk.id, @sk.grade_id, reserve_grade_ids.inspect, Current.user.id, access.role.inspect,
+        Current.campuse.id, allowed_genre_codes.inspect, params[:new_grade_id].inspect, genre.inspect,
+        reserve_checks.reject { |_, ok| ok }.keys.inspect
+      )
       redirect_to admin_semester_klass_path(@sk), alert: "请选择目标年级和班型"
       return
     end
