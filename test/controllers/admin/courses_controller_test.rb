@@ -299,11 +299,13 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, sk.courses.where.not(start_date: nil).count
   end
 
-  test "start_through with use_calendar follows the daily calendar" do
+  test "start_through with use_calendar follows the daily calendar phase dates" do
     semester = semesters(:semester_previous)
     semester.update!(calendar_type: "daily")
-    semester.semester_calendar_entries.create!(seq: 1, day_type: "all", date: Date.new(2027, 1, 20))
-    semester.semester_calendar_entries.create!(seq: 2, day_type: "all", date: Date.new(2027, 1, 21))
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
+    semester.semester_calendar_entries.create!(seq: 2, day_type: "phase1", date: Date.new(2027, 1, 21))
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "phase2", date: Date.new(2027, 2, 20))
+    semester.semester_calendar_entries.create!(seq: 2, day_type: "phase2", date: Date.new(2027, 2, 21))
     sk = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester:, grade: grades(:grade_7), subject: subjects(:math),
       teacher: teachers(:math_teacher_1), genre: "TG", seq: 9, times: 2
@@ -314,6 +316,16 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_semester_klass_path(sk)
     assert_equal [ Date.new(2027, 1, 20), Date.new(2027, 1, 21) ],
       sk.courses.order(:seq).pluck(:start_date)
+
+    phase2_sk = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester:, grade: grades(:grade_7), subject: subjects(:math),
+      teacher: teachers(:math_teacher_1), genre: "TG", seq: 10, times: 2, phase: 2
+    )
+
+    put start_through_admin_semester_klass_courses_path(phase2_sk), params: { through_seq: 2, use_calendar: "1" }
+
+    assert_equal [ Date.new(2027, 2, 20), Date.new(2027, 2, 21) ],
+      phase2_sk.courses.order(:seq).pluck(:start_date)
   end
 
   test "sync_calendar aligns started courses with the calendar" do

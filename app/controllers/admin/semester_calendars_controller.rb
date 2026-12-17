@@ -10,6 +10,7 @@ class Admin::SemesterCalendarsController < AdminController
     entries = @semester.semester_calendar_entries.order(:seq, :day_type).to_a
     @entries_by_seq = entries.group_by(&:seq).transform_values { |rows| rows.index_by(&:day_type) }
     @day_type_counts = @semester.semester_klasses.group(:day_type).count
+    @phase_counts = @semester.semester_klasses.group(:phase).count.transform_keys(&:to_i)
   end
 
   def update
@@ -97,16 +98,29 @@ class Admin::SemesterCalendarsController < AdminController
     end
 
     def apply_daily_row(seq, row, stats)
-      date = parse_row_date(row[:date], seq, "")
+      phase1 = parse_row_date(row[:phase1_date], seq, "一期")
+      return if @errors.any?
+
+      phase2 = parse_row_date(row[:phase2_date], seq, "二期")
       return if @errors.any?
 
       note = row[:note].to_s.strip
-      if date.nil?
-        stats[:deleted] += destroy_entries(seq, %w[all])
+      if phase1.nil? && phase2.nil?
+        stats[:deleted] += destroy_entries(seq, %w[phase1 phase2])
         return
       end
 
-      stats[:saved] += upsert_entry(seq, "all", date, note)
+      # 备注跟有日期的行一起保存：优先一期行，只有二期日期时存二期行
+      if phase1.present?
+        stats[:saved] += upsert_entry(seq, "phase1", phase1, note)
+        stats[:deleted] += destroy_entries(seq, %w[phase2]) if phase2.blank?
+      else
+        stats[:deleted] += destroy_entries(seq, %w[phase1])
+      end
+
+      if phase2.present?
+        stats[:saved] += upsert_entry(seq, "phase2", phase2, phase1.present? ? nil : note)
+      end
     end
 
     # 返回新增/更新条数；备注留空时清掉旧备注

@@ -21,12 +21,14 @@ class CourseCalendarTest < ActiveSupport::TestCase
       entries.map(&:date)
   end
 
-  test "daily semester uses all day type entries" do
+  test "daily semester uses phase entries per klass phase" do
     semester = Semester.create!(
       campuse: campuses(:campuse_1), name: "暑期学期", seq: 4, current: false, calendar_type: "daily"
     )
-    SemesterCalendarEntry.create!(semester: semester, seq: 1, day_type: "all", date: Date.new(2026, 7, 1))
-    SemesterCalendarEntry.create!(semester: semester, seq: 2, day_type: "all", date: Date.new(2026, 7, 2))
+    SemesterCalendarEntry.create!(semester: semester, seq: 1, day_type: "phase1", date: Date.new(2026, 7, 1))
+    SemesterCalendarEntry.create!(semester: semester, seq: 2, day_type: "phase1", date: Date.new(2026, 7, 2))
+    SemesterCalendarEntry.create!(semester: semester, seq: 1, day_type: "phase2", date: Date.new(2026, 7, 20))
+    SemesterCalendarEntry.create!(semester: semester, seq: 2, day_type: "phase2", date: Date.new(2026, 7, 21))
     klass = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semester, subject: subjects(:math),
       teacher: teachers(:math_teacher_1), grade: grades(:grade_7), seq: 1, genre: "TG", phase: 1, times: 2
@@ -36,6 +38,16 @@ class CourseCalendarTest < ActiveSupport::TestCase
 
     assert_equal [ Date.new(2026, 7, 1), Date.new(2026, 7, 2) ], entries.map(&:date)
     assert entries.all?(&:planned?)
+
+    phase2_klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semester, subject: subjects(:math),
+      teacher: teachers(:math_teacher_1), grade: grades(:grade_7), seq: 2, genre: "TG", phase: 2, times: 2
+    )
+
+    phase2_entries = calendar_for(phase2_klass, semester: semester).entries(Date.new(2026, 7, 1)..Date.new(2026, 7, 31))
+
+    assert_equal "phase2", phase2_klass.calendar_day_type
+    assert_equal [ Date.new(2026, 7, 20), Date.new(2026, 7, 21) ], phase2_entries.map(&:date)
   end
 
   test "class without day type or without calendar entry is skipped" do

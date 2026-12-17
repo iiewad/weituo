@@ -79,7 +79,7 @@ class CourseCalendar
       end.uniq
     end
 
-    # 校历日期表按 day_type 缓存：周末学期最多 saturday / sunday 两份，按天学期一份 all
+    # 校历日期表按 day_type 缓存：周末学期最多 saturday / sunday 两份，按天学期最多 phase1 / phase2 两份
     def calendar_dates_for(day_type)
       return {} if day_type.blank?
 

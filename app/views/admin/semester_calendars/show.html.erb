@@ -41,9 +41,9 @@
       <span class="text-base-content/30">·</span>
       <span>个别周两班日期不同时，在「周日班日期」单独填写；清空日期并保存即删除该次。</span>
     <% else %>
-      <span>暑寒学期按天连排：所有班级共用同一日期，填写每「次」的日期即可。</span>
+      <span>暑寒学期分一期 / 二期：一期班用「一期日期」，二期班用「二期日期」，两期日期可以不同。</span>
       <span class="text-base-content/30">·</span>
-      <span>清空日期并保存即删除该次。</span>
+      <span>清空日期并保存即删除该期该次。</span>
     <% end %>
     <span class="text-base-content/30">·</span>
     <span>允许不同「次」使用相同日期；未来学期也可以提前维护。</span>
@@ -61,7 +61,8 @@
               <th class="w-52">周六班日期</th>
               <th class="w-52">周日班日期<span class="ml-1 normal-case text-[10px] text-base-content/40">留空 = 周六 + 1 天</span></th>
             <% else %>
-              <th class="w-52">日期</th>
+              <th class="w-52">一期日期</th>
+              <th class="w-52">二期日期</th>
             <% end %>
             <th>备注</th>
           </tr>
@@ -71,7 +72,8 @@
             <% entries = @entries_by_seq.fetch(seq, {}) %>
             <% saturday = entries["saturday"] %>
             <% sunday = entries["sunday"] %>
-            <% all_day = entries["all"] %>
+            <% phase1 = entries["phase1"] %>
+            <% phase2 = entries["phase2"] %>
             <tr class="hover:bg-base-200/40">
               <td class="font-medium text-base-content/70">第 <%= seq %> 次</td>
               <% if @semester.weekend? %>
@@ -91,11 +93,15 @@
                 </td>
               <% else %>
                 <td>
-                  <%= date_field_tag "entries[#{seq}][date]", all_day&.date&.iso8601,
-                        id: "entries_#{seq}_date", class: "input input-sm w-full" %>
+                  <%= date_field_tag "entries[#{seq}][phase1_date]", phase1&.date&.iso8601,
+                        id: "entries_#{seq}_phase1_date", class: "input input-sm w-full" %>
                 </td>
                 <td>
-                  <%= text_field_tag "entries[#{seq}][note]", all_day&.note,
+                  <%= date_field_tag "entries[#{seq}][phase2_date]", phase2&.date&.iso8601,
+                        id: "entries_#{seq}_phase2_date", class: "input input-sm w-full" %>
+                </td>
+                <td>
+                  <%= text_field_tag "entries[#{seq}][note]", phase1&.note.presence || phase2&.note,
                         id: "entries_#{seq}_note", class: "input input-sm w-full",
                         placeholder: "如：开学第一课（选填）" %>
                 </td>
@@ -114,7 +120,9 @@
           <% total_count = @semester.semester_klasses.count %>
           本学期班级：周六班 <%= saturday_count %> 个 · 周日班 <%= sunday_count %> 个 · 未绑定上课日 <%= total_count - saturday_count - sunday_count %> 个（在班级编辑中绑定后可按校历开课）
         <% else %>
-          本学期为按天学期，共 <%= @semester.semester_klasses.count %> 个班级，统一按上面的日期上课。
+          <% phase1_count = @phase_counts.fetch(1, 0) %>
+          <% phase2_count = @phase_counts.fetch(2, 0) %>
+          本学期班级：一期 <%= phase1_count %> 个 · 二期 <%= phase2_count %> 个，各自按上方对应期的日期上课。
         <% end %>
       </p>
       <%= submit_tag "保存校历", class: "btn btn-primary btn-sm" %>

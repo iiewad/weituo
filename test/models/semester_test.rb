@@ -103,19 +103,23 @@ class SemesterTest < ActiveSupport::TestCase
     )
   end
 
-  test "daily semester always reads the all entries" do
+  test "daily semester reads phase entries without fallback" do
     semester = Semester.create!(
       campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
     )
-    semester.semester_calendar_entries.create!(seq: 1, day_type: "all", date: Date.new(2027, 1, 20))
-    semester.semester_calendar_entries.create!(seq: 2, day_type: "all", date: Date.new(2027, 1, 21))
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "phase2", date: Date.new(2027, 2, 20))
+    semester.semester_calendar_entries.create!(seq: 2, day_type: "phase1", date: Date.new(2027, 1, 21))
 
     assert semester.daily?
-    assert_equal Date.new(2027, 1, 20), semester.calendar_date_for(1, "saturday")
+    assert_equal Date.new(2027, 1, 20), semester.calendar_date_for(1, "phase1")
+    assert_equal Date.new(2027, 2, 20), semester.calendar_date_for(1, "phase2")
+    assert_nil semester.calendar_date_for(2, "phase2")
     assert_equal(
       { 1 => Date.new(2027, 1, 20), 2 => Date.new(2027, 1, 21) },
-      semester.calendar_dates_for("sunday")
+      semester.calendar_dates_for("phase1")
     )
+    assert_equal({ 1 => Date.new(2027, 2, 20) }, semester.calendar_dates_for("phase2"))
   end
 
   test "calendar type cannot change while entries exist" do

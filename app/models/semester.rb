@@ -1,11 +1,11 @@
 class Semester < ApplicationRecord
   belongs_to :campuse
 
-  # 学期类型决定校历口径：春秋学期按周末（周六班/周日班），暑寒学期按天连排
+  # 学期类型决定校历口径：春秋学期按周末（周六班/周日班），暑寒学期分一期 / 二期各自录入日期
   CALENDAR_TYPES = %w[weekend daily].freeze
   CALENDAR_TYPE_LABELS = {
     "weekend" => "春秋学期（周末班）",
-    "daily" => "暑寒学期（按天）"
+    "daily" => "暑寒学期（一期 / 二期）"
   }.freeze
 
   validates :name, :seq, presence: true
@@ -70,28 +70,30 @@ class Semester < ApplicationRecord
   end
 
   # 单次课日期：周末学期按周六/周日取，周日未单独录入时默认取周六次日；
-  # 按天学期忽略 day_type，统一使用 all 行。
+  # 按天学期按班级期段取 phase1 / phase2 行，二期不做日期回退。
   def calendar_date_for(seq, day_type)
-    if daily?
-      return semester_calendar_entries.find_by(seq: seq, day_type: "all")&.date
-    end
     return if day_type.blank?
 
-    saturday = semester_calendar_entries.find_by(seq: seq, day_type: "saturday")&.date
-    return saturday if day_type == "saturday"
+    date = semester_calendar_entries.find_by(seq: seq, day_type: day_type)&.date
+    return date unless day_type == "sunday"
 
-    semester_calendar_entries.find_by(seq: seq, day_type: "sunday")&.date || saturday&.next_day
+    date || semester_calendar_entries.find_by(seq: seq, day_type: "saturday")&.date&.next_day
   end
 
   # 整学期日期表 { 课次序号 => 日期 }；周日默认次日在这里统一回退
   def calendar_dates_for(day_type)
-    return semester_calendar_entries.where(day_type: "all").pluck(:seq, :date).sort.to_h if daily?
+    return {} if day_type.blank?
 
-    saturdays = semester_calendar_entries.where(day_type: "saturday").pluck(:seq, :date).to_h
-    return saturdays.sort.to_h unless day_type == "sunday"
-
-    sundays = semester_calendar_entries.where(day_type: "sunday").pluck(:seq, :date).to_h
-    saturdays.transform_values(&:next_day).merge(sundays).sort.to_h
+    case day_type
+    when "saturday"
+      semester_calendar_entries.where(day_type: "saturday").pluck(:seq, :date).sort.to_h
+    when "sunday"
+      saturdays = semester_calendar_entries.where(day_type: "saturday").pluck(:seq, :date).to_h
+      sundays = semester_calendar_entries.where(day_type: "sunday").pluck(:seq, :date).to_h
+      saturdays.transform_values(&:next_day).merge(sundays).sort.to_h
+    else
+      semester_calendar_entries.where(day_type: day_type).pluck(:seq, :date).sort.to_h
+    end
   end
 
   private

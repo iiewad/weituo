@@ -22,7 +22,7 @@
         <%= form.select :calendar_type,
               options_for_select(Semester::CALENDAR_TYPE_LABELS.map { |value, label| [ label, value ] }, item.calendar_type),
               {}, class: "select select-sm w-full" %>
-        <p class="mt-1 text-[11px] leading-tight text-base-content/40">春秋学期按周末排课（周六班 / 周日班）；暑寒学期按天连排。已有校历记录时不能切换。</p>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">春秋学期按周末排课（周六班 / 周日班）；暑寒学期校历分一期 / 二期分别录入日期。已有校历记录时不能切换。</p>
       </div>
       <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content/70">
         <%= form.check_box :current, class: "checkbox checkbox-sm checkbox-primary" %>

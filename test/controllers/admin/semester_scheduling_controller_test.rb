@@ -910,7 +910,7 @@ class Admin::SemesterSchedulingControllerTest < ActionDispatch::IntegrationTest
     @next.update_columns(calendar_type: "daily")
     get admin_semester_scheduling_path, params: { step: "reschedule" }
     assert_response :success
-    assert_match "当前为按天学期，不展示也不接受上课日修改", response.body
+    assert_match "当前为暑寒学期，不展示也不接受上课日修改", response.body
     assert_select "select[name='unified[day_type]']", count: 0
 
     post preview_reschedule_admin_semester_scheduling_path,

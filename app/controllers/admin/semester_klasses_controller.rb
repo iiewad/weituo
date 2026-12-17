@@ -626,7 +626,7 @@ class Admin::SemesterKlassesController < AdminController
     )).includes(:grade, :subject, :teacher)
     @classrooms = Current.campuse.classrooms.order(:name)
     @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
-    # 校历绑定：周末学期按班级上课日取周六 / 周日列，按天学期统一取 all 列
+    # 校历绑定：周末学期按班级上课日取周六 / 周日列，暑寒学期按班级期段取一期 / 二期列
     @calendar_day_type = @sk.calendar_day_type
     @calendar_dates_for_klass = @sk.calendar_dates
     set_klass_row_context
@@ -848,7 +848,7 @@ class Admin::SemesterKlassesController < AdminController
   # 单格提交的权限与联动校验；教室 / 时段归属由模型校验兜底
   def batch_field_check(field, value)
     if field == "day_type" && value.present? && @sk.semester.daily?
-      return "按天学期统一按校历日期上课，无需设置上课日"
+      return "暑寒学期按班级期段取校历一期 / 二期日期，无需设置上课日"
     end
 
     # 换教师需满足本科目与年级 / 班型带课范围；批量编辑不改科目 / 年级 / 班型

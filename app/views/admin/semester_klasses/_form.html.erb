@@ -190,7 +190,7 @@
       <div class="sm:col-span-2">
         <% if item.persisted? && form_semester&.daily? %>
           <span class="mb-1 block text-xs font-medium text-base-content/60">上课日</span>
-          <p class="pt-1 text-xs text-base-content/50">按天学期统一按校历日期上课，无需选择周六班 / 周日班。</p>
+          <p class="pt-1 text-xs text-base-content/50">暑寒学期按班级期段（一期 / 二期）取校历日期，无需选择周六班 / 周日班。</p>
         <% else %>
           <%= form.label :day_type, "上课日", class: "mb-1 block text-xs font-medium text-base-content/60" %>
           <%= form.select :day_type,
@@ -198,7 +198,7 @@
                 { include_blank: "未指定" },
                 class: "select select-sm w-full" %>
           <p class="mt-1 text-[11px] leading-tight text-base-content/40">
-            春秋学期绑定周六班 / 周日班后，可「按校历开课」；周日班默认取周六班日期的次日。按天学期可留空。
+            春秋学期绑定周六班 / 周日班后，可「按校历开课」；周日班默认取周六班日期的次日。暑寒学期可留空。
           </p>
         <% end %>
       </div>

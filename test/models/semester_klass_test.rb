@@ -291,13 +291,18 @@ class SemesterKlassTest < ActiveSupport::TestCase
     daily_semester = Semester.create!(
       campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
     )
-    daily_semester.semester_calendar_entries.create!(seq: 1, day_type: "all", date: Date.new(2027, 1, 20))
+    daily_semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
+    daily_semester.semester_calendar_entries.create!(seq: 1, day_type: "phase2", date: Date.new(2027, 2, 20))
     daily_klass = SemesterKlass.create!(
       campuse: campuses(:campuse_1), subject: subjects(:math), teacher: teachers(:math_teacher_1),
       semester: daily_semester, grade: grades(:grade_7), genre: "JY", seq: 1, times: 1
     )
 
-    assert_equal "all", daily_klass.calendar_day_type
+    assert_equal "phase1", daily_klass.calendar_day_type
     assert_equal({ 1 => Date.new(2027, 1, 20) }, daily_klass.calendar_dates)
+
+    daily_klass.update_column(:phase, 2)
+    assert_equal "phase2", daily_klass.calendar_day_type
+    assert_equal({ 1 => Date.new(2027, 2, 20) }, daily_klass.calendar_dates)
   end
 end

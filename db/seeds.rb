@@ -71,13 +71,14 @@ semesters_by = campuses.to_h do |campuse|
 end
 current_semester_by = semesters_by.transform_values { |list| list[2] }
 
-# 校历与课次日期公式对齐：周末学期录入 16 个周六班日期，暑寒学期按天连排
+# 校历与课次日期公式对齐：周末学期录入 16 个周六班日期，暑寒学期一期 / 二期各自连排（二期错开半个月）
 semesters_by.each_value do |semesters|
   semesters.each_with_index do |semester, index|
     start_date = term_starts[index]
     16.times do |i|
       if semester.daily?
-        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "all", date: start_date + i)
+        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "phase1", date: start_date + i)
+        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "phase2", date: start_date + 16 + i)
       else
         semester.semester_calendar_entries.create!(seq: i + 1, day_type: "saturday", date: start_date + ((i + 1) * 7).days)
       end

@@ -107,9 +107,9 @@ class SemesterKlass < ApplicationRecord
     !courses.exists?(start_date: nil)
   end
 
-  # 校历口径：按天学期统一使用 all，周末学期按班级绑定的周六/周日班
+  # 校历口径：按天学期（暑寒）按班级期段取一期 / 二期日期，周末学期按班级绑定的周六/周日班
   def calendar_day_type
-    semester.daily? ? "all" : day_type
+    semester.daily? ? "phase#{phase}" : day_type
   end
 
   # 本班整学期计划日期 { 课次序号 => 日期 }；未绑定上课日时为空

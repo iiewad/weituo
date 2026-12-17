@@ -47,17 +47,18 @@
 
 ## 校历（上课日期表）
 
-- `semesters.calendar_type`：`weekend`（春秋，默认）/ `daily`（暑寒，按天）；已有校历条目的学期
+- `semesters.calendar_type`：`weekend`（春秋，默认）/ `daily`（暑寒，分一期 / 二期）；已有校历条目的学期
   不能切换类型（`Semester#calendar_type_change_without_entries`），页面提示先清空校历。
 - `SemesterCalendarEntry`：`semester_id + seq + day_type + date + note`，唯一键
-  `(semester_id, seq, day_type)`（迁移里使用短索引名）。`day_type` 取 `saturday` / `sunday` / `all`，
-  须与学期类型匹配：weekend 学期只存周六班日期与周日班「例外」日期，daily 学期只存 `all` 行。
+  `(semester_id, seq, day_type)`（迁移里使用短索引名）。`day_type` 取 `saturday` / `sunday` / `phase1` / `phase2`，
+  须与学期类型匹配：weekend 学期只存周六班日期与周日班「例外」日期，daily 学期只存一期 / 二期两列日期。
 - **不限制同一日期重复**：学校安排里第 12/13 次可以同为一天，录入按原样保存。
 - 日期解析（`Semester#calendar_date_for` / `calendar_dates_for`）：weekend 学期周六班取 `saturday` 行；
   周日班取 `sunday` 行，没有则取同次周六 + 1 天——**默认次日只在读取时回退，绝不落库**；
-  daily 学期忽略班级上课日，统一读 `all` 行。
-- `semester_klasses.day_type`（周六班 / 周日班，可空）只对 weekend 学期有意义；按天学期解析时忽略它，
-  不做跨字段校验，避免学期切换类型后旧班级保存失败。
+  daily 学期班级 `calendar_day_type` 为 `phase{phase}`（一期班读 `phase1`、二期班读 `phase2`），
+  二期不做任何回退——两期日期本就不同，未录入即视为无计划日期。
+- `semester_klasses.day_type`（周六班 / 周日班，可空）只对 weekend 学期有意义；暑寒学期解析校历按班级期段
+  （`phase`）取列、忽略它，不做跨字段校验，避免学期切换类型后旧班级保存失败。
 - `Admin::SemesterCalendarsController`（`require_capability!(:manage_semesters)`，不加入
   `SEMESTER_OPTIONAL_CONTROLLERS`）：单表单整学期保存，只处理提交的 `rows` 范围（缩小行数不删除范围外条目），
   任一日期非法整单回滚；未来学期也可提前维护（开课 / 校正仍受 `campuse_writable_klasses` 限制）。

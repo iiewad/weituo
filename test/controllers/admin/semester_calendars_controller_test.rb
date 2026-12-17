@@ -87,19 +87,43 @@ class Admin::SemesterCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_nil semester.semester_calendar_entries.find_by(seq: 4, day_type: "saturday")
   end
 
-  test "saves dates for a daily semester" do
+  test "saves phase dates for a daily semester" do
     semester = Semester.create!(
       campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
     )
 
     patch admin_semester_calendar_path,
       params: { semester_id: semester.id, rows: 3,
-                entries: { "1" => { date: "2027-01-20", note: "开课" }, "2" => { date: "2027-01-21" } } }
+                entries: {
+                  "1" => { phase1_date: "2027-01-20", phase2_date: "2027-02-20", note: "开课" },
+                  "2" => { phase1_date: "2027-01-21" },
+                  "3" => { phase1_date: "", phase2_date: "" }
+                } }
 
     assert_redirected_to admin_semester_calendar_path(semester_id: semester.id, rows: 3)
-    entry = semester.semester_calendar_entries.find_by!(seq: 1, day_type: "all")
-    assert_equal Date.new(2027, 1, 20), entry.date
-    assert_equal "开课", entry.note
+    phase1 = semester.semester_calendar_entries.find_by!(seq: 1, day_type: "phase1")
+    assert_equal Date.new(2027, 1, 20), phase1.date
+    assert_equal "开课", phase1.note
+    assert_equal Date.new(2027, 2, 20),
+      semester.semester_calendar_entries.find_by!(seq: 1, day_type: "phase2").date
+    assert_nil semester.semester_calendar_entries.find_by(seq: 2, day_type: "phase2")
+    assert_equal 0, semester.semester_calendar_entries.where(seq: 3).count
+  end
+
+  test "blanking both phase dates deletes the daily entries" do
+    semester = Semester.create!(
+      campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
+    )
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
+    semester.semester_calendar_entries.create!(seq: 1, day_type: "phase2", date: Date.new(2027, 2, 20))
+
+    patch admin_semester_calendar_path,
+      params: { semester_id: semester.id, rows: 3,
+                entries: { "1" => { phase1_date: "", phase2_date: "" } } }
+
+    assert_redirected_to admin_semester_calendar_path(semester_id: semester.id, rows: 3)
+    assert_match "清除 2 条", flash[:notice]
+    assert_equal 0, semester.semester_calendar_entries.where(seq: 1).count
   end
 
   test "saving fewer rows keeps entries outside the submitted range" do

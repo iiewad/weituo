@@ -73,7 +73,7 @@
   <span class="badge badge-ghost badge-sm">归属：<%= @sk.grade_director&.name || "未指定" %></span>
   <span class="badge badge-ghost badge-sm" title="班级默认教室，课次可在表头单独调整">默认教室：<%= @sk.classroom&.name || "未设置" %></span>
   <span class="badge badge-ghost badge-sm" title="班级默认时段，课次可在表头单独调整">默认时段：<%= @sk.time_slot&.label || "未设置" %></span>
-  <% day_type_label = @sk.semester.daily? ? "按天" : (@sk.day_type ? SemesterKlass::DAY_TYPE_LABELS[@sk.day_type] : "未指定") %>
+  <% day_type_label = @sk.semester.daily? ? "#{SemesterKlass::PHASE_PREFIX.fetch(@sk.phase, "一期")}日期" : (@sk.day_type ? SemesterKlass::DAY_TYPE_LABELS[@sk.day_type] : "未指定") %>
   <% if access.can?(:manage_semesters) %>
     <%= link_to admin_semester_calendar_path(semester_id: @sk.semester_id),
           class: "badge badge-ghost badge-sm hover:badge-primary",
