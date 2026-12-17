@@ -188,8 +188,9 @@ class Admin::ReservationsController < AdminController
     genre = params[:genre]
     teacher = reservation.student.campuse.teachers.active.find_by(id: params[:teacher_id], subject_id: reservation.subject_id) if params[:teacher_id].present?
 
+    # 班型不再要求操作人有该班型授权：跨班型预留（创新⇄提高）是常态，授权边界守在生成 / 分班环节
     if grade.blank? || !reservation.editable_grades.exists?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre) ||
-       !klass_genre_allowed?(genre) || (grade_director? && !allowed_grade_ids.include?(grade.id))
+       (grade_director? && !allowed_grade_ids.include?(grade.id))
       return respond_to_update(reservation, alert: "请选择目标年级和班型")
     end
     if params[:teacher_id].present? && teacher.blank?

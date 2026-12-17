@@ -869,6 +869,23 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal grades(:grade_7), student.reload.grade
   end
 
+  test "reserve accepts a genre outside the director's grant" do
+    director = create_grade_director(genres: [ "JY" ])
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: director)
+    sign_in_as director
+
+    assert_difference -> { Reservation.count }, 1 do
+      post reserve_admin_semester_klass_path(sk), params: {
+        student_ids: [ students(:student_7_1).id ],
+        new_grade_id: grades(:grade_8).id, new_genre: "TG", new_teacher_id: ""
+      }
+    end
+
+    assert_match "已预留 1 名", flash[:notice]
+    assert_equal "TG", Reservation.find_by!(student: students(:student_7_1), semester: semesters(:semester_next)).genre
+  end
+
   test "show selects students on the attendance table for reserving" do
     sk = semester_klasses(:sk_math_2)
     student = students(:student_7_1)

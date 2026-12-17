@@ -365,6 +365,21 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal teachers(:math_teacher_1), reservation.reload.teacher
   end
 
+  test "grade director can move a reservation to an unauthorized genre" do
+    director = create_grade_director(genres: [ "JY" ])
+    director.user_campuses.find_by(campuse: campuses(:campuse_1))
+            .update!(grade_ids: [ grades(:grade_7).id, grades(:grade_8).id ])
+    @sk.update!(grade_director: director)
+    reservation = reserve(@student, genre: "JY")
+    sign_in_as director
+
+    patch admin_reservation_path(reservation), params: {
+      grade_id: reservation.grade_id, genre: "TG", teacher_id: ""
+    }
+
+    assert_equal "TG", reservation.reload.genre
+  end
+
   test "generated reservations cannot be updated or cancelled" do
     reservation = reserve(@student, genre: "JY")
     reservation.update!(semester_klass: semester_klasses(:sk_math_1))
