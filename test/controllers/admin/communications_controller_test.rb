@@ -64,7 +64,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /#{not_enrolled.identity_label}/, count: 0
   end
 
-  test "index roster is not limited to the current semester" do
+  test "index roster is not limited to the current semester but klass dropdown is" do
     past = students(:student_7_2)
     KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: past, status: "in")
     create_note(past, score: 3)
@@ -72,7 +72,22 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     get admin_communications_path
 
     assert_select "td", text: /#{past.identity_label}/
-    assert_select "select[name='klass_id'] option", text: /#{semester_klasses(:sk_math_1).name}/
+    assert_select "select[name='klass_id'] option", text: /#{semester_klasses(:sk_math_2).name}/
+    assert_select "select[name='klass_id'] option", text: /#{semester_klasses(:sk_math_1).name}/, count: 0
+  end
+
+  test "only_enrolled filter keeps students enrolled in the current semester" do
+    past = students(:student_7_2)
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: past, status: "in")
+
+    get admin_communications_path, params: { only_warning: "" }
+    assert_select "td", text: /#{past.identity_label}/
+    assert_select "input[type='checkbox'][name='only_enrolled'][checked]", count: 0
+
+    get admin_communications_path, params: { only_warning: "", only_enrolled: "1" }
+    assert_select "td", text: /#{past.identity_label}/, count: 0
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_select "input[type='checkbox'][name='only_enrolled'][checked]", count: 1
   end
 
   test "timeline shows student notes and creation form" do

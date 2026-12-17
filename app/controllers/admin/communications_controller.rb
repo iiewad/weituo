@@ -11,6 +11,7 @@ class Admin::CommunicationsController < AdminController
     @klass_id = params[:klass_id].presence
     @director_id = params[:director_id].presence
     @only_no_contact = params[:only_no_contact].present?
+    @only_enrolled = params[:only_enrolled].present?
     # 预警筛选默认勾选；表单用隐藏空值 + 复选框同名提交，取消勾选时只发隐藏空值 → 关闭。
     @only_warning = warning_filter_param
     @per_page = per_page_param
@@ -121,12 +122,14 @@ class Admin::CommunicationsController < AdminController
 
     # 台账名单 = 当前校区任一学期在班 + 授权年级（不按学期筛选），排除学员不剔除
     def roster_students
-      in_klass = KlassStudent.active
-        .joins(:semester_klass)
-        .where(semester_klasses: { campuse_id: Current.campuse.id }, status: "in")
-        .select(:student_id)
+      access.editable_students(Student).active.where(id: in_klass_ids)
+    end
 
-      access.editable_students(Student).active.where(id: in_klass)
+    # 在班学员 id：不传学期 = 当前校区任一学期，传学期 = 只算该学期
+    def in_klass_ids(semester_id = nil)
+      klasses = SemesterKlass.where(campuse_id: Current.campuse.id)
+      klasses = klasses.where(semester_id: semester_id) if semester_id
+      KlassStudent.active.where(status: "in", semester_klass: klasses).select(:student_id)
     end
 
     def visible_notes
@@ -140,6 +143,7 @@ class Admin::CommunicationsController < AdminController
       scope = scope.where(id: klass_student_ids) if @klass_id
       scope = scope.where(id: managed_student_ids) if @director_id
       scope = scope.where.not(id: contacted_recently_ids) if @only_no_contact
+      scope = scope.where(id: in_klass_ids(Current.semester.id)) if @only_enrolled
       scope = scope.where(id: warning_student_ids) if @only_warning
       scope.order(:name, :name_seq, :id)
     end
@@ -183,12 +187,12 @@ class Admin::CommunicationsController < AdminController
       @grade_options = Current.campuse.grades.where(id: allowed_grade_ids).order(:level)
     end
 
-    # 班级下拉覆盖本校区全部学期（列表不按学期筛选），按学期倒序排列
+    # 班级下拉只列系统当前学期的班级；名单仍可含历史学期在班的学员
     def load_klass_options
       @klass_options = access.visible_klasses(
-        SemesterKlass.where(campuse_id: Current.campuse.id)
-      ).includes(:grade, :subject, :teacher, :semester).joins(:semester)
-        .order("semesters.seq DESC, semester_klasses.grade_id, semester_klasses.seq")
+        SemesterKlass.where(campuse_id: Current.campuse.id, semester_id: Current.semester.id)
+      ).includes(:grade, :subject, :teacher, :semester)
+        .order("semester_klasses.grade_id, semester_klasses.seq")
     end
 
     def load_director_options

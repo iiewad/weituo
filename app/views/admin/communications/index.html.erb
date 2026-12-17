@@ -26,7 +26,9 @@
   </div>
 
   <div class="min-w-0">
-    <%= label_tag :klass_id, "班级", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= label_tag :klass_id, class: "mb-1 block text-xs font-medium text-base-content/60" do %>
+      班级 <span class="font-normal text-base-content/40">（当前学期）</span>
+    <% end %>
     <%= select_tag :klass_id,
           options_for_select([ [ "全部班级", "" ] ] + @klass_options.map { |klass| [ "#{klass.semester.name} · #{klass.name}", klass.id ] }, @klass_id),
           class: "select select-sm w-full",
@@ -42,7 +44,7 @@
   </div>
 
   <div class="flex items-end justify-end">
-    <% if @keyword.present? || @grade_id || @klass_id || @director_id || @only_no_contact || params.key?(:only_warning) %>
+    <% if @keyword.present? || @grade_id || @klass_id || @director_id || @only_no_contact || @only_enrolled || params.key?(:only_warning) %>
       <%= link_to "重置", admin_communications_path, class: "btn btn-sm btn-ghost" %>
     <% end %>
   </div>
@@ -52,6 +54,12 @@
       <%= check_box_tag :only_no_contact, "1", @only_no_contact, class: "checkbox checkbox-sm",
             data: { action: "change->filter-form#submit" } %>
       仅看近 30 天未沟通
+    </label>
+    <label class="label cursor-pointer gap-2 text-sm">
+      <%= check_box_tag :only_enrolled, "1", @only_enrolled, class: "checkbox checkbox-sm",
+            data: { action: "change->filter-form#submit" } %>
+      只看在读学员
+      <span class="text-xs text-base-content/40">当前学期在班</span>
     </label>
     <label class="label cursor-pointer gap-2 text-sm">
       <%# 隐藏空值保证取消勾选也能显式提交「关」，否则缺键会被默认值重新打开 %>
@@ -140,6 +148,7 @@
         admin_communications_path(
           keyword: @keyword.presence, grade_id: @grade_id.presence, klass_id: @klass_id.presence,
           director_id: @director_id.presence, only_no_contact: @only_no_contact ? "1" : nil,
+          only_enrolled: @only_enrolled ? "1" : nil,
           only_warning: @only_warning ? "1" : "",
           per_page: @per_page, page: page
         )
