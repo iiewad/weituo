@@ -94,7 +94,7 @@ class StatementSheet
             sk.semester.name,
             sk.grade.name,
             sk.subject.name,
-            "#{sk.teacher.name} 老师",
+            sk.teacher ? "#{sk.teacher.name} 老师" : "未指定教师",
             SemesterKlass::GENRE_MAP_REVERSE[sk.genre],
             sk.name,
             row.active_count,
@@ -131,7 +131,7 @@ class StatementSheet
               sk.grade.name,
               sk.name,
               sk.subject.name,
-              "#{sk.teacher.name} 老师",
+              sk.teacher ? "#{sk.teacher.name} 老师" : "未指定教师",
               type,
               entry.name,
               entry.detail

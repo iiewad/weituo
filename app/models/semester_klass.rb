@@ -1,7 +1,7 @@
 class SemesterKlass < ApplicationRecord
   belongs_to :campuse
   belongs_to :subject
-  belongs_to :teacher
+  belongs_to :teacher, optional: true
   belongs_to :semester
   belongs_to :classroom, optional: true
   belongs_to :time_slot, optional: true
@@ -53,6 +53,7 @@ class SemesterKlass < ApplicationRecord
   # 春秋周末学期用：班级绑定周六班或周日班，开课时按校历取日期
   DAY_TYPES = %w[saturday sunday].freeze
   DAY_TYPE_LABELS = { "saturday" => "周六班", "sunday" => "周日班" }.freeze
+  normalizes :day_type, with: ->(value) { value.presence }
   validates :day_type, inclusion: { in: DAY_TYPES }, allow_nil: true
 
   # 班型徽章配色，保证不同班型在列表里可一眼区分

@@ -1134,6 +1134,30 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "复制成功", flash[:notice]
   end
 
+  test "copy_create allows copying without a teacher using the selected subject" do
+    source = semester_klasses(:sk_math_2)
+    source.update!(teacher: nil)
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: semesters(:semester_next).id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: "", subject_id: subjects(:eng).id,
+          genre: "JY", seq: 88, times: 2
+        }
+      }
+    end
+
+    copy = SemesterKlass.order(:id).last
+    assert_nil copy.teacher
+    assert_equal subjects(:eng), copy.subject
+    assert_equal source, copy.source_semester_klass
+    assert_redirected_to admin_semester_klass_path(copy)
+  end
+
   test "copy_create saves the selected class phase" do
     source = semester_klasses(:sk_math_2)
 
@@ -1362,6 +1386,17 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='target_semester_id'][value='#{next_semester.id}']"
     assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='return_klass_id'][value='#{sk.id}']"
     assert_select "select[name='semester_klass[genre]'] option[selected][value='#{sk.genre}']"
+    assert_select "select[name='semester_klass[subject_id]'] option[selected][value='#{sk.subject_id}']"
+    assert_select "select[name='semester_klass[teacher_id]'][data-search-select-target='select'][data-copy-phase-target='teacher']"
+    assert_select "select[name='semester_klass[teacher_id]'] option[value='']", text: "暂不指定"
+    assert_select "select[name='semester_klass[teacher_id]'][required]", count: 0
+    assert_select "input#klass_copy_#{sk.id}_teacher_search[data-search-select-target='input']"
+    assert_select "form[data-controller='copy-phase'][data-action='change->copy-phase#refresh']"
+    assert_operator response.body.index("semester_klass[subject_id]"), :<, response.body.index("semester_klass[teacher_id]")
+    form = Nokogiri::HTML(response.body).at_css("form[data-controller='copy-phase'][action='#{copy_create_admin_semester_klasses_path}']")
+    assert_equal subjects(:math).id, JSON.parse(form["data-copy-phase-teacher-subjects-value"])[teachers(:math_teacher_1).id.to_s]
+    assert_equal({ "g" => [ grades(:grade_7).id ], "n" => [ "TG" ] },
+      JSON.parse(form["data-copy-phase-teacher-scopes-value"])[teachers(:teacher_7_tg).id.to_s])
     assert_select "input[type='radio'][name='semester_klass[phase]']", count: 2
     assert_select "input[type='radio'][name='semester_klass[phase]'][value='1'][checked][aria-label='第一阶段']"
     assert_select "select[name='semester_klass[day_type]'] option[selected][value='saturday']"
@@ -1638,6 +1673,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "class form exposes grade subject times for auto-fill" do
+    GradeSubject.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), times: 20
+    )
+
     get drawer_admin_semester_klasses_path(kind: "new")
 
     assert_response :success
@@ -1649,11 +1689,23 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type='radio'][name='semester_klass[phase]'][checked][aria-label='第一阶段']"
     assert_select "input[type='radio'][name='semester_klass[phase]']", 2
     assert_select "select[data-klass-times-target='teacher'][data-action='change->klass-times#apply']"
+    assert_select "select[data-klass-times-target='teacher'] option[value='']", text: "暂不指定"
+    assert_select "input#klass_new_teacher_search[required]", count: 0
+    assert_select "select[name='semester_klass[subject_id]'][data-klass-times-target='subject'][required]"
+    assert_select "select[name='semester_klass[subject_id]'] option[value='#{subjects(:math).id}']"
+    assert_select "select[name='semester_klass[subject_id]'] option[value='#{subjects(:eng).id}']"
     assert_select "input[data-klass-times-target='times']"
+    assert_operator response.body.index("semester_klass[subject_id]"), :<, response.body.index("semester_klass[teacher_id]")
 
     form = Nokogiri::HTML(response.body).at_css("form[data-controller='klass-times']")
     times = JSON.parse(form["data-klass-times-times-value"])
     assert_equal 16, times[semesters(:semester_current).id.to_s]["7-1"]
+    assert_equal 20, times[semesters(:semester_next).id.to_s]["7-1"]
+    scopes = JSON.parse(form["data-klass-times-teacher-scopes-value"])
+    assert_equal({ "g" => [ grades(:grade_7).id ], "n" => [ "TG" ] }, scopes[teachers(:teacher_7_tg).id.to_s])
+    teacher_subjects = JSON.parse(form["data-klass-times-subjects-value"])
+    assert_equal subjects(:math).id, teacher_subjects[teachers(:teacher_7_tg).id.to_s]
+    assert_equal subjects(:eng).id, teacher_subjects[teachers(:eng_teacher_1).id.to_s]
   end
 
   test "show offers batch start defaulting to the first unstarted course" do
@@ -2200,7 +2252,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     # 开班抽屉按需加载，列表页不再内联渲染全部学员
-    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_current).id)}']"
 
     get drawer_admin_semester_klasses_path(kind: "new")
 
@@ -2241,6 +2293,92 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_semester_klasses_path
     assert_match "该教师没有该年级 / 班型的带课权限", flash[:alert]
+  end
+
+  test "create allows opening a class without a teacher when a subject is selected" do
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: semesters(:semester_current).id,
+        grade_id: grades(:grade_8).id,
+        subject_id: subjects(:eng).id,
+        teacher_id: "",
+        genre: "JY", times: "", day_type: ""
+      } }
+    end
+
+    sk = SemesterKlass.order(:id).last
+    assert_nil sk.teacher
+    assert_equal subjects(:eng), sk.subject
+    assert_equal 12, sk.times
+    assert sk.name.start_with?("一期8英精")
+    assert_redirected_to admin_semester_klass_path(sk)
+  end
+
+  test "create requires a subject when no teacher is selected" do
+    assert_no_difference -> { SemesterKlass.count } do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: semesters(:semester_current).id,
+        grade_id: grades(:grade_7).id,
+        teacher_id: "",
+        genre: "JY", times: 2
+      } }
+    end
+
+    assert_redirected_to admin_semester_klasses_path(semester_id: semesters(:semester_current).id)
+    assert_match "请选择科目", flash[:alert]
+  end
+
+  test "create prefers the selected teacher's subject when both teacher and subject are submitted" do
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: semesters(:semester_current).id,
+        grade_id: grades(:grade_7).id,
+        teacher_id: teachers(:math_teacher_1).id,
+        subject_id: subjects(:eng).id,
+        genre: "JY", times: 2
+      } }
+    end
+
+    sk = SemesterKlass.order(:id).last
+    assert_equal teachers(:math_teacher_1), sk.teacher
+    assert_equal subjects(:math), sk.subject
+  end
+
+  test "teacherless class renders pages and can be assigned or cleared later" do
+    sk = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: nil,
+      genre: "TG", seq: 88, times: 2
+    )
+
+    get admin_semester_klasses_path
+    assert_response :success
+    assert_match "未指定教师", response.body
+
+    get admin_semester_klass_path(sk)
+    assert_response :success
+    assert_match "未指定教师", response.body
+
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
+    assert_response :success
+    assert_select "input#klass_#{sk.id}_teacher_search[required]", count: 0
+    assert_select "select[name='semester_klass[subject_id]'] option[selected][value='#{sk.subject_id}']"
+
+    patch admin_semester_klass_path(sk), params: { semester_klass: {
+      teacher_id: teachers(:math_teacher_1).id, subject_id: subjects(:eng).id
+    } }
+    assert_redirected_to admin_semester_klass_path(sk)
+    sk.reload
+    assert_equal teachers(:math_teacher_1), sk.teacher
+    assert_equal subjects(:math), sk.subject
+
+    patch admin_semester_klass_path(sk), params: { semester_klass: {
+      teacher_id: "", subject_id: sk.subject_id
+    } }
+    assert_redirected_to admin_semester_klass_path(sk)
+    sk.reload
+    assert_nil sk.teacher
+    assert_equal subjects(:math), sk.subject
   end
 
   test "create still accepts the teacher whose grants match" do
@@ -2296,10 +2434,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 2 ], sk.courses.order(:seq).pluck(:seq)
   end
 
-  test "create rejects a future semester until it becomes current" do
-    assert_no_difference -> { SemesterKlass.count } do
+  test "create can open a class in the next semester from the current semester" do
+    next_semester = semesters(:semester_next)
+
+    assert_difference -> { SemesterKlass.count }, 1 do
       post admin_semester_klasses_path, params: { semester_klass: {
-        semester_id: semesters(:semester_next).id,
+        semester_id: next_semester.id,
         grade_id: grades(:grade_7).id,
         teacher_id: teachers(:math_teacher_1).id,
         campuse_id: campuses(:campuse_1).id,
@@ -2307,8 +2447,44 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       } }
     end
 
+    sk = SemesterKlass.order(:id).last
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal next_semester, sk.semester
+    assert_equal [ 1, 2 ], sk.courses.order(:seq).pluck(:seq)
+  end
+
+  test "create in the next semester uses that semester's configured times" do
+    GradeSubject.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), times: 20
+    )
+
+    post admin_semester_klasses_path, params: { semester_klass: {
+      semester_id: semesters(:semester_next).id,
+      grade_id: grades(:grade_7).id,
+      teacher_id: teachers(:math_teacher_1).id,
+      campuse_id: campuses(:campuse_1).id,
+      genre: "JY", seq: 79, times: ""
+    } }
+
+    assert_equal 20, SemesterKlass.order(:id).last.times
+  end
+
+  test "create rejects a semester beyond the next semester" do
+    beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post admin_semester_klasses_path, params: { semester_klass: {
+        semester_id: beyond.id,
+        grade_id: grades(:grade_7).id,
+        teacher_id: teachers(:math_teacher_1).id,
+        campuse_id: campuses(:campuse_1).id,
+        genre: "JY", seq: 80, times: 2
+      } }
+    end
+
     assert_redirected_to admin_semester_klasses_path
-    assert_match "未来学期", flash[:alert]
+    assert_match "更晚的学期", flash[:alert]
   end
 
   test "index offers 开班 when viewing a historical semester" do
@@ -2316,19 +2492,47 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "label[for='drawer-klass-new']", text: "开班"
-    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new")}']"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)}']"
   end
 
-  test "drawer defaults the new class semester to the current semester" do
+  test "index offers 开班 when viewing the next semester" do
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_next).id })
+
+    assert_response :success
+    assert_select "label[for='drawer-klass-new']", text: "开班"
+    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_next).id)}']"
+  end
+
+  test "drawer defaults the new class semester to the semester filter" do
+    beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
+
     get drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)
 
     assert_response :success
     assert_select "select[name='semester_klass[semester_id]'][data-klass-times-target='semester']"
+    assert_select "select[name='semester_klass[semester_id]'] option[selected][value='#{semesters(:semester_previous).id}']",
+      text: semesters(:semester_previous).name
+    assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_current).id}']"
+    assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_next).id}']"
+    assert_select "select[name='semester_klass[semester_id]'] option[value='#{beyond.id}']", count: 0
+    assert_select "input[type='hidden'][name='semester_klass[semester_id]']", count: 0
+  end
+
+  test "drawer defaults the new class semester to current without a filter" do
+    get drawer_admin_semester_klasses_path(kind: "new")
+
+    assert_response :success
     assert_select "select[name='semester_klass[semester_id]'] option[selected][value='#{semesters(:semester_current).id}']",
       text: semesters(:semester_current).name
-    assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_previous).id}']"
-    assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_next).id}']", count: 0
-    assert_select "input[type='hidden'][name='semester_klass[semester_id]']", count: 0
+  end
+
+  test "drawer falls back to current when the requested semester cannot be opened" do
+    beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
+
+    get drawer_admin_semester_klasses_path(kind: "new", semester_id: beyond.id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[semester_id]'] option[selected][value='#{semesters(:semester_current).id}']"
   end
 
   test "manager only sees classes in authorized grades" do

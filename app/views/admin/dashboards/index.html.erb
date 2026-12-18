@@ -103,7 +103,7 @@
               <span class="min-w-0">
                 <span class="font-medium"><%= semester_klass.name %></span>
                 <span class="ml-1 text-xs text-base-content/50">
-                  <%= semester_klass.grade.name %> · <%= semester_klass.subject.name %> · <%= semester_klass.teacher.name %>
+                  <%= semester_klass.grade.name %> · <%= semester_klass.subject.name %> · <%= semester_klass.teacher&.name || "未指定教师" %>
                 </span>
               </span>
               <span class="shrink-0 text-xs text-base-content/40">

@@ -342,7 +342,7 @@ module SemesterScheduling
         phase = resolve_phase(source, override, errors)
         times = resolve_times(source, override, errors)
         teacher = resolve_teacher(source, override, grade, genre, errors)
-        subject = teacher&.subject
+        subject = teacher&.subject || source.subject
         classroom = resolve_classroom(source, override, unified, errors)
         time_slot = resolve_time_slot(source, override, unified, errors)
         day_type = resolve_day_type(source, override, unified, errors)
@@ -494,6 +494,8 @@ module SemesterScheduling
       def resolve_teacher(source, override, grade, genre, errors)
         raw = presence(override[:teacher_id])
         teacher_id = raw ? parse_integer(raw) : source.teacher_id
+        return nil if raw.nil? && teacher_id.blank?
+
         teacher = teacher_id ? @teachers_by_id[teacher_id] : nil
         if teacher.blank?
           errors << "所选教师不存在或不属于本校区"

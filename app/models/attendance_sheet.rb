@@ -91,7 +91,7 @@ class AttendanceSheet
       info = [
         "学期", @semester_klass.semester.name,
         "校区", @semester_klass.campuse.name,
-        "教师", "#{@semester_klass.teacher.name} 老师",
+        "教师", @semester_klass.teacher ? "#{@semester_klass.teacher.name} 老师" : "未指定教师",
         "班型", SemesterKlass::GENRE_MAP_REVERSE[@semester_klass.genre],
         "在班", "#{@active_count} 人"
       ]

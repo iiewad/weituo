@@ -270,6 +270,8 @@ class SemesterKlassTest < ActiveSupport::TestCase
     assert_equal "sunday", sk.reload.day_type
 
     assert sk.update(day_type: nil)
+    assert sk.update(day_type: "")
+    assert_nil sk.reload.day_type
     assert_not sk.update(day_type: "all")
     assert sk.errors[:day_type].any?
   end

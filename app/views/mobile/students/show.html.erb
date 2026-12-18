@@ -253,7 +253,7 @@
         <div class="weui-cell__bd">
           <%= klass.name %>
           <div class="m-student-row__meta">
-            <%= klass.semester.name %> · <%= klass.subject.name %> · <%= klass.teacher.name %> 老师
+            <%= klass.semester.name %> · <%= klass.subject.name %> · <%= klass.teacher ? "#{klass.teacher.name} 老师" : "未指定教师" %>
           </div>
         </div>
         <div class="weui-cell__ft">

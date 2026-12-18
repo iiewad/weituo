@@ -2,7 +2,7 @@
 <header class="m-topbar">
   <%= link_to "‹", mobile_semester_klasses_path, class: "m-topbar__back", aria: { label: "返回班级列表" } %>
   <div class="m-topbar__title"><%= @sk.name %></div>
-  <span class="m-topbar__extra"><%= @sk.teacher.name %></span>
+  <span class="m-topbar__extra"><%= @sk.teacher&.name || "未指定教师" %></span>
 </header>
 
 <% if @next_course %>

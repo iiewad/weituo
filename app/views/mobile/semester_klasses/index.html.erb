@@ -72,7 +72,7 @@
             <span class="m-status"><%= sk.subject.name %></span>
           </div>
           <div class="m-card__hint">
-            <%= sk.teacher.name %> 老师 · 在班 <%= @active_counts.fetch(sk.id, 0) %> 人 ·
+            <%= sk.teacher ? "#{sk.teacher.name} 老师" : "未指定教师" %> · 在班 <%= @active_counts.fetch(sk.id, 0) %> 人 ·
             已开 <%= sk.courses.count(&:started?) %>/<%= sk.times.to_i %> 课
           </div>
         <% end %>

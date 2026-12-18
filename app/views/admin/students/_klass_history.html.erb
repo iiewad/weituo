@@ -54,7 +54,7 @@
                     <span class="badge <%= badge_class %> badge-sm shrink-0"><%= label %></span>
                   </div>
                   <p class="mt-0.5 text-xs text-base-content/50">
-                    <%= sk.grade.name %> · <%= sk.subject.name %> · <%= sk.teacher.name %> 老师
+                    <%= sk.grade.name %> · <%= sk.subject.name %> · <%= sk.teacher ? "#{sk.teacher.name} 老师" : "未指定教师" %>
                     <% if klass_student.archived_at.present? %>
                       · 移出于 <%= klass_student.archived_at.strftime("%Y-%m-%d") %>
                     <% end %>

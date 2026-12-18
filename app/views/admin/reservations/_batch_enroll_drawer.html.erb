@@ -1,6 +1,6 @@
 <%# 批量进班抽屉：把勾选的待分班预留学员按分组生成新班级，或加入已有班级；每个分组列出选中的学员姓名 %>
 <% klass_options = @batch_klasses.group_by { |klass| "#{klass.semester.name} · #{klass.subject.name}" }
-      .map { |label, klasses| [ label, klasses.map { |klass| [ "#{klass.name}（#{klass.teacher.name}）", klass.id ] } ] } %>
+      .map { |label, klasses| [ label, klasses.map { |klass| [ "#{klass.name}（#{klass.teacher&.name || "未指定教师"}）", klass.id ] } ] } %>
 
 <div class="drawer drawer-end">
   <input id="drawer-batch-enroll" type="checkbox" class="drawer-toggle" data-reservation-select-target="drawerToggle" />

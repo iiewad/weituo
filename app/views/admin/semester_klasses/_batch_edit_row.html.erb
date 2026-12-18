@@ -34,6 +34,8 @@
           <% options = @batch_edit_teacher_options[[ sk.subject_id, sk.grade_id, sk.genre ]] %>
           <% if sk.teacher && options.none? { |_, id| id == sk.teacher.id } %>
             <% options = options + [ [ sk.teacher.name, sk.teacher.id ] ] %>
+          <% elsif sk.teacher.nil? %>
+            <% options = options + [ [ "未指定", "" ] ] %>
           <% end %>
           <%= select_tag "semester_klass[teacher_id]",
                 batch_edit_options_for_select([ :teacher, sk.subject_id, sk.grade_id, sk.genre ], options, sk.teacher_id),

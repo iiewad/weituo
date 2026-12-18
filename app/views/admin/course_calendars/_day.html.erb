@@ -56,7 +56,7 @@
                           <% end %>
                         </div>
                         <p class="text-[11px] leading-tight text-base-content/50">
-                          <%= klass.teacher.name %>
+                          <%= klass.teacher&.name || "未指定教师" %>
                         </p>
                       <% end %>
                     <% end %>

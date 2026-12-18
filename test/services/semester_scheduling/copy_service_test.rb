@@ -282,6 +282,21 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     assert_equal [ "无在班学员，不参与批量复制" ], zero_plan.skippable_rejected.map { |entry| entry[:reason] }
   end
 
+  test "copies a teacherless source with its subject" do
+    source = create_klass(semester: @source_semester, seq: 10, genre: "JY", subject: @eng, teacher: nil)
+    enroll(source, students(:student_7_1))
+    reserve(source, students(:student_7_1), subject: @eng)
+
+    plan = @service.build_plan(source_ids: [ source.id ])
+    assert_not plan.blocking?
+
+    result = @service.execute(plan)
+    assert_equal 1, result.created_count
+    copied = SemesterKlass.find(result.target_klass_ids.first)
+    assert_nil copied.teacher
+    assert_equal @eng, copied.subject
+  end
+
   test "invalid overrides are hard errors and block the whole batch" do
     source_a = create_klass(semester: @source_semester, seq: 10, genre: "TG")
     source_b = create_klass(semester: @source_semester, seq: 11, genre: "JY")

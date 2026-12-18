@@ -33,7 +33,7 @@
                   <% end %>
                 </div>
                 <p class="mt-1 text-xs font-medium leading-snug"><%= klass.name %></p>
-                <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher.name %></p>
+                <p class="mt-0.5 text-[11px] leading-snug text-base-content/50"><%= klass.teacher&.name || "未指定教师" %></p>
               <% end %>
             </li>
           <% end %>

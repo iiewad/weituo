@@ -1,5 +1,5 @@
 <% content_for :page_title, @sk.name %>
-<% content_for :page_subtitle, "#{@sk.semester.name} · #{@sk.grade.name} #{@sk.subject.name} · #{@sk.teacher.name} 老师" %>
+<% content_for :page_subtitle, "#{@sk.semester.name} · #{@sk.grade.name} #{@sk.subject.name} · #{@sk.teacher ? "#{@sk.teacher.name} 老师" : "未指定教师"}" %>
 <% content_for :breadcrumb do %>
   <%= link_to "班级管理", admin_semester_klasses_path, class: "hover:text-primary" %>
   <span>/</span>

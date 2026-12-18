@@ -48,6 +48,7 @@ class Admin::SemesterKlassesController < AdminController
   def index
     @semesters = Current.campuse.semesters.order(:seq)
     @semester = selected_semester
+    @can_create_klass = Current.semester.present? && new_klass_semester_allowed?(@semester)
     # 只看归属于我：按班级归属（grade_director_id）过滤；超级管理员 / 管理员默认不勾选，年级主任默认勾选
     @mine = params.key?(:mine) ? params[:mine].present? : grade_director?
     @q = SemesterKlass.ransack(klass_search_params)
@@ -79,10 +80,10 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def create
-    # 开班默认落在当前学期；历史学期允许补建班级，未来学期仍不可写入
+    # 开班默认落在当前学期；历史学期可补建、下学期可提前开班，更晚的未来学期不可写入
     semester = new_klass_semester(params.dig(:semester_klass, :semester_id))
     if semester.blank?
-      redirect_to admin_semester_klasses_path, alert: "未来学期的班级暂不能创建，请先在学期管理把它设为当前学期"
+      redirect_to admin_semester_klasses_path, alert: "只能为历史学期、当前学期或下学期开班，更晚的学期请先在学期管理设为当前学期"
       return
     end
 
@@ -96,16 +97,21 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id))
+    @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id, :subject_id))
     @sk.campuse_id = Current.campuse.id
     @sk.semester_id = semester.id
     @sk.created_by = Current.user
-    @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
-    unless @sk.teacher.covers?(@sk.grade_id, @sk.genre)
+    teacher, subject, subject_error = resolve_teacher_and_subject(@sk)
+    if subject_error
+      redirect_to admin_semester_klasses_path(semester_id: semester.id), alert: subject_error
+      return
+    end
+    if teacher && !teacher.covers?(@sk.grade_id, @sk.genre)
       redirect_to admin_semester_klasses_path, alert: "该教师没有该年级 / 班型的带课权限"
       return
     end
-    @sk.subject = @sk.teacher.subject
+    @sk.teacher = teacher
+    @sk.subject = subject
     @sk.times = configured_times_for(@sk.grade_id, @sk.subject_id, semester: semester) if @sk.times.blank?
     @sk.seq = SemesterKlass.next_seq(
       campuse_id: @sk.campuse_id,
@@ -154,12 +160,16 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
-    attrs = semester_klass_params.except(:teacher_id).merge(teacher_id: teacher.id, subject_id: teacher.subject_id)
+    teacher, subject, subject_error = resolve_teacher_and_subject(@sk)
+    if subject_error
+      redirect_to admin_semester_klasses_path, alert: subject_error
+      return
+    end
+    attrs = semester_klass_params.except(:teacher_id, :subject_id).merge(teacher_id: teacher&.id, subject_id: subject.id)
     # 换教师（或年级/班型改动）时校验带课权限；存量不匹配班级改其它字段不受影响
     effective_grade = attrs[:grade_id] || @sk.grade_id
     effective_genre = attrs[:genre] || @sk.genre
-    if teacher.id != @sk.teacher_id || effective_grade != @sk.grade_id || effective_genre != @sk.genre
+    if teacher && (teacher.id != @sk.teacher_id || effective_grade != @sk.grade_id || effective_genre != @sk.genre)
       unless teacher.covers?(effective_grade, effective_genre)
         redirect_to admin_semester_klasses_path, alert: "该教师没有该年级 / 班型的带课权限"
         return
@@ -258,7 +268,8 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id))
+    @sk = SemesterKlass.new(semester_klass_params.except(:teacher_id, :subject_id))
+    @sk.subject = source.subject
     if params.dig(:semester_klass, :phase).blank?
       @sk.phase = SemesterScheduling::CopyService.default_phase_for(source)
     end
@@ -269,12 +280,17 @@ class Admin::SemesterKlassesController < AdminController
     @sk.semester_id = target_semester.id
     @sk.campuse_id = Current.campuse.id
     @sk.created_by = Current.user
-    @sk.teacher = Current.campuse.teachers.find(params[:semester_klass][:teacher_id])
-    unless @sk.teacher.covers?(@sk.grade_id, @sk.genre)
+    teacher, subject, subject_error = resolve_teacher_and_subject(@sk)
+    if subject_error
+      redirect_to admin_semester_klasses_path, alert: subject_error
+      return
+    end
+    if teacher && !teacher.covers?(@sk.grade_id, @sk.genre)
       redirect_to admin_semester_klasses_path, alert: "该教师没有该年级 / 班型的带课权限"
       return
     end
-    @sk.subject = @sk.teacher.subject
+    @sk.teacher = teacher
+    @sk.subject = subject
     @sk.grade_director = GradeDirectorClassOwnership.owner_for(
       Current.campuse.id, @sk.grade_id, @sk.genre
     )
@@ -444,10 +460,10 @@ class Admin::SemesterKlassesController < AdminController
     @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
     if @drawer_kind == "new"
       @sk = SemesterKlass.new
-      # 开班默认当前学期，可切到历史学期补录；未来学期不在选项内
-      @drawer_semester = Current.semester
-      @drawer_semesters = Current.campuse.semesters
-        .where("seq <= ?", Current.semester.seq).order(:seq)
+      # 开班默认落在列表当前筛选的学期（未传时回落到当前学期），可切到历史学期或下学期；更晚的未来学期不在选项内
+      @drawer_semester = selected_semester
+      @drawer_semester = Current.semester unless new_klass_semester_allowed?(@drawer_semester)
+      @drawer_semesters = new_klass_semester_options
     else
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
@@ -462,6 +478,7 @@ class Admin::SemesterKlassesController < AdminController
 
     @classrooms = Current.campuse.classrooms.order(:name)
     @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
+    @subjects = Current.campuse.subjects.order(:position, :id)
     set_teacher_groups
     set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
     set_grade_director_options
@@ -929,13 +946,29 @@ class Admin::SemesterKlassesController < AdminController
     GradeDirectorClassOwnership.valid_owner?(owner, Current.campuse.id, grade_id, genre) ? owner : :invalid
   end
 
-  # 开班目标学期：默认当前学期；历史学期允许补建班级，未来学期返回 nil
+  # 开班目标学期：默认当前学期；历史学期补建、下学期提前开班均允许，更晚的未来学期返回 nil
   def new_klass_semester(raw_id)
     semester = raw_id.present? ? Current.campuse.semesters.find_by(id: raw_id) : Current.semester
     return Current.semester if semester.blank?
-    return nil if Current.semester && semester.seq > Current.semester.seq
+    return nil unless new_klass_semester_allowed?(semester)
 
     semester
+  end
+
+  # 可开班学期：历史学期、当前学期与当前学期的下一学期（下学期）
+  def new_klass_semester_allowed?(semester)
+    return false if semester.blank?
+    return true if Current.semester.blank? || semester.seq <= Current.semester.seq
+
+    semester.id == Current.semester.related_next_semester&.id
+  end
+
+  # 开班可选学期 = 历史学期 + 当前学期 + 下学期（按 seq 排序）
+  def new_klass_semester_options
+    return Current.campuse.semesters.none if Current.semester.blank?
+
+    max_seq = Current.semester.related_next_semester&.seq || Current.semester.seq
+    Current.campuse.semesters.where("seq <= ?", max_seq).order(:seq)
   end
 
   def configured_times_for(grade_id, subject_id, semester: Current.semester)
@@ -1191,7 +1224,27 @@ class Admin::SemesterKlassesController < AdminController
     )
   end
 
+  # 教师选填：选了教师则科目跟随教师；未选教师时取表单所选科目（编辑时未传则保留原科目）
+  def resolve_teacher_and_subject(klass)
+    teacher_id = params.dig(:semester_klass, :teacher_id).presence
+    if teacher_id.present?
+      teacher = Current.campuse.teachers.find(teacher_id)
+      return [ teacher, teacher.subject, nil ]
+    end
+
+    raw_subject_id = params.dig(:semester_klass, :subject_id).presence
+    if raw_subject_id.present?
+      subject = Current.campuse.subjects.find_by(id: raw_subject_id)
+      return [ nil, nil, "所选科目不存在" ] if subject.blank?
+      return [ nil, subject, nil ]
+    end
+
+    return [ nil, klass.subject, nil ] if klass.subject_id.present?
+
+    [ nil, nil, "请选择科目（或选择教师自动带出）" ]
+  end
+
   def semester_klass_params
-    params.require(:semester_klass).permit(:genre, :seq, :times, :teacher_id, :grade_id, :phase, :classroom_id, :time_slot_id, :day_type)
+    params.require(:semester_klass).permit(:genre, :seq, :times, :teacher_id, :subject_id, :grade_id, :phase, :classroom_id, :time_slot_id, :day_type)
   end
 end

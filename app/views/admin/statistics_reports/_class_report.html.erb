@@ -54,7 +54,7 @@
             <td><span class="badge badge-ghost badge-sm whitespace-nowrap"><%= sk.semester.name %></span></td>
             <td><span class="badge badge-ghost badge-sm"><%= sk.grade.name %></span></td>
             <td class="font-medium"><%= sk.subject.name %></td>
-            <td class="text-base-content/70"><%= sk.teacher.name %></td>
+            <td class="text-base-content/70"><%= sk.teacher&.name || "未指定教师" %></td>
             <td class="text-base-content/70"><%= SemesterKlass::GENRE_MAP_REVERSE[sk.genre] %></td>
             <td><span class="badge badge-outline badge-primary badge-sm font-semibold"><%= sk.name %></span></td>
             <td class="font-semibold"><%= row.active_count %><span class="ml-0.5 text-xs font-normal text-base-content/50">人</span></td>

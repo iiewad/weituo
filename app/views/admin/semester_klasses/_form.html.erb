@@ -32,7 +32,7 @@
           <span class="text-xs text-base-content/50"><%= SemesterKlass::GENRE_MAP_REVERSE[item.genre] %></span>
         </div>
         <p class="mt-1.5 text-xs text-base-content/60">
-          <%= item.grade.name %> · <%= item.subject.name %> · <%= item.teacher.name %> 老师
+          <%= item.grade.name %> · <%= item.subject.name %> · <%= item.teacher ? "#{item.teacher.name} 老师" : "未指定教师" %>
         </p>
         <p class="mt-1 text-xs text-base-content/50">
           共 <%= item.times %> 课次 · 在班 <%= existing_klass_students.count { |klass_student| klass_student.status == "in" } %> 人 · 名单 <%= existing_klass_students.size %> 人
@@ -58,7 +58,7 @@
     </div>
     <% if item.new_record? %>
       <p class="-mt-1 mb-3 text-[11px] leading-tight text-base-content/40">
-        默认选中当前学期；历史学期可补建班级，未来学期需先在「学期管理」设为当前学期。
+        默认选中当前学期；历史学期可补建班级，下学期可提前开班，更晚的学期需先在「学期管理」设为当前学期。
       </p>
     <% end %>
 
@@ -82,27 +82,6 @@
         <% end %>
       </div>
 
-      <%# 教师：可搜索选择器，输入姓名或科目过滤；真实的 select 由 search-select 控制器隐藏并写回 %>
-      <div data-controller="search-select">
-        <label for="klass_<%= item.id || "new" %>_teacher_search" class="mb-1 block text-xs font-medium text-base-content/60">教师</label>
-        <%= form.select :teacher_id, grouped_options_for_select(@teacher_groups || [], item.teacher_id),
-              { include_blank: "选择教师" },
-              { class: "select select-sm w-full",
-                data: { klass_times_target: "teacher", action: "change->klass-times#apply", search_select_target: "select" } } %>
-        <div class="relative">
-          <input type="text" id="klass_<%= item.id || "new" %>_teacher_search" class="input input-sm w-full pr-8"
-                 autocomplete="off" placeholder="输入教师姓名或科目搜索" required
-                 data-search-select-target="input"
-                 data-action="focus->search-select#open input->search-select#filter keydown->search-select#keydown blur->search-select#close">
-          <button type="button" class="absolute right-1.5 top-1/2 hidden -translate-y-1/2 rounded-full px-1 text-sm leading-none text-base-content/70 transition hover:text-base-content"
-                  title="清空教师" aria-label="清空教师"
-                  data-search-select-target="clear" data-action="click->search-select#clear">×</button>
-          <div class="absolute z-30 mt-1 hidden max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
-               data-search-select-target="results" data-action="pointerdown->search-select#pick"></div>
-        </div>
-        <p class="mt-1 text-[11px] leading-tight text-base-content/40">科目由所选教师自动带出。</p>
-      </div>
-
       <div>
         <span class="mb-1 block text-xs font-medium text-base-content/60">班型</span>
         <%
@@ -124,6 +103,37 @@
                   data: { klass_times_target: "genre", action: "change->klass-times#apply" } %>
           <% end %>
         </div>
+      </div>
+
+      <div>
+        <%= form.label :subject_id, "科目", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+        <%= form.select :subject_id,
+              options_from_collection_for_select(@subjects || Current.campuse.subjects.order(:position, :id), :id, :name, item.subject_id),
+              { include_blank: "选择科目" },
+              { class: "select select-sm w-full", required: true,
+                data: { klass_times_target: "subject", action: "change->klass-times#apply" } } %>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">先选择科目；教师选项只列出该科目且具备当前年级 / 班型权限的教师。</p>
+      </div>
+
+      <%# 教师：可搜索选择器，输入姓名或科目过滤；真实的 select 由 search-select 控制器隐藏并写回 %>
+      <div data-controller="search-select">
+        <label for="klass_<%= item.id || "new" %>_teacher_search" class="mb-1 block text-xs font-medium text-base-content/60">教师</label>
+        <%= form.select :teacher_id, grouped_options_for_select(@teacher_groups || [], item.teacher_id),
+              { include_blank: "暂不指定" },
+              { class: "select select-sm w-full",
+                data: { klass_times_target: "teacher", action: "change->klass-times#apply", search_select_target: "select" } } %>
+        <div class="relative">
+          <input type="text" id="klass_<%= item.id || "new" %>_teacher_search" class="input input-sm w-full pr-8"
+                 autocomplete="off" placeholder="输入教师姓名搜索"
+                 data-search-select-target="input"
+                 data-action="focus->search-select#open input->search-select#filter keydown->search-select#keydown blur->search-select#close">
+          <button type="button" class="absolute right-1.5 top-1/2 hidden -translate-y-1/2 rounded-full px-1 text-sm leading-none text-base-content/70 transition hover:text-base-content"
+                  title="清空教师" aria-label="清空教师"
+                  data-search-select-target="clear" data-action="click->search-select#clear">×</button>
+          <div class="absolute z-30 mt-1 hidden max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
+               data-search-select-target="results" data-action="pointerdown->search-select#pick"></div>
+        </div>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">教师选填；仅可选与所选科目一致的教师，选择后科目自动锁定。</p>
       </div>
 
       <% unless grade_director? %>

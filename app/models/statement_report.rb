@@ -210,7 +210,7 @@ class StatementReport
         class_ids = @student_semester_subject_classes[[ next_semester_id, subject_id, id ]].uniq
         labels = class_ids.map { |class_id|
           semester_klass = @class_details[class_id]
-          "#{semester_klass.name}(#{semester_klass.teacher.name})"
+          "#{semester_klass.name}(#{semester_klass.teacher&.name || "未指定教师"})"
         }.uniq
 
         detail = if labels.any?

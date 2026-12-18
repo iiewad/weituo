@@ -2,7 +2,9 @@
       url: copy_create_admin_semester_klasses_path,
       namespace: "copy_#{item.id}",
       local: true,
-      data: { turbo_frame: "_top", controller: "copy-phase" },
+      data: { turbo_frame: "_top", controller: "copy-phase", action: "change->copy-phase#refresh",
+              copy_phase_teacher_scopes_value: (@teacher_scopes || {}).to_json,
+              copy_phase_teacher_subjects_value: (@teacher_subjects || {}).to_json },
       class: "space-y-4" do |f| %>
 <% active_count = @active_counts ? @active_counts.fetch(item.id, 0) : item.current_active_students.count %>
 <% copied_klass = (@copied_klass_by_source_id || {})[item.id] %>
@@ -27,7 +29,7 @@
         <span class="text-xs text-base-content/50"><%= SemesterKlass::GENRE_MAP_REVERSE[item.genre] %></span>
       </div>
       <p class="mt-1.5 text-xs text-base-content/60">
-        <%= item.grade.name %> · <%= item.subject.name %> · <%= item.teacher.name %> 老师
+        <%= item.grade.name %> · <%= item.subject.name %> · <%= item.teacher ? "#{item.teacher.name} 老师" : "未指定教师" %>
       </p>
       <p class="mt-1 text-xs text-base-content/50">
         共 <%= item.times %> 课次 · 在班 <%= active_count %> 人 · 名单 <%= item.students.size %> 人
@@ -54,7 +56,7 @@
           <span class="text-xs text-base-content/50"><%= SemesterKlass::GENRE_MAP_REVERSE[copied_klass.genre] %></span>
         </div>
         <p class="mt-1.5 text-xs text-base-content/60">
-          <%= copied_klass.grade.name %> · <%= copied_klass.subject.name %> · <%= copied_klass.teacher.name %> 老师
+          <%= copied_klass.grade.name %> · <%= copied_klass.subject.name %> · <%= copied_klass.teacher ? "#{copied_klass.teacher.name} 老师" : "未指定教师" %>
         </p>
         <p class="mt-1 text-xs text-base-content/50">共 <%= copied_klass.times %> 课次 · 在班 <%= copied_klass.klass_students.size %> 人</p>
       </div>
@@ -86,9 +88,33 @@
       </div>
 
       <div>
-        <%= f.label :teacher_id, "教师", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+        <%= f.label :subject_id, "科目", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+        <%= f.select :subject_id,
+              options_from_collection_for_select(@subjects || Current.campuse.subjects.order(:position, :id), :id, :name, item.subject_id),
+              { include_blank: "选择科目" },
+              { class: "select select-sm w-full", required: true, data: { copy_phase_target: "subject" } } %>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">默认沿用来源班级科目；选择教师后科目自动跟随教师并锁定。</p>
+      </div>
+
+      <%# 教师：可搜索选择器，输入姓名过滤；真实的 select 由 search-select 控制器隐藏并写回 %>
+      <div data-controller="search-select">
+        <label for="klass_copy_<%= item.id %>_teacher_search" class="mb-1 block text-xs font-medium text-base-content/60">教师</label>
         <%= f.select :teacher_id, grouped_options_for_select(@teacher_groups || [], item.teacher_id),
-              {}, { class: "select select-sm w-full", required: true } %>
+              { include_blank: "暂不指定" },
+              { class: "select select-sm w-full",
+                data: { copy_phase_target: "teacher", search_select_target: "select" } } %>
+        <div class="relative">
+          <input type="text" id="klass_copy_<%= item.id %>_teacher_search" class="input input-sm w-full pr-8"
+                 autocomplete="off" placeholder="输入教师姓名搜索"
+                 data-search-select-target="input"
+                 data-action="focus->search-select#open input->search-select#filter keydown->search-select#keydown blur->search-select#close">
+          <button type="button" class="absolute right-1.5 top-1/2 hidden -translate-y-1/2 rounded-full px-1 text-sm leading-none text-base-content/70 transition hover:text-base-content"
+                  title="清空教师" aria-label="清空教师"
+                  data-search-select-target="clear" data-action="click->search-select#clear">×</button>
+          <div class="absolute z-30 mt-1 hidden max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
+               data-search-select-target="results" data-action="pointerdown->search-select#pick"></div>
+        </div>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">教师选填；只列出所选科目且具备当前年级 / 班型权限的教师，暂不指定时按所选科目复制。</p>
       </div>
 
       <div class="sm:col-span-2">
