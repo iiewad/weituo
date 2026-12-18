@@ -29,7 +29,8 @@
   手动批量升年级的端点与 UI 已删除。
 - `Admin::ReservationsController#index` 把面向下学期的每条预留按「一人一行」列出
   （ransack 筛选：学员姓名、源班级、目标 年级/科目/班型/教师 的 `_in` 谓词，外加 `status` 参数
-  pending / generated，其中 generated 在页面标记为「已进班」）。
+  pending / generated / all，其中 generated 在页面标记为「已进班」）。
+  页面默认 `status=pending`（顶部「待分班」状态卡高亮），状态卡链接显式携带 `status=all|pending|generated`。
 - `generate` 按组操作（学期 / 年级 / 科目 / 班型 / 阶段 / 教师 同组——无教师的预留自成一组），
   班主任取 `teacher_id` 参数（必填），每组建一个班（阶段沿用源班级），经 `Student#join_klass` 进班，
   回写 `reservations.semester_klass` 并回填 `teacher`。

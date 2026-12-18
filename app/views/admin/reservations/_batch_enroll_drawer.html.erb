@@ -20,6 +20,7 @@
       </div>
 
       <%= form_with url: batch_enroll_admin_reservations_path, method: :post, local: true, class: "mt-3 space-y-4" do %>
+        <%= hidden_field_tag :status, @status %>
         <div class="hidden" data-reservation-select-target="idList"></div>
 
         <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm">

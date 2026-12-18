@@ -10,7 +10,8 @@ class Admin::ReservationsController < AdminController
     @grades = Current.campuse.grades.order(:level)
     @subjects = Current.campuse.subjects.order(:id)
     @teachers = Current.campuse.teachers.includes(:subject).order(:name)
-    @status = params[:status].presence_in(%w[pending generated all]) || "all"
+    # 默认只看未入班（待分班）的预留，取消筛选或切换状态卡可查看全部 / 已进班
+    @status = params[:status].presence_in(%w[pending generated all]) || "pending"
 
     @q = Reservation.ransack(params[:q])
     # 状态卡的数量只受其它筛选影响，不随状态切换变化

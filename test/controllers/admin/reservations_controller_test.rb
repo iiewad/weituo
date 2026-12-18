@@ -465,6 +465,35 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr[data-reservation-row]", count: 1
   end
 
+  test "index defaults to only unplaced reservations and can switch to all or generated" do
+    pending = reserve(@student, genre: "JY")
+    generated = reserve(@other, genre: "TG")
+    generated.update!(semester_klass: semester_klasses(:sk_math_1))
+
+    get admin_reservations_path
+
+    assert_select "#reservation_only_unplaced, label", text: "仅看未入班", count: 0
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "td", text: /#{pending.student.identity_label}/
+    assert_select "tr[data-reservation-section='pending']"
+    assert_select "tr[data-reservation-section='generated']", count: 0
+    assert_select "a[data-status-card='all'][href*='status=all']"
+    assert_select "a[data-status-card='pending'][href*='status=pending']"
+    assert_select "a[data-status-card='generated'][href*='status=generated']"
+
+    get admin_reservations_path(status: "all")
+
+    assert_select "form input[name='status'][type='hidden'][value='all']"
+    assert_select "tbody tr[data-reservation-row]", count: 2
+    assert_select "tr[data-reservation-section='generated']"
+
+    get admin_reservations_path(status: "generated")
+
+    assert_select "form input[name='status'][type='hidden'][value='generated']"
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "tr[data-reservation-section='generated']"
+  end
+
   test "index groups pending rows by batch group and generated rows by target class" do
     @student.update!(grade: grades(:grade_8))
     @other.update!(grade: grades(:grade_8))
@@ -473,7 +502,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     generated = reserve(students(:student_7_3), genre: "TG")
     generated.update!(semester_klass: semester_klasses(:sk_math_1))
 
-    get admin_reservations_path
+    get admin_reservations_path(status: "all")
 
     assert_select "tbody tr[data-reservation-row]", count: 3
     assert_select "tr[data-reservation-section='pending']", count: 1
@@ -570,7 +599,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     )
     post batch_enroll_admin_reservations_path, params: { mode: "join", reservation_ids: [ reservation.id ], klass_id: target.id }
 
-    get admin_reservations_path
+    get admin_reservations_path(status: "generated")
 
     assert_select "th", text: "进班"
     assert_select "tr[data-reservation-section='generated'] td", text: /八年级.*数学/
@@ -581,13 +610,13 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     enrollment = KlassStudent.find_by(semester_klass: target, student: @student)
     enrollment.update!(status: "out")
 
-    get admin_reservations_path
+    get admin_reservations_path(status: "generated")
 
     assert_select "tbody tr[data-reservation-row] span.badge", text: "退课"
 
     enrollment.archive!
 
-    get admin_reservations_path
+    get admin_reservations_path(status: "generated")
 
     assert_select "tbody tr[data-reservation-row] span.badge", text: "已移出"
   end

@@ -15,7 +15,7 @@
     <div class="mb-4 grid gap-3 sm:grid-cols-3">
       <% status_cards.each do |label, value, count| %>
         <% active = @status == value %>
-        <%= link_to admin_reservations_path(status: (value == "all" ? nil : value), q: params[:q]&.to_unsafe_h),
+        <%= link_to admin_reservations_path(status: value, q: params[:q]&.to_unsafe_h),
               class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }",
               data: { status_card: value } do %>
           <p class="text-xs text-base-content/50"><%= label %></p>

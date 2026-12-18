@@ -23,7 +23,7 @@
             <%= hidden_field_tag(value.is_a?(Array) ? "q[#{key}][]" : "q[#{key}]", item) %>
           <% end %>
         <% end %>
-        <%= hidden_field_tag :status, params[:status] if params[:status].present? %>
+        <%= hidden_field_tag :status, @status %>
 
         <label class="block">
           <span class="mb-1 block text-xs text-base-content/50">学员姓名（每行一个，多列时取第一列）</span>
