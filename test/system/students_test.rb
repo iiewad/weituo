@@ -52,7 +52,7 @@ class StudentsTest < ApplicationSystemTestCase
 
     student = students(:student_7_1)
     within("#student-row-#{student.id}") { find("label.btn", text: "详情").click }
-    drawer = find("#drawer-student-detail-#{student.id}", visible: :all).ancestor(".drawer-end")
+    drawer = find("#drawer-student-#{student.id}", visible: :all).ancestor(".drawer-end")
 
     within(drawer) do
       fill_in "重名序号", with: "6"
@@ -84,29 +84,36 @@ class StudentsTest < ApplicationSystemTestCase
     assert_equal students(:student_9_2), Student.find_by!(name: "推荐新生").referrer
   end
 
-  test "学员详情抽屉展示基本信息" do
+  test "学员详情抽屉在一个抽屉里展示档案、班级、成绩与沟通" do
     sign_in
     visit admin_students_path
 
     student = students(:student_7_1)
     within("#student-row-#{student.id}") { find("label.btn", text: "详情").click }
 
-    drawer = find("#drawer-student-detail-#{student.id}", visible: :all).ancestor(".drawer-end")
+    drawer = find("#drawer-student-#{student.id}", visible: :all).ancestor(".drawer-end")
     within(drawer) do
+      assert_text "学员信息"
       assert_text "监护人"
-      assert_no_text "班级信息"
       assert_selector "input[value='#{guardians(:g_1).phone}']"
+      assert_text "最近沟通"
+      assert_text "本学期在班"
+      assert_text "班级信息"
+      assert_text "成绩历史"
+      assert_text "沟通记录"
+      assert_link "班级 2"
+      assert_link "成绩 1"
     end
   end
 
-  test "学员班级历史抽屉展示历史班级" do
+  test "学员详情抽屉展示历史班级" do
     sign_in
     visit admin_students_path
 
     student = students(:student_7_1)
-    within("#student-row-#{student.id}") { find("label.btn", text: "班级", exact_text: true).click }
+    within("#student-row-#{student.id}") { find("label.btn", text: "详情").click }
 
-    drawer = find("#drawer-student-klass-history-#{student.id}", visible: :all).ancestor(".drawer-end")
+    drawer = find("#drawer-student-#{student.id}", visible: :all).ancestor(".drawer-end")
     within(drawer) do
       assert_text "班级信息"
       assert_text semester_klasses(:sk_math_1).name
@@ -116,7 +123,7 @@ class StudentsTest < ApplicationSystemTestCase
     end
   end
 
-  test "学员沟通记录抽屉展示沟通时间线" do
+  test "学员详情抽屉展示沟通时间线" do
     student = students(:student_7_1)
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
@@ -126,15 +133,15 @@ class StudentsTest < ApplicationSystemTestCase
     sign_in
     visit admin_students_path
 
-    within("#student-row-#{student.id}") { find("label.btn", text: "沟通", exact_text: true).click }
+    within("#student-row-#{student.id}") { find("label.btn", text: "详情").click }
 
-    drawer = find("#drawer-student-communication-#{student.id}", visible: :all).ancestor(".drawer-end")
+    drawer = find("#drawer-student-#{student.id}", visible: :all).ancestor(".drawer-end")
     within(drawer) do
       assert_text "沟通记录"
       assert_text "电话回访"
-      assert_text "共 1 条"
       assert_no_button "删除"
-      assert_link "登记 / 删除记录"
+      assert_link "编辑 / 删除记录"
+      assert_selector "form input[name='embedded'][value='1']", visible: :all
     end
   end
 end

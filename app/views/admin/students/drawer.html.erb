@@ -1,7 +1,133 @@
-<turbo-frame id="<%= @drawer_frame_id %>">
-  <% if @student.deleted? %>
-    <%= render "admin/students/detail", item: @student, exclusions: @exclusions %>
-  <% else %>
-    <%= render "admin/students/form", item: @student, exclusions: @exclusions %>
-  <% end %>
+<turbo-frame id="<%= @drawer_frame_id %>" class="block">
+  <%
+    gender = { "male" => "男", "female" => "女" }[@student.gender]
+    drawer_id = student_drawer_id(@student)
+    chip_class = "rounded-box bg-base-100/80 px-2.5 py-1.5"
+    nav_items = [
+      [ "学员信息", "student-section-profile", nil ],
+      [ "班级", "student-section-klasses", @klass_count ],
+      [ "成绩", "student-section-exams", @exam_count ],
+      [ "沟通", "student-section-communications", @notes_count ]
+    ]
+  %>
+  <div class="mx-auto max-w-4xl">
+    <div class="sticky top-0 z-10 -mx-4 -mt-4 mb-4 border-b border-base-200 bg-base-200 px-4 pb-3 pt-4 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-3">
+          <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+            <%= @student.name.to_s.first %>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <p class="truncate text-lg font-semibold <%= "text-base-content/50" if @student.deleted? %>">
+                <%= @student.name %>
+              </p>
+              <span class="badge badge-outline badge-primary badge-sm"><%= @student.grade&.name || "未设置年级" %></span>
+              <% if gender.present? %><span class="badge badge-ghost badge-sm"><%= gender %></span><% end %>
+              <% if @student.layer.present? %><span class="badge badge-ghost badge-sm"><%= @student.layer %></span><% end %>
+              <% if @student.name_seq.to_i > 1 %>
+                <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= @student.name_seq %></span>
+              <% end %>
+              <% if @student.deleted? %><span class="badge badge-error badge-xs">已删除</span><% end %>
+              <% if @current_exclusion&.approved? %>
+                <span class="badge badge-ghost badge-xs" title="本学期已排除：不计入统计报表">已排除</span>
+              <% elsif @current_exclusion %>
+                <span class="badge badge-warning badge-xs" title="排除审批中：审批通过后不计入统计报表">排除审批中</span>
+              <% end %>
+            </div>
+            <p class="mt-0.5 text-xs text-base-content/60">
+              <%= [ @student.day_school&.name, @student.day_school_class_name, "入学 #{@student.in_semester&.name || "—"}" ].compact_blank.join(" · ") %>
+            </p>
+          </div>
+        </div>
+        <label for="<%= drawer_id %>" class="btn btn-xs btn-square btn-ghost shrink-0" aria-label="关闭" title="关闭">✕</label>
+      </div>
+
+      <div class="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+        <div class="<%= chip_class %>">
+          <span class="text-base-content/40">最近沟通</span>
+          <% if @latest_note %>
+            <span class="ml-1"><%= communication_score_badge(@latest_note.score, css_class: "badge badge-xs") %></span>
+            <span class="ml-1 text-base-content/40"><%= @latest_note.happened_at.strftime("%Y-%m-%d") %></span>
+          <% else %>
+            <span class="ml-1 text-base-content/40">暂无记录</span>
+          <% end %>
+        </div>
+        <div class="<%= chip_class %>">
+          <span class="text-base-content/40">成绩</span>
+          <% if @latest_total.present? %>
+            <span class="ml-1 font-medium tabular-nums">最近总分 <%= exam_score_text(@latest_total) %></span>
+          <% else %>
+            <span class="ml-1 text-base-content/40">暂无总分</span>
+          <% end %>
+          <% if @best_grade_rank.present? %>
+            <span class="ml-1 text-base-content/50">· 最好第 <%= @best_grade_rank %> 名</span>
+          <% end %>
+        </div>
+        <div class="<%= chip_class %>">
+          <span class="text-base-content/40">本学期在班</span>
+          <span class="ml-1 font-medium"><%= @current_semester_klass_count %> 个班</span>
+        </div>
+        <% if @current_exclusion %>
+          <div class="<%= chip_class %>">
+            <span class="text-base-content/40">统计口径</span>
+            <span class="ml-1 font-medium <%= @current_exclusion.approved? ? "" : "text-warning" %>">
+              <%= @current_exclusion.approved? ? "已排除（不计入报表）" : "排除审批中" %>
+            </span>
+          </div>
+        <% end %>
+      </div>
+
+      <nav class="mt-3 flex flex-wrap items-center gap-1" aria-label="学员详情区块">
+        <% nav_items.each do |label, anchor, count| %>
+          <%= link_to count ? "#{label} #{count}" : label, "##{anchor}",
+                class: "btn btn-xs btn-outline border-base-300 bg-base-100",
+                data: { turbo: false } %>
+        <% end %>
+      </nav>
+    </div>
+
+    <div class="space-y-5">
+      <section id="student-section-profile" class="scroll-mt-44">
+        <div class="mb-2 flex items-center justify-between px-1">
+          <h3 class="text-sm font-semibold">学员信息</h3>
+          <% if @student.deleted? %>
+            <span class="text-xs text-base-content/40">已删除学员仅可查看档案</span>
+          <% end %>
+        </div>
+        <% if @student.deleted? %>
+          <%= render "admin/students/detail", item: @student, exclusions: @exclusions, compact: true %>
+        <% else %>
+          <%= render "admin/students/form", item: @student, exclusions: @exclusions, show_title: false %>
+        <% end %>
+      </section>
+
+      <section id="student-section-klasses" class="scroll-mt-44">
+        <turbo-frame id="<%= student_klass_history_frame_id(@student) %>"
+                     src="<%= klass_history_admin_student_path(@student, embedded: 1) %>" class="block">
+          <div class="wt-surface flex items-center gap-2 p-4 text-xs text-base-content/50">
+            <span class="loading loading-spinner loading-xs"></span>正在加载班级…
+          </div>
+        </turbo-frame>
+      </section>
+
+      <section id="student-section-exams" class="scroll-mt-44">
+        <turbo-frame id="<%= student_exam_history_frame_id(@student) %>"
+                     src="<%= exam_history_admin_student_path(@student, embedded: 1) %>" class="block">
+          <div class="wt-surface flex items-center gap-2 p-4 text-xs text-base-content/50">
+            <span class="loading loading-spinner loading-xs"></span>正在加载成绩…
+          </div>
+        </turbo-frame>
+      </section>
+
+      <section id="student-section-communications" class="scroll-mt-44">
+        <turbo-frame id="<%= student_communication_frame_id(@student) %>"
+                     src="<%= communication_history_admin_student_path(@student, embedded: 1) %>" class="block">
+          <div class="wt-surface flex items-center gap-2 p-4 text-xs text-base-content/50">
+            <span class="loading loading-spinner loading-xs"></span>正在加载沟通…
+          </div>
+        </turbo-frame>
+      </section>
+    </div>
+  </div>
 </turbo-frame>

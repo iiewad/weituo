@@ -160,6 +160,21 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "抽屉登记", CommunicationNote.last.student_issue
   end
 
+  test "create from the embedded communication section returns to the embedded section" do
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        from: "drawer", embedded: "1",
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          student_issue: "合并抽屉登记", parent_feedback: "", school_plan: "", score: 3
+        }
+      }
+    end
+
+    assert_redirected_to communication_history_admin_student_path(@student, embedded: 1)
+    assert_equal "合并抽屉登记", CommunicationNote.last.student_issue
+  end
+
   test "create accepts one section and no evaluation" do
     assert_difference "CommunicationNote.count", 1 do
       post admin_communications_path, params: {

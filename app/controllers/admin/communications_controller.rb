@@ -49,7 +49,11 @@ class Admin::CommunicationsController < AdminController
     @note.author = Current.user
 
     if params[:from] == "drawer"
-      destination = communication_history_admin_student_path(@student)
+      destination = if params[:embedded] == "1"
+        communication_history_admin_student_path(@student, embedded: 1)
+      else
+        communication_history_admin_student_path(@student)
+      end
     else
       destination = admin_communication_timeline_path(@student)
     end

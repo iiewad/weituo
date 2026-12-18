@@ -6,11 +6,13 @@
 <% exam_records = local_assigns.fetch(:exam_records, []) %>
 <% source = local_assigns[:source] %>
 <% form_frame = local_assigns.fetch(:form_frame, "_top") %>
+<% embedded = local_assigns.fetch(:embedded, false) %>
 
 <%= form_with model: note, url: url, class: "grid gap-3 md:grid-cols-2",
       data: (form_frame ? { turbo_frame: form_frame } : {}) do |f| %>
   <%= f.hidden_field :student_id, value: note.student_id %>
   <%= hidden_field_tag :from, source if source.present? %>
+  <%= hidden_field_tag :embedded, "1" if embedded %>
   <div>
     <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.datetime_local_field :happened_at, class: "input input-sm w-full rounded-field", required: true %>

@@ -204,30 +204,18 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "span[style*='#166534']", text: student.name
     assert_select "span[style*='#991b1b']", text: student.name, count: 0
-    assert_select "tr#student-row-#{student.id} label.drawer-button span[style*='#166534']", text: "沟通"
-    assert_select "tr#student-row-#{student.id} label.drawer-button span[style*='#991b1b']", count: 0
   end
 
-  test "communication action button colors its text by the latest evaluation" do
+  test "student rows expose a single detail drawer" do
     student = students(:student_7_1)
-    other = students(:student_7_2)
-    CommunicationNote.create!(
-      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
-      author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      student_issue: "需要预警", parent_feedback: "", school_plan: "", score: 2
-    )
-    CommunicationNote.create!(
-      student: other, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
-      author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      student_issue: "成绩波动", parent_feedback: "", school_plan: "", score: 4
-    )
 
     get admin_students_path
 
     assert_response :success
-    assert_select "tr#student-row-#{student.id} label.drawer-button span[style*='#6b21a8']", text: "沟通"
-    assert_select "tr#student-row-#{other.id} label.drawer-button span[style*='#166534']", text: "沟通"
-    assert_select "tr#student-row-#{other.id} label.drawer-button", text: "沟通"
+    assert_select "tr#student-row-#{student.id} input#drawer-student-#{student.id}"
+    assert_select "tr#student-row-#{student.id} label.drawer-button", count: 1
+    assert_select "tr#student-row-#{student.id} label.drawer-button", text: "详情"
+    assert_select "tr#student-row-#{student.id} div[data-drawer-lazy-src-value='#{drawer_admin_student_path(student)}']"
   end
 
   test "index keeps filters in pagination links" do
@@ -429,7 +417,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{deleted.id}", count: 0
   end
 
-  test "detail drawer shows the student's profile without class history" do
+  test "detail drawer combines profile with lazy class, exam and communication sections" do
     student = students(:student_7_1)
     student.update!(remark: "家长要求每节课反馈")
     klass_student = klass_students(:ks_1)
@@ -445,8 +433,42 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     drawer = Nokogiri::HTML(response.body)
     assert_includes drawer.text, "监护人"
     assert_includes drawer.text, "家长要求每节课反馈"
+    assert_includes drawer.text, "本学期在班"
     assert_not_includes drawer.text, "班级信息"
     assert_includes drawer.to_html, "9_学生1"
+    assert_select "a[href='#student-section-profile'][data-turbo='false']", text: "学员信息"
+    assert_select "a[href='#student-section-klasses'][data-turbo='false']", text: /班级 \d+/
+    assert_select "a[href='#student-section-exams'][data-turbo='false']", text: /成绩 \d+/
+    assert_select "a[href='#student-section-communications'][data-turbo='false']", text: /沟通 \d+/
+    assert_select "turbo-frame#student-klass-history-frame-#{student.id}[src='#{klass_history_admin_student_path(student, embedded: 1)}']"
+    assert_select "turbo-frame#student-exam-history-frame-#{student.id}[src='#{exam_history_admin_student_path(student, embedded: 1)}']"
+    assert_select "turbo-frame#student-communication-frame-#{student.id}[src='#{communication_history_admin_student_path(student, embedded: 1)}']"
+  end
+
+  test "detail drawer overview summarizes communication, exam, classes and exclusion" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "最近一次沟通", parent_feedback: "", school_plan: "", score: 4
+    )
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: student,
+      status: "approved", reason: "<div>本学期排除原因</div>",
+      requested_by: users(:one), reviewed_by: users(:two), reviewed_at: Time.current
+    )
+
+    get drawer_admin_student_path(student)
+
+    assert_response :success
+    text = Nokogiri::HTML(response.body).text
+    assert_includes text, "最近沟通"
+    assert_includes text, "4 · #{CommunicationNote::SCORES[4]}"
+    assert_includes text, "最近总分 178.5"
+    assert_includes text, "最好第 #{exam_records(:record_1).grade_rank} 名"
+    assert_includes text, "本学期在班"
+    assert_includes text, "1 个班"
+    assert_includes text, "已排除（不计入报表）"
   end
 
   test "class history drawer lists classes and attendance by semester" do
@@ -501,6 +523,19 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "svg" # 总分与单科的折线图
   end
 
+  test "embedded exam section keeps the stats without the student header" do
+    student = students(:student_7_1)
+
+    get exam_history_admin_student_path(student, embedded: 1)
+
+    assert_response :success
+    assert_select "turbo-frame#student-exam-history-frame-#{student.id}"
+    text = Nokogiri::HTML(response.body).text
+    assert_includes text, "成绩历史"
+    assert_includes text, "参加考试"
+    assert_not_includes text, student.name
+  end
+
   test "grade directors cannot open exam history for students outside their grades" do
     sign_in_as create_grade_director
 
@@ -531,6 +566,18 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "ul.timeline li#note-#{CommunicationNote.last.id}"
     assert_select "select[name='communication_note[exam_record_id]'] option[selected]", count: 0
     assert_select "a", text: "编辑 / 删除记录"
+  end
+
+  test "embedded communication section omits the student header and keeps the embedded marker" do
+    student = students(:student_7_1)
+
+    get communication_history_admin_student_path(student, embedded: 1)
+
+    assert_response :success
+    assert_select "turbo-frame#student-communication-frame-#{student.id}"
+    assert_select "input[name='embedded'][value='1']"
+    assert_select "h3", text: "沟通记录"
+    assert_not_includes Nokogiri::HTML(response.body).text, "最近评价"
   end
 
   test "communication drawer preselects the exam record passed from the scores page" do

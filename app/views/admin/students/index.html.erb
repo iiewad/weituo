@@ -147,30 +147,7 @@
         <td class="text-right whitespace-nowrap">
           <div class="flex justify-end gap-1">
             <%= render "admin/shared/drawer", item: student,
-                  drawer_id: "drawer-student-klass-history-#{student.id}",
-                  button_name: "班级",
-                  button_class: "btn btn-xs btn-ghost",
-                  drawer_width: "220",
-                  drawer_src: klass_history_admin_student_path(student),
-                  drawer_frame_id: student_klass_history_frame_id(student) %>
-            <%= render "admin/shared/drawer", item: student,
-                  drawer_id: "drawer-student-exam-history-#{student.id}",
-                  button_name: "成绩",
-                  button_class: "btn btn-xs btn-ghost",
-                  drawer_width: "240",
-                  drawer_src: exam_history_admin_student_path(student),
-                  drawer_frame_id: student_exam_history_frame_id(student) %>
-            <% communication_label = communication_score.present? && !student.deleted? ?
-                  tag.span("沟通", style: "color: #{communication_score_color(communication_score)};") : "沟通" %>
-            <%= render "admin/shared/drawer", item: student,
-                  drawer_id: "drawer-student-communication-#{student.id}",
-                  button_name: communication_label,
-                  button_class: "btn btn-xs btn-ghost",
-                  drawer_width: "240",
-                  drawer_src: communication_history_admin_student_path(student),
-                  drawer_frame_id: student_communication_frame_id(student) %>
-            <%= render "admin/shared/drawer", item: student,
-                  drawer_id: "drawer-student-detail-#{student.id}",
+                  drawer_id: student_drawer_id(student),
                   button_name: "详情",
                   button_class: "btn btn-xs btn-ghost",
                   drawer_width: "260",

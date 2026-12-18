@@ -1,11 +1,13 @@
 <%
   gender = { "male" => "男", "female" => "女" }[item.gender] || item.gender
   exclusions = local_assigns[:exclusions] || []
+  compact = local_assigns[:compact]
 %>
 
 <div class="space-y-4">
   <% unless local_assigns[:embedded] %>
   <div class="wt-surface p-4">
+    <% unless compact %>
     <div class="flex items-center gap-3">
       <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-semibold text-primary"><%= item.name.to_s.first %></span>
       <div class="min-w-0">
@@ -17,8 +19,9 @@
         </div>
       </div>
     </div>
+    <% end %>
 
-    <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+    <dl class="<%= "mt-4 " unless compact %>grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
       <div>
         <dt class="text-base-content/50">生日</dt>
         <dd class="mt-0.5 font-medium"><%= item.birthday&.strftime("%Y-%m-%d") || "—" %></dd>

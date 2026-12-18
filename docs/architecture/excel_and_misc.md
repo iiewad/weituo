@@ -14,10 +14,11 @@
 - 控制器把每条失败（行、姓名、原因）列进 flash：明细列表由 `FlashDetails`（plain Ruby in app/models）
   存进 `Rails.cache`，flash 只带 `details_token`——cookie session 在 ~4KB 就会溢出；
   `admin/shared/_alert` 把它渲染成可滚动列表。
-- 学员列表每行的图表按钮按需加载 `Admin::StudentsController#exam_history`
-  （`StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势，`exam_history.html.erb` 用内联 SVG 画折线），
-  沿用 `editable_students` 范围，越权 404；班级历史是独立抽屉（`Admin::StudentsController#klass_history` +
-  `_klass_history.html.erb`），详情抽屉只保留学员档案/监护人/排除记录。
+- 学员列表每行只有一个「详情」抽屉（`Admin::StudentsController#drawer`）：外壳含身份条、概览、锚点与「学员信息」
+  档案/排除记录，内部用三个嵌套 turbo-frame 并行懒加载 `klass_history`、`exam_history`、`communication_history`
+  （传 `embedded=1` 去掉重复学员头；成绩收集页的沟通抽屉仍用独立模式），接口沿用 `editable_students` 范围，越权 404；
+  `StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势（`exam_history.html.erb` 用内联 SVG 画折线），
+  班级历史展示在 `_klass_history.html.erb`。
 
 ## 老带新推荐（StudentReferral）
 

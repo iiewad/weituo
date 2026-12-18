@@ -85,7 +85,8 @@ class Admin::StudentsController < AdminController
     render layout: false
   end
 
-  # 列表行的详情抽屉按需加载：只查当前学员，避免首屏逐行渲染表单与历史。
+  # 列表行的详情抽屉按需加载：一个抽屉里依次展示学员信息、班级、成绩与沟通。
+  # 外壳只查身份条、概览与档案；班级 / 成绩 / 沟通由嵌套 turbo-frame 并行按需加载。
   def drawer
     @student = editable_student_scope
       .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
@@ -101,6 +102,7 @@ class Admin::StudentsController < AdminController
       .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
 
+    load_drawer_overview
     render layout: false
   end
 
@@ -254,6 +256,35 @@ class Admin::StudentsController < AdminController
   end
 
   private
+    # 抽屉顶部概览条与锚点计数：只取轻量聚合，完整明细由各区块懒加载。
+    def load_drawer_overview
+      @latest_note = @student.communication_notes.recent.first
+      @notes_count = @student.communication_notes.count
+      @klass_count = KlassStudent.active.where(student_id: @student.id).count
+      @current_semester_klass_count =
+        if Current.semester
+          KlassStudent.active.where(student_id: @student.id, status: "in")
+            .joins(:semester_klass)
+            .where(semester_klasses: { semester_id: Current.semester.id })
+            .count
+        else
+          0
+        end
+
+      recent_exam_stats = @student.exam_records.joins(:exam)
+        .order("exams.created_at DESC, exams.id DESC")
+        .limit(StudentExamHistory::MAX_EXAMS)
+        .pluck(:total_score, :grade_rank)
+      @exam_count = recent_exam_stats.size
+      @latest_total = recent_exam_stats.find { |total, _rank| total.present? }&.first
+      @best_grade_rank = recent_exam_stats.filter_map { |_total, rank| rank }.min
+
+      @current_exclusion = @exclusions.detect do |exclusion|
+        Current.semester && exclusion.semester_id == Current.semester.id &&
+          StudentExclusion::ACTIVE_STATUSES.include?(exclusion.status)
+      end
+    end
+
     # 沟通预警筛选只认最近一次沟通的评分：每个学员取最新一条记录，未评分视为已解除。
     def latest_communication_student_ids(score)
       latest_scores = CommunicationNote.where(campuse_id: Current.campuse.id).recent
