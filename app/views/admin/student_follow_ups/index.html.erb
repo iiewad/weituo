@@ -60,8 +60,7 @@
       <tr>
         <th class="w-12">#</th>
         <th>学员</th>
-        <th>电话</th>
-        <th>监护人</th>
+        <th>日校</th>
         <th>管理人</th>
         <th>录入人</th>
         <th>最近沟通</th>
@@ -71,7 +70,6 @@
     <tbody>
       <% @students.each.with_index(1) do |student, index| %>
         <% latest_note = @latest_notes[student.id] %>
-        <% guardians = @guardians_by_student[student.id] || [] %>
         <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
           <td class="text-base-content/40"><%= index %></td>
           <td>
@@ -95,16 +93,10 @@
               <% end %>
             </div>
           </td>
-          <td class="whitespace-nowrap text-base-content/70"><%= student.phone.presence || "—" %></td>
-          <td>
-            <% if guardians.any? %>
-              <div><%= guardians.first.name.presence || "—" %></div>
-              <div class="text-xs text-base-content/50"><%= guardians.first.phone %></div>
-              <% if guardians.size > 1 %>
-                <div class="text-xs text-base-content/40">等 <%= guardians.size %> 位</div>
-              <% end %>
-            <% else %>
-              <span class="text-base-content/40">—</span>
+          <td class="text-base-content/70">
+            <div><%= student.day_school&.name || "—" %></div>
+            <% if student.day_school_class_name.present? %>
+              <div class="text-xs text-base-content/50"><%= student.day_school_class_name %></div>
             <% end %>
           </td>
           <td class="whitespace-nowrap text-xs text-base-content/70"><%= @managers_by_student[student.id]&.name || "—" %></td>

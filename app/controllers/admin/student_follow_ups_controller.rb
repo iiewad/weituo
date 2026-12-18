@@ -28,13 +28,12 @@ class Admin::StudentFollowUpsController < AdminController
     @contact_status = normalize_contact_status(params[:contact_status])
     @filter_counts = contact_status_counts(scoped) unless grade_director?
     @students = apply_contact_status_filter(scoped, @contact_status)
-      .includes(:grade, :created_by)
+      .includes(:grade, :day_school, :created_by)
       .order(created_at: :desc, id: :desc)
       .page(params[:page]).per(PER_PAGE)
 
     student_ids = @students.map(&:id)
     @latest_notes = latest_communication_notes(student_ids)
-    @guardians_by_student = Guardian.where(student_id: student_ids).order(:id).group_by(&:student_id)
     @managers_by_student =
       if @manager_assignments
         @manager_assignments.slice(*student_ids)

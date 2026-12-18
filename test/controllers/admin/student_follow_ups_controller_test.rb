@@ -11,8 +11,11 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_7_2).id}"
     assert_select "tr#student-row-#{students(:student_7_1).id}", count: 0
     assert_select "th", text: "最近沟通"
-    assert_select "th", text: "监护人"
+    assert_select "th", text: "日校"
+    assert_select "th", text: "管理人"
     assert_select "th", text: "录入人"
+    assert_select "div.wt-surface.overflow-x-auto > table > thead th", text: "电话", count: 0
+    assert_select "div.wt-surface.overflow-x-auto > table > thead th", text: "监护人", count: 0
     assert_select "p", text: "全部未入班"
     assert_select "p", text: "未联系"
     assert_select "p", text: "已联系"
@@ -186,9 +189,9 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{admin_student_path(students(:student_7_2))}']", count: 0
   end
 
-  test "index shows phone guardians manager creator and latest communication" do
+  test "index shows day school manager creator and latest communication without phone or guardians" do
     student = students(:student_7_2)
-    student.update!(created_by: users(:two))
+    student.update!(created_by: users(:two), day_school: day_schools(:one), day_school_class_name: "初三(1)班")
     student.guardians.create!(name: "跟进家长", phone: "13911112222", relationship: "母亲")
     KlassStudent.create!(semester_klass: semester_klasses(:sk_math_2), student: student, status: "out")
     director = User.create!(name: "归属主任甲", password: "password")
@@ -205,14 +208,15 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     get admin_student_follow_ups_path
 
     assert_response :success
-    assert_select "tr#student-row-#{student.id} td", text: student.phone
-    assert_select "tr#student-row-#{student.id}", text: /跟进家长/
-    assert_select "tr#student-row-#{student.id}", text: /13911112222/
+    assert_select "tr#student-row-#{student.id}", text: /三中/
+    assert_select "tr#student-row-#{student.id}", text: /初三\(1\)班/
     assert_select "tr#student-row-#{student.id} td", text: director.name
     assert_select "tr#student-row-#{student.id} td", text: "user2"
     assert_select "tr#student-row-#{student.id} span", text: "3 · #{CommunicationNote::SCORES[3]}"
     assert_select "tr#student-row-#{student.id}", text: /2026-12-02/
     assert_select "tr#student-row-#{student.id}", text: /微信/
+    assert_select "tr#student-row-#{student.id} td", text: student.phone, count: 0
+    assert_select "tr#student-row-#{student.id}", text: /跟进家长/, count: 0
   end
 
   test "list rows expose the detail drawer from follow up and delete returns to the follow up list" do
@@ -256,13 +260,12 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     60.times do |i|
-      student = Student.create!(
-        name: "跟进压测#{i}", campuse: campuses(:campuse_1), grade: grades(:grade_7), created_by: users(:one)
+      Student.create!(
+        name: "跟进压测#{i}", campuse: campuses(:campuse_1), grade: grades(:grade_7),
+        day_school_id: day_schools(:one).id, created_by: users(:one)
       )
-      student.guardians.create!(phone: "139#{format('%08d', i)}")
     end
     noted = students(:student_7_2)
-    noted.guardians.create!(phone: "13900000001")
     CommunicationNote.create!(
       student: noted, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone", student_issue: "回访", parent_feedback: "", school_plan: "", score: 3
