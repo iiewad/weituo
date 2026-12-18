@@ -3,11 +3,11 @@ module McpApi
     class GetReservationDetails < Base
       tool_name "get_reservation_details"
       title "预留明细"
-      description "以统计学期的下一学期为目标，分页列出预留学员明细：目标年级/科目/班型/教师、来源班和待分班/已生成状态。"
+      description "以统计学期的下一学期为目标，分页列出预留学员明细：目标年级/科目/班型/教师、来源班和待分班/已进班状态。"
       input_schema(
         properties: {
           semester_id: { type: [ "integer", "string" ], description: "源学期 id 或 current；不传使用当前学期" },
-          status: { type: "string", enum: %w[pending generated all], description: "待分班 / 已生成 / 全部，默认 all" },
+          status: { type: "string", enum: %w[pending generated all], description: "待分班 / 已进班（generated）/ 全部，默认 all" },
           grade_id: { type: "integer", description: "目标年级 id" },
           subject_id: { type: "integer", description: "科目 id" },
           teacher_id: { type: "integer", description: "教师 id" },

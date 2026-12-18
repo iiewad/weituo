@@ -66,7 +66,7 @@ class Admin::ReservationsController < AdminController
       )
       .page(params[:page])
     @sections = reservation_sections(@reservations)
-    # 已生成预留对应的报名记录，用来展示每个学员进了哪个班、当前是否还在班
+    # 已进班预留对应的报名记录，用来展示每个学员进了哪个班、当前是否还在班
     @enrollments_by_reservation = generated_enrollments(@sections)
     # 预留未指定教师（或教师已存档）的分组，批量进班时在这里选
     @teachers_by_subject = @teachers.reject(&:archived?).group_by(&:subject_id)
@@ -177,11 +177,11 @@ class Admin::ReservationsController < AdminController
     redirect_to back, notice: notice
   end
 
-  # 修改预留目标（年级 / 班型 / 教师）；已生成班级的预留不可改
+  # 修改预留目标（年级 / 班型 / 教师）；已进班的预留不可改
   def update
     reservation = visible_reservations.find(params[:id])
     if reservation.generated?
-      return respond_to_update(reservation, alert: "已生成班级的预留不能修改，请在对应班级中调整")
+      return respond_to_update(reservation, alert: "已进班的预留不能修改，请在对应班级中调整")
     end
 
     grade = Grade.find_by(id: params[:grade_id])
@@ -223,11 +223,11 @@ class Admin::ReservationsController < AdminController
     respond_to_update(reservation, notice: "#{reservation.student.name} 已标记为#{state}")
   end
 
-  # 取消预留；已生成班级的预留不可取消
+  # 取消预留；已进班的预留不可取消
   def destroy
     reservation = visible_reservations.find(params[:id])
     if reservation.generated?
-      redirect_back_or_to admin_reservations_path, alert: "已生成班级的预留不能取消，请在对应班级中移出学员"
+      redirect_back_or_to admin_reservations_path, alert: "已进班的预留不能取消，请在对应班级中移出学员"
       return
     end
 
@@ -430,7 +430,7 @@ class Admin::ReservationsController < AdminController
       Array(q[key.to_s]).map(&:to_s)
     end
 
-    # 当前页按「待分班分组 / 已生成班级」聚合，视图据此渲染分组表头
+    # 当前页按「待分班分组 / 已进班班级」聚合，视图据此渲染分组表头
     def reservation_sections(reservations)
       pending = reservations.reject(&:generated?)
         .sort_by do |reservation|
@@ -459,7 +459,7 @@ class Admin::ReservationsController < AdminController
       end
     end
 
-    # 已生成预留的报名记录（含已移出），按 [班级, 学员] 索引
+    # 已进班预留的报名记录（含已移出），按 [班级, 学员] 索引
     def generated_enrollments(sections)
       generated = sections.select { |section| section[:kind] == :generated }.flat_map { |section| section[:records] }
       return {} if generated.empty?

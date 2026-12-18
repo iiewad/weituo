@@ -127,7 +127,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     get admin_reservations_path(status: "generated")
 
     assert_select "tbody tr[data-reservation-row]", count: 1
-    assert_select "tr[data-reservation-section='generated'] td", text: /已生成.*#{Regexp.escape(semester_klasses(:sk_math_1).name)}/
+    assert_select "tr[data-reservation-section='generated'] td", text: /已进班.*#{Regexp.escape(semester_klasses(:sk_math_1).name)}/
   end
 
   test "manager sees reservations from their own grade into the grade above" do
@@ -386,13 +386,13 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     patch admin_reservation_path(reservation), params: { grade_id: grades(:grade_7).id, genre: "TG" }
 
-    assert_match "已生成班级的预留不能修改", flash[:alert]
+    assert_match "已进班的预留不能修改", flash[:alert]
     assert_equal "JY", reservation.reload.genre
 
     assert_no_difference -> { Reservation.count } do
       delete admin_reservation_path(reservation)
     end
-    assert_match "已生成班级的预留不能取消", flash[:alert]
+    assert_match "已进班的预留不能取消", flash[:alert]
   end
 
   test "destroy cancels a pending reservation" do
@@ -454,7 +454,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "a[data-status-card='all']", text: /全部\s*2/
     assert_select "a[data-status-card='pending']", text: /待分班\s*1/
-    assert_select "a[data-status-card='generated']", text: /已生成\s*1/
+    assert_select "a[data-status-card='generated']", text: /已进班\s*1/
     assert_select "a[data-status-card='pending'][href*='status=pending']"
 
     # 切到待分班后三张卡的数量保持不变，列表只剩待分班
@@ -480,7 +480,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-reservation-section='pending'] td", text: /八年级.*数学.*精英班 一期/
     assert_select "tr[data-reservation-section='pending'] td", text: /2 人/
     assert_select "input[data-reservation-select-target='groupSelectAll'][data-group-key='#{first.group_key_string}']"
-    assert_select "tr[data-reservation-section='generated'] td", text: /已生成/
+    assert_select "tr[data-reservation-section='generated'] td", text: /已进班/
     assert_select "tr[data-reservation-section='generated'] td", text: /#{Regexp.escape(semester_klasses(:sk_math_1).name)}/
     assert_select "tr[data-reservation-section='generated'] input", count: 0
   end

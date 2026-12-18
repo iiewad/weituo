@@ -7,8 +7,9 @@ export default class extends Controller {
     "rowCheckbox", "selectAll", "count", "reserveButton", "removeButton", "quitButton", "transferButton",
     "purgeButton",
     "excludeButton", "excludeToggle", "excludeList", "excludeEmpty", "excludeSkipped", "excludeSubmit",
-    "reserveModal", "removeModal", "quitModal", "purgeModal",
+    "reserveToggle", "removeModal", "quitModal", "purgeModal",
     "reserveList", "reserveEmpty", "reserveSubmit", "reserveSkipped",
+    "reserveClassPane", "reserveJoinPane", "reserveJoinSelect", "reserveModeHint",
     "removeList", "removeSubmit", "quitList", "quitSubmit", "purgeList", "purgeSubmit",
     "transferModal", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter",
     "makeupModal", "makeupCourseId", "makeupCourseLabel", "makeupStudent", "makeupEmpty", "makeupSubmit"
@@ -16,6 +17,7 @@ export default class extends Controller {
 
   connect() {
     this.afterStreamRender = () => requestAnimationFrame(() => this.refresh())
+    this.reserveEligibleCount = 0
     document.addEventListener("turbo:before-stream-render", this.afterStreamRender)
     this.refresh()
   }
@@ -64,14 +66,51 @@ export default class extends Controller {
     const eligible = selected.filter((checkbox) => checkbox.dataset.reserveEligible === "true")
     if (this.hasReserveListTarget) this.renderList(this.reserveListTarget, eligible)
     if (this.hasReserveEmptyTarget) this.reserveEmptyTarget.classList.toggle("hidden", eligible.length > 0)
-    if (this.hasReserveSubmitTarget) this.reserveSubmitTarget.disabled = eligible.length === 0
+    this.reserveEligibleCount = eligible.length
     if (this.hasReserveSkippedTarget) {
       const skipped = selected.filter((checkbox) => checkbox.dataset.reserveEligible !== "true")
       this.reserveSkippedTarget.textContent = skipped.length > 0
         ? `以下 ${skipped.length} 名学员已预留或不在班，无需重复预留：${skipped.map((checkbox) => checkbox.dataset.studentName).join("、")}`
         : ""
     }
-    this.reserveModalTarget.showModal()
+
+    const defaultMode = this.element.querySelector("#reserve-drawer input[name='mode'][value='reserve']")
+    if (defaultMode) defaultMode.checked = true
+    this.applyReserveMode()
+    if (this.hasReserveToggleTarget) this.reserveToggleTarget.checked = true
+  }
+
+  switchReserveMode() {
+    this.applyReserveMode()
+  }
+
+  currentReserveMode() {
+    const checked = this.element.querySelector("#reserve-drawer input[name='mode']:checked")
+    return checked ? checked.value : "reserve"
+  }
+
+  applyReserveMode() {
+    const mode = this.currentReserveMode()
+    if (this.hasReserveClassPaneTarget) this.reserveClassPaneTarget.classList.toggle("hidden", mode === "join")
+    if (this.hasReserveJoinPaneTarget) this.reserveJoinPaneTarget.classList.toggle("hidden", mode !== "join")
+
+    if (this.hasReserveModeHintTarget) {
+      const hints = {
+        reserve: "仅登记到预留表，不会直接加入下学期班级，也不会修改学员当前年级；可在「预留表」中修改、取消或后续分班。",
+        join: "直接把所选学员加入下学期已有班级，同时把预留标记为已进班；学员年级须与所选班级年级一致。",
+        create: "直接在下学期按上方目标年级 / 班型 / 教师 / 阶段开设新班级并加入所选学员，同时把预留标记为已进班；年级与班型须在授权范围内，学员年级须与目标年级一致。"
+      }
+      this.reserveModeHintTarget.textContent = hints[mode] || ""
+    }
+
+    if (this.hasReserveSubmitTarget) {
+      const labels = { reserve: "确认预留", join: "确认加入班级", create: "开设新班级并加入" }
+      this.reserveSubmitTarget.value = labels[mode] || "确认"
+      const hasJoinChoice = this.hasReserveJoinSelectTarget &&
+        Array.from(this.reserveJoinSelectTarget.options).some((option) => option.value)
+      const blocked = mode === "join" && !hasJoinChoice
+      this.reserveSubmitTarget.disabled = this.reserveEligibleCount === 0 || blocked
+    }
   }
 
   openRemove() {

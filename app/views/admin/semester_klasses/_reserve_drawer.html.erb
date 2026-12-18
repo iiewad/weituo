@@ -1,0 +1,113 @@
+<%# 预留抽屉：勾选学员后由工具栏「预留」打开；可仅登记预留，或直接加入下学期已有班级 / 开设新班级 %>
+<div class="drawer drawer-end">
+  <input id="drawer-reserve-batch" type="checkbox" class="drawer-toggle"
+         data-attendance-select-target="reserveToggle">
+  <div class="drawer-content"></div>
+  <div class="drawer-side z-50">
+    <label for="drawer-reserve-batch" aria-label="关闭" class="drawer-overlay"></label>
+    <div id="reserve-drawer" class="min-h-full bg-base-200 p-4 sm:p-6"
+         style="width: min(calc(var(--spacing) * 220), 92vw)">
+      <% if @next_semester.blank? %>
+        <div class="flex items-start justify-between gap-2">
+          <h3 class="text-base font-semibold">预留下学期</h3>
+          <label for="drawer-reserve-batch" class="btn btn-sm btn-circle btn-ghost" aria-label="关闭">✕</label>
+        </div>
+        <p class="mt-2 text-sm text-base-content/60">下学期尚未创建，请先到学校管理中创建学期。</p>
+      <% else %>
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold">预留下学期 · <%= @next_semester.name %></h3>
+            <p class="mt-1 text-xs text-base-content/50"><%= @sk.name %> · <%= @sk.grade.name %> · <%= @sk.subject.name %></p>
+          </div>
+          <label for="drawer-reserve-batch" class="btn btn-sm btn-circle btn-ghost" aria-label="关闭">✕</label>
+        </div>
+
+        <%= form_with url: reserve_admin_semester_klass_path(@sk), method: :post,
+              namespace: "reserve", local: true, class: "mt-4 space-y-4" do |form| %>
+          <div>
+            <p class="mb-1 text-xs font-medium text-base-content/60">处理方式</p>
+            <div class="flex flex-col gap-1.5 text-sm">
+              <label class="flex items-center gap-2">
+                <%= radio_button_tag :mode, "reserve", true, data: { action: "change->attendance-select#switchReserveMode" } %>
+                <span>仅登记预留</span>
+                <span class="text-[11px] text-base-content/40">写入预留表，暂不分班</span>
+              </label>
+              <label class="flex items-center gap-2">
+                <%= radio_button_tag :mode, "join", false, data: { action: "change->attendance-select#switchReserveMode" } %>
+                <span>加入下学期已有班级</span>
+              </label>
+              <label class="flex items-center gap-2">
+                <%= radio_button_tag :mode, "create", false, data: { action: "change->attendance-select#switchReserveMode" } %>
+                <span>直接开设新班级</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <p class="text-xs font-semibold text-base-content/60">已选学员</p>
+            <div class="mt-1 flex flex-wrap gap-1" data-attendance-select-target="reserveList"
+                 data-input-name="student_ids[]" data-value-key="student"></div>
+            <p class="mt-1 text-[11px] text-base-content/40" data-attendance-select-target="reserveEmpty">在考勤表勾选学员后点「预留」。</p>
+            <p class="mt-1 text-[11px] text-warning" data-attendance-select-target="reserveSkipped"></p>
+          </div>
+
+          <div class="wt-surface hidden space-y-3 p-3" data-attendance-select-target="reserveJoinPane">
+            <% if @reserve_target_klasses.any? %>
+              <div>
+                <%= label_tag :target_klass_id, "下学期已有班级（#{@sk.subject.name}）",
+                      class: "mb-1 block text-xs font-medium text-base-content/60" %>
+                <%= select_tag :target_klass_id,
+                      options_for_select(@reserve_target_klasses.map { |klass|
+                        teacher_label = klass.teacher ? "#{klass.teacher.name} 老师" : "未指定教师"
+                        [ "#{klass.name}（#{teacher_label} · 在班 #{@reserve_target_counts.fetch(klass.id, 0)} 人）", klass.id ]
+                      }),
+                      include_blank: "选择班级",
+                      class: "select select-sm w-full",
+                      data: { attendance_select_target: "reserveJoinSelect" } %>
+              </div>
+              <p class="text-[11px] leading-snug text-base-content/40">
+                直接加入所选班级并回填预留（标记为已进班）；学员年级须与班级年级一致，未升级的学员会跳过并保留待分班预留。
+              </p>
+            <% else %>
+              <p class="text-xs text-base-content/50">下学期暂无本科目班级，可选择「直接开设新班级」。</p>
+            <% end %>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" data-attendance-select-target="reserveClassPane">
+            <div>
+              <%= form.label :new_grade_id, "目标年级", class: "mb-1 block text-xs text-base-content/60" %>
+              <%= form.select :new_grade_id, @reserve_grades.map { |grade| [ grade.name, grade.id ] },
+                    { selected: @reserve_default_grade.id }, { class: "select select-sm w-full" } %>
+            </div>
+            <div>
+              <%= form.label :new_genre, "班型", class: "mb-1 block text-xs text-base-content/60" %>
+              <%= form.select :new_genre, SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] },
+                    { selected: @sk.genre }, { class: "select select-sm w-full" } %>
+            </div>
+            <div>
+              <%= form.label :new_teacher_id, "教师（可不选）", class: "mb-1 block text-xs text-base-content/60" %>
+              <%= form.select :new_teacher_id, @reserve_teachers.map { |teacher| [ teacher.name, teacher.id ] },
+                    { include_blank: "暂不指定", selected: @sk.teacher_id }, { class: "select select-sm w-full" } %>
+            </div>
+            <div>
+              <%= form.label :new_phase, "阶段", class: "mb-1 block text-xs text-base-content/60" %>
+              <%= form.select :new_phase, SemesterKlass::PHASE_MAP.map { |value, label| [ label, value ] },
+                    { selected: @sk.phase }, { class: "select select-sm w-full" } %>
+            </div>
+          </div>
+
+          <p class="text-[11px] leading-snug text-base-content/40" data-attendance-select-target="reserveModeHint"></p>
+          <p class="text-[11px] leading-snug text-base-content/40">
+            已登记或已排入下学期同科目班级的学员会自动跳过；学员年级不匹配时不会入班。
+            登记记录可在
+            <%= link_to "本班预留表", admin_reservations_path(semester_id: @next_semester.id, q: { source_semester_klass_id_eq: @sk.id }), class: "link link-primary" %>
+            中修改、取消或继续分班。
+          </p>
+
+          <%= form.submit "确认预留", class: "btn btn-primary w-full",
+                data: { attendance_select_target: "reserveSubmit" }, disabled: true %>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+</div>

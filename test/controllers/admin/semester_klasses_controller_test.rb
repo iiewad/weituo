@@ -323,7 +323,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{batch_copy_admin_semester_klasses_path}']", count: 0
   end
 
-  # 批量复制执行：下一学期新建班、预留回填已生成，结果 drawer 内呈现不跳页
+  # 批量复制执行：下一学期新建班、预留标记为已进班，结果 drawer 内呈现不跳页
   test "batch_copy executes through the drawer and marks reservations" do
     sk = semester_klasses(:sk_math_2)
     reservation = Reservation.create!(
@@ -1048,21 +1048,214 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "下学期尚未创建", flash[:alert]
   end
 
-  test "show renders the reserve modal for next semester" do
+  test "show renders the reserve drawer for next semester" do
     sk = semester_klasses(:sk_math_2)
 
     get admin_semester_klass_path(sk)
 
     assert_response :success
-    assert_select "dialog#reserve-modal"
-    assert_select "form[action='#{reserve_admin_semester_klass_path(sk)}']" do
-      assert_select "select[name='new_grade_id']"
-      assert_select "select[name='new_genre']"
-      assert_select "select[name='new_teacher_id'] option", text: "暂不指定"
-      assert_select "input[name='new_times']", count: 0
-      assert_select "input[name='target_semester_klass_id']", count: 0
-      assert_select "[data-attendance-select-target='reserveList']"
+    assert_select "input#drawer-reserve-batch[data-attendance-select-target='reserveToggle']"
+    assert_select "#reserve-drawer" do
+      assert_select "input[type='radio'][name='mode']", count: 3
+      assert_select "select[name='target_klass_id'] option",
+        text: /#{Regexp.escape(semester_klasses(:sk_math_n1).name)}/
+      assert_select "form[action='#{reserve_admin_semester_klass_path(sk)}']" do
+        assert_select "select[name='new_grade_id']"
+        assert_select "select[name='new_genre']"
+        assert_select "select[name='new_teacher_id'] option", text: "暂不指定"
+        assert_select "select[name='new_phase']"
+        assert_select "input[name='new_times']", count: 0
+        assert_select "input[name='target_semester_klass_id']", count: 0
+        assert_select "[data-attendance-select-target='reserveList']"
+      end
     end
+  end
+
+  test "reserve join directly enrolls selected students into an existing next semester class" do
+    sk = semester_klasses(:sk_math_2)
+    target = semester_klasses(:sk_math_n1)
+    student = students(:student_7_1)
+
+    assert_difference -> { Reservation.count }, 1 do
+      assert_difference -> { KlassStudent.count }, 1 do
+        assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+          post reserve_admin_semester_klass_path(sk), params: {
+            mode: "join", student_ids: [ student.id ], target_klass_id: target.id
+          }
+        end
+      end
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已将 1 名学员加入班级 #{target.name}", flash[:notice]
+    assert_equal "in", KlassStudent.active.find_by!(semester_klass: target, student: student).status
+    reservation = Reservation.find_by!(student: student, semester: semesters(:semester_next), subject: subjects(:math))
+    assert_equal target, reservation.semester_klass
+    assert_equal target.teacher, reservation.teacher
+    assert_equal target.grade, reservation.grade
+    assert_equal target.genre, reservation.genre
+
+    get admin_reservations_path(status: "generated")
+    assert_response :success
+    assert_select "tr[data-reservation-section='generated'] td", text: /已进班/
+    assert_select "tr[data-reservation-row]", text: /#{Regexp.escape(student.identity_label)}/
+    assert_select "tr[data-reservation-row] td", text: /#{Regexp.escape(target.name)}/
+  end
+
+  test "reserve join rejects classes outside next semester or source subject" do
+    sk = semester_klasses(:sk_math_2)
+    student = students(:student_7_1)
+    other_subject = SemesterKlass.create!(
+      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
+      genre: "TG", seq: 1, times: 1
+    )
+
+    [ semester_klasses(:sk_math_3), other_subject ].each do |klass|
+      assert_no_difference -> { KlassStudent.count } do
+        post reserve_admin_semester_klass_path(sk), params: {
+          mode: "join", student_ids: [ student.id ], target_klass_id: klass.id
+        }
+      end
+
+      assert_redirected_to admin_semester_klass_path(sk)
+      assert_match "请选择", flash[:alert]
+    end
+  end
+
+  test "reserve join skips students whose grade does not match and keeps reservation pending" do
+    sk = semester_klasses(:sk_math_2)
+    student = students(:student_7_1)
+    target = SemesterKlass.create!(
+      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
+      grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 1, times: 1
+    )
+
+    post reserve_admin_semester_klass_path(sk), params: {
+      mode: "join", student_ids: [ student.id ], target_klass_id: target.id
+    }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已将 0 名学员加入班级", flash[:notice]
+    assert_match "年级与所选班级不符", flash[:notice]
+    assert_not target.klass_students.exists?(student_id: student.id)
+    reservation = Reservation.find_by!(student: student, semester: semesters(:semester_next), subject: subjects(:math))
+    assert_nil reservation.semester_klass
+    assert_equal grades(:grade_8), reservation.grade
+  end
+
+  test "reserve join skips students already placed in next semester" do
+    sk = semester_klasses(:sk_math_2)
+    target = semester_klasses(:sk_math_n1)
+    student = students(:student_7_1)
+    Reservation.create!(
+      student: student, semester: semesters(:semester_next), subject: subjects(:math),
+      grade: target.grade, genre: target.genre, teacher: target.teacher,
+      source_semester: sk.semester, source_semester_klass: sk, semester_klass: target
+    )
+
+    assert_no_difference -> { KlassStudent.count } do
+      post reserve_admin_semester_klass_path(sk), params: {
+        mode: "join", student_ids: [ student.id ], target_klass_id: target.id
+      }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "没有可加入", flash[:alert]
+  end
+
+  test "reserve create directly opens a new next semester class and enrolls selected students" do
+    sk = semester_klasses(:sk_math_2)
+    student = students(:student_7_1)
+
+    assert_difference -> { Reservation.count }, 1 do
+      assert_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count }, 1 do
+        post reserve_admin_semester_klass_path(sk), params: {
+          mode: "create", student_ids: [ student.id ],
+          new_grade_id: grades(:grade_7).id, new_genre: "JY",
+          new_teacher_id: teachers(:math_teacher_2).id, new_phase: 2
+        }
+      end
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "开设新班级", flash[:notice]
+    klass = SemesterKlass.where(semester: semesters(:semester_next)).order(:id).last
+    assert_equal grades(:grade_7), klass.grade
+    assert_equal subjects(:math), klass.subject
+    assert_equal "JY", klass.genre
+    assert_equal teachers(:math_teacher_2), klass.teacher
+    assert_equal 2, klass.phase
+    assert_equal klass.times, klass.courses.count
+    assert klass.klass_students.active.exists?(student_id: student.id, status: "in")
+    reservation = Reservation.find_by!(student: student, semester: semesters(:semester_next), subject: subjects(:math))
+    assert_equal klass, reservation.semester_klass
+    assert_equal teachers(:math_teacher_2), reservation.teacher
+
+    get admin_reservations_path(status: "generated")
+    assert_response :success
+    assert_select "tr[data-reservation-section='generated'] td", text: /已进班/
+    assert_select "tr[data-reservation-row]", text: /#{Regexp.escape(student.identity_label)}/
+    assert_select "tr[data-reservation-row] td", text: /#{Regexp.escape(klass.name)}/
+  end
+
+  test "reserve create does not open a class when selected students are not in the target grade" do
+    sk = semester_klasses(:sk_math_2)
+    student = students(:student_7_1)
+
+    assert_no_difference -> { Reservation.count } do
+      assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+        post reserve_admin_semester_klass_path(sk), params: {
+          mode: "create", student_ids: [ student.id ],
+          new_grade_id: grades(:grade_8).id, new_genre: "JY", new_teacher_id: ""
+        }
+      end
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "尚未升级到目标年级", flash[:alert]
+  end
+
+  test "reserve create enforces grade and genre permissions and teacher coverage" do
+    director = create_grade_director(genres: [ "JY" ])
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: director)
+    student = students(:student_7_1)
+    sign_in_as director
+
+    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+      post reserve_admin_semester_klass_path(sk), params: {
+        mode: "create", student_ids: [ student.id ],
+        new_grade_id: grades(:grade_8).id, new_genre: "JY", new_teacher_id: ""
+      }
+    end
+    assert_match "无权操作该年级的班级", flash[:alert]
+
+    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+      post reserve_admin_semester_klass_path(sk), params: {
+        mode: "create", student_ids: [ student.id ],
+        new_grade_id: grades(:grade_7).id, new_genre: "TG", new_teacher_id: ""
+      }
+    end
+    assert_match "无权开设该班型的班级", flash[:alert]
+
+    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+      post reserve_admin_semester_klass_path(sk), params: {
+        mode: "create", student_ids: [ student.id ],
+        new_grade_id: grades(:grade_7).id, new_genre: "JY",
+        new_teacher_id: teachers(:teacher_7_tg).id
+      }
+    end
+    assert_match "该教师没有该年级 / 班型的带课权限", flash[:alert]
+
+    assert_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count }, 1 do
+      post reserve_admin_semester_klass_path(sk), params: {
+        mode: "create", student_ids: [ student.id ],
+        new_grade_id: grades(:grade_7).id, new_genre: "JY", new_teacher_id: ""
+      }
+    end
+    assert_match "开设新班级", flash[:notice]
   end
 
   test "show offers a copy button that lazily loads the copy drawer" do

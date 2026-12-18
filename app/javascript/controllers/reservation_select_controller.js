@@ -28,7 +28,7 @@ export default class extends Controller {
     this.syncGroupCheckboxes()
   }
 
-  // 分组表头的勾选框反映本组状态：全选用 checked，部分选中用 indeterminate（待分班与已生成都适用）
+  // 分组表头的勾选框反映本组状态：全选用 checked，部分选中用 indeterminate（待分班与已进班都适用）
   syncGroupCheckboxes() {
     this.groupSelectAllTargets.forEach((groupCheckbox) => {
       const rows = this.rowCheckboxTargets.filter((checkbox) => checkbox.dataset.groupKey === groupCheckbox.dataset.groupKey)

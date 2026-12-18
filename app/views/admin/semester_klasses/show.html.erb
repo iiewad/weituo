@@ -339,7 +339,7 @@
 <% if @transfer_target_klasses.any? %>
   <%= render "admin/semester_klasses/transfer_modal", target_klasses: @transfer_target_klasses, target_counts: @transfer_target_counts %>
 <% end %>
-<%= render "admin/semester_klasses/reserve_modal" %>
+<%= render "admin/semester_klasses/reserve_drawer" %>
 <%= render "admin/semester_klasses/remove_modal" %>
 <%= render "admin/semester_klasses/quit_modal" %>
 <%= render "admin/semester_klasses/purge_modal" if access.owns_klass?(@sk) %>

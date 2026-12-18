@@ -3,11 +3,11 @@ module McpApi
     class GetReservationPipeline < Base
       tool_name "get_reservation_pipeline"
       title "预留表管道"
-      description "以统计学期的下一学期为目标，按年级/科目/班型/教师汇总待分班（pending）与已生成班级（generated）的预留人数。用于看下学期生源管道与待分班工作量。"
+      description "以统计学期的下一学期为目标，按年级/科目/班型/教师汇总待分班（pending）与已进班（generated）的预留人数。用于看下学期生源管道与待分班工作量。"
       input_schema(
         properties: {
           semester_id: { type: [ "integer", "string" ], description: "源学期 id 或 current；不传使用当前学期" },
-          status: { type: "string", enum: %w[pending generated all], description: "只看待分班 / 已生成 / 全部，默认 all" },
+          status: { type: "string", enum: %w[pending generated all], description: "只看待分班 / 已进班（generated）/ 全部，默认 all" },
           page: { type: "integer", description: "页码，默认 1" },
           per_page: { type: "integer", description: "每页条数，默认 20，最大 100" }
         },

@@ -28,7 +28,9 @@
 - 变更类操作走 `campuse_writable_klasses`（同过滤，限制 `semester.seq <= Current.semester.seq`）：
   历史学期可补录/更正，未来学期的班级在其被标为当前前只读（404）。
   例外：开班（`SemesterKlassesController#create` 与开班抽屉）放行当前学期的下一学期
-  （`Current.semester.related_next_semester`），可在当前学期提前开下学期班级；更晚的未来学期仍拒绝。
+  （`Current.semester.related_next_semester`），可在当前学期提前开下学期班级；班级详情预留抽屉
+  （`SemesterKlassesController#reserve` 的 `join` / `create` 分支）也直接写下学期已有班级或新建下学期班级。
+  更晚的未来学期仍拒绝。
 
 ## 页面级学期筛选
 

@@ -367,7 +367,7 @@ class Admin::SemesterKlassesController < AdminController
       disposition: "attachment"
   end
 
-  # 预留下学期：把在班学员登记到预留表（目标年级 / 班型 / 教师可不同），分班在预留表中完成
+  # 预留下学期：仅登记预留，或把勾选的在班学员直接加入 / 开设下学期班级
   def reserve
     @sk = campuse_writable_klasses.find(params[:id])
     next_semester = @sk.semester.related_next_semester
@@ -385,6 +385,65 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
+    case params[:mode].presence_in(%w[join create])
+    when "join" then reserve_join_existing(students, next_semester)
+    when "create" then reserve_create_klass(students, next_semester)
+    else reserve_only(students, next_semester)
+    end
+  end
+
+  def show
+    @sk = campuse_klasses
+      .includes(:semester, :grade, :subject, :teacher, :grade_director, :classroom, :time_slot)
+      .find(params[:id])
+    set_klass_context
+  end
+
+  # 班级详情的开班 / 编辑 / 复制抽屉按需加载：只查当前班级，避免首屏渲染含全量学员的表单
+  def drawer
+    @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
+    if @drawer_kind == "new"
+      @sk = SemesterKlass.new
+      # 开班默认落在列表当前筛选的学期（未传时回落到当前学期），可切到历史学期或下学期；更晚的未来学期不在选项内
+      @drawer_semester = selected_semester
+      @drawer_semester = Current.semester unless new_klass_semester_allowed?(@drawer_semester)
+      @drawer_semesters = new_klass_semester_options
+    else
+      @sk = campuse_klasses
+        .includes(:semester, :grade, :subject, :teacher, :grade_director)
+        .find(params[:id])
+      # 编辑抽屉同样只对负责人开放
+      if @drawer_kind == "edit" && !access.owns_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
+        return
+      end
+    end
+    @drawer_frame_id = helpers.klass_drawer_frame_id(@drawer_kind, @sk.persisted? ? @sk : nil)
+
+    @classrooms = Current.campuse.classrooms.order(:name)
+    @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
+    @subjects = Current.campuse.subjects.order(:position, :id)
+    set_teacher_groups
+    set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
+    set_grade_director_options
+    @new_class_candidates = new_class_candidates
+
+    if @drawer_kind == "copy"
+      return head :not_found unless access.can?(:copy_klass) && access.owns_klass?(@sk)
+
+      @target_semester = @sk.semester.related_next_semester
+      return head :not_found if @target_semester.blank?
+
+      @active_counts = { @sk.id => @sk.klass_students.where(status: "in").count }
+      @copy_reservations_by_klass = copy_reservations_by_klass([ @sk.id ])
+      @copied_klass_by_source_id = copied_klasses_from_sources([ @sk.id ])
+    end
+
+    render layout: false
+  end
+
+  private
+  def reserve_only(students, next_semester)
     grade = Grade.find_by(id: params[:new_grade_id])
     # 教师可不指定，留到预留表生成分班时再选
     teacher = @sk.campuse.teachers.active.find_by(id: params[:new_teacher_id], subject_id: @sk.subject_id) if params[:new_teacher_id].present?
@@ -448,57 +507,161 @@ class Admin::SemesterKlassesController < AdminController
     redirect_to admin_semester_klass_path(@sk), notice: notice
   end
 
-  def show
-    @sk = campuse_klasses
-      .includes(:semester, :grade, :subject, :teacher, :grade_director, :classroom, :time_slot)
-      .find(params[:id])
-    set_klass_context
+  def reserve_join_existing(students, next_semester)
+    klass = visible_klasses(Current.campuse.semester_klasses)
+      .where(semester_id: next_semester.id, subject_id: @sk.subject_id, grade_id: reserve_grade_ids)
+      .includes(:semester, :subject, :grade, :teacher)
+      .find_by(id: params[:target_klass_id])
+
+    if klass.nil?
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择 #{next_semester.name} 本科目的已有班级"
+      return
+    end
+
+    reservations = []
+    skipped_placed = 0
+    enrolled = grade_skipped = failed = 0
+    subject_conflicts = []
+    conflict_labels = []
+    ActiveRecord::Base.transaction do
+      reservations, skipped_placed = build_reserve_reservations(
+        students, next_semester, grade: klass.grade, genre: klass.genre, teacher: klass.teacher
+      )
+      next if reservations.empty?
+
+      enrolled, grade_skipped, subject_conflicts, conflict_labels, failed =
+        SemesterScheduling::PlacementService.enroll(klass, reservations)
+    end
+
+    if reservations.empty?
+      redirect_to admin_semester_klass_path(@sk), alert: "没有可加入 #{klass.name} 的学员，可能已全部排入 #{next_semester.name} 同科目班级"
+      return
+    end
+
+    ahoy.track "预留加入班级", enrolled_count: enrolled, klass_id: klass.id,
+      source_klass_id: @sk.id, channel: analytics_channel
+
+    message = "已将 #{enrolled} 名学员加入班级 #{klass.name}，预留已标记为已进班"
+    message += "（另有 #{grade_skipped} 名年级与所选班级不符，已跳过并保留待分班预留）" if grade_skipped.positive?
+    message += "（跳过 #{skipped_placed} 人已排班）" if skipped_placed.positive?
+    message += "（另有 #{conflict_labels.size} 人因时段冲突已一并加入，请后续手动调整：#{conflict_labels.join("、")}）" if conflict_labels.any?
+    message += "（另有 #{subject_conflicts.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if subject_conflicts.any?
+    message += "（另有 #{failed} 名未能加入，请检查班级课次）" if failed.positive?
+    redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to admin_semester_klass_path(@sk), alert: "加入班级失败：#{e.record.errors.full_messages.join("；")}"
   end
 
-  # 班级详情的开班 / 编辑 / 复制抽屉按需加载：只查当前班级，避免首屏渲染含全量学员的表单
-  def drawer
-    @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
-    if @drawer_kind == "new"
-      @sk = SemesterKlass.new
-      # 开班默认落在列表当前筛选的学期（未传时回落到当前学期），可切到历史学期或下学期；更晚的未来学期不在选项内
-      @drawer_semester = selected_semester
-      @drawer_semester = Current.semester unless new_klass_semester_allowed?(@drawer_semester)
-      @drawer_semesters = new_klass_semester_options
-    else
-      @sk = campuse_klasses
-        .includes(:semester, :grade, :subject, :teacher, :grade_director)
-        .find(params[:id])
-      # 编辑抽屉同样只对负责人开放
-      if @drawer_kind == "edit" && !access.owns_klass?(@sk)
-        redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
-        return
+  def reserve_create_klass(students, next_semester)
+    grade = Grade.find_by(id: params[:new_grade_id])
+    genre = params[:new_genre].presence
+    unless grade.present? && reserve_grade_ids.include?(grade.id) && SemesterKlass::GENRE_MAP.value?(genre)
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择目标年级和班型"
+      return
+    end
+    unless allowed_grade_ids.include?(grade.id)
+      redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
+      return
+    end
+    unless klass_genre_allowed?(genre)
+      redirect_to admin_semester_klass_path(@sk), alert: "无权开设该班型的班级"
+      return
+    end
+
+    teacher = @sk.campuse.teachers.active.find_by(id: params[:new_teacher_id], subject_id: @sk.subject_id) if params[:new_teacher_id].present?
+    if params[:new_teacher_id].present? && teacher.blank?
+      redirect_to admin_semester_klass_path(@sk), alert: "所选教师不是本科目的在任教师"
+      return
+    end
+    if teacher && !teacher.covers?(grade.id, genre)
+      redirect_to admin_semester_klass_path(@sk), alert: "该教师没有该年级 / 班型的带课权限"
+      return
+    end
+
+    phase = params[:new_phase].to_i
+    phase = @sk.phase unless SemesterKlass::PHASE_PREFIX.key?(phase)
+
+    if students.none? { |student| student.grade_id == grade.id }
+      redirect_to admin_semester_klass_path(@sk),
+        alert: "所选学员尚未升级到目标年级（每年 7 月 1 日自动升年级），请先将学员升到目标年级后再开设班级"
+      return
+    end
+
+    klass = nil
+    reservations = []
+    skipped_placed = 0
+    enrolled = grade_skipped = failed = 0
+    subject_conflicts = []
+    conflict_labels = []
+    grade_unavailable = false
+    ActiveRecord::Base.transaction do
+      reservations, skipped_placed = build_reserve_reservations(
+        students, next_semester, grade: grade, genre: genre, teacher: teacher
+      )
+      if reservations.any? && reservations.none? { |reservation| reservation.student.grade_id == grade.id }
+        grade_unavailable = true
+        raise ActiveRecord::Rollback
+      end
+      next if reservations.empty?
+
+      klass = SemesterScheduling::PlacementService.create_klass_for(
+        campuse: Current.campuse, user: Current.user, semester: next_semester,
+        grade: grade, subject: @sk.subject, genre: genre, phase: phase, teacher: teacher,
+        times: configured_times_for(grade.id, @sk.subject_id, semester: next_semester)
+      )
+      enrolled, grade_skipped, subject_conflicts, conflict_labels, failed =
+        SemesterScheduling::PlacementService.enroll(klass, reservations)
+    end
+
+    if grade_unavailable
+      redirect_to admin_semester_klass_path(@sk),
+        alert: "所选学员尚未升级到目标年级（每年 7 月 1 日自动升年级），请先将学员升到目标年级后再开设班级"
+      return
+    end
+    if klass.nil?
+      redirect_to admin_semester_klass_path(@sk), alert: "没有可加入新班级的学员，可能已全部排入 #{next_semester.name} 同科目班级"
+      return
+    end
+
+    ahoy.track "预留开设班级", klass_id: klass.id, source_klass_id: @sk.id,
+      enrolled_count: enrolled, channel: analytics_channel
+
+    message = "已在 #{next_semester.name} 开设新班级 #{klass.name}，加入 #{enrolled} 名学员，预留已标记为已进班"
+    message += "（另有 #{grade_skipped} 名年级与班级不符，已跳过并保留待分班预留）" if grade_skipped.positive?
+    message += "（跳过 #{skipped_placed} 人已排班）" if skipped_placed.positive?
+    message += "（另有 #{conflict_labels.size} 人因时段冲突已一并加入，请后续手动调整：#{conflict_labels.join("、")}）" if conflict_labels.any?
+    message += "（另有 #{subject_conflicts.join("、")} 已在同学期同科目其他班，已一并加入，请确认）" if subject_conflicts.any?
+    message += "（另有 #{failed} 名未能加入，请检查班级课次）" if failed.positive?
+    redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to admin_semester_klass_path(@sk), alert: "开设班级失败：#{e.record.errors.full_messages.join("；")}"
+  end
+
+  def build_reserve_reservations(students, next_semester, grade:, genre:, teacher:)
+    reservations = []
+    skipped = 0
+    students.each do |student|
+      reservation = Reservation.find_or_initialize_by(
+        student_id: student.id, semester_id: next_semester.id, subject_id: @sk.subject_id
+      )
+      if reservation.semester_klass_id.present?
+        skipped += 1
+        next
+      end
+
+      reservation.assign_attributes(
+        grade: grade, genre: genre, teacher: teacher,
+        source_semester: @sk.semester, source_semester_klass: @sk
+      )
+      if reservation.save
+        reservations << reservation
+      else
+        skipped += 1
       end
     end
-    @drawer_frame_id = helpers.klass_drawer_frame_id(@drawer_kind, @sk.persisted? ? @sk : nil)
-
-    @classrooms = Current.campuse.classrooms.order(:name)
-    @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
-    @subjects = Current.campuse.subjects.order(:position, :id)
-    set_teacher_groups
-    set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
-    set_grade_director_options
-    @new_class_candidates = new_class_candidates
-
-    if @drawer_kind == "copy"
-      return head :not_found unless access.can?(:copy_klass) && access.owns_klass?(@sk)
-
-      @target_semester = @sk.semester.related_next_semester
-      return head :not_found if @target_semester.blank?
-
-      @active_counts = { @sk.id => @sk.klass_students.where(status: "in").count }
-      @copy_reservations_by_klass = copy_reservations_by_klass([ @sk.id ])
-      @copied_klass_by_source_id = copied_klasses_from_sources([ @sk.id ])
-    end
-
-    render layout: false
+    [ reservations, skipped ]
   end
 
-  private
   # 班级卡的纯新 / 拓科 / 回流率：学员按本班所在学期分类（GradeReport 口径），
   # 分母是在班人数；班级管理展示真实在班，不应用排除。
   def set_class_category_rates
@@ -651,6 +814,7 @@ class Admin::SemesterKlassesController < AdminController
     @calendar_day_type = @sk.calendar_day_type
     @calendar_dates_for_klass = @sk.calendar_dates
     set_klass_row_context
+    set_reserve_drawer_context
     set_makeup_context
     @archived_klass_students = @sk.archived_klass_students.includes(:student).order(archived_at: :desc).to_a
     # 开课需按顺序：工具栏只提供下一个未开课课次
@@ -679,6 +843,22 @@ class Admin::SemesterKlassesController < AdminController
       .to_a
       .index_by(&:klass_student_id)
     # 开班 / 编辑抽屉按需加载（drawer action），这里不再预置表单用的教师、归属、年级科目配置
+  end
+
+  # 预留抽屉：下学期同科目、目标年级范围内的可见班级（加入已有班级用）
+  def set_reserve_drawer_context
+    @reserve_target_klasses = []
+    @reserve_target_counts = {}
+    return if @next_semester.blank?
+
+    @reserve_target_klasses = visible_klasses(Current.campuse.semester_klasses)
+      .where(semester_id: @next_semester.id, subject_id: @sk.subject_id, grade_id: @reserve_grade_ids)
+      .includes(:grade, :subject, :teacher)
+      .to_a
+      .sort_by { |klass| [ klass.grade.level, klass.display_order_key ] }
+    @reserve_target_counts = KlassStudent.active.where(
+      semester_klass_id: @reserve_target_klasses.map(&:id), status: "in"
+    ).group(:semester_klass_id).count
   end
 
   # 跨班补课：先选本班课次，再从「原班该课次已标缺课 / 事假 / 病假」的学员里选人。

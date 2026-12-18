@@ -21,7 +21,7 @@ class KlassManagementTest < ApplicationSystemTestCase
     find("input[data-attendance-select-target='rowCheckbox'][value='#{students(:student_7_1).id}']").check
     click_button "预留"
 
-    within("dialog#reserve-modal") do
+    within("#reserve-drawer") do
       assert_selector "[data-attendance-select-target='reserveList']", text: students(:student_7_1).name
       within("form[action='#{reserve_admin_semester_klass_path(sk)}']") do
         select "精英班", from: "班型"
@@ -56,7 +56,7 @@ class KlassManagementTest < ApplicationSystemTestCase
     assert target.klass_students.exists?(student_id: students(:student_7_1).id)
   end
 
-  test "预留弹窗列出无法重复预留的学员姓名" do
+  test "预留抽屉列出无法重复预留的学员姓名" do
     sign_in
     sk = semester_klasses(:sk_math_2)
     KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
@@ -71,11 +71,67 @@ class KlassManagementTest < ApplicationSystemTestCase
     find("input[data-attendance-select-target='rowCheckbox'][value='#{students(:student_7_2).id}']").check
     click_button "预留"
 
-    within("dialog#reserve-modal") do
+    within("#reserve-drawer") do
       assert_selector "[data-attendance-select-target='reserveList']", text: students(:student_7_2).identity_label
       assert_selector "[data-attendance-select-target='reserveSkipped']",
         text: "以下 1 名学员已预留或不在班，无需重复预留：#{students(:student_7_1).identity_label}"
     end
+  end
+
+  test "在预留抽屉直接加入下学期已有班级" do
+    sign_in
+    sk = semester_klasses(:sk_math_2)
+    target = semester_klasses(:sk_math_n1)
+    visit admin_semester_klass_path(sk)
+
+    find("input[data-attendance-select-target='rowCheckbox'][value='#{students(:student_7_1).id}']").check
+    click_button "预留"
+
+    within("#reserve-drawer") do
+      choose "加入下学期已有班级"
+      select "#{target.name}（#{target.teacher.name} 老师 · 在班 0 人）",
+        from: "下学期已有班级（#{target.subject.name}）"
+      click_button "确认加入班级"
+    end
+
+    assert_text "已将 1 名学员加入班级 #{target.name}"
+    assert target.klass_students.active.exists?(student_id: students(:student_7_1).id, status: "in")
+    assert Reservation.find_by!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math)
+    ).generated?
+
+    visit admin_reservations_path(status: "generated")
+    assert_selector "tr[data-reservation-section='generated'] td", text: "已进班"
+    assert_selector "tr[data-reservation-row]", text: target.name
+  end
+
+  test "在预留抽屉直接开设下学期新班级" do
+    sign_in
+    sk = semester_klasses(:sk_math_2)
+    visit admin_semester_klass_path(sk)
+
+    find("input[data-attendance-select-target='rowCheckbox'][value='#{students(:student_7_1).id}']").check
+    click_button "预留"
+
+    within("#reserve-drawer") do
+      choose "直接开设新班级"
+      select "七年级", from: "目标年级"
+      select "精英班", from: "班型"
+      click_button "开设新班级并加入"
+    end
+
+    assert_text "开设新班级"
+    target = SemesterKlass.where(semester: semesters(:semester_next)).order(:id).last
+    assert_equal grades(:grade_7), target.grade
+    assert_equal "JY", target.genre
+    assert target.klass_students.active.exists?(student_id: students(:student_7_1).id, status: "in")
+    assert Reservation.find_by!(
+      student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math)
+    ).generated?
+
+    visit admin_reservations_path(status: "generated")
+    assert_selector "tr[data-reservation-section='generated'] td", text: "已进班"
+    assert_selector "tr[data-reservation-row]", text: target.name
   end
 
   test "考勤表勾选学员后批量移出" do

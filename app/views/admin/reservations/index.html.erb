@@ -9,7 +9,7 @@
       status_cards = [
         [ "全部", "all", @status_counts[:all] ],
         [ "待分班", "pending", @status_counts[:pending] ],
-        [ "已生成", "generated", @status_counts[:generated] ]
+        [ "已进班", "generated", @status_counts[:generated] ]
       ]
     %>
     <div class="mb-4 grid gap-3 sm:grid-cols-3">
@@ -62,7 +62,7 @@
           </tr>
         </thead>
         <tbody>
-          <%# 待分班按批量进班的分组聚合，已生成的按目标班级聚合；表头行承载年级/科目/班型/阶段或班级名 %>
+          <%# 待分班按批量进班的分组聚合，已进班的按目标班级聚合；表头行承载年级/科目/班型/阶段或班级名 %>
           <% @sections.each do |section| %>
             <tr class="bg-base-200/70" data-reservation-section="<%= section[:kind] %>">
               <td class="text-center">
@@ -79,7 +79,7 @@
                     <span class="badge badge-soft badge-warning badge-sm">待分班</span>
                     <span class="text-xs font-medium"><%= section[:label] %></span>
                   <% else %>
-                    <span class="badge badge-soft badge-success badge-sm">已生成</span>
+                    <span class="badge badge-soft badge-success badge-sm">已进班</span>
                     <span class="text-xs font-medium"><%= section[:label] %></span>
                     <% klass = section[:klass] %>
                     <% if klass %>

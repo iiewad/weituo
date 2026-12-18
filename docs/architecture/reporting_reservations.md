@@ -11,16 +11,25 @@
 
 ## 预留（Reservation）
 
-- `reserve`（预留下学期）只写 `Reservation`：student + 目标学期 + grade + subject + genre + 可选 teacher +
-  源学期与源班级；`source_semester_id` 直接落库，源班级被删也不丢源学期；每 学员/学期/科目 唯一。
-  只对 `related_next_semester` 的 `in` 学员建预留——不再进班、不再建班级，
-  并且刻意**不**改学员年级。
+- `reserve`（班级考勤页预留抽屉）按 `mode` 分三种处理方式，三种方式都只对 `related_next_semester` 的 `in` 学员操作、
+  且刻意**不**改学员年级：
+  - `reserve`（默认，仅登记预留）：只写 `Reservation`：student + 目标学期 + grade + subject + genre + 可选 teacher +
+    源学期与源班级；`source_semester_id` 直接落库，源班级被删也不丢源学期；每 学员/学期/科目 唯一。
+    已排入下学期同科目班级的预留（`semester_klass_id` 存在）自动跳过。
+  - `join`（加入下学期已有班级）：选择下学期同科目、目标年级范围内可见班级，写/更新预留后经
+    `PlacementService.enroll` 加入该班，回填预留的 `semester_klass_id` 并标记为已进班；学员年级与班级不一致时跳过并保留待分班预留。
+  - `create`（直接开设下学期新班级）：按目标年级 / 班型 / 教师 / 阶段校验授权与教师带课权限，
+    经 `PlacementService.create_klass_for` 在下学期建班（课次取年级科目配置、序号自动、归属自动）并 `enroll`；
+    没有学员处于目标年级时不建空班，混合年级中不匹配的学员跳过并保留待分班预留。
+  - 直接进班（`join` / `create`）与批量进班一样在 `reservations` 表留存记录：成功入班的预留回写
+    `semester_klass_id`，在预留表「已进班」分组（内部状态 `generated`）展示；未入班的保留待分班 `pending`。
+  - 入班时的时段冲突、同学期同科目重复加入与预留表批量进班同口径（一并加入并提醒）；写入失败事务回滚。
 - 年级升级自动化：`StudentGradePromotionJob` 每年 7 月 1 日 00:00（北京时间，`config/recurring.yml`）
   把每个校区全部在册学员升一级（最高/无映射年级与已删学员原地不动）；
   手动批量升年级的端点与 UI 已删除。
 - `Admin::ReservationsController#index` 把面向下学期的每条预留按「一人一行」列出
   （ransack 筛选：学员姓名、源班级、目标 年级/科目/班型/教师 的 `_in` 谓词，外加 `status` 参数
-  pending / generated）。
+  pending / generated，其中 generated 在页面标记为「已进班」）。
 - `generate` 按组操作（学期 / 年级 / 科目 / 班型 / 阶段 / 教师 同组——无教师的预留自成一组），
   班主任取 `teacher_id` 参数（必填），每组建一个班（阶段沿用源班级），经 `Student#join_klass` 进班，
   回写 `reservations.semester_klass` 并回填 `teacher`。
