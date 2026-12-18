@@ -28,7 +28,7 @@ class Admin::DashboardsController < AdminController
         .distinct.count(:student_id)
       @not_in_class_count = @students_scope.where.not(
         id: KlassStudent.active.joins(:semester_klass)
-          .where(semester_klasses: { id: klass_ids }, status: %w[in out])
+          .where(semester_klasses: { id: klass_ids }, status: "in")
           .select(:student_id)
       ).count
 
@@ -82,7 +82,7 @@ class Admin::DashboardsController < AdminController
         },
         {
           title: "准备教师与学员",
-          description: "在教师管理里维护授课教师（科目随教师），在学员管理里建档或批量导入；学员需要年级和日校（日校由管理员在「日校管理」维护）。",
+          description: "在教师管理里维护授课教师（科目随教师），在「未入班学员跟进」里建档或批量导入；学员需要年级和日校（日校由管理员在「日校管理」维护）。",
           done: @teacher_count.positive? && @student_count.positive?,
           link: admin_teachers_path,
           link_text: "教师管理"

@@ -12,6 +12,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: "最近班级"
     assert_select "h2", text: "最近学员"
     assert_select "a[href='#{admin_students_path}']"
+    assert_select "a[href='#{admin_student_follow_ups_path}']"
     assert_select "#grade-director-genres", count: 0
     assert_select "a[href='#{admin_semester_klasses_path}']"
     assert_select "a[href='#{admin_statistics_reports_path}']"
@@ -54,6 +55,15 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog#guide-wizard a[href='#{admin_grade_subjects_path}']", text: "年级科目管理"
   end
 
+  test "unplaced count includes dropped students consistent with follow up list" do
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_2), student: students(:student_7_2), status: "out")
+
+    get root_path
+
+    assert_response :success
+    assert_select "p", text: "未入班 29 人"
+  end
+
   test "recent classes link to the current semester class" do
     get root_path
 
@@ -70,7 +80,8 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: "首页概览"
     assert_select "h2", text: "快捷操作"
     assert_select "a[href='#{admin_semester_klasses_path}']"
-    assert_select "a[href='#{admin_students_path}']"
+    assert_select "a[href='#{admin_students_path}']", text: /在班学员管理/
+    assert_select "a[href='#{admin_student_follow_ups_path}']", text: /未入班学员跟进/
     assert_select "a[href='#{admin_guide_path}']"
     # 年级主任不再提供统计报表入口（侧边栏与快捷操作都没有）
     assert_select ".wt-sidebar a[href='#{admin_statistics_reports_path}']", count: 0

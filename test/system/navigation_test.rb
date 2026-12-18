@@ -13,6 +13,16 @@ class NavigationTest < ApplicationSystemTestCase
     assert_no_text "7_学生2"
   end
 
+  test "未入班学员跟进页可按姓名搜索" do
+    visit admin_student_follow_ups_path
+
+    fill_in "姓名搜索", with: "7_学生2"
+    click_button "查找"
+
+    assert_text "7_学生2"
+    assert_no_text "7_学生3"
+  end
+
   test "统计报表默认统计总表，可切换到班级预留页签" do
     visit admin_statistics_reports_path
 

@@ -1,0 +1,211 @@
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+<% content_for :page_title, "未入班学员跟进" %>
+<% content_for :page_subtitle, grade_director? ? "本学期未入班学员 · #{Current.campuse&.name}" : "共 #{@filter_counts[:all]} 名未入班学员 · #{Current.campuse&.name}" %>
+<% content_for :page_actions do %>
+  <%= render "admin/shared/drawer", item: Student.new, drawer_id: "drawer-student-new", button_name: "添加学员", drawer_width: "240", drawer_content: "admin/students/form", drawer_locals: { from: "follow_up" } %>
+  <% if access.can?(:import_students) %>
+    <%= render "admin/shared/drawer", item: Student.new, drawer_id: "drawer-student-import", button_name: "批量导入", drawer_width: "200", drawer_content: "admin/students/import_form" %>
+  <% end %>
+<% end %>
+
+<%
+  filters = [
+    [ "全部未入班", nil, :all, "bg-base-300", "bg-base-content/40" ],
+    [ "未联系", "uncontacted", :uncontacted, "bg-warning/20", "bg-warning" ],
+    [ "已联系", "contacted", :contacted, "bg-success/20", "bg-success" ]
+  ]
+%>
+
+<% if grade_director? %>
+  <%# 年级主任不展示学员人数，只保留不带数字的状态筛选 %>
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    <span class="text-xs text-base-content/50">联系状态</span>
+    <% filters.each do |label, status, _count_key, _track, _bar| %>
+      <% active = @contact_status == status %>
+      <%= link_to label,
+            admin_student_follow_ups_path(contact_status: status, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
+                                          communication_score: @communication_score, q: params[:q]&.to_unsafe_h),
+            class: "btn btn-sm #{active ? "btn-primary" : "btn-outline"}" %>
+    <% end %>
+  </div>
+<% else %>
+  <div class="mb-5 grid gap-3 sm:grid-cols-3">
+    <% filters.each do |label, status, count_key, track, bar| %>
+      <% active = @contact_status == status %>
+      <%= link_to admin_student_follow_ups_path(contact_status: status, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
+            communication_score: @communication_score, q: params[:q]&.to_unsafe_h),
+            class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
+        <p class="text-xs text-base-content/50"><%= label %></p>
+        <p class="mt-1 text-2xl font-semibold"><%= @filter_counts[count_key] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
+        <p class="mt-2 h-1 w-full rounded-full <%= track %>"><span class="block h-1 w-full rounded-full <%= bar %>"></span></p>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
+
+<div class="mb-4">
+  <%= render "admin/student_follow_ups/filter_form" %>
+</div>
+
+<% list_state = { contact_status: @contact_status, manager: @manager_filter.presence,
+                  duplicate: ("1" if @duplicate_only), communication_score: @communication_score,
+                  q: params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : params[:q] }.compact %>
+<% can_delete_students = access.can?(:delete_students) %>
+
+<div class="wt-surface overflow-x-auto">
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th class="w-12">#</th>
+        <th>学员</th>
+        <th>电话</th>
+        <th>监护人</th>
+        <th>管理人</th>
+        <th>录入人</th>
+        <th>最近沟通</th>
+        <th class="text-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @students.each.with_index(1) do |student, index| %>
+        <% latest_note = @latest_notes[student.id] %>
+        <% guardians = @guardians_by_student[student.id] || [] %>
+        <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
+          <td class="text-base-content/40"><%= index %></td>
+          <td>
+            <div class="flex items-center gap-2.5">
+              <span class="badge badge-outline badge-primary badge-sm"><%= student.grade&.name || "—" %></span>
+              <span class="font-medium"
+                    <% if latest_note&.dig(:score).present? %>
+                      style="color: <%= communication_score_color(latest_note[:score]) %>;"
+                      title="最近一次沟通评价：<%= latest_note[:score] %> · <%= CommunicationNote::SCORES[latest_note[:score]] %>"
+                    <% end %>>
+                <%= student.name %>
+              </span>
+              <% if @left_class_student_ids.include?(student.id) %>
+                <span class="badge badge-warning badge-xs" title="本学期有退课 / 转出 / 归档记录">曾退课</span>
+              <% end %>
+              <% if student.layer.present? %>
+                <span class="badge badge-ghost badge-sm"><%= student.layer %></span>
+              <% end %>
+              <% if student.name_seq.to_i > 1 %>
+                <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= student.name_seq %></span>
+              <% end %>
+            </div>
+          </td>
+          <td class="whitespace-nowrap text-base-content/70"><%= student.phone.presence || "—" %></td>
+          <td>
+            <% if guardians.any? %>
+              <div><%= guardians.first.name.presence || "—" %></div>
+              <div class="text-xs text-base-content/50"><%= guardians.first.phone %></div>
+              <% if guardians.size > 1 %>
+                <div class="text-xs text-base-content/40">等 <%= guardians.size %> 位</div>
+              <% end %>
+            <% else %>
+              <span class="text-base-content/40">—</span>
+            <% end %>
+          </td>
+          <td class="whitespace-nowrap text-xs text-base-content/70"><%= @managers_by_student[student.id]&.name || "—" %></td>
+          <td class="whitespace-nowrap text-xs text-base-content/70"><%= student.created_by&.name || "—" %></td>
+          <td class="whitespace-nowrap">
+            <% if latest_note %>
+              <div class="flex items-center gap-1.5">
+                <%= communication_score_badge(latest_note[:score], css_class: "badge badge-xs") %>
+                <span class="text-xs text-base-content/50"><%= latest_note[:happened_at]&.strftime("%Y-%m-%d") %></span>
+              </div>
+              <% channel_label = CommunicationNote::CHANNELS[latest_note[:channel]] || latest_note[:channel] %>
+              <% if channel_label.present? %>
+                <div class="mt-0.5 text-xs text-base-content/40"><%= channel_label %></div>
+              <% end %>
+            <% else %>
+              <span class="badge badge-ghost badge-xs">未联系</span>
+            <% end %>
+          </td>
+          <td class="text-right whitespace-nowrap">
+            <div class="flex justify-end gap-1">
+              <%= render "admin/shared/drawer", item: student,
+                    drawer_id: student_drawer_id(student),
+                    button_name: "详情",
+                    button_class: "btn btn-xs btn-ghost",
+                    drawer_width: "260",
+                    drawer_src: drawer_admin_student_path(student, from: "follow_up"),
+                    drawer_frame_id: student_drawer_frame_id(student) %>
+              <% if can_delete_students %>
+                <%= button_to "删除", admin_student_path(student), method: :delete,
+                      params: list_state.merge(from: "follow_up"),
+                      class: "btn btn-xs btn-ghost text-base-content/50 hover:text-error",
+                      data: { turbo_confirm: "确定删除学员「#{student.name}」吗？删除后不再出现在学员列表和选班名单中，历史班级与考勤保留，可在「已删除」中恢复。" } %>
+              <% end %>
+            </div>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <% if @students.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">暂无符合条件的未入班学员</div>
+  <% end %>
+</div>
+
+<%
+  page_params = {
+    contact_status: @contact_status,
+    manager: @manager_filter.presence,
+    duplicate: ("1" if @duplicate_only),
+    communication_score: @communication_score,
+    q: params[:q]&.to_unsafe_h
+  }.compact
+  current_page = @students.current_page
+  total_pages = @students.total_pages
+  start_page = [ current_page - 2, 1 ].max
+  end_page = [ start_page + 4, total_pages ].min
+  start_page = [ end_page - 4, 1 ].max
+%>
+
+<% if total_pages > 1 %>
+  <div class="mt-4 flex justify-center">
+    <nav class="flex flex-wrap items-center justify-center gap-1" aria-label="未入班学员分页">
+      <% if current_page > 1 %>
+        <%= link_to "‹", admin_student_follow_ups_path(page_params.merge(page: current_page - 1)),
+              class: "btn btn-xs btn-square btn-ghost", aria: { label: "上一页" } %>
+      <% else %>
+        <span class="btn btn-xs btn-square btn-ghost cursor-not-allowed opacity-40" aria-disabled="true">‹</span>
+      <% end %>
+
+      <% if start_page > 1 %>
+        <%= link_to 1, admin_student_follow_ups_path(page_params.merge(page: 1)), class: "btn btn-xs btn-ghost" %>
+        <% if start_page > 2 %>
+          <span class="px-1 text-xs text-base-content/40">…</span>
+        <% end %>
+      <% end %>
+
+      <% (start_page..end_page).each do |page| %>
+        <% if page == current_page %>
+          <span class="btn btn-xs btn-primary" aria-current="page"><%= page %></span>
+        <% else %>
+          <%= link_to page, admin_student_follow_ups_path(page_params.merge(page: page)), class: "btn btn-xs btn-ghost" %>
+        <% end %>
+      <% end %>
+
+      <% if end_page < total_pages %>
+        <% if end_page < total_pages - 1 %>
+          <span class="px-1 text-xs text-base-content/40">…</span>
+        <% end %>
+        <%= link_to total_pages, admin_student_follow_ups_path(page_params.merge(page: total_pages)), class: "btn btn-xs btn-ghost" %>
+      <% end %>
+
+      <% if current_page < total_pages %>
+        <%= link_to "›", admin_student_follow_ups_path(page_params.merge(page: current_page + 1)),
+              class: "btn btn-xs btn-square btn-ghost", aria: { label: "下一页" } %>
+      <% else %>
+        <span class="btn btn-xs btn-square btn-ghost cursor-not-allowed opacity-40" aria-disabled="true">›</span>
+      <% end %>
+    </nav>
+  </div>
+<% end %>
+
+<% if access.can?(:manage_day_schools) %>
+  <%= render "admin/shared/quick_day_school_modal" %>
+<% end %>

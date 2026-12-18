@@ -5,6 +5,8 @@ class SidebarTest < ApplicationSystemTestCase
 
   test "侧栏可折叠为图标条并跨页面保持" do
     assert_selector "span.wt-sidebar-text", visible: :visible
+    assert_selector "a[title='在班学员管理']"
+    assert_selector "a[title='未入班学员跟进']"
     assert_no_selector "html.wt-sidebar-collapsed"
 
     find("[data-sidebar-toggle]").click

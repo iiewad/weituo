@@ -14,9 +14,10 @@
 - 控制器把每条失败（行、姓名、原因）列进 flash：明细列表由 `FlashDetails`（plain Ruby in app/models）
   存进 `Rails.cache`，flash 只带 `details_token`——cookie session 在 ~4KB 就会溢出；
   `admin/shared/_alert` 把它渲染成可滚动列表。
-- 学员列表每行只有一个「详情」抽屉（`Admin::StudentsController#drawer`）：外壳含身份条、概览、锚点与「学员信息」
+- 「在班学员管理」与「未入班学员跟进」共用同一个「详情」抽屉（`Admin::StudentsController#drawer`）：外壳含身份条、概览、锚点与「学员信息」
   档案/排除记录，内部用三个嵌套 turbo-frame 并行懒加载 `klass_history`、`exam_history`、`communication_history`
   （传 `embedded=1` 去掉重复学员头；成绩收集页的沟通抽屉仍用独立模式），接口沿用 `editable_students` 范围，越权 404；
+  抽屉可携带 `from=follow_up`，表单保存后跳回跟进页并保留筛选；新建/导入成功后统一跳到跟进页；
   `StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势（`exam_history.html.erb` 用内联 SVG 画折线），
   班级历史展示在 `_klass_history.html.erb`。
 
@@ -48,9 +49,11 @@
   完成或跳过前一直显示——按账号记在 `users.guide_completed_at`；步骤来自
   `Admin::DashboardsController#guide_steps`，admin-only 步骤按角色过滤；第 1 步链向学期管理
   （`admin_semesters_path`）。
-- 年级主任的首页只渲染 `admin/dashboards/_quick_actions`（快捷操作：班级管理 / 学员管理 / 操作指南和按能力
-  显示的其他入口；年级主任没有统计报表权限，侧边栏与快捷操作都不显示统计报表），控制器提前返回，
-  不计算也不展示概览卡、课次进度与最近班级/学员。
+- 年级主任的首页只渲染 `admin/dashboards/_quick_actions`（快捷操作：班级管理 / 课程日历 / 在班学员管理 /
+  未入班学员跟进 / 操作指南和按能力显示的其他入口；年级主任没有统计报表权限，侧边栏与快捷操作都不显示统计报表），
+  控制器提前返回，不计算也不展示概览卡、课次进度与最近班级/学员。
+- 侧边栏「学员与教师」组拆成两个入口：「在班学员管理」（`/admin/students`）与「未入班学员跟进」
+  （`/admin/student_follow_ups`）；新手引导第 3 步的建档 / 导入链接仍指向教师管理，文案引导到「未入班学员跟进」建档或批量导入。
 - 侧边栏 系统设置 组：学期管理（仅校区管理员，bootstrap 模式隐藏）、学校管理、年级科目管理、日校管理、
   用户管理。
 

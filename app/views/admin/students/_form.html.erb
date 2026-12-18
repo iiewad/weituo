@@ -3,6 +3,7 @@
   url: item.new_record? ? admin_students_path : admin_student_path(id: item.id),
   namespace: "student_#{item.id || 'new'}",
   local: true, data: { controller: "guardians", turbo_frame: "_top" }) do |f| %>
+  <%= hidden_field_tag :from, local_assigns[:from] if local_assigns[:from].present? %>
   <div class="wt-surface space-y-3 p-4">
     <% if local_assigns.fetch(:show_title, true) %>
       <h3 class="text-sm font-semibold"><%= item.new_record? ? "添加学员" : "学员档案 · #{item.name}" %></h3>

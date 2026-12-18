@@ -28,6 +28,11 @@ module StudentScope
       )
     end
 
+    # 当前学期在班学员 id 子查询：active 且 status=in（在班学员管理与未入班跟进共用口径）
+    def current_semester_in_class_student_ids
+      klass_students_in_current_semester.where(status: "in").distinct.select(:student_id)
+    end
+
     def apply_filter(scope, filter)
       ks = klass_students_in_current_semester
       case filter

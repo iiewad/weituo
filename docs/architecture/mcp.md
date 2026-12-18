@@ -20,6 +20,9 @@
   考勤汇总/缺课/明细/补课；预留明细；排除名单；考试列表/考试成绩明细/学员成绩历史）。
 - 两类工具挂在同一个 `POST /mcp` 上（`get_context` 共用，共 38 个）；旧的 `POST /mcp/operations`
   保留为兼容别名。
+- `search_students` 的 `status`（`all` / `in_class` / `out_class` / `not_in_class` / `deleted`）沿用旧口径：
+  `not_in_class` 仅排除当前学期有在班 / 退课 / 转出报名的学员，不等同于桌面「未入班学员跟进」页
+  （后者含本学期退课 / 转出 / 归档学员）。
 - 另提供 `weituo://metrics` 口径资源与两个分析 Prompt。
 
 ## 导出与审计

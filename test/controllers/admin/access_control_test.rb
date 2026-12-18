@@ -5,7 +5,8 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     sign_in_as users(:two)
 
     [ admin_teachers_path, admin_referrals_path, admin_users_path, admin_semesters_path,
-      admin_semester_calendar_path, admin_grade_subjects_path, admin_day_schools_path, admin_semester_setup_path ].each do |path|
+      admin_semester_calendar_path, admin_grade_subjects_path, admin_day_schools_path, admin_semester_setup_path,
+      admin_student_follow_ups_path ].each do |path|
       get path
       assert_response :success
     end
@@ -37,6 +38,8 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path
     assert_response :success
     get admin_students_path
+    assert_response :success
+    get admin_student_follow_ups_path
     assert_response :success
     get admin_statistics_reports_path
     assert_redirected_to root_path
@@ -72,7 +75,7 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     ).save!(validate: false)
     sign_in_as user
 
-    [ admin_students_path, admin_semester_klasses_path,
+    [ admin_students_path, admin_student_follow_ups_path, admin_semester_klasses_path,
       admin_statistics_reports_path, admin_reservations_path ].each do |path|
       get path
       assert_redirected_to root_path

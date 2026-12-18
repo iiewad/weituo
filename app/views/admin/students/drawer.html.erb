@@ -98,7 +98,7 @@
         <% if @student.deleted? %>
           <%= render "admin/students/detail", item: @student, exclusions: @exclusions, compact: true %>
         <% else %>
-          <%= render "admin/students/form", item: @student, exclusions: @exclusions, show_title: false %>
+          <%= render "admin/students/form", item: @student, exclusions: @exclusions, show_title: false, from: @from %>
         <% end %>
       </section>
 

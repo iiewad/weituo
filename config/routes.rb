@@ -131,6 +131,7 @@ Rails.application.routes.draw do
         delete :delete_batch
       end
     end
+    resources :student_follow_ups, only: [ :index ]
     resources :referrals, only: [ :index ] do
       collection { get :export }
     end

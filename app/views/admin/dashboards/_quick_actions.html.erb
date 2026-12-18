@@ -9,8 +9,12 @@
     <span class="mt-0.5 block text-[11px] text-base-content/40">日 · 周课表</span>
   <% end %>
   <%= link_to admin_students_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-    <span class="block font-medium">学员管理</span>
+    <span class="block font-medium">在班学员管理</span>
     <span class="mt-0.5 block text-[11px] text-base-content/40">档案 · 入班</span>
+  <% end %>
+  <%= link_to admin_student_follow_ups_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
+    <span class="block font-medium">未入班学员跟进</span>
+    <span class="mt-0.5 block text-[11px] text-base-content/40">回访 · 入班</span>
   <% end %>
   <% unless access.grade_director? %>
     <%= link_to admin_statistics_reports_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>

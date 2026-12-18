@@ -44,10 +44,10 @@ class ManagerScopeTest < ActionDispatch::IntegrationTest
   setup { sign_in_as users(:two) }
 
   test "管理员只能看到授权年级的学员" do
-    get admin_students_path
+    get admin_student_follow_ups_path
 
     assert_response :success
     assert_match students(:student_8_1).name, response.body
-    assert_no_match students(:student_7_1).name, response.body
+    assert_no_match students(:student_7_2).name, response.body
   end
 end

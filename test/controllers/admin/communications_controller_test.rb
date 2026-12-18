@@ -52,7 +52,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match "近 30 天沟通覆盖率", response.body
     assert_match "近 30 天未沟通占比", response.body
-    assert_no_match "在班学员", response.body
+    assert_select "p", text: "在班学员", count: 0
     assert_no_match "近 30 天有沟通", response.body
     assert_no_match "名学员", response.body
   end

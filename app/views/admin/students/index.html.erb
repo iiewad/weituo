@@ -1,7 +1,7 @@
 <% content_for :head do %>
   <meta name="turbo-cache-control" content="no-cache">
 <% end %>
-<% content_for :page_title, "学员管理" %>
+<% content_for :page_title, "在班学员管理" %>
 <% grade_scope = @grades.any? ? "授权年级 #{@grades.map(&:name).join(" / ")}" : "暂无授权年级" %>
 <% content_for :page_subtitle, grade_director? ? "#{grade_scope} · #{Current.campuse&.name}" : "共 #{@students.total_count} 名学员 · #{Current.campuse&.name}" %>
 <% content_for :page_actions do %>
@@ -13,10 +13,7 @@
 
 <%
   filters = [
-    [ "全部", nil, :all, "bg-primary/20", "bg-primary" ],
     [ "在班学员", "in_class", :in_class, "bg-success/20", "bg-success" ],
-    [ "有退课", "out_class", :out_class, "bg-warning/20", "bg-warning" ],
-    [ "未入班", "not_in_class", :not_in_class, "bg-base-300", "bg-base-content/40" ],
     [ "已删除", "deleted", :deleted, "bg-error/20", "bg-error" ]
   ]
 %>
@@ -26,7 +23,7 @@
   <div class="mb-5 flex flex-wrap items-center gap-2">
     <span class="text-xs text-base-content/50">状态</span>
     <% filters.each do |label, filter, _count_key, _track, _bar| %>
-      <% active = params[:filter].to_s == filter.to_s %>
+      <% active = @filter == filter.to_s %>
       <%= link_to label,
             admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
                                 communication_score: @communication_score, attendance_status: @attendance_status, q: params[:q]&.to_unsafe_h),
@@ -34,9 +31,9 @@
     <% end %>
   </div>
 <% else %>
-  <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+  <div class="mb-5 grid gap-3 sm:grid-cols-2">
     <% filters.each do |label, filter, count_key, track, bar| %>
-      <% active = params[:filter].to_s == filter.to_s %>
+      <% active = @filter == filter.to_s %>
       <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
             communication_score: @communication_score, attendance_status: @attendance_status, q: params[:q]&.to_unsafe_h),
             class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
@@ -52,7 +49,7 @@
   <%= render "admin/students/filter_form" %>
 </div>
 
-<% list_state = { filter: params[:filter].presence, manager: @manager_filter.presence,
+<% list_state = { filter: (@filter if params[:filter].present?), manager: @manager_filter.presence,
                   duplicate: ("1" if @duplicate_only), communication_score: @communication_score,
                   attendance_status: @attendance_status,
                   q: params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : params[:q] }.compact %>
@@ -75,7 +72,7 @@
         <th class="w-10">
           <input type="checkbox" class="checkbox checkbox-sm" aria-label="全选学员"
                  data-student-batch-target="selectAll" data-action="change->student-batch#toggleAll"
-                 <%= "disabled" if params[:filter].to_s == "deleted" %>>
+                 <%= "disabled" if @filter == "deleted" %>>
         </th>
       <% end %>
       <th class="w-12">#</th>
@@ -208,7 +205,7 @@
 
 <%
   page_params = {
-    filter: params[:filter].presence,
+    filter: (@filter if params[:filter].present?),
     manager: @manager_filter.presence,
     duplicate: ("1" if @duplicate_only),
     communication_score: @communication_score,

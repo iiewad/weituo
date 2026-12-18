@@ -1,7 +1,7 @@
 <%= search_form_for @q, url: admin_students_path,
       class: "wt-surface grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-3",
       data: { controller: "filter-form" } do |f| %>
-  <%= hidden_field_tag :filter, params[:filter] if params[:filter].present? %>
+  <%= hidden_field_tag :filter, @filter if params[:filter].present? %>
 
   <fieldset class="min-w-0">
     <legend class="text-xs font-medium tracking-wide text-base-content/50">姓名搜索</legend>

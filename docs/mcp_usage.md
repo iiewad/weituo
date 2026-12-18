@@ -235,7 +235,7 @@ curl -i https://wt.bcxs.work/mcp \
 | `get_referral_overview` | `period`、`grade_id` | 推荐总数、推荐人数、本月新增、人均、Top 10 推荐人、被推荐学员年级分布 |
 | `get_referral_records` | `period`、`grade_id`、`name`、`page`、`per_page` | 推荐人 / 被推荐学员、双方年级、推荐时间 |
 | `export_referral_report` | `period`、`grade_id`、`name` | 15 分钟签名下载链接 |
-| `search_students` | `name`、`student_id`、`grade_ids`、`day_school_id`、`status`、`page`、`per_page` | 学员 id、姓名、年级、日校、管理人、当前学期状态 |
+| `search_students` | `name`、`student_id`、`grade_ids`、`day_school_id`、`status`（`all` / `in_class` / `out_class` / `not_in_class` / `deleted`）、`page`、`per_page` | 学员 id、姓名、年级、日校、管理人、当前学期状态（沿用旧口径：`not_in_class` 不含本学期退课 / 转出 / 归档学员，与桌面「未入班学员跟进」页不同） |
 | `get_student_profile` | `student_id` | 基本情况（含管理人）、当前班级、历史班级、出勤汇总、预留、排除、推荐关系 |
 | `get_student_attendance` | `student_id`、`semester_id`、`page`、`per_page` | 各状态次数、班级出勤率、最近缺课 |
 | `get_student_schedule` | `student_id`、`semester_id`、`page`、`per_page` | 各班级课次日期 / 是否开课 / 考勤状态、跨班补课记录 |

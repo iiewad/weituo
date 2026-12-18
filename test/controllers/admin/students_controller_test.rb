@@ -32,6 +32,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "index marks approved and pending exclusions" do
     approved = students(:student_7_1)
+    pending = students(:student_7_10)
+    enroll_in_current_semester!(pending)
     StudentExclusion.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: approved,
       status: "approved", reason: "特殊学员",
@@ -42,11 +44,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "tr#student-row-#{approved.id} span[aria-label='已排除'][title*='不计入统计报表']"
-    assert_select "tr#student-row-#{students(:student_7_10).id} span[aria-label='排除审批中']"
+    assert_select "tr#student-row-#{pending.id} span[aria-label='排除审批中']"
   end
 
   test "index ignores exclusions from other semesters" do
     student = students(:student_7_3)
+    enroll_in_current_semester!(student)
     StudentExclusion.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_previous), student: student,
       status: "approved", reason: "历史排除",
@@ -56,6 +59,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     get admin_students_path
 
     assert_response :success
+    assert_select "tr#student-row-#{student.id}"
     assert_select "tr#student-row-#{student.id} span[aria-label='已排除']", count: 0
   end
 
@@ -63,6 +67,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     warning = students(:student_7_1)
     normal = students(:student_7_2)
     no_note = students(:student_7_3)
+    enroll_in_current_semester!(normal)
+    enroll_in_current_semester!(no_note)
     CommunicationNote.create!(
       student: warning, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
@@ -97,6 +103,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   test "evaluation filter excludes students whose latest communication has no evaluation" do
     cleared = students(:student_7_1)
     normal = students(:student_7_2)
+    enroll_in_current_semester!(normal)
     CommunicationNote.create!(
       student: cleared, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 2.days.ago, channel: "phone",
@@ -126,6 +133,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     personal_leave_student = students(:student_7_4)
     normal_student = students(:student_7_5)
     other_semester_student = students(:student_7_3)
+    enroll_in_current_semester!(normal_student, klass: semester_klasses(:sk_math_3))
 
     Attendance.create!(
       course: courses(:sk_2_course_1), klass_student: klass_students(:ks_2), status: "absent"
@@ -245,6 +253,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     )
     assigned = students(:student_7_1)
     unassigned = students(:student_7_2)
+    enroll_in_current_semester!(unassigned, klass: unassigned_current_klass)
 
     get admin_students_path(manager: "unassigned")
 
@@ -269,6 +278,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       user: director, campuse: campuses(:campuse_1), role: "grade_director",
       grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
     )
+    enroll_in_current_semester!(students(:student_7_2), klass: unassigned_current_klass)
     sign_in_as director
 
     get admin_students_path(manager: "mine")
@@ -288,6 +298,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       user: director, campuse: campuses(:campuse_1), role: "grade_director",
       grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
     )
+    enroll_in_current_semester!(students(:student_7_2), klass: unassigned_current_klass)
     sign_in_as director
 
     get admin_students_path
@@ -311,6 +322,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       user: director, campuse: campuses(:campuse_1), role: "grade_director",
       grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
     )
+    enroll_in_current_semester!(students(:student_7_2), klass: unassigned_current_klass)
     sign_in_as director
 
     get admin_students_path(manager: "unassigned")
@@ -325,6 +337,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     manager = create_manager
     assigned = students(:student_7_1)
     unassigned = students(:student_7_2)
+    enroll_in_current_semester!(unassigned, klass: unassigned_current_klass)
 
     get admin_students_path(manager: manager.id)
 
@@ -336,6 +349,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "manager can filter to their own students" do
     manager = create_manager
+    enroll_in_current_semester!(students(:student_7_2), klass: unassigned_current_klass)
     sign_in_as manager
 
     get admin_students_path(manager: "mine")
@@ -393,6 +407,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     first = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
     second = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_8))
     unique = Student.create!(name: "不重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    [ first, second, unique ].each { |student| enroll_in_current_semester!(student) }
 
     get admin_students_path(duplicate: "1")
 
@@ -408,6 +423,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   test "index duplicate button ignores soft-deleted students" do
     active = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
     deleted = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    enroll_in_current_semester!(active)
+    enroll_in_current_semester!(deleted)
     deleted.soft_delete!
 
     get admin_students_path(duplicate: "1")
@@ -669,7 +686,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
         guardians_attributes: { "0" => { name: "新家长", phone: "13900000000", relationship: "母亲" } }
       } }
     end
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     student = Student.find_by!(name: "新学员")
     assert_equal "需要关注", student.remark
     assert_equal "初一(3)班", student.day_school_class_name
@@ -683,7 +700,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       post admin_students_path, params: { student: { name: "无监护人", grade_id: grades(:grade_7).id } }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "请至少填写一位监护人", flash[:alert]
   end
 
@@ -695,7 +712,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       } }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "监护人手机号码不能为空", flash[:alert]
   end
 
@@ -708,7 +725,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       } }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "授权范围", flash[:alert]
   end
 
@@ -722,7 +739,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       } }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "授权范围", flash[:alert]
   end
 
@@ -736,7 +753,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       } }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "授权范围", flash[:alert]
   end
 
@@ -816,7 +833,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       assert_equal [ "第 3 行 坏日校：日校「不存在」在本校区不存在" ], FlashDetails.load(flash[:details_token])
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "新增 2 名学员", flash[:notice]
     assert_match "1 行未导入", flash[:notice]
     assert_equal "初三(2)班", Student.find_by!(name: "导入甲").day_school_class_name
@@ -830,7 +847,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       post import_admin_students_path
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "请选择要导入的 Excel 文件", flash[:alert]
   end
 
@@ -845,7 +862,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "请上传 .xlsx 格式的 Excel 文件", flash[:alert]
   end
 
@@ -862,7 +879,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       end
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "新增 2 名学员", flash[:notice]
     student = Student.find_by!(name: "表格甲")
     assert_equal "male", student.gender
@@ -884,13 +901,13 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     with_memory_cache do
       post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
 
-      assert_redirected_to admin_students_path
+      assert_redirected_to admin_student_follow_ups_path
       assert_equal "新增 1 名学员，更新 1 名学员，1 行未导入", flash[:notice]
       assert_equal [
         "第 3 行 坏年级：年级 99 在本校区不存在"
       ], FlashDetails.load(flash[:details_token])
 
-      get admin_students_path
+      get admin_student_follow_ups_path
       assert_select "li", text: "第 3 行 坏年级：年级 99 在本校区不存在"
       assert_select "button[data-clipboard-target='button']", text: "复制明细"
     end
@@ -909,7 +926,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
         }
       end
 
-      assert_redirected_to admin_students_path
+      assert_redirected_to admin_student_follow_ups_path
       assert_equal "新增 0 名学员，更新 1 名学员", flash[:notice]
     end
 
@@ -926,12 +943,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     with_memory_cache do
       post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
 
-      assert_redirected_to admin_students_path
+      assert_redirected_to admin_student_follow_ups_path
       assert_equal "新增 0 名学员，300 行未导入", flash[:alert]
       assert_equal 300, FlashDetails.load(flash[:details_token]).size
       assert_operator flash.to_session_value.to_s.bytesize, :<, 1000
 
-      get admin_students_path
+      get admin_student_follow_ups_path
     assert_select "[role=alert] li", count: 300
     end
   end
@@ -941,7 +958,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       post import_admin_students_path, params: { students_file: xlsx_upload([ [ "坏年级", "男", "2000-01-01", 99, 1, "2026-01-01", "三中" ] ]) }
       Rails.cache.clear
 
-      get admin_students_path
+      get admin_student_follow_ups_path
       assert_select "[role=alert] li", count: 0
       assert_select "[role=alert] span", text: "明细已过期，请重新操作查看"
     end
@@ -954,7 +971,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       assert_equal [ "第 1 行 坏年级：年级 99 在本校区不存在" ], FlashDetails.load(flash[:details_token])
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_equal "新增 0 名学员，1 行未导入", flash[:alert]
   end
 
@@ -991,7 +1008,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       post import_admin_students_path, params: { students_file: upload }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "请上传 .xlsx", flash[:alert]
   end
 
@@ -1204,7 +1221,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
       post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
     end
 
-    assert_redirected_to admin_students_path
+    assert_redirected_to admin_student_follow_ups_path
     assert_match "已全部回滚", flash[:alert]
   end
 
@@ -1281,7 +1298,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "名学员", response.body
     assert_select "p.text-2xl", count: 0
     assert_select "a", text: "在班学员"
-    assert_select "a", text: "未入班"
+    assert_select "a", text: "已删除"
   end
 
   test "student index shows the grade director as manager" do
@@ -1318,7 +1335,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
         post import_admin_students_path, params: { students_file: xlsx_upload(rows) }
       end
 
-      assert_redirected_to admin_students_path
+      assert_redirected_to admin_student_follow_ups_path
       assert_equal "新增 1 名学员，1 行未导入", flash[:notice]
       assert_equal [ "第 2 行 越权导入：年级 8 不在当前账号授权范围内" ], FlashDetails.load(flash[:details_token])
     end
@@ -1353,7 +1370,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "入学"
   end
 
-  test "status counts include a student with both in and out enrollments in both buckets" do
+  test "status counts count a student with both in and out enrollments once as in class and track deletions" do
     get admin_students_path
     baseline = stat_counts
 
@@ -1365,33 +1382,97 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     )
     KlassStudent.create!(semester_klass: semester_klasses(:sk_math_2), student: student, status: "in")
     KlassStudent.create!(semester_klass: extra, student: student, status: "out")
+    students(:student_7_2).soft_delete!
 
     get admin_students_path
     counts = stat_counts
 
     assert_equal baseline["在班学员"] + 1, counts["在班学员"]
-    assert_equal baseline["有退课"] + 1, counts["有退课"]
-    assert_equal baseline["未入班"] - 1, counts["未入班"]
+    assert_equal baseline["已删除"] + 1, counts["已删除"]
   end
 
   test "index query count does not grow with the number of students" do
     baseline = count_queries { get admin_students_path }
     assert_response :success
 
-    80.times { |i| Student.create!(name: "压测#{i}", campuse: campuses(:campuse_1), grade: grades(:grade_7)) }
+    80.times do |i|
+      student = Student.create!(name: "压测#{i}", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+      enroll_in_current_semester!(student)
+    end
 
     expanded = count_queries { get admin_students_path }
     assert_response :success
     assert_operator expanded - baseline, :<=, 2
   end
 
+  test "index treats legacy non-deleted filters as in class" do
+    get admin_students_path(filter: "not_in_class")
+
+    assert_response :success
+    assert_select "tr#student-row-#{students(:student_7_1).id}"
+    assert_select "tr#student-row-#{students(:student_7_2).id}", count: 0
+  end
+
+  test "update returns to the follow up list when opened from the follow up page" do
+    student = students(:student_7_1)
+
+    put admin_student_path(student), params: { from: "follow_up", student: { remark: "跟进备注" } }
+
+    assert_redirected_to admin_student_follow_ups_path
+    assert_equal "跟进备注", student.reload.remark
+  end
+
+  test "destroy from the follow up page returns with the follow up filters" do
+    student = students(:student_7_2)
+
+    delete admin_student_path(student), params: {
+      from: "follow_up", contact_status: "uncontacted", manager: [ "unassigned" ], q: { name_cont: "7_学生" }
+    }
+
+    assert_redirected_to admin_student_follow_ups_path(
+      contact_status: "uncontacted", manager: [ "unassigned" ], q: { name_cont: "7_学生" }
+    )
+    assert student.reload.deleted?
+  end
+
+  test "drawer opened from follow up keeps the from parameter in the edit form" do
+    student = students(:student_7_2)
+
+    get drawer_admin_student_path(student, from: "follow_up")
+
+    assert_response :success
+    assert_select "form input[type='hidden'][name='from'][value='follow_up']"
+  end
+
+  test "drawer opened from the in-class list has no follow up marker" do
+    student = students(:student_7_1)
+
+    get drawer_admin_student_path(student)
+
+    assert_response :success
+    assert_select "form input[type='hidden'][name='from']", count: 0
+  end
+
   private
     def stat_counts
       doc = Nokogiri::HTML(response.body)
-      %w[在班学员 有退课 未入班].to_h do |label|
+      %w[在班学员 已删除].to_h do |label|
         card = doc.at_xpath("//p[normalize-space(text())='#{label}']/..")
         [ label, card.at_css("p.mt-1").text.to_i ]
       end
+    end
+
+    def enroll_in_current_semester!(student, klass: semester_klasses(:sk_math_2), status: "in")
+      KlassStudent.create!(semester_klass: klass, student: student, status: status)
+    end
+
+    # 班型 JY 不在年级主任的 TG 授权范围内，入班后仍归属「未分配管理人」
+    def unassigned_current_klass
+      @unassigned_current_klass ||= SemesterKlass.create!(
+        campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+        grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+        genre: "JY", seq: 90, times: 1
+      )
     end
 
     def count_queries

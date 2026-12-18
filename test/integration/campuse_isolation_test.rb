@@ -36,7 +36,7 @@ class CampuseIsolationTest < ActionDispatch::IntegrationTest
     get switch_thread_campuse_admin_school_campuse_path(schools(:school_1), @other),
       headers: { "HTTP_REFERER" => admin_students_path }
 
-    get admin_students_path
+    get admin_student_follow_ups_path
     assert_response :success
     assert_match "隔离当前学期", response.body
     assert_match "隔离学员", response.body

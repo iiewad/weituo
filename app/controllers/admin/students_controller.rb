@@ -1,5 +1,6 @@
 class Admin::StudentsController < AdminController
   include StudentScope
+  include StudentListFilters
 
   before_action -> { require_capability!(:manage_students, message: "无权限访问该页面") }
   before_action -> { require_capability!(:delete_students, message: "无权限删除学员") }, only: %i[destroy delete_batch]
@@ -20,7 +21,7 @@ class Admin::StudentsController < AdminController
     )
     @manager_filter = normalize_manager_filter(params[:manager])
     @manager_filter_options = manager_filter_options
-    @selected_grade_ids = Array(params[:q].respond_to?(:to_unsafe_h) ? params[:q][:grade_id_in] : nil).map(&:to_s)
+    @selected_grade_ids = selected_grade_ids
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
     @duplicate_only = params[:duplicate] == "1"
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
@@ -28,11 +29,12 @@ class Admin::StudentsController < AdminController
     scoped = scoped.where(id: latest_communication_student_ids(@communication_score)) if @communication_score
     @attendance_status = normalize_attendance_status(params[:attendance_status])
     scoped = scoped.where(id: attendance_student_ids(@attendance_status)) if @attendance_status
-    base = params[:filter].to_s == "deleted" ? scoped.deleted : scoped.active
 
+    # 在班学员管理只保留当前学期在班学员与已删除学员；旧筛选值（全部 / 有退课 / 未入班）一律按在班处理
+    @filter = normalize_filter(params[:filter])
+    base = @filter == "deleted" ? scoped.deleted : scoped.active.where(id: current_semester_in_class_student_ids)
     @students = base.includes(:grade, :day_school, :in_semester)
-    @students = apply_filter(@students, params[:filter]) if params[:filter].present?
-    @students = @students.page(params[:page]).per(PER_PAGE)
+      .page(params[:page]).per(PER_PAGE)
 
     @filter_counts = filter_counts(scoped) unless grade_director?
     student_ids = @students.map(&:id)
@@ -95,6 +97,7 @@ class Admin::StudentsController < AdminController
     @day_schools = DaySchool.where(campuse_id: Current.campuse.id).order(:name)
     @semesters = Current.campuse.semesters.order(seq: :desc)
     @drawer_frame_id = helpers.student_drawer_frame_id(@student)
+    @from = params[:from] == "follow_up" ? "follow_up" : nil
 
     @exclusions = StudentExclusion
       .where(campuse_id: Current.campuse.id, student_id: @student.id)
@@ -108,7 +111,7 @@ class Admin::StudentsController < AdminController
 
   def create
     unless student_scope_valid?
-      redirect_to admin_students_path, alert: "年级、日校或入学学期不在当前授权范围内"
+      redirect_to admin_student_follow_ups_path, alert: "年级、日校或入学学期不在当前授权范围内"
       return
     end
 
@@ -119,9 +122,9 @@ class Admin::StudentsController < AdminController
 
     if @student.save
       ahoy.track "新建学员", grade_id: @student.grade_id, channel: analytics_channel
-      redirect_to admin_students_path, notice: "学员创建成功"
+      redirect_to admin_student_follow_ups_path, notice: "学员创建成功"
     else
-      redirect_to admin_students_path, alert: "学员创建失败，#{@student.errors.full_messages.join("；")}"
+      redirect_to admin_student_follow_ups_path, alert: "学员创建失败，#{@student.errors.full_messages.join("；")}"
     end
   end
 
@@ -179,12 +182,12 @@ class Admin::StudentsController < AdminController
     grade_ids = Current.user.grades_by_campuse(Current.campuse.id).ids
 
     unless params[:students_file].present?
-      redirect_to admin_students_path, alert: "请选择要导入的 Excel 文件"
+      redirect_to admin_student_follow_ups_path, alert: "请选择要导入的 Excel 文件"
       return
     end
 
     unless File.extname(params[:students_file].original_filename.to_s).casecmp?(".xlsx")
-      redirect_to admin_students_path, alert: "请上传 .xlsx 格式的 Excel 文件"
+      redirect_to admin_student_follow_ups_path, alert: "请上传 .xlsx 格式的 Excel 文件"
       return
     end
 
@@ -193,7 +196,7 @@ class Admin::StudentsController < AdminController
         Current.campuse.id, params[:students_file], grade_ids: grade_ids, created_by: Current.user
       )
     rescue Roo::Error, Zip::Error, Errno::ENOENT
-      redirect_to admin_students_path, alert: "Excel 文件读取失败，请确认文件内容与格式"
+      redirect_to admin_student_follow_ups_path, alert: "Excel 文件读取失败，请确认文件内容与格式"
       return
     end
 
@@ -206,14 +209,14 @@ class Admin::StudentsController < AdminController
     # 未导入的学员逐行列在提示下方；明细存缓存，flash 里只放令牌（cookie session 放不下长明细）
     flash_options = { (created.positive? || updated.positive? ? :notice : :alert) => message }
     flash_options[:details_token] = FlashDetails.store(failures) if failures.present?
-    redirect_to admin_students_path, flash: flash_options
+    redirect_to admin_student_follow_ups_path, flash: flash_options
   rescue ActiveRecord::ActiveRecordError
-    redirect_to admin_students_path, alert: "导入失败，本批数据已全部回滚，请检查数据后重试"
+    redirect_to admin_student_follow_ups_path, alert: "导入失败，本批数据已全部回滚，请检查数据后重试"
   end
 
   def update
     unless student_scope_valid?
-      redirect_to admin_students_path, alert: "年级、日校或入学学期不在当前授权范围内"
+      redirect_to update_destination_path, alert: "年级、日校或入学学期不在当前授权范围内"
       return
     end
 
@@ -221,9 +224,9 @@ class Admin::StudentsController < AdminController
     @student.require_guardian = true
 
     if @student.update(student_params)
-      redirect_to admin_students_path, notice: "学员信息更新成功"
+      redirect_to update_destination_path, notice: "学员信息更新成功"
     else
-      redirect_to admin_students_path, alert: "学员信息更新失败，#{@student.errors.full_messages.join("；")}"
+      redirect_to update_destination_path, alert: "学员信息更新失败，#{@student.errors.full_messages.join("；")}"
     end
   end
 
@@ -231,8 +234,13 @@ class Admin::StudentsController < AdminController
   def destroy
     @student = editable_student_scope.find(params[:id])
     @student.soft_delete!
-    redirect_to admin_students_path(student_list_params),
-      notice: "#{@student.name} 已删除，可在「已删除」中恢复"
+    destination =
+      if params[:from] == "follow_up"
+        admin_student_follow_ups_path(follow_up_list_params)
+      else
+        admin_students_path(student_list_params)
+      end
+    redirect_to destination, notice: "#{@student.name} 已删除，可在「已删除」中恢复"
   end
 
   def restore
@@ -285,20 +293,6 @@ class Admin::StudentsController < AdminController
       end
     end
 
-    # 沟通预警筛选只认最近一次沟通的评分：每个学员取最新一条记录，未评分视为已解除。
-    def latest_communication_student_ids(score)
-      latest_scores = CommunicationNote.where(campuse_id: Current.campuse.id).recent
-        .pluck(:student_id, :score)
-        .each_with_object({}) { |(student_id, latest_score), latest| latest[student_id] = latest_score unless latest.key?(student_id) }
-      latest_scores.select { |_student_id, latest_score| latest_score == score }.keys
-    end
-
-    # 只接受 1-5 档，其余值（含空值、0、非法字符串）都按「全部」处理。
-    def normalize_communication_score(value)
-      score = value.to_i
-      CommunicationNote::SCORES.key?(score) ? score : nil
-    end
-
     # 考勤筛选只认缺勤 / 缺课 / 事假 / 病假，其余值（含空值）都按「全部」处理。
     def normalize_attendance_status(value)
       value = value.to_s
@@ -320,80 +314,31 @@ class Admin::StudentsController < AdminController
         .order("exams.created_at DESC, exam_records.id DESC")
     end
 
-    def latest_communication_scores(student_ids)
-      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids).recent
-        .pluck(:student_id, :score)
-        .each_with_object({}) { |(student_id, score), scores| scores[student_id] = score unless scores.key?(student_id) }
-    end
-
     # 只能操作授权年级内的学员；年级主任与管理员共用该范围
     def editable_student_scope
       access.editable_students(Student)
     end
 
+    # 在班学员管理只剩两张状态卡：在班学员（默认）与已删除
+    def normalize_filter(value)
+      value.to_s == "deleted" ? "deleted" : "in_class"
+    end
+
+    # 从跟进页打开详情抽屉编辑后回到跟进页
+    def update_destination_path
+      params[:from] == "follow_up" ? admin_student_follow_ups_path : admin_students_path
+    end
+
     # 删除 / 恢复后回到原来的筛选与搜索状态
     def student_list_params
-      q = params[:q]
-      q = q.to_unsafe_h if q.respond_to?(:to_unsafe_h)
-      q = nil if q.blank?
       {
-        filter: params[:filter].presence,
-        manager: @manager_filter.presence,
-        duplicate: ("1" if @duplicate_only),
+        filter: (normalize_filter(params[:filter]) if params[:filter].present?),
+        manager: normalize_manager_filter(params[:manager]).presence,
+        duplicate: ("1" if params[:duplicate] == "1"),
         communication_score: normalize_communication_score(params[:communication_score]),
         attendance_status: normalize_attendance_status(params[:attendance_status]),
-        q: q
+        q: normalized_q_params
       }.compact
-    end
-
-    # 「管理人」筛选只影响展示，不改变授权年级内的可编辑范围。
-    # 年级主任只有两种范围：年级全部（不按管理人过滤）/ 只看我管理的（mine）。
-    # admin/manager 可多选，取值：mine / unassigned（未分配管理人）/ 管理人 id。
-    def normalize_manager_filter(values)
-      allowed = grade_director? ? %w[mine] : %w[mine unassigned]
-      Array(values).map(&:to_s).select do |value|
-        allowed.include?(value) ||
-          (!grade_director? && value.match?(/\A\d+\z/) && student_manager_grants.any? { |grant| grant.user_id == value.to_i })
-      end
-    end
-
-    def manager_filter_options
-      # 年级主任只有一个「只看我管理的」开关，在视图里单独渲染，不走选项列表。
-      return [] if grade_director?
-
-      options = [ [ "未分配管理人", "unassigned" ] ]
-      options.unshift([ "我为管理人", "mine" ]) if access.manager?
-      managers = student_manager_grants.map(&:user).uniq
-      managers = managers.reject { |user| user == Current.user } if access.manager?
-      options + managers.sort_by(&:name).map { |user| [ user.name, user.id.to_s ] }
-    end
-
-    def student_manager_grants
-      @student_manager_grants ||= UserCampuse.student_managers
-        .where(campuse_id: Current.campuse.id)
-        .joins(:user).where(users: { archived_at: nil })
-        .includes(:user)
-        .to_a
-    end
-
-    def apply_manager_filter(scope)
-      ids = scope.pluck(:id)
-      @manager_assignments = GradeDirectorAssignment.for_students(
-        ids, campuse: Current.campuse, semester: Current.semester
-      )
-
-      matched_ids = @manager_filter.flat_map do |filter|
-        case filter
-        when "mine"
-          @manager_assignments.select { |_student_id, director| director == Current.user }.keys
-        when "unassigned"
-          ids - @manager_assignments.keys
-        else
-          @manager_assignments.select { |_student_id, director| director.id == filter.to_i }.keys
-        end
-      end
-
-      scope.where(id: matched_ids.uniq)
     end
 
     # 当前页学员的全部历史报名，按学期倒序，供详情抽屉追溯在班记录；
@@ -433,28 +378,15 @@ class Admin::StudentsController < AdminController
         .each_with_object({}) { |(klass_student_id, seq), memo| (memo[klass_student_id] ||= []) << seq }
     end
 
-    # 五个统计卡合并为一条聚合查询。status 是整数 enum，SQL 里必须用整数值。
+    # 两张状态卡合并为一条聚合查询：当前学期在班学员（active）+ 已删除学员。
     def filter_counts(scoped)
-      in_status = KlassStudent.statuses.fetch("in")
-      out_status = KlassStudent.statuses.fetch("out")
-      flags = klass_students_in_current_semester
-        .select(
-          "klass_students.student_id AS student_id",
-          "MAX(CASE WHEN klass_students.status = #{in_status} THEN 1 ELSE 0 END) AS has_in",
-          "MAX(CASE WHEN klass_students.status = #{out_status} THEN 1 ELSE 0 END) AS has_out"
-        )
-        .group("klass_students.student_id")
-
       row = scoped
-        .joins("LEFT JOIN (#{flags.to_sql}) semester_flags ON semester_flags.student_id = students.id")
+        .joins("LEFT JOIN (#{current_semester_in_class_student_ids.to_sql}) in_class_students ON in_class_students.student_id = students.id")
         .pick(
-          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL THEN 1 ELSE 0 END)"),
-          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND COALESCE(semester_flags.has_in, 0) = 1 THEN 1 ELSE 0 END)"),
-          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND COALESCE(semester_flags.has_out, 0) = 1 THEN 1 ELSE 0 END)"),
-          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND COALESCE(semester_flags.has_in, 0) = 0 AND COALESCE(semester_flags.has_out, 0) = 0 THEN 1 ELSE 0 END)"),
+          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND in_class_students.student_id IS NOT NULL THEN 1 ELSE 0 END)"),
           Arel.sql("SUM(CASE WHEN students.deleted_at IS NOT NULL THEN 1 ELSE 0 END)")
         )
-      all, in_class, out_class, not_in_class, deleted = row.map(&:to_i)
-      { all:, in_class:, out_class:, not_in_class:, deleted: }
+      in_class, deleted = row.map(&:to_i)
+      { in_class:, deleted: }
     end
 end
