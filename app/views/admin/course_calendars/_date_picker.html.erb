@@ -1,0 +1,10 @@
+<%= form_with url: admin_course_calendar_path, method: :get, class: "flex items-center",
+      data: { controller: "filter-form" } do %>
+  <% filter_params.merge(view: view).each do |key, value| %>
+    <%= hidden_field_tag key, value, id: nil %>
+  <% end %>
+  <%= date_field_tag :date, date.iso8601, id: "course_calendar_date",
+        class: "input input-sm w-36 text-center",
+        title: "选择日期", aria: { label: "选择日期" },
+        data: { action: "change->filter-form#submit" } %>
+<% end %>

@@ -1,4 +1,5 @@
-<section class="wt-surface overflow-hidden">
+<% entry_total = cells.values.sum(&:size) %>
+<section class="wt-surface overflow-hidden" data-course-calendar-matrix="1">
   <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-4 py-3">
     <div class="flex items-center gap-2">
       <h2 class="text-sm font-semibold"><%= calendar_date_label(date) %></h2>
@@ -6,22 +7,78 @@
         <span class="badge badge-primary badge-sm">今天</span>
       <% end %>
     </div>
-    <span class="text-xs text-base-content/50"><%= entries.size %> 节课</span>
+    <span class="text-xs text-base-content/50">
+      <%= rooms.count(&:itself) %> 间教室 · 共 <span class="font-semibold text-base-content"><%= entry_total %></span> 节课
+    </span>
   </div>
 
-  <% if entries.any? %>
-    <ul class="divide-y divide-base-200">
-      <% entries.each do |entry| %>
-        <%= render "entry", entry: entry %>
-      <% end %>
-    </ul>
+  <% if entry_total > 0 %>
+    <div class="overflow-x-auto">
+      <table class="table table-xs w-full">
+        <thead>
+          <tr class="bg-base-200/60">
+            <th class="sticky left-0 z-10 bg-base-200/95 text-xs backdrop-blur-sm">时段 \ 教室</th>
+            <% rooms.each do |room| %>
+              <th class="min-w-28 text-xs"><%= room ? room.name : "未设置教室" %></th>
+            <% end %>
+          </tr>
+        </thead>
+        <tbody>
+          <% slots.each do |slot| %>
+            <tr>
+              <th class="sticky left-0 z-10 whitespace-nowrap bg-base-100/95 text-xs backdrop-blur-sm">
+                <%= slot ? slot.label : "未设置时段" %>
+              </th>
+              <% rooms.each do |room| %>
+                <td class="align-top">
+                  <div class="flex flex-col gap-1">
+                    <% (cells.fetch([ slot, room ], [])).each do |entry| %>
+                      <% course = entry.course %>
+                      <% klass = course.semester_klass %>
+                      <% in_progress = entry.in_progress? %>
+                      <% card_tone = if in_progress
+                                      "border-primary bg-primary/10"
+                                    elsif entry.planned?
+                                      "border-warning/50 bg-warning/5"
+                                    else
+                                      "border-success/50 bg-success/5"
+                                    end %>
+                      <%= link_to admin_semester_klass_path(klass),
+                            class: "block rounded-lg border px-2 py-1 transition hover:border-primary/60 #{card_tone}",
+                            data: { course_calendar_entry: 1, date: entry.date.iso8601, course_id: course.id,
+                                    planned: entry.planned?, in_progress: in_progress } do %>
+                        <div class="flex items-center justify-between gap-1">
+                          <p class="text-xs font-medium leading-snug"><%= klass.name %></p>
+                          <% if in_progress %>
+                            <span class="badge badge-xs badge-primary">上课中</span>
+                          <% elsif entry.planned? %>
+                            <span class="badge badge-xs badge-warning badge-outline">计划</span>
+                          <% end %>
+                        </div>
+                        <p class="text-[11px] leading-tight text-base-content/50">
+                          <%= klass.teacher.name %>
+                        </p>
+                      <% end %>
+                    <% end %>
+                  </div>
+                </td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
   <% else %>
     <div class="flex flex-col items-center gap-2 p-12 text-center">
       <span class="flex h-12 w-12 items-center justify-center rounded-full bg-base-200 text-base-content/40">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3M4 11h16M5 21h14a1 1 0 001-1V7a1 1 0 00-1-1H5a1 1 0 00-1 1v13a1 1 0 001 1z" /></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></svg>
       </span>
       <p class="text-sm font-medium">这一天没有课程安排</p>
       <p class="text-xs text-base-content/50">可切换日期或检查学期、阶段、班级筛选；非当前学期或未排期的班级不会显示。</p>
     </div>
   <% end %>
 </section>
+
+<p class="mt-3 text-xs text-base-content/40">
+  横轴只列出当天有课的教室；同一时段同一教室若有多个课次会上下叠放，可结合班级筛选缩小范围。
+</p>

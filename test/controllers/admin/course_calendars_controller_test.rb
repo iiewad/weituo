@@ -11,22 +11,38 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
-  test "day view renders planned entries for the selected date" do
+  test "day view renders a room-by-slot matrix" do
+    semester_klasses(:sk_math_2).update!(time_slot: time_slots(:one), classroom: classrooms(:two))
+
     get admin_course_calendar_path(date: "2026-09-05")
 
     assert_response :success
     assert_select "h1", text: "课程日历"
+    assert_select "[data-course-calendar-matrix]"
     assert_select "[data-course-calendar-entry]", count: 1
     assert_select "[data-course-calendar-entry][data-date='2026-09-05'][data-planned='true']"
     assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
     assert_select "[data-course-calendar-entry]", text: /计划/
-    assert_select "[data-course-calendar-entry]", text: /未设置时段/
     assert_select "[data-course-calendar-entry]", text: /张/
     assert_select "[data-course-calendar-entry]", text: /七年级|数学|未设置教室|第 \d+ 课|老师/, count: 0
+    assert_select "table th", text: "B202"
+    assert_select "table th", text: "08:00-09:30"
+    assert_select "table th", text: "未设置时段", count: 0
+    assert_select "table th", text: "未设置教室", count: 0
+  end
+
+  test "day view falls back to labels for entries without slot or room" do
+    get admin_course_calendar_path(date: "2026-09-05")
+
+    assert_response :success
+    assert_select "[data-course-calendar-entry]", count: 1
+    assert_select "[data-course-calendar-entry]", text: /计划/
+    assert_select "table th", text: "未设置时段"
+    assert_select "table th", text: "未设置教室"
   end
 
   test "calendar cards link to the class attendance page" do
-    %w[day week classroom].each do |view|
+    %w[day week].each do |view|
       get admin_course_calendar_path(view: view, date: "2026-09-05")
 
       assert_response :success
@@ -51,7 +67,6 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     get admin_course_calendar_path(date: "2026-09-08")
     assert_response :success
     assert_select "[data-course-calendar-entry][data-planned='false']", count: 1
-    assert_select "[data-course-calendar-entry]", text: /已开课/
   end
 
   test "in-progress course is highlighted across calendar views" do
@@ -59,7 +74,7 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     courses(:sk_2_course_1).update!(start_date: Date.new(2026, 9, 5))
 
     travel_to Time.utc(2026, 9, 5, 8, 30, 0) do
-      %w[day week classroom].each do |view|
+      %w[day week].each do |view|
         get admin_course_calendar_path(view: view, date: "2026-09-05")
 
         assert_response :success
@@ -77,7 +92,7 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
       get admin_course_calendar_path(date: "2026-09-05")
 
       assert_select "[data-course-calendar-entry][data-in-progress='true']", count: 0
-      assert_select "[data-course-calendar-entry]", text: /已开课/
+      assert_select "[data-course-calendar-entry]", text: /上课中/, count: 0
     end
   end
 
@@ -93,39 +108,13 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-course-calendar-entry]", text: /张/
   end
 
-  test "classroom view renders a room-by-slot matrix" do
-    semester_klasses(:sk_math_2).update!(time_slot: time_slots(:one), classroom: classrooms(:two))
-
-    get admin_course_calendar_path(view: "classroom", date: "2026-09-05")
-
-    assert_response :success
-    assert_select "[data-course-calendar-matrix]"
-    assert_select "[data-course-calendar-entry]", count: 1
-    assert_select "[data-course-calendar-entry][data-date='2026-09-05'][data-planned='true']"
-    assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
-    assert_select "[data-course-calendar-entry]", text: /张/
-    assert_select "[data-course-calendar-entry]", text: /数学|第 \d+ 课|老师/, count: 0
-    assert_select "table th", text: "B202"
-    assert_select "table th", text: "08:00-09:30"
-    assert_select "table th", text: "未设置时段", count: 0
-    assert_select "table th", text: "未设置教室", count: 0
-  end
-
-  test "classroom view falls back to labels for entries without slot or room" do
-    get admin_course_calendar_path(view: "classroom", date: "2026-09-05")
-
-    assert_response :success
-    assert_select "[data-course-calendar-entry]", count: 1
-    assert_select "table th", text: "未设置时段"
-    assert_select "table th", text: "未设置教室"
-  end
-
   test "invalid date and view fall back to today and day view" do
     get admin_course_calendar_path(date: "not-a-date", view: "month")
 
     assert_response :success
     assert_select "h1", text: "课程日历"
     assert_match Date.current.strftime("%Y-%m-%d"), response.body
+    assert_select "[data-course-calendar-matrix]"
     assert_select "[data-calendar-day]", count: 0
   end
 
@@ -134,9 +123,54 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
                                   semester_id: semesters(:semester_current).id)
 
     assert_select "a[href*='view=day'][href*='date=2026-09-12']"
+    assert_select "a[href*='view=classroom']", count: 0
     assert_select "a[href*='view=week'][href*='date=2026-09-05']", count: 1
     assert_select "a[href*='view=week'][href*='date=2026-09-19']"
-    assert_select "a[href*='date=#{Date.current.iso8601}']", text: "回到今日"
+    assert_select "a[href*='date=#{Date.current.iso8601}']", text: "今日"
+  end
+
+  test "date picker jumps to the selected date keeping view and filters" do
+    get admin_course_calendar_path(view: "week", date: "2026-09-12",
+                                  semester_id: semesters(:semester_current).id,
+                                  phase: 1, klass_id: semester_klasses(:sk_math_2).id)
+
+    assert_response :success
+    assert_select "input[type='date'][name='date'][value='2026-09-12']"
+    assert_select "form[action='#{admin_course_calendar_path}'] input[type='hidden'][name='view'][value='week']"
+    assert_select "form[action='#{admin_course_calendar_path}'] input[type='hidden'][name='semester_id'][value='#{semesters(:semester_current).id}']"
+    assert_select "form[action='#{admin_course_calendar_path}'] input[type='hidden'][name='phase'][value='1']"
+    assert_select "form[action='#{admin_course_calendar_path}'] input[type='hidden'][name='klass_id'][value='#{semester_klasses(:sk_math_2).id}']"
+  end
+
+  test "weekend semester shows quick buttons for saturday and sunday" do
+    get admin_course_calendar_path(date: "2026-09-09")
+
+    assert_response :success
+    assert_select "a[href*='view=day'][href*='date=2026-09-12']", text: "周六"
+    assert_select "a[href*='view=day'][href*='date=2026-09-13']", text: "周日"
+  end
+
+  test "today button is disabled on weekends for weekend semesters" do
+    travel_to Time.utc(2026, 9, 5, 10, 0, 0) do
+      get admin_course_calendar_path(date: "2026-09-09")
+
+      assert_response :success
+      assert_select "span.btn-disabled[aria-disabled='true']", text: "今日"
+      assert_select "a", text: "今日", count: 0
+    end
+  end
+
+  test "daily semester hides weekend quick buttons" do
+    semesters(:semester_next).update!(calendar_type: "daily")
+
+    travel_to Time.utc(2026, 9, 5, 10, 0, 0) do
+      get admin_course_calendar_path(date: "2026-09-09", semester_id: semesters(:semester_next).id)
+
+      assert_response :success
+      assert_select "a", text: "周六", count: 0
+      assert_select "a", text: "周日", count: 0
+      assert_select "a", text: "今日"
+    end
   end
 
   test "semester filter switches to another semester" do
