@@ -1,0 +1,42 @@
+<%# 阶段 5 P1：学员详情「下学期意向」——按当前学期在班科目登记续报意向，续报可一键转预留。 %>
+<% if @next_semester.present? && @intention_subjects.present? %>
+<section id="student-section-intentions" class="scroll-mt-44">
+  <div class="mb-2 flex items-center justify-between px-1">
+    <h3 class="text-sm font-semibold">下学期意向 · <%= @next_semester.name %></h3>
+  </div>
+  <div class="wt-surface p-4">
+    <p class="text-xs text-base-content/60">下学期意向：续报/待定/不续报。不续报学员不进入下学期预留名单。</p>
+    <div class="mt-3 space-y-2">
+      <% @intention_subjects.each do |subject| %>
+        <% intention = @student_intentions[subject.id] %>
+        <% reservation = @intention_reservations[subject.id] %>
+        <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-200 px-3 py-2">
+          <span class="w-20 shrink-0 text-sm font-medium"><%= subject.name %></span>
+          <%= form_with url: upsert_admin_student_intentions_path, method: :post,
+                class: "flex flex-wrap items-center gap-2 grow" do |form| %>
+            <%= hidden_field_tag :student_id, @student.id %>
+            <%= hidden_field_tag :subject_id, subject.id %>
+            <%= select_tag :intention,
+                  options_for_select(StudentIntention::INTENTIONS.invert.to_a, intention&.intention || "pending"),
+                  class: "select select-sm w-28 shrink-0" %>
+            <%= text_field_tag :note, intention&.note, placeholder: "备注（可选）",
+                  class: "input input-sm w-40 grow", maxlength: 200 %>
+            <%= form.submit "保存", class: "btn btn-sm btn-outline btn-primary shrink-0" %>
+          <% end %>
+          <div class="flex shrink-0 items-center">
+            <% if reservation %>
+              <span class="badge badge-success badge-sm" title="已生成下学期预留（<%= reservation.generated? ? "已进班" : "待分班" %>）">已转预留</span>
+            <% elsif intention&.continue? %>
+              <%= button_to "转预留", convert_admin_student_intention_path(intention), method: :post,
+                    class: "btn btn-xs btn-primary",
+                    data: { turbo_confirm: "将按当前学期「#{subject.name}」班级生成 #{@next_semester.name} 预留，确认？" } %>
+            <% else %>
+              <span class="text-xs text-base-content/40">—</span>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</section>
+<% end %>

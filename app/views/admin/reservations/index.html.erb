@@ -1,5 +1,9 @@
 <% content_for :page_title, "预留表" %>
 <% content_for :page_subtitle, [ @semester_label, Current.campuse&.name ].compact.join(" · ") %>
+<% content_for :page_actions do %>
+  <%= link_to "新学员预登记", admin_student_follow_ups_path, class: "btn btn-sm btn-outline",
+        title: "当前学期未入班学员（含新生）可在「未入班学员跟进」详情中按下学期科目预登记预留" %>
+<% end %>
 
 <%= turbo_frame_tag "reservations_content" do %>
   <%= render "admin/shared/alert" if turbo_frame_request? %>

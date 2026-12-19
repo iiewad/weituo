@@ -30,6 +30,27 @@ class Admin::StudentsController < AdminController
     @attendance_status = normalize_attendance_status(params[:attendance_status])
     scoped = scoped.where(id: attendance_student_ids(@attendance_status)) if @attendance_status
 
+    # 阶段 5 P1：下学期续报意向筛选与计数（仅当前学期的紧邻下学期；计数限当前可见学员）
+    @renew_intention = normalize_renew_intention(params[:renew_intention])
+    @renew_subject_id = params[:renew_subject_id].presence
+    @next_semester = Current.semester&.related_next_semester
+    if @next_semester
+      @renew_base = StudentIntention.where(
+        campuse_id: Current.campuse.id, target_semester_id: @next_semester.id, student_id: scoped.select(:id)
+      )
+      @renew_counts = @renew_base.group(:intention).count
+      @renew_converted_count = @renew_base.where(intention: "continue").joins(
+        "INNER JOIN reservations r ON r.student_id = student_intentions.student_id" \
+        " AND r.semester_id = student_intentions.target_semester_id" \
+        " AND r.subject_id = student_intentions.subject_id"
+      ).count
+      @renew_subject_options = Subject.where(id: @renew_base.select(:subject_id)).ordered
+      filtered = @renew_base
+      filtered = filtered.where(intention: @renew_intention) if @renew_intention
+      filtered = filtered.where(subject_id: @renew_subject_id) if @renew_subject_id
+      scoped = scoped.where(id: filtered.select(:student_id)) if @renew_intention || @renew_subject_id
+    end
+
     # 在班学员管理只保留当前学期在班学员与已删除学员；旧筛选值（全部 / 有退课 / 未入班）一律按在班处理
     @filter = normalize_filter(params[:filter])
     base = @filter == "deleted" ? scoped.deleted : scoped.active.where(id: current_semester_in_class_student_ids)
@@ -38,6 +59,12 @@ class Admin::StudentsController < AdminController
 
     @filter_counts = filter_counts(scoped) unless grade_director?
     student_ids = @students.map(&:id)
+
+    if @next_semester
+      @intentions_by_student = @renew_base.where(student_id: student_ids).includes(:subject).group_by(&:student_id)
+      @converted_reservation_keys = Reservation.where(student_id: student_ids, semester_id: @next_semester.id)
+        .pluck(:student_id, :subject_id).map { |pair| [ pair[0].to_s, pair[1].to_s ] }.to_set
+    end
     @communication_scores = latest_communication_scores(student_ids)
     @exclusions_by_student = StudentExclusion.active
       .where(campuse_id: Current.campuse.id, student_id: student_ids, semester_id: Current.semester&.id)
@@ -101,6 +128,7 @@ class Admin::StudentsController < AdminController
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
 
     load_drawer_overview
+    load_drawer_intentions
     render layout: false
   end
 
@@ -302,10 +330,38 @@ class Admin::StudentsController < AdminController
       end
     end
 
+    # 阶段 5 P1：「下学期意向」区块数据——科目取当前学期在班班级，意向与转预留状态按紧邻下学期
+    def load_drawer_intentions
+      @next_semester = Current.semester&.related_next_semester
+      return if @next_semester.blank?
+
+      current_klass_ids = KlassStudent.active
+        .where(student_id: @student.id, status: "in")
+        .joins(:semester_klass)
+        .where(semester_klasses: { semester_id: Current.semester.id })
+        .pluck("semester_klasses.id")
+      @intention_subjects = Subject.where(
+        id: SemesterKlass.where(id: current_klass_ids).select(:subject_id)
+      ).ordered
+      @pre_register_subjects = Current.campuse.subjects.ordered
+      @student_intentions = StudentIntention
+        .where(student_id: @student.id, target_semester_id: @next_semester.id)
+        .index_by(&:subject_id)
+      @intention_reservations = Reservation
+        .where(student_id: @student.id, semester_id: @next_semester.id)
+        .index_by(&:subject_id)
+    end
+
     # 考勤筛选只认缺勤 / 缺课 / 事假 / 病假，其余值（含空值）都按「全部」处理。
     def normalize_attendance_status(value)
       value = value.to_s
       ATTENDANCE_STATUS_FILTERS.include?(value) ? value : nil
+    end
+
+    # 下学期意向筛选只认续报 / 待定 / 不续报；科目筛选限字符串 id
+    def normalize_renew_intention(value)
+      value = value.to_s
+      StudentIntention::INTENTIONS.key?(value) ? value : nil
     end
 
     # 当前学期在班学员中，任一已开课课次考勤命中该状态的学生 id；「缺勤」是病假 / 事假 / 缺课的并集
@@ -340,6 +396,8 @@ class Admin::StudentsController < AdminController
         duplicate: ("1" if params[:duplicate] == "1"),
         communication_score: normalize_communication_score(params[:communication_score]),
         attendance_status: normalize_attendance_status(params[:attendance_status]),
+        renew_intention: normalize_renew_intention(params[:renew_intention]).presence,
+        renew_subject_id: params[:renew_subject_id].presence,
         q: normalized_q_params
       }.compact
     end

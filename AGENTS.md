@@ -53,7 +53,8 @@ This file provides guidance to the AI agent when working with code in this repos
 - 报表与预留：`StatementReport` / `StatisticsReport` / `GradeReport` 都是 app/models 里的 plain Ruby 类，
   导出走 caxlsx sheet 类；`reserve` 只写 `Reservation` 不进班；升年级由 `GradePromotion` 年度批次
   （`/admin/grade_promotion` 预览+确认执行，campuse×学年唯一幂等，写 `grade_promotion` 审计）完成；学员年级与班级年级一致才可进班；
-  特殊学员排除 `StudentExclusion` 只影响统计口径 → `docs/architecture/reporting_reservations.md`。
+  下学期意向与新学员预登记走 `StudentIntention` + `StudentIntentionService`（`upsert` / `convert` / `pre_register`，
+  转预留与预登记都生成下学期待分班预留）；特殊学员排除 `StudentExclusion` 只影响统计口径 → `docs/architecture/reporting_reservations.md`。
 - 成绩收集：平板免登录 `/score_entry`（校区口令），当前考试按年级独立；`ExamFullScore` 收集配置决定
   科目与满分/折算；提交经 `ExamScoreSubmission` + `lock_token` 乐观锁
   → `docs/architecture/score_collection.md`。

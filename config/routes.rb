@@ -133,6 +133,13 @@ Rails.application.routes.draw do
       end
     end
     resources :student_follow_ups, only: [ :index ]
+    resources :student_intentions, only: [] do
+      collection do
+        post :upsert
+        post :pre_register
+      end
+      member { post :convert }
+    end
     resources :referrals, only: [ :index ] do
       collection { get :export }
     end

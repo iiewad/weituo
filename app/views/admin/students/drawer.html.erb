@@ -3,12 +3,16 @@
     gender = { "male" => "男", "female" => "女" }[@student.gender]
     drawer_id = student_drawer_id(@student)
     chip_class = "rounded-box bg-base-100/80 px-2.5 py-1.5"
+    intentions_visible = @next_semester.present? && @intention_subjects.present?
+    pre_register_visible = @next_semester.present? && @current_semester_klass_count.to_i.zero?
     nav_items = [
       [ "学员信息", "student-section-profile", nil ],
       [ "班级", "student-section-klasses", @klass_count ],
+      ([ "意向", "student-section-intentions", @student_intentions&.size.presence ] if intentions_visible),
+      ([ "预登记", "student-section-pre-register", nil ] if pre_register_visible),
       [ "成绩", "student-section-exams", @exam_count ],
       [ "沟通", "student-section-communications", @notes_count ]
-    ]
+    ].compact
   %>
   <div class="mx-auto max-w-4xl">
     <div class="sticky top-0 z-10 -mx-4 -mt-4 mb-4 border-b border-base-200 bg-base-200 px-4 pb-3 pt-4 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
@@ -81,6 +85,10 @@
           </div>
         </turbo-frame>
       </section>
+
+      <%= render "admin/students/intentions" %>
+
+      <%= render "admin/students/pre_register" %>
 
       <section id="student-section-exams" class="scroll-mt-44">
         <turbo-frame id="<%= student_exam_history_frame_id(@student) %>"

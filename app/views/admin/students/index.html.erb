@@ -26,7 +26,9 @@
       <% active = @filter == filter.to_s %>
       <%= link_to label,
             admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
-                                communication_score: @communication_score, attendance_status: @attendance_status, q: params[:q]&.to_unsafe_h),
+                                communication_score: @communication_score, attendance_status: @attendance_status,
+                                renew_intention: @renew_intention.presence, renew_subject_id: @renew_subject_id.presence,
+                                q: params[:q]&.to_unsafe_h),
             class: "btn btn-sm #{active ? "btn-primary" : "btn-outline"}" %>
     <% end %>
   </div>
@@ -35,7 +37,9 @@
     <% filters.each do |label, filter, count_key, track, bar| %>
       <% active = @filter == filter.to_s %>
       <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
-            communication_score: @communication_score, attendance_status: @attendance_status, q: params[:q]&.to_unsafe_h),
+            communication_score: @communication_score, attendance_status: @attendance_status,
+            renew_intention: @renew_intention.presence, renew_subject_id: @renew_subject_id.presence,
+            q: params[:q]&.to_unsafe_h),
             class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
         <p class="text-xs text-base-content/50"><%= label %></p>
         <p class="mt-1 text-2xl font-semibold"><%= @filter_counts[count_key] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
@@ -52,6 +56,7 @@
 <% list_state = { filter: (@filter if params[:filter].present?), manager: @manager_filter.presence,
                   duplicate: ("1" if @duplicate_only), communication_score: @communication_score,
                   attendance_status: @attendance_status,
+                  renew_intention: @renew_intention.presence, renew_subject_id: @renew_subject_id.presence,
                   q: params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : params[:q] }.compact %>
 <% can_delete_students = access.can?(:delete_students) %>
 
@@ -79,6 +84,9 @@
       <th>学员</th>
       <th class="w-8"></th>
       <th>管理人</th>
+      <% if @next_semester %>
+        <th title="下学期意向：续报/待定/不续报；不续报学员不进入下学期预留名单">下学期意向</th>
+      <% end %>
       <th>日校</th>
       <th>入学学期</th>
       <th class="text-right">操作</th>
@@ -129,6 +137,22 @@
           <% end %>
         </td>
         <td class="whitespace-nowrap text-xs text-base-content/70"><%= @managers_by_student[student.id]&.name || "—" %></td>
+        <% if @next_semester %>
+          <% intention_records = (@intentions_by_student || {})[student.id].to_a %>
+          <td class="whitespace-nowrap">
+            <% if intention_records.any? %>
+              <% intention_records.each do |rec| %>
+                <% converted = @converted_reservation_keys.include?([ student.id.to_s, rec.subject_id.to_s ]) %>
+                <span class="badge badge-sm <%= { "continue" => "badge-success", "pending" => "badge-ghost", "discontinue" => "badge-error" }.fetch(rec.intention, "badge-ghost") %>"
+                      title="<%= rec.subject.name %> · 下学期意向<%= "（#{rec.note}）" if rec.note.present? %><%= " · 已转预留" if converted %>">
+                  <%= rec.subject.name %>·<%= StudentIntention.intention_label(rec.intention) %><%= " ✓" if converted %>
+                </span>
+              <% end %>
+            <% else %>
+              <span class="text-xs text-base-content/40">未登记</span>
+            <% end %>
+          </td>
+        <% end %>
         <td class="text-base-content/70">
           <div><%= student.day_school&.name || "—" %></div>
           <% if student.day_school_class_name.present? %>
@@ -220,6 +244,8 @@
     duplicate: ("1" if @duplicate_only),
     communication_score: @communication_score,
     attendance_status: @attendance_status,
+    renew_intention: @renew_intention.presence,
+    renew_subject_id: @renew_subject_id.presence,
     q: params[:q]&.to_unsafe_h
   }.compact
   current_page = @students.current_page
