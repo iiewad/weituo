@@ -15,6 +15,11 @@ class Admin::SemesterCalendarsController < AdminController
 
   def update
     @semester = Current.campuse.semesters.find(params[:semester_id])
+    unless SemesterWritePolicy.preparable?(@semester)
+      redirect_to admin_semester_calendar_path(semester_id: @semester.id, rows: params[:rows]),
+        alert: SemesterWritePolicy.message_for(@semester, requirement: :preparation)
+      return
+    end
 
     @errors = []
     stats = { saved: 0, deleted: 0 }

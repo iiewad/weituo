@@ -22,35 +22,26 @@ class CampuseTest < ActiveSupport::TestCase
     assert_equal [ semesters(:semester_previous) ], campuse.history_semesters.to_a
   end
 
-  test "destroy cascades all resources under the campuse" do
+  test "destroy is blocked while the campuse has semesters or business data" do
     campuse = campuses(:campuse_1)
-    student = students(:student_7_1)
-    Reservation.create!(
-      student: student,
-      semester: semesters(:semester_current),
-      subject: subjects(:math),
-      grade: grades(:grade_7),
-      genre: SemesterKlass::GENRE_MAP.values.first
+
+    assert_not campuse.destroy
+    assert_includes campuse.errors.full_messages.join, "不能删除"
+    assert Campuse.exists?(campuse.id)
+    assert_equal 3, Semester.where(campuse_id: campuse.id).count
+    assert_includes Student.where(campuse_id: campuse.id).pluck(:id), students(:student_7_1).id
+  end
+
+  test "destroying an empty campuse cascades its access records" do
+    campuse = Campuse.create!(name: "空白校区", school: schools(:school_1))
+    user_campuse = campuse.user_campuses.create!(
+      user: users(:one), school: schools(:school_1), role: "admin", grade_ids: []
     )
 
-    student_ids = campuse.students.ids
-    klass_ids = campuse.semester_klasses.ids
-
     assert_difference -> { Campuse.count } => -1,
-      -> { Student.count } => -student_ids.size,
-      -> { Reservation.count } => -1,
-      -> { SemesterKlass.count } => -klass_ids.size,
-      -> { KlassStudent.count } => -KlassStudent.count,
-      -> { Course.count } => -Course.count,
-      -> { Attendance.count } => -Attendance.count,
-      -> { Teacher.count } => -campuse.teachers.count,
-      -> { DaySchool.count } => -campuse.day_schools.count,
-      -> { UserCampuse.count } => -campuse.user_campuses.count,
-      -> { Semester.count } => -campuse.semesters.count,
-      -> { GradeSubject.count } => -campuse.grade_subjects.count,
-      -> { Grade.count } => -campuse.grades.count,
-      -> { Subject.count } => -campuse.subjects.count do
+      -> { UserCampuse.count } => -1 do
       campuse.destroy!
     end
+    assert_nil UserCampuse.find_by(id: user_campuse.id)
   end
 end

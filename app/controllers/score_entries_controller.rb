@@ -118,9 +118,12 @@ class ScoreEntriesController < ApplicationController
       false
     end
 
-    # 当前考试按年级独立：同校区可能同时有多场，搜学员时先都纳入
+    # 当前考试按年级独立，且必须是当前学期的考试；历史 / 下学期 / 未来学期考试即使占用当前指针也不开放
     def current_exams
-      @current_exams ||= Exam.current_exams(@campuse.id).to_a
+      @current_exams ||= begin
+        current = Semester.effective_current(@campuse.id)
+        current ? Exam.current_exams(@campuse.id).where(semester_id: current.id).to_a : []
+      end
     end
 
     # 可搜到的学员 = 各年级当前考试应录名单的并集
@@ -128,11 +131,16 @@ class ScoreEntriesController < ApplicationController
       @searchable_students ||= Student.where(id: current_exams.flat_map { |exam| exam.cohort.pluck(:id) })
     end
 
-    # 学员属于哪个年级，就进哪个年级的当前考试
+    # 学员属于哪个年级，就进哪个年级的当前考试；考试不属于当前学期时同样视为未开放
     def set_grade_exam!
-      @exam = Exam.current_for(@campuse.id, @student.grade_id)
-      redirect_to score_entry_path, alert: "本年级当前没有开放的成绩收集" if @exam.nil?
-      @exam.present?
+      exam = Exam.current_for(@campuse.id, @student.grade_id)
+      current = Semester.effective_current(@campuse.id)
+      @exam = exam if exam && current && exam.semester_id == current.id
+      if @exam.nil?
+        redirect_to score_entry_path, alert: "本年级当前没有开放的成绩收集"
+        return false
+      end
+      true
     end
 
     # 满分按考试配置带出且不可改，所以平板只显示这一年级配置过的科目

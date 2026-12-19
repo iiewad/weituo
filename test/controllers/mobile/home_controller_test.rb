@@ -15,7 +15,7 @@ class Mobile::HomeControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "workbench still renders when the campus has no semester" do
-    Semester.where(campuse: campuses(:campuse_1)).destroy_all
+    remove_semesters(campuses(:campuse_1))
 
     get mobile_root_path
 

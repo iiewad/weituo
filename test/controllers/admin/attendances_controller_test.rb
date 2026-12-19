@@ -211,7 +211,7 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
       .attendances.find_by(klass_student_id: klass_students(:ks_2).id)
   end
 
-  test "can backfill attendance for a previous semester's class" do
+  test "rejects backfilling attendance for a historical semester's class" do
     sk = semester_klasses(:sk_math_1)
     course = sk.courses.find_by!(seq: 1)
     course.start!
@@ -220,7 +220,8 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     put mark_admin_semester_klass_course_attendance_path(sk, course, attendance, status: "absent")
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_equal "absent", attendance.reload.status
+    assert_match "已归档锁定", flash[:alert]
+    assert_not_equal "absent", attendance.reload.status
   end
 
   test "cannot mark attendance from another campus" do

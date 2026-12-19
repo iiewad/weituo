@@ -97,9 +97,8 @@ class Admin::SemesterCalendarsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "saves phase dates for a daily semester" do
-    semester = Semester.create!(
-      campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
-    )
+    semester = semesters(:semester_next)
+    semester.update!(calendar_type: "daily")
 
     patch admin_semester_calendar_path,
       params: { semester_id: semester.id, rows: 3,
@@ -120,9 +119,8 @@ class Admin::SemesterCalendarsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "blanking both phase dates deletes the daily entries" do
-    semester = Semester.create!(
-      campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
-    )
+    semester = semesters(:semester_next)
+    semester.update!(calendar_type: "daily")
     semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
     semester.semester_calendar_entries.create!(seq: 1, day_type: "phase2", date: Date.new(2027, 2, 20))
 

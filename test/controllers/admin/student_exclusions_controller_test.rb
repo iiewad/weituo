@@ -96,6 +96,25 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert pending.reload.pending?
   end
 
+  test "approval actions refuse exclusions from a historical semester" do
+    sign_in_as @admin
+    exclusion = create_exclusion(student: students(:student_7_3), status: "pending",
+      semester: semesters(:semester_previous))
+
+    patch approve_admin_student_exclusion_path(exclusion)
+    assert_redirected_to admin_student_exclusions_path
+    assert_match "只能审批或撤销当前学期的排除申请", flash[:alert]
+    assert_equal "pending", exclusion.reload.status
+
+    patch reject_admin_student_exclusion_path(exclusion)
+    assert_match "已归档锁定", flash[:alert]
+    assert_equal "pending", exclusion.reload.status
+
+    patch revoke_admin_student_exclusion_path(exclusion)
+    assert_redirected_to admin_student_exclusions_path
+    assert_equal "pending", exclusion.reload.status
+  end
+
   test "request form renders the trix rich text editor" do
     sign_in_as @admin
 

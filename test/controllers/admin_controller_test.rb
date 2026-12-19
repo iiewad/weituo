@@ -61,7 +61,7 @@ class AdminControllerTest < ActionDispatch::IntegrationTest
 
   test "bootstrap mode redirects to school settings when no campus exists" do
     sign_in_as users(:one)
-    campuses(:campuse_1).destroy!
+    remove_all_campuses
 
     get root_path
 
@@ -76,7 +76,7 @@ class AdminControllerTest < ActionDispatch::IntegrationTest
   test "bootstrap mode allows creating the first campus and restores context" do
     user = users(:one)
     sign_in_as user
-    campuses(:campuse_1).destroy!
+    remove_all_campuses
     assert_empty user.reload.campuses
 
     put admin_school_path(schools(:school_1)), params: {

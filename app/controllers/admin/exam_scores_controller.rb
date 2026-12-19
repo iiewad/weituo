@@ -47,6 +47,7 @@ class Admin::ExamScoresController < AdminController
   # 批量导入成绩：只改表格里填了分数的科目，未填的科目与总分/排名保持原值
   def import
     load_exam
+    return unless ensure_operational_exam_for_write!
 
     unless params[:scores_file].present?
       redirect_to admin_exam_scores_path(@exam), alert: "请选择要导入的 Excel 文件"
@@ -80,12 +81,16 @@ class Admin::ExamScoresController < AdminController
 
   def edit
     load_exam
+    return unless ensure_operational_exam_for_write!
+
     load_score_form
   end
 
   # 列表行「修正」抽屉按需加载：只在打开时查该学员的成绩，避免列表逐行预渲染表单
   def drawer
     load_exam
+    return unless ensure_operational_exam_for_write!
+
     load_score_form
     @drawer_frame_id = helpers.exam_score_drawer_frame_id(@student)
     render layout: false
@@ -93,6 +98,8 @@ class Admin::ExamScoresController < AdminController
 
   def update
     load_exam
+    return unless ensure_operational_exam_for_write!
+
     @student = cohort.includes(:grade, :day_school).find(params[:id])
     submission = ExamScoreSubmission.new(
       exam: @exam, student: @student,       rows: params[:scores],
@@ -147,6 +154,14 @@ class Admin::ExamScoresController < AdminController
       if grade_director? && (@exam.covered_grade_ids & allowed_grade_ids).empty?
         raise ActiveRecord::RecordNotFound
       end
+    end
+
+    def ensure_operational_exam_for_write!
+      return true if SemesterWritePolicy.operational?(@exam.semester)
+
+      redirect_to admin_exam_scores_path(@exam),
+        alert: "只能修改当前学期考试的成绩，#{SemesterWritePolicy.message_for(@exam.semester, requirement: :operational)}"
+      false
     end
 
     # 年级主任的导入模板只列自己分管的学员（管理人按考试所属学期计算）

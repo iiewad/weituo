@@ -132,7 +132,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     KlassStudent.create!(semester_klass: eng_klass, student: expand_student, status: "in")
 
     # 回流：更早学期读过、上学期缺席、本学期回归
-    earliest_semester = campuses(:campuse_1).semesters.create!(name: "最早学期", seq: 0)
+    # 学期 seq 必须 ≥ 1：测试内把三个学期整体后移，为「最早学期」腾出 seq 1
+    semesters(:semester_next).update_column(:seq, 4)
+    semesters(:semester_current).update_column(:seq, 3)
+    semesters(:semester_previous).update_column(:seq, 2)
+    earliest_semester = campuses(:campuse_1).semesters.create!(name: "最早学期", seq: 1)
     earliest_klass = SemesterKlass.create!(
       semester: earliest_semester, campuse: campuses(:campuse_1),
       grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
@@ -498,11 +502,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3, sk.reload.seq
   end
 
-  test "update_field refuses future semester classes" do
-    patch update_field_admin_semester_klass_path(semester_klasses(:sk_math_n2)),
-      params: { field: "seq", semester_klass: { seq: 9 } }
+  test "update_field refuses classes outside the current semester" do
+    sk = semester_klasses(:sk_math_n2)
 
-    assert_response :not_found
+    patch update_field_admin_semester_klass_path(sk), params: { field: "seq", semester_klass: { seq: 9 } }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期仅支持准备类操作", flash[:alert]
+    assert_not_equal 9, sk.reload.seq
   end
 
   test "update_field ignores unknown fields" do
@@ -1274,6 +1281,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "show hides the copy button for classes without a next semester" do
+    next_klass_ids = SemesterKlass.where(semester_id: semesters(:semester_next).id).pluck(:id)
+    next_course_ids = Course.where(semester_klass_id: next_klass_ids).pluck(:id)
+    Attendance.where(course_id: next_course_ids).delete_all
+    MakeupAttendance.where(semester_klass_id: next_klass_ids).delete_all
+    KlassStudent.where(semester_klass_id: next_klass_ids).delete_all
+    Course.where(id: next_course_ids).delete_all
+    SemesterKlass.where(id: next_klass_ids).delete_all
     semesters(:semester_next).destroy!
     sk = semester_klasses(:sk_math_2)
 
@@ -1424,7 +1438,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     get drawer_admin_semester_klasses_path(kind: "copy", id: peer.id)
 
-    assert_response :not_found
+    assert_redirected_to admin_semester_klass_path(peer)
+    assert_match "无权限复制该班级", flash[:alert]
   end
 
   test "show offers the copy button to grade directors only on their own class" do
@@ -1611,8 +1626,9 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "copy drawer defaults a daily class to first phase and saturday with synced day type targets" do
-    daily_semester = Semester.create!(campuse: campuses(:campuse_1), name: "合成暑寒", seq: 4, calendar_type: "daily")
-    target_semester = Semester.create!(campuse: campuses(:campuse_1), name: "合成秋季", seq: 5, calendar_type: "weekend")
+    daily_semester = semesters(:semester_current)
+    daily_semester.semester_calendar_entries.delete_all
+    daily_semester.update!(calendar_type: "daily")
     source = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: daily_semester, grade: grades(:grade_7),
       subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", phase: 2, seq: 1, times: 2
@@ -1625,16 +1641,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type='radio'][name='semester_klass[phase]'][value='1'][checked][data-copy-phase-target='phase']"
     assert_select "input[type='radio'][name='semester_klass[phase]'][data-copy-phase-target='phase']", count: 2
     assert_select "select[name='semester_klass[day_type]'][data-copy-phase-target='dayType'] option[selected][value='saturday']"
-    assert_select "input[name='target_semester_id'][value='#{target_semester.id}']"
+    assert_select "input[name='target_semester_id'][value='#{semesters(:semester_next).id}']"
   end
 
   test "copy drawer shows the daily day type note when the target semester is daily" do
-    source_semester = Semester.create!(campuse: campuses(:campuse_1), name: "合成秋季", seq: 10, calendar_type: "weekend")
-    Semester.create!(campuse: campuses(:campuse_1), name: "合成寒假", seq: 11, calendar_type: "daily")
-    source = SemesterKlass.create!(
-      campuse: campuses(:campuse_1), semester: source_semester, grade: grades(:grade_7),
-      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", phase: 1, seq: 1, times: 2
-    )
+    target_semester = semesters(:semester_next)
+    target_semester.update!(calendar_type: "daily")
+    source = semester_klasses(:sk_math_2)
 
     get drawer_admin_semester_klasses_path(kind: "copy", id: source.id)
 
@@ -1665,12 +1678,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "copy_create only enrolls paid reservations when the paid scope is chosen" do
-    source = semester_klasses(:sk_math_1)
+    source = semester_klasses(:sk_math_2)
     paid_student = students(:student_7_1)
     unpaid_student = students(:student_7_2)
     [ [ paid_student, true ], [ unpaid_student, false ] ].each do |student, paid|
       Reservation.create!(
-        student:, semester: semesters(:semester_current), subject: source.subject,
+        student:, semester: semesters(:semester_next), subject: source.subject,
         grade: source.grade, genre: source.genre, paid:,
         source_semester: source.semester, source_semester_klass: source
       )
@@ -2154,7 +2167,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "已删除班级", flash[:notice]
   end
 
-  test "future semester classes stay read-only until flagged current" do
+  test "classes outside the current semester stay read-only" do
     sk = SemesterKlass.create!(
       semester: semesters(:semester_next), campuse: campuses(:campuse_1),
       grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
@@ -2163,7 +2176,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     delete admin_semester_klass_path(sk)
 
-    assert_response :not_found
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期仅支持准备类操作", flash[:alert]
     assert SemesterKlass.exists?(sk.id)
   end
 
@@ -2336,9 +2350,9 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, sk.name
   end
 
-  test "copy_create can copy a class into a future semester" do
+  test "copy_create can copy a class into the next semester" do
     next_semester = semesters(:semester_next)
-    source = semester_klasses(:sk_math_1)
+    source = semester_klasses(:sk_math_2)
     Reservation.create!(
       student: students(:student_7_2), semester: next_semester, subject: source.subject,
       grade: source.grade, genre: source.genre, source_semester: source.semester, source_semester_klass: source
@@ -2586,13 +2600,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "create ignores a semester from another campus and falls back to the current semester" do
+  test "create refuses a semester from another campus instead of falling back" do
     other_campuse = Campuse.create!(name: "其他校区", school: schools(:school_1))
     other_semester = other_campuse.semesters.create!(
       name: "其他学期", seq: 88
     )
 
-    assert_difference -> { SemesterKlass.count }, 1 do
+    assert_no_difference -> { SemesterKlass.count } do
       post admin_semester_klasses_path, params: { semester_klass: {
         semester_id: other_semester.id,
         campuse_id: other_campuse.id,
@@ -2602,16 +2616,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       } }
     end
 
-    created = SemesterKlass.order(:id).last
-    assert_equal "JY", created.genre
-    assert_equal campuses(:campuse_1), created.campuse
-    assert_equal semesters(:semester_current), created.semester
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "不属于当前校区", flash[:alert]
   end
 
-  test "create can backfill a class into a historical semester" do
+  test "create refuses backfilling a class into a historical semester" do
     previous = semesters(:semester_previous)
 
-    assert_difference -> { SemesterKlass.count }, 1 do
+    assert_no_difference -> { SemesterKlass.count } do
       post admin_semester_klasses_path, params: { semester_klass: {
         semester_id: previous.id,
         grade_id: grades(:grade_7).id,
@@ -2621,10 +2633,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       } }
     end
 
-    sk = SemesterKlass.order(:id).last
-    assert_redirected_to admin_semester_klass_path(sk)
-    assert_equal previous, sk.semester
-    assert_equal [ 1, 2 ], sk.courses.order(:seq).pluck(:seq)
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "已归档锁定", flash[:alert]
   end
 
   test "create can open a class in the next semester from the current semester" do
@@ -2677,15 +2687,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klasses_path
-    assert_match "更晚的学期", flash[:alert]
+    assert_match "未来学期只读", flash[:alert]
   end
 
-  test "index offers 开班 when viewing a historical semester" do
+  test "index hides 开班 when viewing a historical semester" do
     get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_previous).id })
 
     assert_response :success
-    assert_select "label[for='drawer-klass-new']", text: "开班"
-    assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)}']"
+    assert_select "label[for='drawer-klass-new']", count: 0
   end
 
   test "index offers 开班 when viewing the next semester" do
@@ -2699,14 +2708,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   test "drawer defaults the new class semester to the semester filter" do
     beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
 
-    get drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_previous).id)
+    get drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_next).id)
 
     assert_response :success
     assert_select "select[name='semester_klass[semester_id]'][data-klass-times-target='semester']"
-    assert_select "select[name='semester_klass[semester_id]'] option[selected][value='#{semesters(:semester_previous).id}']",
-      text: semesters(:semester_previous).name
+    assert_select "select[name='semester_klass[semester_id]'] option[selected][value='#{semesters(:semester_next).id}']",
+      text: semesters(:semester_next).name
     assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_current).id}']"
-    assert_select "select[name='semester_klass[semester_id]'] option[value='#{semesters(:semester_next).id}']"
     assert_select "select[name='semester_klass[semester_id]'] option[value='#{beyond.id}']", count: 0
     assert_select "input[type='hidden'][name='semester_klass[semester_id]']", count: 0
   end
@@ -2719,13 +2727,13 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       text: semesters(:semester_current).name
   end
 
-  test "drawer falls back to current when the requested semester cannot be opened" do
+  test "drawer refuses a requested semester that cannot be opened" do
     beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
 
     get drawer_admin_semester_klasses_path(kind: "new", semester_id: beyond.id)
 
-    assert_response :success
-    assert_select "select[name='semester_klass[semester_id]'] option[selected][value='#{semesters(:semester_current).id}']"
+    assert_redirected_to admin_semester_klasses_path(semester_id: beyond.id)
+    assert_match "未来学期只读", flash[:alert]
   end
 
   test "manager only sees classes in authorized grades" do
@@ -2939,14 +2947,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "跳过 1 行", flash[:notice]
   end
 
-  test "copy_create copies a class into the current semester" do
+  test "copy_create refuses a source class from a historical semester" do
     source = semester_klasses(:sk_math_1)
-    Reservation.create!(
-      student: students(:student_7_1), semester: semesters(:semester_current), subject: source.subject,
-      grade: source.grade, genre: source.genre, source_semester: source.semester, source_semester_klass: source
-    )
 
-    assert_difference -> { SemesterKlass.count }, 1 do
+    assert_no_difference -> { SemesterKlass.count } do
       post copy_create_admin_semester_klasses_path, params: {
         source_klass_id: source.id,
         student_scope: "all",
@@ -2958,12 +2962,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
-    sk = SemesterKlass.last
-    assert_redirected_to admin_semester_klass_path(sk)
-    assert_equal semesters(:semester_current).id, sk.semester_id
-    assert_equal campuses(:campuse_1).id, sk.campuse_id
-    assert_equal subjects(:math).id, sk.subject_id
-    assert_equal 2, sk.courses.count
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "只能复制当前学期的班级", flash[:alert]
   end
 
   test "grade director sees all classes in authorized grades" do

@@ -21,11 +21,29 @@ class Admin::ExamsController < AdminController
   end
 
   def create
-    exam = Current.campuse.exams.new(exam_params.merge(created_by: Current.user))
+    semester = create_semester
+    if semester.nil?
+      redirect_to admin_exams_path, alert: "只能为当前学期新建考试，#{semester_denial_message}"
+      return
+    end
+
+    exam = Current.campuse.exams.new(exam_params.merge(semester: semester, created_by: Current.user))
     exam.grade_ids = create_grade_scope_ids
 
+    if params.dig(:exam, :current).to_s == "1" && !SemesterWritePolicy.operational?(semester)
+      redirect_to admin_exams_path, alert: "只能将当前学期的考试设为当前考试"
+      return
+    end
+
     if exam.save
-      exam.activate! if params.dig(:exam, :current).to_s == "1"
+      if params.dig(:exam, :current).to_s == "1"
+        begin
+          exam.activate!
+        rescue SemesterWritePolicy::Denied => e
+          redirect_to admin_exams_path, alert: "考试已创建，但#{e.message}"
+          return
+        end
+      end
       redirect_to admin_exams_path, notice: "考试已创建"
     else
       redirect_to admin_exams_path, alert: "考试创建失败，#{exam.errors.full_messages.join("；")}"
@@ -33,10 +51,20 @@ class Admin::ExamsController < AdminController
   end
 
   def update
+    unless operational_exam?(@exam)
+      redirect_to admin_exams_path, alert: write_denial_message(@exam)
+      return
+    end
+
     attrs = { name: exam_params[:name] }
-    # 已有成绩后不允许再换学期，避免历史成绩归属被改掉
+    # 已有成绩后不允许再换学期，避免历史成绩归属被改掉；换学期也只能留在当前学期
     if exam_params[:semester_id].present? && @exam.exam_records.none?
-      attrs[:semester_id] = exam_params[:semester_id]
+      target = Current.campuse.semesters.find_by(id: exam_params[:semester_id])
+      unless target && SemesterWritePolicy.operational?(target)
+        redirect_to admin_exams_path, alert: "考试只能归属当前学期，#{target ? SemesterWritePolicy.message_for(target, requirement: :operational) : "所选学期不存在或不属于当前校区"}"
+        return
+      end
+      attrs[:semester_id] = target.id
     end
 
     if @exam.update(attrs)
@@ -47,12 +75,27 @@ class Admin::ExamsController < AdminController
   end
 
   def destroy
+    unless operational_exam?(@exam)
+      redirect_to admin_exams_path, alert: write_denial_message(@exam)
+      return
+    end
+
     @exam.destroy
     redirect_to admin_exams_path, notice: "考试「#{@exam.name}」已删除"
   end
 
   def activate
-    @exam.activate!
+    unless operational_exam?(@exam)
+      redirect_to admin_exams_path, alert: write_denial_message(@exam)
+      return
+    end
+
+    begin
+      @exam.activate!
+    rescue SemesterWritePolicy::Denied => e
+      redirect_to admin_exams_path, alert: e.message
+      return
+    end
     grades = @exam.covered_grade_names.join("、")
     redirect_to admin_exams_path, notice: "已设为当前考试：#{@exam.name}#{grades.present? ? "（#{grades}）" : ""}"
   end
@@ -86,6 +129,35 @@ class Admin::ExamsController < AdminController
     # 管理员新建的考试覆盖全部年级；年级主任只覆盖自己的授权年级
     def create_grade_scope_ids
       grade_director? ? allowed_grade_ids : Current.campuse.grades.ids
+    end
+
+    def create_semester
+      raw_id = params.dig(:exam, :semester_id)
+      return Current.semester if raw_id.blank?
+
+      semester = Current.campuse.semesters.find_by(id: raw_id)
+      return nil unless semester && SemesterWritePolicy.operational?(semester)
+
+      semester
+    end
+
+    def semester_denial_message
+      raw_id = params.dig(:exam, :semester_id)
+      return "当前校区还没有学期" if raw_id.blank?
+
+      semester = Current.campuse.semesters.find_by(id: raw_id)
+      return "所选学期不存在或不属于当前校区" unless semester
+      return SemesterWritePolicy.message_for(semester, requirement: :operational) unless SemesterWritePolicy.operational?(semester)
+
+      "所选学期不可用"
+    end
+
+    def operational_exam?(exam)
+      SemesterWritePolicy.operational?(exam.semester)
+    end
+
+    def write_denial_message(exam)
+      "只能修改当前学期的考试，#{SemesterWritePolicy.message_for(exam.semester, requirement: :operational)}"
     end
 
     # 列表页按角色展示：年级主任按授权年级算比例，其他角色按全校口径（与人数一致）

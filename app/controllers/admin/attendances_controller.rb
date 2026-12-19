@@ -10,7 +10,7 @@ class Admin::AttendancesController < AdminController
   STATUS_LABELS = Attendance::STATUS_META.transform_values { |meta| meta[:name] }.freeze
 
   def mark
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     @course = @sk.courses.find(params[:course_id])
     @attendance = @course.attendances
       .includes(:course, :marked_by, klass_student: [ :student, :transfer_source_klass ])
@@ -111,7 +111,7 @@ class Admin::AttendancesController < AdminController
 
   # 转出引导：把学员转出当前班的同时加入目标班，保留原班考勤历史。
   def transfer
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     @course = @sk.courses.find(params[:course_id])
     @attendance = @course.attendances.find(params[:id])
     @student = @attendance.klass_student.student

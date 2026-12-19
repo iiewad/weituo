@@ -29,7 +29,9 @@ module KlassDetailContext
       ).includes(:marked_by, :course, :klass_student)
         .index_by { |attendance| [ attendance.course_id, attendance.klass_student_id ] }
       set_makeup_source_context
-      @next_semester = @sk.semester.related_next_semester
+      @next_semester = if SemesterWritePolicy.operational?(@sk.semester)
+        @sk.semester.related_next_semester
+      end
       # 下学期排班状态以预留记录上的下学期班级 id（semester_klass_id）为准，缴费标记一并取出；
       # 没有预留记录的学员（如直接进班）不显示预留 / 缴费状态
       @reservation_status_by_student_id = if @next_semester

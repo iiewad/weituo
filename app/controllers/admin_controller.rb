@@ -3,7 +3,9 @@ class AdminController < ApplicationController
   before_action :require_campuse_access, if: :authenticated?
   before_action :require_semester_context, if: :authenticated?
 
-  helper_method :access, :grade_director?, :allowed_genre_codes
+  helper_method :access, :grade_director?, :allowed_genre_codes, :operational_semester?, :preparable_semester?
+
+  rescue_from SemesterWritePolicy::Denied, with: :handle_semester_write_denied
 
   # 不依赖学期上下文的页面：新校区还没有学期时仍可访问（配置页与看板）
   SEMESTER_OPTIONAL_CONTROLLERS = %w[
@@ -70,14 +72,59 @@ class AdminController < ApplicationController
       visible_klasses(Current.campuse.semester_klasses)
     end
 
-    # 可写班级：历史学期允许补录与修正，未来学期在开始前只读，
-    # 需要调整未来学期请先在「学期管理」把它设为当前学期
+    # 可写班级：仅当前学期；历史学期已归档锁定、下学期仅准备类操作、更晚的未来学期只读
     def campuse_writable_klasses
-      return campuse_klasses unless Current.semester
+      return campuse_klasses.none if Current.semester.blank?
 
-      campuse_klasses.where(
-        semester_id: Current.campuse.semesters.where("seq <= ?", Current.semester.seq).select(:id)
-      )
+      campuse_klasses.where(semester_id: Current.semester.id)
+    end
+
+    def operational_semester?(semester = Current.semester)
+      SemesterWritePolicy.operational?(semester)
+    end
+
+    def preparable_semester?(semester = Current.semester)
+      SemesterWritePolicy.preparable?(semester)
+    end
+
+    # 运营类写操作班级：先按既有可见范围找班级，再校验所属学期必须是当前学期；
+    # 历史 / 下学期 / 未来学期抛出统一策略拒绝，由 handle_semester_write_denied 转成中文提示。
+    def find_operational_klass!(klass_id, message: nil)
+      klass = campuse_klasses.find(klass_id)
+      SemesterWritePolicy.allow!(klass.semester, requirement: :operational, message: message, record: klass)
+      klass
+    end
+
+    def ensure_operational_semester!(semester, message: nil, record: nil)
+      SemesterWritePolicy.allow!(semester, requirement: :operational, message: message, record: record)
+    end
+
+    def ensure_preparable_semester!(semester, message: nil, record: nil)
+      SemesterWritePolicy.allow!(semester, requirement: :preparation, message: message, record: record)
+    end
+
+    def semester_write_denied_message(semester, requirement: :operational)
+      SemesterWritePolicy.message_for(semester, requirement: requirement)
+    end
+
+    def handle_semester_write_denied(error)
+      message = error.message
+      fallback = semester_denied_fallback_path(error)
+      respond_to do |format|
+        format.html { redirect_back fallback_location: fallback, alert: message }
+        format.turbo_stream { redirect_back fallback_location: fallback, alert: message }
+        format.json { render json: { error: message }, status: :unprocessable_entity }
+        format.any { redirect_back fallback_location: fallback, alert: message }
+      end
+    end
+
+    def semester_denied_fallback_path(error)
+      return admin_semester_klass_path(error.record) if error.record.is_a?(SemesterKlass) && !controller_path.start_with?("mobile/")
+      return mobile_root_path if controller_path.start_with?("mobile/")
+      return admin_reservations_path if controller_path == "admin/reservations"
+      return admin_exams_path if controller_path.start_with?("admin/exams") || controller_path.start_with?("admin/exam_")
+
+      Current.campuse ? admin_semester_klasses_path : root_path
     end
 
     # 页面的学期筛选（班级列表用 q[semester_id_eq]，预留表 / 导出用 semester_id）：

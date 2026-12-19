@@ -478,5 +478,5 @@ puts <<~SUMMARY
     家校沟通记录 #{CommunicationNote.count} 条（近 30 天 #{CommunicationNote.where("happened_at >= ?", 30.days.ago).count} 条）
   账号：admin（超级管理员）、manager（管理员）、user7/user8/user9（7/8/9 年级提高/精英班主任）、
         user7s/user8s/user9s（7/8/9 年级创/兴/超班主任），密码均为 password。
-  提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)} 的预留，在顶栏切换学期后可查看并生成班级；排除审核页可体验发起、审批与撤销；沟通台账可按「仅看近 30 天未沟通」筛出待回访学员。
+  提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)}（下学期）的预留，在预留表可查看并生成班级；历史学期已归档只读；排除审核页可体验发起、审批与撤销；沟通台账可按「仅看近 30 天未沟通」筛出待回访学员。
 SUMMARY

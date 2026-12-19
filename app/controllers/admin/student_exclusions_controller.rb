@@ -50,7 +50,7 @@ class Admin::StudentExclusionsController < AdminController
   # 班级考勤页勾选学员后批量发起排除。排除绑定班级所在学期（当前学期），
   # 已排除 / 审批中、已删除、以及年级主任无权管理的学员会被跳过。
   def create_batch
-    klass = campuse_writable_klasses.find(params[:id])
+    klass = find_operational_klass!(params[:id])
     unless Current.semester && klass.semester_id == Current.semester.id
       redirect_to admin_semester_klass_path(klass), alert: "只能对当前学期的班级排除预留统计"
       return
@@ -98,6 +98,8 @@ class Admin::StudentExclusionsController < AdminController
 
   def approve
     exclusion = visible_exclusions.find(params[:id])
+    return unless operational_exclusion?(exclusion)
+
     if exclusion.approve!(reviewer: Current.user, note: params[:review_note])
       redirect_to index_back_path, notice: "已通过 #{exclusion.student.name} 的排除申请"
     else
@@ -107,6 +109,8 @@ class Admin::StudentExclusionsController < AdminController
 
   def reject
     exclusion = visible_exclusions.find(params[:id])
+    return unless operational_exclusion?(exclusion)
+
     if exclusion.reject!(reviewer: Current.user, note: params[:review_note])
       redirect_to index_back_path, notice: "已驳回 #{exclusion.student.name} 的排除申请"
     else
@@ -116,6 +120,8 @@ class Admin::StudentExclusionsController < AdminController
 
   def revoke
     exclusion = visible_exclusions.find(params[:id])
+    return unless operational_exclusion?(exclusion)
+
     if exclusion.revoke!(actor: Current.user, note: params[:revoke_note])
       redirect_to index_back_path, notice: "已撤销 #{exclusion.student.name} 的排除，恢复参与统计"
     else
@@ -153,6 +159,14 @@ class Admin::StudentExclusionsController < AdminController
 
     def reviewer?
       access.can?(:review_student_exclusion)
+    end
+
+    def operational_exclusion?(exclusion)
+      return true if SemesterWritePolicy.operational?(exclusion.semester)
+
+      redirect_to index_back_path,
+        alert: "只能审批或撤销当前学期的排除申请，#{SemesterWritePolicy.message_for(exclusion.semester, requirement: :operational)}"
+      false
     end
 
     def visible_exclusions

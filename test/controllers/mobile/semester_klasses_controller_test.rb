@@ -113,7 +113,7 @@ class Mobile::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "class pages redirect to the workbench when the campus has no semester" do
-    Semester.where(campuse: campuses(:campuse_1)).destroy_all
+    remove_semesters(campuses(:campuse_1))
 
     get mobile_semester_klasses_path
 

@@ -14,6 +14,12 @@ class Admin::ExamFullScoresController < AdminController
 
   # 只重建当前账号可见年级的配置，其他年级的配置保持不动
   def update
+    unless SemesterWritePolicy.operational?(@exam.semester)
+      redirect_to admin_exam_full_scores_path(@exam),
+        alert: "只能修改当前学期考试的收集配置，#{SemesterWritePolicy.message_for(@exam.semester, requirement: :operational)}"
+      return
+    end
+
     load_matrix
 
     rows = params[:full_scores]

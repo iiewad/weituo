@@ -149,6 +149,31 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /#{@student.identity_label}/
   end
 
+  test "management actions refuse reservations outside the current and next semester" do
+    beyond = Semester.create!(campuse: campuses(:campuse_1), name: "远期学期", seq: 9, calendar_type: "weekend")
+    far = reserve(@student, genre: "JY", semester: beyond)
+    historical = reserve(@other, genre: "JY", semester: semesters(:semester_previous))
+
+    patch admin_reservation_path(far), params: {
+      grade_id: grades(:grade_7).id, genre: "TG", teacher_id: ""
+    }
+    assert_redirected_to admin_reservations_path
+    assert_match "未来学期只读，仅当前学期和下学期支持准备操作", flash[:alert]
+    assert_equal grades(:grade_8), far.reload.grade
+
+    patch toggle_paid_admin_reservation_path(historical)
+    assert_redirected_to admin_reservations_path
+    assert_match "已归档锁定", flash[:alert]
+    assert_not historical.reload.paid
+
+    assert_no_difference "Reservation.count" do
+      delete admin_reservation_path(far)
+    end
+    assert_redirected_to admin_reservations_path
+    assert_match "未来学期只读", flash[:alert]
+    assert far.reload.persisted?
+  end
+
   test "update changes the reservation target" do
     reservation = reserve(@student, genre: "JY")
 

@@ -6,7 +6,7 @@
 预留率阈值（原按年级/科目/班型维度规则与校区默认 `campuses.reserve_rate_threshold`）均已删除
 （迁移 `db/migrate/20261217130000_drop_reserve_rate_rules.rb`、`db/migrate/20261217140000_remove_reserve_rate_threshold_from_campuses.rb`）：
 复制视图只展示预留率，不再做达标判断，是否把班级复制到下一学期由用户自行判断
-（有 `copy_klass` 权限、存在下一学期、班级归属且未复制即可复制；单班复制抽屉可选择班级阶段，
+（有 `copy_klass` 权限、存在下一学期、班级归属且未复制即可复制；复制受学期锁约束：源班必须在**当前学期**（历史学期只读，不能发起复制），目标学期固定为当前学期的**下学期**（`preparing`，属准备类白名单）；单班复制抽屉可选择班级阶段，
 春秋学期周六班默认第一阶段、周日班默认第二阶段，暑寒学期默认第一阶段；复制到春秋学期时上课日随阶段默认
 第一阶段周六班、第二阶段周日班；单班与批量复制都不要求预留登记，无预留时生成暂无学员的班级；
 批量复制仍跳过无在班学员的班级）。
@@ -41,7 +41,7 @@
   内完成预览与执行：只暴露 `source_klass_ids + student_scope + override_conflicts`，无统一字段覆盖；
   已复制班（下一学期存在 `source_semester_klass_id` 回链）由 `copyable_klass_ids` 剔除并显示「已复制」标记，
   提交前同样剔除；增量补充走单班复制抽屉。执行成功写入 Ahoy 事件「批量复制班级」。
-  行尾「复制」按钮与批量勾选均由 `copyable_klass_ids` 判定（`copy_klass` 权限、下一学期存在、班级归属），
+  行尾「复制」按钮与批量勾选均由 `copyable_klass_ids` 判定（`copy_klass` 权限、下一学期存在、班级归属，且当前视图学期为可运营的当前学期），
   无预留登记也显示且可勾选；不再按预留率拦截。
 
 ## ConflictChecker

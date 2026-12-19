@@ -52,6 +52,19 @@ class Mobile::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_match "转出请在转出抽屉中选择目标班级", flash[:alert]
   end
 
+  test "mark refuses a historical semester class through the inherited guard" do
+    sk = semester_klasses(:sk_math_1)
+    course = sk.courses.find_by!(seq: 1)
+    course.start!
+    attendance = course.attendances.find_by!(klass_student_id: klass_students(:ks_1).id)
+
+    put mark_mobile_semester_klass_course_attendance_path(sk, course, attendance, status: "absent")
+
+    assert_redirected_to mobile_root_path
+    assert_match "已归档锁定", flash[:alert]
+    assert_not_equal "absent", attendance.reload.status
+  end
+
   test "accounts cannot mark classes of unauthorized grades" do
     attendance = prepared_attendance
 

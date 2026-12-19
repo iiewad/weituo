@@ -20,6 +20,12 @@ class Admin::SemesterSetupController < AdminController
   end
 
   def sync
+    unless SemesterWritePolicy.preparable?(@semester)
+      redirect_to admin_semester_setup_path(step: "semester"),
+        alert: SemesterWritePolicy.message_for(@semester, requirement: :preparation)
+      return
+    end
+
     result = GradeSubject.sync_selection!(
       campuse: Current.campuse, semester: @semester,
       combinations: params[:combinations], times: params[:times]&.to_unsafe_h
@@ -50,6 +56,11 @@ class Admin::SemesterSetupController < AdminController
         redirect_to admin_semester_setup_path, alert: "请先创建学期或选择本校区的学期"
         return
       end
+      unless SemesterWritePolicy.preparable?(@semester)
+        redirect_to admin_semester_setup_path(step: "semester"),
+          alert: SemesterWritePolicy.message_for(@semester, requirement: :preparation)
+        return
+      end
 
       load_configuration
     end
@@ -58,7 +69,7 @@ class Admin::SemesterSetupController < AdminController
       @semester = Current.campuse.semesters.find_by(id: params[:semester_id])
       return if @semester
 
-      redirect_to admin_semester_setup_path, alert: "学期不存在或不属于当前校区"
+      redirect_to admin_semester_setup_path(step: "semester"), alert: "学期不存在或不属于当前校区"
     end
 
     def active_step

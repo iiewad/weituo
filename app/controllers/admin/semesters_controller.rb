@@ -18,6 +18,12 @@ class Admin::SemestersController < AdminController
 
   def update
     semester = Current.campuse.semesters.find(params[:id])
+    # 阶段 1 收紧：seq 创建后不可改；历史学期整体只读；设为当前只能向后切；学期类型仅当前/下学期可调
+    denial = semester_update_denial(semester)
+    if denial
+      redirect_to admin_semesters_path, alert: denial
+      return
+    end
 
     if semester.update(semester_params)
       redirect_to admin_semesters_path, notice: "学期已更新"
@@ -43,6 +49,37 @@ class Admin::SemestersController < AdminController
   end
 
   private
+    def semester_update_denial(semester)
+      submitted = semester_params
+      return "历史学期已归档锁定，仅可查看，不能修改" if semester.historical?
+
+      if submitted.key?(:seq) && submitted[:seq].present? && submitted[:seq].to_i != semester.seq
+        return "学期序号创建后不可修改，如需调整顺序请删除重建（仅无业务数据的空学期可删）"
+      end
+
+      if submitted.key?(:current)
+        if truthy_param?(submitted[:current])
+          current = Semester.effective_current(semester.campuse_id)
+          if current && !semester.current? && semester.seq <= current.seq
+            return "「设为当前」只能向后切换：晚于当前学期「#{current.name}」的学期才能成为新的当前学期"
+          end
+        elsif semester.current?
+          return "不能取消当前学期标记，请直接切换到更晚的学期"
+        end
+      end
+
+      if submitted.key?(:calendar_type) && submitted[:calendar_type].present? &&
+          submitted[:calendar_type] != semester.calendar_type && !SemesterWritePolicy.preparable?(semester)
+        return "学期类型仅当前学期与下学期可以调整"
+      end
+
+      nil
+    end
+
+    def truthy_param?(value)
+      %w[1 true on].include?(value.to_s)
+    end
+
     def semester_params
       params.require(:semester).permit(:name, :seq, :current, :calendar_type)
     end

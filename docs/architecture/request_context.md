@@ -26,12 +26,23 @@
   （`Admin::KlassStudentsController#purge_batch`）仅超级管理员可执行（`AdminAccess#admin?`）。
 - `campuse_klasses`：同样的校区/年级过滤但跨全部学期，支撑按 id 直达的页面
   （班级详情、课次、考勤、进班），其他学期的班级可直接打开。
-- 变更类操作走 `campuse_writable_klasses`（同过滤，限制 `semester.seq <= Current.semester.seq`）：
-  历史学期可补录/更正，未来学期的班级在其被标为当前前只读（404）。
-  例外：开班（`SemesterKlassesController#create` 与开班抽屉）放行当前学期的下一学期
-  （`Current.semester.related_next_semester`），可在当前学期提前开下学期班级；班级详情预留抽屉
-  （`SemesterKlassesController#reserve` 的 `join` / `create` 分支）也直接写下学期已有班级或新建下学期班级。
-  更晚的未来学期仍拒绝。
+- 变更类操作按学期状态走 `SemesterWritePolicy`（`app/services/semester_write_policy.rb`，
+  状态由 seq 与校区 `effective_current` 实时推导，不依赖 `Current`，也不落库）：
+  - `current`（当前学期）：唯一可执行运营类写入（开班、开课、考勤、成绩、删除班级等）。
+  - `historical`（seq < 当前）：归档锁定，一律只读；班级删除、校区/学期删除均被拒。
+  - `preparing`（当前学期的 `related_next_semester`）：仅准备类白名单（开班、复制入下学期、
+    预留、校历、年级科目配置）可写；执行类写入（开课、考勤、成绩等）拒绝。
+  - `future`（更晚的学期）：只读。
+- `AdminController#campuse_writable_klasses` 收紧为仅当前学期的班级；违规写入统一抛
+  `SemesterWritePolicy::Denied`，由 `handle_semester_write_denied` 转成中文 alert 重定向
+  （不再 404，也不回落到当前学期）；按 id 直达入口用 `find_operational_klass!` /
+  `ensure_operational_semester!` / `ensure_preparable_semester!` 守护。
+- 例外：开班（`SemesterKlassesController#create` 与开班抽屉）与复制入班放行 `preparing` 学期；
+  班级详情预留抽屉（`reserve` 的 `join` / `create` 分支）同样按准备类口径放行下学期。
+- 模型级破坏性守护：`Semester#destroy`（当前学期与有业务数据的学期不可删）、
+  `Campuse#destroy`（有学期/业务数据不可删）、`Exam#activate!`（仅当前学期考试可设为进行中）。
+- `/score_entry` 平板端只展示、只接受当前学期考试的录入，历史/下学期考试即使占用
+  `ExamGradeCurrent` 指针也不开放。
 
 ## 页面级学期筛选
 

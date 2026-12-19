@@ -39,7 +39,10 @@ This file provides guidance to the AI agent when working with code in this repos
 - 请求上下文：`Current.campuse` / `Current.school` / `Current.semester` 由
   `AdminController#set_current_context` 填充；学期只随 学期管理 的「设为当前」变化。
   列表页范围 `campuse_semester_klasses`、跨学期 id 直达 `campuse_klasses`、
-  写入 `campuse_writable_klasses`（未来学期 404）→ `docs/architecture/request_context.md`。
+  运营写入 `campuse_writable_klasses`（仅当前学期）；写入按 `SemesterWritePolicy` 分级：
+  历史只读 / 当前全量 / 下学期仅准备类（开班、复制、预留、校历、年级科目）/ 更晚未来只读，
+  违规抛 `SemesterWritePolicy::Denied` 转中文 alert（`handle_semester_write_denied`）
+  → `docs/architecture/request_context.md`。
 - 考勤状态机（aasm）：`Attendance` 8 状态；退课/转出是报名级操作，考勤格只改单格状态；
   矩阵格**不预渲染操作卡**，点开时才从 `#card` 拉进共享浮层；转班同序号对齐、反向转班按快照恢复；
   跨班补课 `MakeupAttendance` 不写补课班报名 → `docs/architecture/attendance.md`

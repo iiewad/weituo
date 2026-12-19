@@ -39,21 +39,46 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     assert_match "考试创建失败", flash[:alert]
   end
 
-  test "activate sets the selected exam current" do
-    patch activate_admin_exam_path(exams(:exam_previous))
+  test "activate sets the selected current-semester exam current" do
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "月考", grade_ids: [ 7, 8, 9 ]
+    )
+
+    patch activate_admin_exam_path(exam)
 
     assert_redirected_to admin_exams_path
-    assert exams(:exam_previous).reload.current?
+    assert exam.reload.current?
     assert_not exams(:exam_current).reload.current?
   end
 
+  test "activate rejects an exam from a locked historical semester" do
+    patch activate_admin_exam_path(exams(:exam_previous))
+
+    assert_redirected_to admin_exams_path
+    assert_match "已归档锁定", flash[:alert]
+    assert exams(:exam_current).reload.current?
+  end
+
   test "update renames an exam" do
-    patch admin_exam_path(exams(:exam_previous)), params: {
+    patch admin_exam_path(exams(:exam_current)), params: {
       exam: { name: "改名考试", semester_id: semesters(:semester_current).id }
     }
 
     assert_redirected_to admin_exams_path
-    assert_equal "改名考试", exams(:exam_previous).reload.name
+    assert_equal "改名考试", exams(:exam_current).reload.name
+  end
+
+  test "update and destroy reject exams outside the current semester" do
+    patch admin_exam_path(exams(:exam_previous)), params: { exam: { name: "历史改名" } }
+    assert_redirected_to admin_exams_path
+    assert_match "只能修改当前学期的考试", flash[:alert]
+    assert_equal "期末考试", exams(:exam_previous).reload.name
+
+    assert_no_difference -> { Exam.count } do
+      delete admin_exam_path(exams(:exam_previous))
+    end
+    assert_match "只能修改当前学期的考试", flash[:alert]
   end
 
   test "destroy removes the exam with its scores" do

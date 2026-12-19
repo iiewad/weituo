@@ -300,7 +300,8 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "start_through with use_calendar follows the daily calendar phase dates" do
-    semester = semesters(:semester_previous)
+    semester = semesters(:semester_current)
+    semester.semester_calendar_entries.delete_all
     semester.update!(calendar_type: "daily")
     semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
     semester.semester_calendar_entries.create!(seq: 2, day_type: "phase1", date: Date.new(2027, 1, 21))
@@ -364,7 +365,7 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
     assert_match "还没有绑定上课日", flash[:alert]
   end
 
-  test "calendar actions reject classes in future semesters" do
+  test "calendar actions reject classes outside the current semester" do
     sk = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_next),
       grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
@@ -372,9 +373,12 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
     )
 
     put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 2, use_calendar: "1" }
-    assert_response :not_found
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期仅支持准备类操作", flash[:alert]
 
     put sync_calendar_admin_semester_klass_courses_path(sk)
-    assert_response :not_found
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期仅支持准备类操作", flash[:alert]
+    assert_equal 0, sk.courses.where.not(start_date: nil).count
   end
 end

@@ -1,6 +1,6 @@
 class Admin::CoursesController < AdminController
   def start
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     @course = @sk.courses.find(params[:id])
 
     if @course.start!
@@ -21,7 +21,7 @@ class Admin::CoursesController < AdminController
   # 首节日期可自定义，之后各节按间隔天数累加（默认今天 / 7 天）；
   # use_calendar=1 时按班级绑定的上课日取校历日期，每节各用自己的日期
   def start_through
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     through_seq = params[:through_seq].to_i
     courses = @sk.courses.where(seq: ..through_seq).where(start_date: nil).order(:seq).to_a
 
@@ -54,7 +54,7 @@ class Admin::CoursesController < AdminController
 
   # 按校历校正：把已开课且有校历日期的课次改成校历日期；不 cascade、不自动开课
   def sync_calendar
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     if @sk.calendar_day_type.blank?
       redirect_to course_page_path, alert: "本班还没有绑定上课日（周六班 / 周日班），请先编辑班级选择上课日"
       return
@@ -88,7 +88,7 @@ class Admin::CoursesController < AdminController
   # 统一调整课次的教室、时段与开课日期；日期只对已开课课次生效，
   # 勾选「后续已开课课次按间隔顺延」时把后面已开课的课次按新日期逐个累加
   def update_settings
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     @course = @sk.courses.find(params[:id])
 
     classroom = params[:classroom_id].presence && Current.campuse.classrooms.find_by(id: params[:classroom_id])

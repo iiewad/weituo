@@ -56,6 +56,21 @@ class Admin::SubjectsControllerTest < ActionDispatch::IntegrationTest
     assert_match "教师", flash[:alert]
   end
 
+  test "cannot delete a subject referenced by exam full scores" do
+    subject = Subject.create!(code: "PHY", name: "物理", campuse: campuses(:campuse_1))
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "满分引用考试", grade_ids: [ grades(:grade_7).id ]
+    )
+    ExamFullScore.create!(exam: exam, grade: grades(:grade_7), subject: subject, full_score: 100)
+
+    assert_no_difference -> { Subject.count } do
+      delete admin_subject_path(subject)
+    end
+
+    assert_match "考试满分设置", flash[:alert]
+  end
+
   test "deletes an unused subject" do
     subject = Subject.create!(code: "BIO", name: "生物", campuse: campuses(:campuse_1))
 

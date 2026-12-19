@@ -2,7 +2,7 @@ class Admin::MakeupAttendancesController < AdminController
   before_action -> { require_capability!(:manage_klasses, message: "无权限访问该页面") }
 
   def create
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     course = @sk.courses.find(params[:course_id])
     student = Student.active.where(campuse_id: @sk.campuse_id).find(params[:student_id])
     record = MakeupAttendance.new(
@@ -21,7 +21,7 @@ class Admin::MakeupAttendancesController < AdminController
   end
 
   def destroy
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     record = MakeupAttendance.where(semester_klass_id: @sk.id).find(params[:id])
     record.destroy!
     redirect_back_or_to admin_semester_klass_path(@sk), notice: "已取消补课记录"

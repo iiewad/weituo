@@ -63,6 +63,8 @@ class Admin::CommunicationsController < AdminController
 
   def edit
     @note = editable_note
+    return unless ensure_operational_note!(@note)
+
     @embedded = params[:embedded].present?
     @explicit_record_type = explicit_record_type(params[:record_type])
     load_guardians(@note.student)
@@ -72,6 +74,8 @@ class Admin::CommunicationsController < AdminController
 
   def update
     @note = editable_note
+    return unless ensure_operational_note!(@note)
+
     @embedded = params[:embedded].present?
     @note.assign_attributes(note_params.except(:student_id, :note_type))
 
@@ -95,6 +99,7 @@ class Admin::CommunicationsController < AdminController
       redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]), alert: "只有超级管理员可以删除沟通记录"
       return
     end
+    return unless ensure_operational_note!(note)
 
     note.destroy!
     redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]), notice: "已删除沟通记录"
@@ -190,6 +195,15 @@ class Admin::CommunicationsController < AdminController
       end
 
       note
+    end
+
+    # 沟通编辑 / 删除仅限当前学期（或未绑定学期的旧记录）；历史锁定与更晚未来学期只读
+    def ensure_operational_note!(note)
+      return true if note.semester.blank? || SemesterWritePolicy.operational?(note.semester)
+
+      redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]),
+        alert: "只能修改或删除当前学期的沟通记录，#{SemesterWritePolicy.message_for(note.semester, requirement: :operational)}"
+      false
     end
 
     def load_guardians(student)

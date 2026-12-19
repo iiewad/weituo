@@ -13,6 +13,7 @@
 
 <%
   used_count = @class_counts.keys.count { |grade_id, subject_id| @enabled.include?([ grade_id, subject_id ]) }
+  combos_readonly = !SemesterWritePolicy.preparable?(@semester)
 %>
 
 <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -41,6 +42,10 @@
   <span>每个学期单独设置，从学期管理对应学期的「年级科目」按钮进入。</span>
   <span class="text-base-content/30">·</span>
   <span>已有班级的组合不能取消，需先移除外班课次或班级。</span>
+  <% if combos_readonly %>
+    <span class="text-base-content/30">·</span>
+    <span class="text-warning"><%= SemesterWritePolicy.message_for(@semester, requirement: :preparation) %>，组合与课次仅供查看。</span>
+  <% end %>
 </div>
 
 <%= form_with url: sync_admin_grade_subjects_path(semester_id: @semester.id), method: :put, class: "space-y-4" do |form| %>
@@ -71,7 +76,7 @@
                   <% end %>
                   <label class="inline-flex cursor-pointer items-center justify-center gap-1" title="<%= locked ? "已有 #{klass_count} 个班级，不可取消" : (enabled ? "已启用" : "未启用") %>">
                     <%= check_box_tag "combinations[]", "#{grade.id}-#{subject.id}", enabled,
-                          disabled: locked, id: "combo_#{grade.id}_#{subject.id}",
+                          disabled: locked || combos_readonly, id: "combo_#{grade.id}_#{subject.id}",
                           class: "checkbox checkbox-sm checkbox-primary" %>
                     <% if klass_count.positive? %>
                       <span class="badge badge-ghost badge-xs"><%= klass_count %> 班</span>
@@ -110,7 +115,7 @@
                 <td><%= grade_subject.subject.name %></td>
                 <td>
                   <%= number_field_tag "times[#{grade_subject.grade_id}-#{grade_subject.subject_id}]", grade_subject.times,
-                        min: 1, class: "input input-sm w-24", required: true %>
+                        min: 1, class: "input input-sm w-24", required: !combos_readonly, disabled: combos_readonly %>
                 </td>
               </tr>
             <% end %>
@@ -122,7 +127,7 @@
 
   <div class="flex justify-end gap-2">
     <%= link_to "取消", admin_grade_subjects_path(semester_id: @semester.id), class: "btn btn-ghost" %>
-    <%= form.submit "保存配置", class: "btn btn-primary" %>
+    <%= form.submit "保存配置", class: "btn btn-primary" unless combos_readonly %>
   </div>
 <% end %>
 

@@ -67,21 +67,30 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_not semesters(:semester_current).reload.current
   end
 
-  test "destroy cascades the semester with its classes" do
+  test "destroy refuses a semester that still has classes" do
     semester = semesters(:semester_next)
-    klass_count = semester.semester_klasses.count
+
+    assert_no_difference -> { Semester.count } do
+      delete admin_semester_path(semester)
+    end
+
+    assert_redirected_to admin_semesters_path
+    assert_match "业务数据，不能删除", flash[:alert]
+    assert Semester.exists?(semester.id)
+  end
+
+  test "destroy removes an empty future semester" do
+    semester = campuses(:campuse_1).semesters.create!(name: "空未来学期", seq: 9)
 
     assert_difference -> { Semester.count }, -1 do
-      assert_difference -> { SemesterKlass.count }, -klass_count do
-        delete admin_semester_path(semester)
-      end
+      delete admin_semester_path(semester)
     end
 
     assert_redirected_to admin_semesters_path
     assert_match "已删除", flash[:notice]
   end
 
-  test "destroying a semester with communication notes cascades the notes" do
+  test "destroy refuses a semester with communication notes" do
     semester = semesters(:semester_next)
     note = CommunicationNote.create!(
       student: students(:student_7_1), campuse: campuses(:campuse_1), semester: semester,
@@ -89,13 +98,89 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
       student_issue: "待删除", parent_feedback: "", school_plan: "", score: 3
     )
 
-    assert_difference -> { CommunicationNote.count }, -1 do
+    assert_no_difference -> { CommunicationNote.count } do
       delete admin_semester_path(semester)
     end
 
     assert_redirected_to admin_semesters_path
-    assert_match "已删除", flash[:notice]
-    assert_not CommunicationNote.exists?(note.id)
+    assert_match "业务数据，不能删除", flash[:alert]
+    assert CommunicationNote.exists?(note.id)
+  end
+
+  test "update refuses to change a semester's seq" do
+    put admin_semester_path(semesters(:semester_next)), params: { semester: { seq: "7" } }
+
+    assert_redirected_to admin_semesters_path
+    assert_match "序号创建后不可修改", flash[:alert]
+    assert_equal 3, semesters(:semester_next).reload.seq
+  end
+
+  test "update refuses any change to a historical semester" do
+    previous = semesters(:semester_previous)
+
+    put admin_semester_path(previous), params: { semester: { name: "改写历史" } }
+    assert_redirected_to admin_semesters_path
+    assert_match "已归档锁定", flash[:alert]
+    assert_equal "current previous", previous.reload.name
+
+    put admin_semester_path(previous), params: { semester: { current: "1" } }
+    assert_redirected_to admin_semesters_path
+    assert_match "已归档锁定", flash[:alert]
+    assert_not previous.reload.current
+  end
+
+  test "update refuses switching the current flag backwards" do
+    put admin_semester_path(semesters(:semester_previous)), params: { semester: { current: "1" } }
+
+    assert_redirected_to admin_semesters_path
+    assert_match "已归档锁定", flash[:alert]
+    assert semesters(:semester_current).reload.current
+    assert_not semesters(:semester_previous).reload.current
+  end
+
+  test "update refuses switching the current flag backwards without a flag" do
+    semesters(:semester_current).update_columns(current: false)
+
+    put admin_semester_path(semesters(:semester_previous)), params: { semester: { current: "1" } }
+    assert_redirected_to admin_semesters_path
+    assert_match "只能向后切换", flash[:alert]
+
+    put admin_semester_path(semesters(:semester_next)), params: { semester: { current: "1" } }
+    assert_redirected_to admin_semesters_path
+    assert_match "学期已更新", flash[:notice]
+    assert semesters(:semester_next).reload.current
+  end
+
+  test "update refuses clearing the current semester flag" do
+    put admin_semester_path(semesters(:semester_current)), params: { semester: { current: "0" } }
+
+    assert_redirected_to admin_semesters_path
+    assert_match "不能取消当前学期标记", flash[:alert]
+    assert semesters(:semester_current).reload.current
+  end
+
+  test "update refuses a calendar type change on a beyond-next semester" do
+    beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
+
+    put admin_semester_path(beyond), params: { semester: { calendar_type: "daily" } }
+    assert_redirected_to admin_semesters_path
+    assert_match "学期类型仅当前学期与下学期", flash[:alert]
+    assert_equal "weekend", beyond.reload.calendar_type
+
+    put admin_semester_path(beyond), params: { semester: { name: "改名未来学期" } }
+    assert_redirected_to admin_semesters_path
+    assert_match "学期已更新", flash[:notice]
+    assert_equal "改名未来学期", beyond.reload.name
+  end
+
+  test "index hides actions for historical semesters" do
+    get admin_semesters_path
+
+    assert_response :success
+    assert_select ".badge", text: "已归档 · 锁定"
+    assert_select "input[type=submit][value='设为当前']", count: 0
+    assert_select "label[for='drawer-semester-#{semesters(:semester_previous).id}']", count: 0
+    assert_select "a[href='#{admin_semester_calendar_path(semester_id: semesters(:semester_previous).id)}']", text: "校历"
   end
 
   test "destroying the current semester is rejected" do

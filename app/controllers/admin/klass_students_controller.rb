@@ -3,7 +3,7 @@ class Admin::KlassStudentsController < AdminController
 
   # 普通移出只做归档；硬删除仅超级管理员可用的数据修正入口
   def destroy
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     return if removal_blocked?
     @klass_student = @sk.klass_students.find(params[:id])
     @klass_student.archive!
@@ -12,7 +12,7 @@ class Admin::KlassStudentsController < AdminController
 
   # 考勤表勾选后批量移出，历史考勤保留
   def remove_batch
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     return if removal_blocked?
     klass_students = @sk.klass_students.where(id: params[:ids]).to_a
     if klass_students.empty?
@@ -27,7 +27,7 @@ class Admin::KlassStudentsController < AdminController
   # 硬删除：连同考勤彻底删除报名记录（含已移出 / 已转出），不可恢复。
   # 仅超级管理员可执行；管理员 / 经理与年级主任均无此权限
   def purge_batch
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     unless access.admin?
       redirect_to admin_semester_klass_path(@sk), alert: "只有超级管理员可以硬删除班级学员"
       return
@@ -46,7 +46,7 @@ class Admin::KlassStudentsController < AdminController
 
   # 考勤表勾选后批量退课：从所选课次起级联，报名转 out
   def quit_batch
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     klass_students = @sk.klass_students.where(id: params[:ids]).to_a
     if klass_students.empty?
       redirect_to admin_semester_klass_path(@sk), alert: "请选择要退课的学员"
@@ -76,7 +76,7 @@ class Admin::KlassStudentsController < AdminController
 
   # 考勤表勾选后批量转出：所选课次决定目标班入班课次，一并加入目标班
   def transfer_batch
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     course = @sk.courses.find_by(id: params[:course_id])
     unless course&.started?
       redirect_to admin_semester_klass_path(@sk), alert: "请选择已开课的课次"
@@ -131,7 +131,7 @@ class Admin::KlassStudentsController < AdminController
   end
 
   def restore
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     @klass_student = @sk.all_klass_students.find(params[:id])
     @klass_student.restore!
     redirect_to admin_semester_klass_path(@sk), notice: "已恢复到班级"
@@ -139,7 +139,7 @@ class Admin::KlassStudentsController < AdminController
 
   # 撤销退课，恢复为在班；转出不可撤销，需在转入的班级反向转出回来
   def reinstate
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_operational_klass!(params[:semester_klass_id])
     @klass_student = @sk.klass_students.find(params[:id])
     if @klass_student.transfer?
       redirect_to admin_semester_klass_path(@sk), alert: "已转出，请在转入的班级中再转出回本班"

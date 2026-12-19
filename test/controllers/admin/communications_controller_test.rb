@@ -558,6 +558,32 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @student, note.student
   end
 
+  test "update and destroy refuse notes from a historical semester" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: semesters(:semester_previous),
+      author: @admin, happened_at: 2.years.ago, channel: "phone",
+      student_issue: "历史回访", parent_feedback: "原反馈", school_plan: "原方案", score: 3
+    )
+
+    patch admin_communication_path(note), params: { communication_note: { student_issue: "改写历史" } }
+
+    assert_redirected_to admin_communication_timeline_path(@student)
+    assert_match "只能修改或删除当前学期的沟通记录", flash[:alert]
+    assert_match "已归档锁定", flash[:alert]
+    assert_equal "历史回访", note.reload.student_issue
+
+    assert_no_difference "CommunicationNote.count" do
+      delete admin_communication_path(note)
+    end
+    assert_redirected_to admin_communication_timeline_path(@student)
+    assert_match "只能修改或删除当前学期的沟通记录", flash[:alert]
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+    assert_select "a", text: "编辑", count: 0
+    assert_select "button", text: "删除", count: 0
+  end
+
   test "update rejects blank content and re-renders the edit form" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,

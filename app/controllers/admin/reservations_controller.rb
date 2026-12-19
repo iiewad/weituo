@@ -118,6 +118,10 @@ class Admin::ReservationsController < AdminController
       return
     end
 
+    unless ensure_preparable_reservations!(reservations, back: back)
+      return
+    end
+
     if params[:mode] == "join"
       batch_join_existing(reservations, back)
     else
@@ -181,6 +185,9 @@ class Admin::ReservationsController < AdminController
   # 修改预留目标（年级 / 班型 / 教师）；已进班的预留不可改
   def update
     reservation = visible_reservations.find(params[:id])
+    unless SemesterWritePolicy.preparable?(reservation.semester)
+      return respond_to_update(reservation, alert: SemesterWritePolicy.message_for(reservation.semester, requirement: :preparation))
+    end
     if reservation.generated?
       return respond_to_update(reservation, alert: "已进班的预留不能修改，请在对应班级中调整")
     end
@@ -218,6 +225,9 @@ class Admin::ReservationsController < AdminController
     return head :not_found unless access.admin?
 
     reservation = visible_reservations.find(params[:id])
+    unless SemesterWritePolicy.preparable?(reservation.semester)
+      return respond_to_update(reservation, alert: SemesterWritePolicy.message_for(reservation.semester, requirement: :preparation))
+    end
     new_paid = !reservation.paid?
     reservation.update!(paid: new_paid)
     state = new_paid ? "已缴费" : "未缴费"
@@ -227,6 +237,11 @@ class Admin::ReservationsController < AdminController
   # 取消预留；已进班的预留不可取消
   def destroy
     reservation = visible_reservations.find(params[:id])
+    unless SemesterWritePolicy.preparable?(reservation.semester)
+      redirect_back_or_to admin_reservations_path,
+        alert: SemesterWritePolicy.message_for(reservation.semester, requirement: :preparation)
+      return
+    end
     if reservation.generated?
       redirect_back_or_to admin_reservations_path, alert: "已进班的预留不能取消，请在对应班级中移出学员"
       return
@@ -248,6 +263,15 @@ class Admin::ReservationsController < AdminController
     # 授权范围由 AdminAccess 统一维护；年级主任只看来源班属于自己的预留
     def visible_reservations
       access.visible_reservations
+    end
+
+    # 预留管理只允许操作当前学期或下学期（准备期）的预留；历史 / 更晚未来学期统一拒绝
+    def ensure_preparable_reservations!(reservations, back:)
+      blocked = Array(reservations).find { |reservation| !SemesterWritePolicy.preparable?(reservation.semester) }
+      return true if blocked.nil?
+
+      redirect_to back, alert: SemesterWritePolicy.message_for(blocked.semester, requirement: :preparation)
+      false
     end
 
     def index_params
@@ -288,6 +312,8 @@ class Admin::ReservationsController < AdminController
 
     # 按分组批量生成下学期班级，仅加入选中的预留学员；每个分组的班级信息（年级 / 班型 / 阶段 / 教师 / 课次）可单独调整
     def batch_generate_klasses(reservations, back)
+      return unless ensure_preparable_reservations!(reservations, back: back)
+
       plans = reservations.group_by(&:group_key).map do |_key, group|
         sample = group.first
         [ sample, klass_settings_for(sample), group ]
@@ -361,9 +387,16 @@ class Admin::ReservationsController < AdminController
 
     # 把选中的预留学员加入一个已有班级（须同一目标学期、科目与年级）
     def batch_join_existing(reservations, back)
+      return unless ensure_preparable_reservations!(reservations, back: back)
+
       klass = visible_klasses(Current.campuse.semester_klasses)
         .includes(:semester, :subject)
         .find_by(id: params[:klass_id])
+
+      if klass && !SemesterWritePolicy.preparable?(klass.semester)
+        redirect_to back, alert: SemesterWritePolicy.message_for(klass.semester, requirement: :preparation)
+        return
+      end
 
       unless klass && reservations.all? { |reservation| same_target?(reservation, klass) }
         redirect_to back, alert: "所选学员须属于同一目标学期、科目与年级，且与所选班级一致"

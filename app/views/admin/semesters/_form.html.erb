@@ -15,7 +15,12 @@
       </div>
       <div>
         <%= form.label :seq, "序号", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-        <%= form.number_field :seq, class: "input input-sm w-full", required: true, min: 1 %>
+        <% if item.persisted? %>
+          <input type="text" class="input input-sm w-full" value="<%= item.seq %>" disabled>
+          <p class="mt-1 text-[11px] leading-tight text-base-content/40">序号创建后不可修改，序号小于当前学期的学期会自动归档锁定。</p>
+        <% else %>
+          <%= form.number_field :seq, class: "input input-sm w-full", required: true, min: 1 %>
+        <% end %>
       </div>
       <div>
         <%= form.label :calendar_type, "学期类型", class: "mb-1 block text-xs font-medium text-base-content/60" %>
@@ -27,7 +32,7 @@
       <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content/70">
         <%= form.check_box :current, class: "checkbox checkbox-sm checkbox-primary" %>
         设为当前学期
-        <span class="text-base-content/40">（每个校区只有一个当前学期；取消勾选保存后会自动把序号最小的学期设为当前）</span>
+        <span class="text-base-content/40">（每个校区只有一个当前学期；只能向后切换，当前学期不能通过取消勾选回退）</span>
       </label>
     </div>
   </div>

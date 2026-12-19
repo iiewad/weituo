@@ -88,10 +88,34 @@ class SemesterTest < ActiveSupport::TestCase
     assert_equal semester, Semester.current(other_campuse.id)
   end
 
-  test "destroying the current semester falls back to the smallest seq" do
-    semesters(:semester_current).destroy!
+  test "destroying the current semester is rejected" do
+    semester = semesters(:semester_current)
 
-    assert_equal semesters(:semester_previous), Semester.current(campuses(:campuse_1).id)
+    assert_not semester.destroy
+    assert_includes semester.errors.full_messages.join, "当前学期不能删除"
+    assert_equal semester, Semester.current(campuses(:campuse_1).id)
+  end
+
+  test "destroying a historical semester is rejected" do
+    semester = semesters(:semester_previous)
+
+    assert_not semester.destroy
+    assert_includes semester.errors.full_messages.join, "历史学期已归档锁定"
+  end
+
+  test "destroying a semester with business data is rejected and an empty future semester can go" do
+    campuse = Campuse.create!(name: "数据校区", school: schools(:school_1))
+    campuse.semesters.create!(name: "首个学期", seq: 1)
+    future = campuse.semesters.create!(name: "下学期", seq: 2)
+    empty_next = campuse.semesters.create!(name: "更晚空学期", seq: 3)
+    future.semester_calendar_entries.create!(seq: 1, day_type: "saturday", date: Date.new(2027, 9, 4))
+
+    assert_not future.destroy
+    assert_includes future.errors.full_messages.join, "不能删除"
+    assert_equal 2, Semester.where(campuse_id: campuse.id, seq: [ 2, 3 ]).count
+
+    empty_next.destroy!
+    assert_nil Semester.find_by(id: empty_next.id)
   end
 
   test "weekend calendar resolves saturday and sunday with default next day and exceptions" do

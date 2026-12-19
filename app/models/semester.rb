@@ -31,6 +31,8 @@ class Semester < ApplicationRecord
     where(campuse_id: campuse_id).where(seq: ...current_semester.seq).order(seq: :desc)
   end
 
+  # 删除守卫声明在所有 dependent: :destroy 关联之前，先拦截再谈级联（回调按声明顺序执行）
+  before_destroy :ensure_destroyable
   has_many :semester_klasses, dependent: :destroy
   # 学期删除时其校历条目一并删除，否则外键会拦住学期管理页的学期删除
   has_many :semester_calendar_entries, dependent: :destroy
@@ -50,6 +52,37 @@ class Semester < ApplicationRecord
   before_save :clear_other_current_semesters, if: :marking_current?
   after_save :ensure_current_semester, unless: :current?
   after_destroy :ensure_current_semester
+
+  def semester_status
+    SemesterWritePolicy.status_for(self)
+  end
+
+  def historical?
+    semester_status == :historical
+  end
+  alias locked? historical?
+
+  def preparing?
+    semester_status == :preparing
+  end
+
+  def future?
+    semester_status == :future
+  end
+
+  def operational?
+    semester_status == :current
+  end
+
+  def preparable?
+    operational? || preparing?
+  end
+
+  def business_data?
+    semester_klasses.exists? || semester_calendar_entries.exists? || grade_subjects.exists? ||
+      exams.exists? || reservations.exists? || student_exclusions.exists? ||
+      communication_notes.exists? || students.exists?
+  end
 
   def self.ransackable_attributes(auth_object = nil)
     [ "id", "name", "seq" ]
@@ -104,6 +137,21 @@ class Semester < ApplicationRecord
   end
 
   private
+    def ensure_destroyable
+      if current? || operational?
+        errors.add(:base, "当前学期不能删除")
+        throw :abort
+      end
+      if historical?
+        errors.add(:base, "历史学期已归档锁定，不能删除")
+        throw :abort
+      end
+      if business_data?
+        errors.add(:base, "该学期下仍有班级、考试、预留等业务数据，不能删除")
+        throw :abort
+      end
+    end
+
     # 校历按学期类型存不同 day_type，切换类型前要求先清空，避免残留不可见条目
     def calendar_type_change_without_entries
       return unless persisted? && semester_calendar_entries.exists?

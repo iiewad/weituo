@@ -102,10 +102,10 @@ class ClassLifecycleTest < ActionDispatch::IntegrationTest
     assert_includes sk.klass_students.reload, ks
   end
 
-  test "复制班级到当前学期并重建课程与学员" do
-    source = semester_klasses(:sk_math_1)
+  test "复制班级到下学期并重建课程与学员" do
+    source = semester_klasses(:sk_math_2)
     Reservation.create!(
-      student: students(:student_7_4), semester: semesters(:semester_current), subject: source.subject,
+      student: students(:student_7_4), semester: semesters(:semester_next), subject: source.subject,
       grade: source.grade, genre: source.genre, source_semester: source.semester, source_semester_klass: source
     )
 
@@ -124,7 +124,7 @@ class ClassLifecycleTest < ActionDispatch::IntegrationTest
 
     copy = SemesterKlass.order(:id).last
     assert_response :redirect
-    assert_equal semesters(:semester_current).id, copy.semester_id
+    assert_equal semesters(:semester_next).id, copy.semester_id
     assert_equal campuses(:campuse_1).id, copy.campuse_id
     assert_equal 4, copy.courses.count
     assert_equal [ 1, 2, 3, 4 ], copy.courses.order(:seq).pluck(:seq)
