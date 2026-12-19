@@ -63,28 +63,36 @@ class Admin::SchoolsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "改名校区", campuse.reload.name
   end
 
-  test "update destroys a nested campus together with all its resources" do
+  test "update refuses to destroy a nested campus that still has data" do
     campuse = campuses(:campuse_1)
-    student_ids = campuse.students.ids
-    klass_ids = campuse.semester_klasses.ids
-    assert klass_ids.any? && student_ids.any?
 
-    assert_difference -> { Campuse.count } => -1,
-      -> { Student.count } => -student_ids.size,
-      -> { SemesterKlass.count } => -klass_ids.size,
-      -> { KlassStudent.count } => -KlassStudent.count,
-      -> { Course.count } => -Course.count,
-      -> { Attendance.count } => -Attendance.count,
-      -> { Teacher.count } => -campuse.teachers.count,
-      -> { DaySchool.count } => -campuse.day_schools.count,
-      -> { UserCampuse.count } => -campuse.user_campuses.count do
+    assert_no_difference -> { Campuse.count } do
       put admin_school_path(schools(:school_1)), params: {
         school: { campuses_attributes: { "0" => { id: campuse.id, _destroy: "true" } } }
       }
     end
 
     assert_redirected_to admin_schools_path
-    assert_nil Campuse.find_by(id: campuse.id)
+    assert_match "不能删除", flash[:alert]
+    assert Campuse.exists?(campuse.id)
+  end
+
+  test "update destroys an empty nested campus with its access records" do
+    campuse = Campuse.create!(name: "空白校区", school: schools(:school_1))
+    user_campuse = campuse.user_campuses.create!(
+      user: users(:one), school: schools(:school_1), role: "admin", grade_ids: []
+    )
+
+    assert_difference -> { Campuse.count } => -1,
+      -> { UserCampuse.count } => -1 do
+      put admin_school_path(schools(:school_1)), params: {
+        school: { name: schools(:school_1).name,
+                  campuses_attributes: { "0" => { id: campuse.id, _destroy: "true" } } }
+      }
+    end
+
+    assert_redirected_to admin_schools_path
+    assert_nil UserCampuse.find_by(id: user_campuse.id)
   end
 
   test "update ignores nested semester attributes" do

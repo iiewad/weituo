@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_200000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -286,6 +286,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.index ["user_id"], name: "index_grade_director_sync_runs_on_user_id"
   end
 
+  create_table "grade_promotions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.date "academic_year", null: false
+    t.bigint "actor_id"
+    t.bigint "target_semester_id"
+    t.datetime "executed_at"
+    t.integer "promoted_count", default: 0, null: false
+    t.integer "held_count", default: 0, null: false
+    t.integer "unchanged_count", default: 0, null: false
+    t.integer "affected_reservations", default: 0, null: false
+    t.json "details"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_id"], name: "index_grade_promotions_on_actor_id"
+    t.index ["campuse_id", "academic_year"], name: "index_grade_promotions_on_campuse_id_and_academic_year", unique: true
+    t.index ["campuse_id"], name: "index_grade_promotions_on_campuse_id"
+    t.index ["target_semester_id"], name: "index_grade_promotions_on_target_semester_id"
+  end
+
   create_table "grade_subjects", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "grade_id", null: false
     t.bigint "subject_id", null: false
@@ -405,6 +424,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.string "name", null: false
   end
 
+  create_table "semester_audit_logs", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.bigint "actor_id", null: false
+    t.string "event", null: false
+    t.bigint "from_semester_id"
+    t.bigint "to_semester_id"
+    t.text "reason"
+    t.json "details"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_id"], name: "index_semester_audit_logs_on_actor_id"
+    t.index ["campuse_id", "created_at"], name: "index_semester_audit_logs_on_campuse_id_and_created_at"
+    t.index ["campuse_id"], name: "index_semester_audit_logs_on_campuse_id"
+    t.index ["from_semester_id"], name: "index_semester_audit_logs_on_from_semester_id"
+    t.index ["to_semester_id"], name: "index_semester_audit_logs_on_to_semester_id"
+  end
+
   create_table "semester_calendar_entries", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "semester_id", null: false
     t.integer "seq", null: false
@@ -453,7 +489,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.boolean "current", default: false, null: false
     t.bigint "campuse_id", null: false
     t.string "calendar_type", default: "weekend", null: false
+    t.virtual "current_campuse_id", type: :bigint, as: "if((`current` = 1),`campuse_id`,NULL)", stored: true
+    t.datetime "unlocked_at"
+    t.string "unlock_reason"
+    t.bigint "unlock_actor_id"
     t.index ["campuse_id", "seq"], name: "index_semesters_on_campuse_id_and_seq", unique: true
+    t.index ["current_campuse_id"], name: "index_semesters_one_current_per_campuse", unique: true
+    t.index ["unlock_actor_id"], name: "index_semesters_on_unlock_actor_id"
   end
 
   create_table "sessions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -490,6 +532,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.index ["semester_id", "status", "created_at"], name: "idx_on_semester_id_status_created_at_45a72bcc6b"
     t.index ["semester_id"], name: "index_student_exclusions_on_semester_id"
     t.index ["student_id"], name: "index_student_exclusions_on_student_id"
+  end
+
+  create_table "student_intentions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "student_id", null: false
+    t.bigint "campuse_id", null: false
+    t.bigint "source_semester_id", null: false
+    t.bigint "target_semester_id", null: false
+    t.bigint "subject_id", null: false
+    t.string "intention", default: "pending", null: false
+    t.string "note"
+    t.bigint "updated_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["campuse_id"], name: "index_student_intentions_on_campuse_id"
+    t.index ["source_semester_id"], name: "index_student_intentions_on_source_semester_id"
+    t.index ["student_id", "target_semester_id", "subject_id"], name: "index_student_intentions_on_student_target_subject", unique: true
+    t.index ["student_id"], name: "index_student_intentions_on_student_id"
+    t.index ["subject_id"], name: "index_student_intentions_on_subject_id"
+    t.index ["target_semester_id"], name: "index_student_intentions_on_target_semester_id"
+    t.index ["updated_by_id"], name: "index_student_intentions_on_updated_by_id"
   end
 
   create_table "student_referrals", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -623,6 +685,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   add_foreign_key "grade_director_scopes", "user_campuses", on_delete: :cascade
   add_foreign_key "grade_director_sync_runs", "users"
   add_foreign_key "grade_director_sync_runs", "users", column: "actor_id", on_delete: :nullify
+  add_foreign_key "grade_promotions", "campuses"
+  add_foreign_key "grade_promotions", "semesters", column: "target_semester_id"
+  add_foreign_key "grade_promotions", "users", column: "actor_id"
   add_foreign_key "grade_subjects", "campuses"
   add_foreign_key "grade_subjects", "grades"
   add_foreign_key "grade_subjects", "semesters"
@@ -649,6 +714,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   add_foreign_key "reservations", "students"
   add_foreign_key "reservations", "subjects"
   add_foreign_key "reservations", "teachers"
+  add_foreign_key "semester_audit_logs", "campuses"
+  add_foreign_key "semester_audit_logs", "semesters", column: "from_semester_id"
+  add_foreign_key "semester_audit_logs", "semesters", column: "to_semester_id"
+  add_foreign_key "semester_audit_logs", "users", column: "actor_id"
   add_foreign_key "semester_calendar_entries", "semesters"
   add_foreign_key "semester_klasses", "campuses"
   add_foreign_key "semester_klasses", "classrooms"
@@ -661,6 +730,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   add_foreign_key "semester_klasses", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "semester_klasses", "users", column: "grade_director_id", on_delete: :nullify
   add_foreign_key "semesters", "campuses"
+  add_foreign_key "semesters", "users", column: "unlock_actor_id"
   add_foreign_key "sessions", "users"
   add_foreign_key "student_exclusions", "campuses"
   add_foreign_key "student_exclusions", "semesters"
@@ -668,6 +738,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   add_foreign_key "student_exclusions", "users", column: "requested_by_id"
   add_foreign_key "student_exclusions", "users", column: "reviewed_by_id", on_delete: :nullify
   add_foreign_key "student_exclusions", "users", column: "revoked_by_id", on_delete: :nullify
+  add_foreign_key "student_intentions", "campuses"
+  add_foreign_key "student_intentions", "semesters", column: "source_semester_id"
+  add_foreign_key "student_intentions", "semesters", column: "target_semester_id"
+  add_foreign_key "student_intentions", "students"
+  add_foreign_key "student_intentions", "subjects"
+  add_foreign_key "student_intentions", "users", column: "updated_by_id"
   add_foreign_key "student_referrals", "students", column: "referred_id"
   add_foreign_key "student_referrals", "students", column: "referrer_id"
   add_foreign_key "students", "campuses"

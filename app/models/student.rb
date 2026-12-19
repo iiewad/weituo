@@ -342,7 +342,7 @@ class Student < ApplicationRecord
   # 保留该学期退课前的管理人，当前学期没有报名时回退到最近一个有报名记录的学期；
   # 从未入班的新录入学员归到录入人（须仍持有该年级管理人授权）。
   def grade_director(semester: nil)
-    semester ||= Semester.current(campuse_id)
+    semester ||= Semester.effective_current(campuse_id)
     GradeDirectorAssignment.for_students([ id ], campuse: campuse, semester: semester)[id]
   end
 

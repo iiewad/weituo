@@ -11,8 +11,23 @@
 
 ### Semester
 
-- `current` 是 `semesters.current` 上的**校区级标记**，由 `Semester` 的 `after_save` / `after_destroy`
-  回调保证每校区恰好一个：设为当前会清掉同校区其余学期；没有任何 current 时由最小 `seq` 的学期接替。
+- `current` 是 `semesters.current` 上的**校区级标记**：数据库用 STORED 生成列 `current_campuse_id`
+  （仅 current 行非 NULL）上的唯一索引保证每校区至多一个 current；切换 / 回退当前学期在 `before_save` 里锁校区行
+  先清其余再写自身，`after_save` / `after_destroy` 兜底保证有学期时有 current（最小 `seq` 接替）。
+  当前标记只能经 `SemesterSwitchService.switch!`（紧邻下学期 + 结学期检查）或
+  `rollback!`（仅超级管理员，退一步）改动，学期管理表单不再直接提交 `current`；操作写 `SemesterAuditLog`。
+- 阶段 4 临时解锁更正：`unlocked_at` / `unlock_reason` / `unlock_actor_id` 记录历史学期的有效解锁
+  （`Semester#correction_unlocked?` 按 `UNLOCK_TTL`（2 小时）实时判定，无队列后端，到期在首次
+  读取时 `settle_expired_unlock!` 惰性落定并写自动 relock 审计；relock 审计 details 记 `expires_at`（到期时间）
+  与 `settled_at`（落定时间，手动重锁同样记录））；解锁 / 重锁 / 解锁期更正写
+  均以 `unlock` / `relock` / `corrected_write` 事件写 `SemesterAuditLog`。
+- 读取场景（请求上下文、MCP、校历、管理人默认学期等）统一走 `Semester.effective_current(campuse_id)`：
+  优先 current 标记，脏数据无标记时回落到最小 `seq` 学期（`Semester.current` 仍只查标记）。
+- 学期管理页禁止删除当前学期（需先切换到下学期）与历史学期（`Semester#ensure_destroyable`，
+  「历史学期已锁定，不能删除。」，如需更正走超级管理员）；准备中 / 未来学期删除会级联删除其班级/课次/考勤、
+  校历、年级科目、考试与成绩、预留、特殊学员排除、沟通记录，并把 `students.in_semester_id` 置空。
+- 学员 `in_semester`（入学学期）新值只能指向当前学期或紧邻下学期（准备类口径，`student_scope_valid?`）；
+  保持原值不变始终可保存，历史学员不会被锁死；表单选项同样过滤。
 - `history` 与 `related_next_semester` / `related_previous_semester` / `related_history_semesters` 都按 `seq` 排序。
 
 ### SemesterKlass（班级）
@@ -77,15 +92,17 @@
 
 ## 学期管理与年级科目矩阵
 
-- 学期管理是独立页面，走顶层 `/admin/semesters`（index/create/update/destroy + member
-  `switch_thread_semester`；`Admin::SemestersController`，`require_admin` 仅校区管理员，仿日校管理）；
-  school 嵌套的 semesters 路由已删除，school 嵌套只剩 `campuses`。
-- 删除学期级联删除其班级/课次/考勤、`GradeSubject` 配置与 reservations（`dependent: :destroy`），
-  并把 `students.in_semester_id` 置空；页面有不可恢复删除确认。
+- 学期管理是独立页面，走顶层 `/admin/semesters`（index/create/update/destroy；`Admin::SemestersController`，
+  `manage_semesters` 权限，admin 与 manager 均可管理）；school 嵌套的 semesters 路由已删除，
+  school 嵌套只剩 `campuses`。当前学期不能直接删除，需先通过「切换到下学期」推进；
+  切换与回退走 `/admin/semester_switch`（`Admin::SemesterSwitchesController`）。
+- 删除非当前学期会级联删除其班级/课次/考勤、校历、`GradeSubject`、考试与成绩、reservations、特殊学员排除与
+  沟通记录（`dependent: :destroy`），并把 `students.in_semester_id` 置空；页面有不可恢复删除确认。
 - `Admin::SchoolsController`（学校管理）只维护学校名与校区——表单已无学期块（`semesters` stimulus 控制器已删）。
 - Bootstrap 模式（系统内还没有任何校区）：任何登录用户都被导向学校管理创建第一个校区（自动授 `admin`），
   之后去学期管理建学期。
-- `Admin::GradeSubjectsController#index` 渲染 `Current.campuse` + `Current.semester` 的年级×科目矩阵；
+- `Admin::GradeSubjectsController#index` 渲染 `Current.campuse` + 所选学期（`params[:semester_id]`，
+  缺省 `Current.semester`）的年级×科目矩阵；
   `GradeSubject` 带 `campuse_id`、`semester_id`、`times`，校验 grade/subject/semester 同属一个校区。
   `sync` 对当前校区+学期增量建/删组合并更新 `times`（默认班级课次数），已有班级的组合不允许停用。
   班级表单经 `klass_times_controller.js` 用该设置自动填课次。
@@ -94,7 +111,7 @@
   `Subject.ordered` = `ORDER BY position, code, name`，驱动平板录入页 / 修正表单 / 成绩列表与导入模板科目列 /
   成绩历史（`StudentExamHistory`）/ Excel 导出。
 - 其他按校区校验：学员导入按**当前校区**字典匹配入学学期与年级 `level`（`Student#update_grade` 与
-  `StudentGradePromotionJob` 同理）、教师科目须在该校区开设、班级学期必须属于同一校区。
+  `GradePromotion` 年度批次同理）、教师科目须在该校区开设、班级学期必须属于同一校区。
 
 ## 日校
 

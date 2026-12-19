@@ -10,7 +10,7 @@ class Admin::AttendancesController < AdminController
   STATUS_LABELS = Attendance::STATUS_META.transform_values { |meta| meta[:name] }.freeze
 
   def mark
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_correction_klass!(params[:semester_klass_id])
     @course = @sk.courses.find(params[:course_id])
     @attendance = @course.attendances
       .includes(:course, :marked_by, klass_student: [ :student, :transfer_source_klass ])
@@ -49,6 +49,7 @@ class Admin::AttendancesController < AdminController
         alert: "学员报名记录已变更，请刷新后重试"
       return
     end
+    log_corrected_write(@sk.semester, "考勤状态修改", @attendance, course_id: @course.id)
 
     ahoy.track "点名考勤", klass_id: @sk.id, course_id: @course.id, status: status, channel: analytics_channel
 
@@ -111,7 +112,7 @@ class Admin::AttendancesController < AdminController
 
   # 转出引导：把学员转出当前班的同时加入目标班，保留原班考勤历史。
   def transfer
-    @sk = campuse_writable_klasses.find(params[:semester_klass_id])
+    @sk = find_correction_klass!(params[:semester_klass_id])
     @course = @sk.courses.find(params[:course_id])
     @attendance = @course.attendances.find(params[:id])
     @student = @attendance.klass_student.student
@@ -160,6 +161,7 @@ class Admin::AttendancesController < AdminController
         source_sk: @sk, attendance: @attendance, target: target, actor: Current.user
       ).call
     end
+    log_corrected_write(@sk.semester, "考勤转出", @attendance, target_klass_id: target.id)
 
     redirect_to attendance_page_path,
       notice: "已将 #{@student.identity_label} 转出到 #{target.name}"

@@ -335,6 +335,59 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_not target.klass_students.exists?(student_id: ks.student_id)
   end
 
+  # 阶段3：下学期（准备中）班级的名单增删仅限未开课的班；历史学期拒绝
+  test "preparing unstarted class allows roster removal and restore" do
+    sk = semester_klasses(:sk_math_n2)
+    ks = sk.klass_students.create!(student: students(:student_7_1), status: "in")
+
+    delete admin_semester_klass_klass_student_path(sk, ks)
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已移出班级", flash[:notice]
+    assert ks.reload.archived_at.present?
+
+    put restore_admin_semester_klass_klass_student_path(sk, ks)
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已恢复到班级", flash[:notice]
+    assert_nil ks.reload.archived_at
+  end
+
+  test "preparing unstarted class allows batch roster removal" do
+    sk = semester_klasses(:sk_math_n2)
+    ks1 = sk.klass_students.create!(student: students(:student_7_1), status: "in")
+    ks2 = sk.klass_students.create!(student: students(:student_7_2), status: "in")
+
+    delete remove_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks1.id, ks2.id ] }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已移出 2 名学员", flash[:notice]
+    assert ks1.reload.archived_at.present?
+    assert ks2.reload.archived_at.present?
+  end
+
+  test "preparing class with started courses refuses roster changes" do
+    sk = semester_klasses(:sk_math_n2)
+    ks = sk.klass_students.create!(student: students(:student_7_1), status: "in")
+    sk.courses.create!(seq: 1, start_date: Date.current)
+
+    delete admin_semester_klass_klass_student_path(sk, ks)
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期准备班的名单调整仅限未开课的班", flash[:alert]
+    assert_nil ks.reload.archived_at
+  end
+
+  test "historical semester class refuses roster changes" do
+    sk = semester_klasses(:sk_math_1)
+    ks = klass_students(:ks_1)
+    assert_equal sk.id, ks.semester_klass_id
+
+    delete admin_semester_klass_klass_student_path(sk, ks)
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已锁定只读", flash[:alert]
+    assert_nil ks.reload.archived_at
+  end
+
   private
     def create_grade7_manager
       user = User.create!(name: "硬删除经理#{User.count}", password: "password")

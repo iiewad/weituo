@@ -59,10 +59,13 @@
 
       <div>
         <%= f.label :in_semester_id, "入学学期", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+        <% in_semester_select_options = Current.campuse.semesters.order(seq: :desc)
+              .select { |semester| SemesterWritePolicy.preparable?(semester) || semester.id == item.in_semester_id } %>
         <%= f.select :in_semester_id,
-              (@semesters || Current.campuse.semesters.order(seq: :desc)).map { |semester| [ semester.name, semester.id ] },
+              in_semester_select_options.map { |semester| [ semester.name, semester.id ] },
               { prompt: "请选择学期", selected: item.new_record? ? (item.in_semester_id || Current.semester&.id) : item.in_semester_id },
               class: "select select-sm w-full" %>
+        <p class="mt-1 text-[11px] leading-tight text-base-content/40">可选入学学期仅当前学期与下学期；历史学期已锁定。</p>
       </div>
 
       <div>

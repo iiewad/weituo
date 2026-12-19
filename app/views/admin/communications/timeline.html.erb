@@ -1,7 +1,7 @@
 <% embedded = @embedded %>
 <% sales = @note_type == "sales" %>
 <% content_for :page_title, "#{sales ? "销售沟通登记" : "沟通登记"} · #{@student.identity_label}" %>
-<% content_for :page_subtitle, "#{@student.grade&.name} · 管理人 #{@managers[@student.id]&.name || "—"}" %>
+<% content_for :page_subtitle, "当前年级 · #{@student.grade&.name} · 管理人 #{@managers[@student.id]&.name || "—"}" %>
 
 <% content_for :page_actions do %>
   <%= link_to "返回台账", admin_communications_path, class: "btn btn-xs btn-ghost" %>
@@ -21,7 +21,7 @@
         <span class="badge badge-outline badge-sm mt-1">销售沟通</span>
       <% end %>
       <p class="mt-0.5 text-xs text-base-content/60">
-        <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact_blank.join(" · ") %>
+        <%= [ ("当前年级 · #{@student.grade.name}" if @student.grade), @student.day_school&.name, @student.day_school_class_name ].compact_blank.join(" · ") %>
         <span class="mx-1 text-base-content/30">·</span>
         管理人 <%= @managers[@student.id]&.name || "—" %>
       </p>
@@ -44,7 +44,7 @@
                 <p class="truncate text-lg font-semibold <%= "text-base-content/50" if @student.deleted? %>">
                   <%= @student.name %>
                 </p>
-                <span class="badge badge-outline badge-primary badge-sm"><%= @student.grade&.name || "未设置年级" %></span>
+                <span class="badge badge-outline badge-primary badge-sm" title="学员当前年级；历史学期年级以各学期班级为准">当前年级 · <%= @student.grade&.name || "未设置年级" %></span>
                 <% if gender.present? %><span class="badge badge-ghost badge-sm"><%= gender %></span><% end %>
                 <% if @student.layer.present? %><span class="badge badge-ghost badge-sm"><%= @student.layer %></span><% end %>
                 <% if @student.name_seq.to_i > 1 %>

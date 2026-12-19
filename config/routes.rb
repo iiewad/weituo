@@ -133,6 +133,13 @@ Rails.application.routes.draw do
       end
     end
     resources :student_follow_ups, only: [ :index ]
+    resources :student_intentions, only: [] do
+      collection do
+        post :upsert
+        post :pre_register
+      end
+      member { post :convert }
+    end
     resources :referrals, only: [ :index ] do
       collection { get :export }
     end
@@ -173,10 +180,24 @@ Rails.application.routes.draw do
     resources :analytics, only: [ :index ]
     resource :account, only: [ :edit, :update ], controller: "accounts"
     resources :mcp_tokens, only: [ :create, :destroy ]
-    resources :semesters, only: [ :index, :create, :update, :destroy ]
+    resources :semesters, only: [ :index, :create, :update, :destroy ] do
+      # 阶段4：超管临时解锁更正（create 解锁 / destroy 重新锁定），仅超级管理员可调用
+      member do
+        post :unlock, to: "semester_unlocks#create"
+        delete :relock, to: "semester_unlocks#destroy"
+      end
+    end
+    # 当前学期切换：结学期检查确认页 + 切换；回退仅超级管理员
+    get "semester_switch", to: "semester_switches#new", as: :semester_switch
+    post "semester_switch", to: "semester_switches#create", as: :semester_switch_commit
+    get "semester_switch/rollback", to: "semester_switches#rollback_new", as: :semester_switch_rollback
+    post "semester_switch/rollback", to: "semester_switches#rollback", as: :semester_switch_rollback_commit
     # 校历：每个学期一张上课日期表，?semester_id= 切换；可提前维护未来学期
     resource :semester_calendar, only: [ :show, :update ]
     get "semester_setup", to: "semester_setup#show", as: :semester_setup
+    resource :grade_promotion, only: [ :show ] do
+      post :execute
+    end
     post "semester_setup/create_semester", to: "semester_setup#create_semester", as: :semester_setup_create_semester
     put "semester_setup/sync", to: "semester_setup#sync", as: :semester_setup_sync
     resources :schools, only: [ :index, :update ] do

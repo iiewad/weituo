@@ -25,7 +25,7 @@ class GradeDirectorClassOwnership
       grants = UserCampuse.student_managers.where(user_id: user.id)
       grants = grants.where(school_id: school.id) if school
       grants.sum do |grant|
-        semester = Semester.current(grant.campuse_id)
+        semester = Semester.effective_current(grant.campuse_id)
         grade_ids = Array(grant.grade_ids).map(&:to_i)
         genre_ids = Array(grant.genre_ids).map(&:to_s)
         next 0 if semester.nil? || grade_ids.empty? || genre_ids.empty?
@@ -57,6 +57,7 @@ class GradeDirectorClassOwnership
         next 0 if covered.include?([ campuse_id, grade_id, genre ])
 
         scope = SemesterKlass.where(campuse_id:, grade_id:, genre:, grade_director_id: user.id)
+        scope = scope.where.not(semester_id: historical_semester_ids(campuse_id))
         cleared_ids = scope.pluck(:id)
         count = scope.update_all(grade_director_id: nil, updated_at: Time.current)
         if cleared_ids.any?
@@ -73,6 +74,8 @@ class GradeDirectorClassOwnership
       count = 0
       assigned = Hash.new { |hash, owner| hash[owner] = [] }
       SemesterKlass.where(grade_director_id: nil).where.not(created_by_id: nil).find_each do |klass|
+        next if SemesterWritePolicy.historical?(klass.semester)
+
         owner = owner_for(klass.campuse_id, klass.grade_id, klass.genre)
         next unless owner && owner.id == klass.created_by_id
 
@@ -87,5 +90,13 @@ class GradeDirectorClassOwnership
       end
       count
     end
+
+    private
+      def historical_semester_ids(campuse_id)
+        current = Semester.effective_current(campuse_id)
+        return [] if current.nil?
+
+        Semester.where(campuse_id: campuse_id).where(seq: ...current.seq).select(:id)
+      end
   end
 end

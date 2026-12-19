@@ -1,6 +1,6 @@
 <% if params[:done].present? %>
   <div class="alert alert-success alert-soft mb-4 rounded-box">
-    <span>「<%= @semester.name %>」的准备已完成。接下来可到班级管理开班，或在学期管理把它设为当前学期。</span>
+    <span>「<%= @semester.name %>」的准备已完成。接下来可到班级管理开班，或在学期管理通过「切换到下学期」启用它。</span>
     <div class="flex flex-wrap gap-2">
       <%= link_to "去班级管理", admin_semester_klasses_path, class: "btn btn-sm btn-outline" %>
       <%= link_to "去学期管理", admin_semesters_path, class: "btn btn-sm btn-outline" %>

@@ -47,6 +47,7 @@ class Admin::ExamScoresController < AdminController
   # 批量导入成绩：只改表格里填了分数的科目，未填的科目与总分/排名保持原值
   def import
     load_exam
+    return unless ensure_operational_exam_for_write!
 
     unless params[:scores_file].present?
       redirect_to admin_exam_scores_path(@exam), alert: "请选择要导入的 Excel 文件"
@@ -65,6 +66,10 @@ class Admin::ExamScoresController < AdminController
       return
     end
 
+    if result[:created].positive? || result[:updated].positive?
+      log_corrected_write(@exam.semester, "成绩批量导入", nil,
+        created: result[:created], updated: result[:updated])
+    end
     message = "导入完成：新增 #{result[:created]} 名、更新 #{result[:updated]} 名学员成绩"
     message += "，#{result[:skipped]} 行未导入" if result[:skipped].positive?
     ahoy.track "导入成绩", exam_id: @exam.id, created_count: result[:created],
@@ -80,12 +85,16 @@ class Admin::ExamScoresController < AdminController
 
   def edit
     load_exam
+    return unless ensure_operational_exam_for_write!
+
     load_score_form
   end
 
   # 列表行「修正」抽屉按需加载：只在打开时查该学员的成绩，避免列表逐行预渲染表单
   def drawer
     load_exam
+    return unless ensure_operational_exam_for_write!
+
     load_score_form
     @drawer_frame_id = helpers.exam_score_drawer_frame_id(@student)
     render layout: false
@@ -93,6 +102,8 @@ class Admin::ExamScoresController < AdminController
 
   def update
     load_exam
+    return unless ensure_operational_exam_for_write!
+
     @student = cohort.includes(:grade, :day_school).find(params[:id])
     submission = ExamScoreSubmission.new(
       exam: @exam, student: @student,       rows: params[:scores],
@@ -101,6 +112,7 @@ class Admin::ExamScoresController < AdminController
     )
 
     if submission.save
+      log_corrected_write(@exam.semester, "成绩后台修正", submission.record, student_id: @student.id)
       if turbo_frame_request?
         # 抽屉里保存：只替换该学员所在行并提示，抽屉随整行替换一起关闭，不整页跳转
         @record = ExamRecord.includes(:exam_scores).find(submission.record.id)
@@ -147,6 +159,16 @@ class Admin::ExamScoresController < AdminController
       if grade_director? && (@exam.covered_grade_ids & allowed_grade_ids).empty?
         raise ActiveRecord::RecordNotFound
       end
+    end
+
+    # 当前学期照常；阶段4：历史学期处于有效临时解锁时可后台修正 / 导入成绩
+    # （平板录入不在此列，仍仅当前学期）
+    def ensure_operational_exam_for_write!
+      return true if SemesterWritePolicy.correctable?(@exam.semester)
+
+      redirect_to admin_exam_scores_path(@exam),
+        alert: "只能修改当前学期考试的成绩，#{SemesterWritePolicy.message_for(@exam.semester, requirement: :operational)}"
+      false
     end
 
     # 年级主任的导入模板只列自己分管的学员（管理人按考试所属学期计算）

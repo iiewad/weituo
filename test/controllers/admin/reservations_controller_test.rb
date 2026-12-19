@@ -16,6 +16,26 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
+  test "index surfaces and lists current-semester pending reservations after a switch" do
+    Reservation.create!(student: @student, semester: semesters(:semester_current),
+      subject: subjects(:math), grade: grades(:grade_7), genre: "TG")
+    reserve(@other, genre: "TG") # 下学期预留仍在主视图
+
+    get admin_reservations_path
+
+    assert_response :success
+    assert_select "*", text: /还有 1 条待分班预留/
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "td", text: /#{@other.identity_label}/
+
+    get admin_reservations_path(view: "carryover", status: "pending")
+
+    assert_response :success
+    assert_select "*", text: /当前学期待处理/
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "td", text: /#{@student.identity_label}/
+  end
+
   test "index lists reservations targeting the selected semester" do
     reserve(@student, genre: "JY")
     reserve(@other, genre: "TG", source: semester_klasses(:sk_math_1))
@@ -147,6 +167,31 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "tbody tr[data-reservation-row]", count: 1
     assert_select "td", text: /#{@student.identity_label}/
+  end
+
+  test "management actions refuse reservations outside the current and next semester" do
+    beyond = Semester.create!(campuse: campuses(:campuse_1), name: "远期学期", seq: 9, calendar_type: "weekend")
+    far = reserve(@student, genre: "JY", semester: beyond)
+    historical = reserve(@other, genre: "JY", semester: semesters(:semester_previous))
+
+    patch admin_reservation_path(far), params: {
+      grade_id: grades(:grade_7).id, genre: "TG", teacher_id: ""
+    }
+    assert_redirected_to admin_reservations_path
+    assert_match "该学期为更晚的未来学期", flash[:alert]
+    assert_equal grades(:grade_8), far.reload.grade
+
+    patch toggle_paid_admin_reservation_path(historical)
+    assert_redirected_to admin_reservations_path
+    assert_match "已锁定只读", flash[:alert]
+    assert_not historical.reload.paid
+
+    assert_no_difference "Reservation.count" do
+      delete admin_reservation_path(far)
+    end
+    assert_redirected_to admin_reservations_path
+    assert_match "该学期为更晚的未来学期", flash[:alert]
+    assert far.reload.persisted?
   end
 
   test "update changes the reservation target" do
@@ -969,6 +1014,24 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:notice]
     assert_equal target.id, reservation.reload.semester_klass_id
     assert target.klass_students.exists?(student_id: @student.id)
+  end
+
+  test "预留表页头「新学员预登记」入口随学员管理权限显隐（预留表本身只需查看预留）" do
+    get admin_reservations_path
+    assert_response :success
+    assert_match "新学员预登记", response.body
+
+    # 现阶段所有后台角色都有 manage_students：临时摘除该能力模拟无权限角色
+    original = AdminAccess.instance_method(:can?)
+    AdminAccess.send(:define_method, :can?) do |capability|
+      next false if capability.to_sym == :manage_students
+      original.bind_call(self, capability)
+    end
+    get admin_reservations_path
+    assert_response :success
+    assert_no_match "新学员预登记", response.body
+  ensure
+    AdminAccess.send(:define_method, :can?, original)
   end
 
   private

@@ -12,13 +12,31 @@ class SemesterTest < ActiveSupport::TestCase
     assert_empty Semester.history(campuses(:campuse_1).id).to_a
   end
 
+  test "effective_current falls back to the smallest seq when no semester is flagged" do
+    Semester.update_all(current: false)
+
+    assert_nil Semester.current(campuses(:campuse_1).id)
+    assert_equal semesters(:semester_previous), Semester.effective_current(campuses(:campuse_1).id)
+  end
+
+  test "database rejects more than one current semester in the same campuse" do
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      semesters(:semester_next).update_columns(current: true)
+    end
+  end
+
+  test "seq must be a positive integer" do
+    semester = Semester.new(campuse: campuses(:campuse_1), name: "非法序号", seq: 0)
+
+    assert_not semester.valid?
+    assert semester.errors[:seq].any?
+  end
+
   test "history" do
-    history_semester = Semester.create!(
-      name: "临时",
-      campuse_id: campuses(:campuse_1).id,
-      seq: semesters(:semester_previous).seq - 1
-    )
-    assert_equal [ semesters(:semester_previous), history_semester ], Semester.history(campuses(:campuse_1).id)
+    Semester.create!(campuse_id: campuses(:campuse_1).id, name: "临时", seq: 4, current: true)
+
+    assert_equal [ semesters(:semester_next), semesters(:semester_current), semesters(:semester_previous) ],
+      Semester.history(campuses(:campuse_1).id)
   end
 
   test "related_previous_semester" do
@@ -70,10 +88,120 @@ class SemesterTest < ActiveSupport::TestCase
     assert_equal semester, Semester.current(other_campuse.id)
   end
 
-  test "destroying the current semester falls back to the smallest seq" do
-    semesters(:semester_current).destroy!
+  test "destroying the current semester is rejected" do
+    semester = semesters(:semester_current)
 
-    assert_equal semesters(:semester_previous), Semester.current(campuses(:campuse_1).id)
+    assert_not semester.destroy
+    assert_includes semester.errors.full_messages.join, "当前学期不能删除"
+    assert_equal semester, Semester.current(campuses(:campuse_1).id)
+  end
+
+  # 阶段4：超管临时解锁生命周期
+  test "unlock requires a historical semester and a reason" do
+    semester = semesters(:semester_current)
+    outcome, message = semester.unlock_for_correction!(users(:one), "成绩")
+    assert_equal :rejected, outcome
+    assert_equal "仅超级管理员可以临时解锁历史学期。", message
+
+    historical = semesters(:semester_previous)
+    outcome, message = historical.unlock_for_correction!(users(:one), " ")
+    assert_equal :rejected, outcome
+    assert_equal "请填写解锁更正的原因。", message
+    assert_nil historical.reload.unlocked_at
+  end
+
+  test "unlock sets window fields and writes an unlock audit entry" do
+    historical = semesters(:semester_previous)
+
+    outcome, message = historical.unlock_for_correction!(users(:one), "名单")
+    assert_equal :ok, outcome
+    assert_match "已临时解锁", message
+    historical.reload
+    assert historical.unlocked_at > 1.minute.ago
+    assert_equal "名单", historical.unlock_reason
+    assert_equal users(:one), historical.unlock_actor
+    assert_in_delta (Time.current + Semester::UNLOCK_TTL).to_i, historical.unlock_expires_at.to_i, 2
+
+    audit = SemesterAuditLog.recent.first
+    assert_equal "unlock", audit.event
+    assert_equal historical, audit.to_semester
+    assert_equal "名单", audit.reason
+    assert_equal (Semester::UNLOCK_TTL / 1.minute).to_i, audit.details["ttl_minutes"]
+  end
+
+  test "a valid unlock cannot be replaced before relocking" do
+    historical = semesters(:semester_previous)
+    historical.unlock_for_correction!(users(:one), "考勤")
+
+    outcome, message = historical.unlock_for_correction!(users(:one), "成绩")
+    assert_equal :rejected, outcome
+    assert_equal "该学期已处于临时解锁状态，请先重新锁定。", message
+    assert_equal "考勤", historical.reload.unlock_reason
+  end
+
+  test "manual relock clears fields and writes a relock audit entry" do
+    historical = semesters(:semester_previous)
+    historical.unlock_for_correction!(users(:one), "排除")
+
+    outcome, message = historical.relock!(actor: users(:one))
+    assert_equal :ok, outcome
+    assert_match "已重新锁定", message
+    historical.reload
+    assert_nil historical.unlocked_at
+    assert_nil historical.unlock_reason
+    assert_nil historical.unlock_actor_id
+
+    audit = SemesterAuditLog.recent.first
+    assert_equal "relock", audit.event
+    assert_not audit.details["auto"]
+    # Jade：手动重锁也记到期时间与落定时间
+    assert audit.details["expires_at"].present?
+    assert audit.details["settled_at"].present?
+  end
+
+  test "relock on an unlocked semester is rejected" do
+    outcome, message = semesters(:semester_previous).relock!(actor: users(:one))
+    assert_equal :rejected, outcome
+    assert_equal "该学期当前未处于临时解锁状态。", message
+  end
+
+  test "expired unlock settles as an automatic relock audit" do
+    historical = semesters(:semester_previous)
+    historical.unlock_for_correction!(users(:one), "成绩")
+    historical.update_columns(unlocked_at: (Semester::UNLOCK_TTL + 1.minute).ago)
+
+    assert_not historical.correction_unlocked?
+    historical.reload
+    assert_nil historical.unlocked_at
+
+    audit = SemesterAuditLog.recent.first
+    assert_equal "relock", audit.event
+    assert_equal true, audit.details["auto"]
+    assert_equal users(:one), audit.actor
+    # Jade：审计同时记到期时间与落定时间
+    assert_operator Time.parse(audit.details["expires_at"]), :<, Time.parse(audit.details["settled_at"])
+  end
+
+  test "destroying a historical semester is rejected" do
+    semester = semesters(:semester_previous)
+
+    assert_not semester.destroy
+    assert_includes semester.errors.full_messages.join, "历史学期已锁定，不能删除"
+  end
+
+  test "destroying a semester with business data is rejected and an empty future semester can go" do
+    campuse = Campuse.create!(name: "数据校区", school: schools(:school_1))
+    campuse.semesters.create!(name: "首个学期", seq: 1)
+    future = campuse.semesters.create!(name: "下学期", seq: 2)
+    empty_next = campuse.semesters.create!(name: "更晚空学期", seq: 3)
+    future.semester_calendar_entries.create!(seq: 1, day_type: "saturday", date: Date.new(2027, 9, 4))
+
+    assert_not future.destroy
+    assert_includes future.errors.full_messages.join, "不能删除"
+    assert_equal 2, Semester.where(campuse_id: campuse.id, seq: [ 2, 3 ]).count
+
+    empty_next.destroy!
+    assert_nil Semester.find_by(id: empty_next.id)
   end
 
   test "weekend calendar resolves saturday and sunday with default next day and exceptions" do

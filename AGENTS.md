@@ -17,7 +17,6 @@ This file provides guidance to the AI agent when working with code in this repos
 - Dev server: `bin/dev` (Rails + Tailwind watcher via `Procfile.dev`; new styles will not appear without the watcher).
 - Full local checks: `bin/ci` (see `config/ci.rb`: rubocop, bundler-audit, importmap audit, brakeman, `bin/rails test`, test-env `db:seed:replant`).
 - Tests: `bin/rails test` (Minitest + `fixtures :all`). Single file: `bin/rails test test/models/semester_test.rb[:18]`. Authenticated controller tests use `sign_in_as(users(:one))` from `test/test_helpers/session_test_helper.rb`.
-- System test (AI): `docs/system_test_guide.md` holds the role/permission matrix, data baseline and per-module cases; `bin/rails ai_test:create_accounts` creates the `ai_*` accounts (password `password`) after `db:seed`.
 - Done bar: run the relevant test files (e.g. `bin/rails test test/models/reservation_test.rb`) and `bin/rubocop` before calling a change done; the full suite / `bin/ci` only when asked.
 - Lint: `bin/rubocop` — rubocop-rails-omakase defaults, no overrides. Security: `bin/bundler-audit`, `bin/importmap audit`, `bin/brakeman`.
 - Data preflight: `bin/rails data:integrity` (duplicate business keys / orphan rows) — run before adding unique indexes/FKs in production.
@@ -38,17 +37,24 @@ This file provides guidance to the AI agent when working with code in this repos
   `AdminAccess`（`app/models/admin_access.rb`）是请求级权限对象（`AdminController#access`），
   拥有 `can?` 与共享 scope。年级主任槽位唯一、归属同步与审计管线 → `docs/architecture/access_control.md`。
 - 请求上下文：`Current.campuse` / `Current.school` / `Current.semester` 由
-  `AdminController#set_current_context` 填充；学期只随 学期管理 的「设为当前」变化。
+  `AdminController#set_current_context` 填充；学期只随「切换到下学期」（`SemesterSwitchService`，
+  仅紧邻下学期 + 结学期检查）与超级管理员回退变化。
   列表页范围 `campuse_semester_klasses`、跨学期 id 直达 `campuse_klasses`、
-  写入 `campuse_writable_klasses`（未来学期 404）→ `docs/architecture/request_context.md`。
+  运营写入 `campuse_writable_klasses`（仅当前学期）；写入按 `SemesterWritePolicy` 分级：
+  历史锁定只读（超管可临时解锁更正 2h：考勤/成绩/名单/补课/排课字段/排除审批/沟通，删除与结构仍禁，全程审计）/ 当前全量 / 下学期准备类（开班、复制（源可为当前或历史）、
+  预留、校历、年级科目、排课调整（教师/教室/时段/上课日/序号，结构字段拒绝）、
+  未开课班的预分班名单增删、删空准备班）/ 更晚未来只读，
+  违规抛 `SemesterWritePolicy::Denied` 转中文 alert（`handle_semester_write_denied`）
+  → `docs/architecture/request_context.md`。
 - 考勤状态机（aasm）：`Attendance` 8 状态；退课/转出是报名级操作，考勤格只改单格状态；
   矩阵格**不预渲染操作卡**，点开时才从 `#card` 拉进共享浮层；转班同序号对齐、反向转班按快照恢复；
   跨班补课 `MakeupAttendance` 不写补课班报名 → `docs/architecture/attendance.md`
   （操作员视角 walkthrough：`docs/attendance_operations/README.md`）。
 - 报表与预留：`StatementReport` / `StatisticsReport` / `GradeReport` 都是 app/models 里的 plain Ruby 类，
-  导出走 caxlsx sheet 类；`reserve` 只写 `Reservation` 不进班；升年级由 `StudentGradePromotionJob`
-  每年 7 月 1 日自动完成，无手动批量入口；学员年级与班级年级一致才可进班；
-  特殊学员排除 `StudentExclusion` 只影响统计口径 → `docs/architecture/reporting_reservations.md`。
+  导出走 caxlsx sheet 类；`reserve` 只写 `Reservation` 不进班；升年级由 `GradePromotion` 年度批次
+  （`/admin/grade_promotion` 预览+确认执行，campuse×学年唯一幂等，写 `grade_promotion` 审计）完成；学员年级与班级年级一致才可进班；
+  下学期意向与新学员预登记走 `StudentIntention` + `StudentIntentionService`（`upsert` / `convert` / `pre_register`，
+  转预留与预登记都生成下学期待分班预留）；特殊学员排除 `StudentExclusion` 只影响统计口径 → `docs/architecture/reporting_reservations.md`。
 - 成绩收集：平板免登录 `/score_entry`（校区口令），当前考试按年级独立；`ExamFullScore` 收集配置决定
   科目与满分/折算；提交经 `ExamScoreSubmission` + `lock_token` 乐观锁
   → `docs/architecture/score_collection.md`。
@@ -79,5 +85,5 @@ reporting_reservations / score_collection / mcp / mobile / excel_and_misc。
 - `node_modules/` is NOT gitignored — `node_modules/daisyui` is committed, so npm upgrades produce large diffs.
 - daisyUI is vendored in three places — keep all in sync when upgrading: tracked `node_modules/daisyui`; standalone bundles `app/assets/tailwind/daisyui.mjs` + `daisyui-theme.mjs` (loaded via `@plugin` in `app/assets/tailwind/application.css` because the Tailwind standalone CLI can't resolve npm packages); `vendor/javascript/daisyui.js` pinned by `config/importmap.rb` (not imported anywhere).
 - `app/assets/builds/*` and `public/assets` are gitignored — generated, never committed.
-- `db/seeds.rb` deletes ALL business data (including users/sessions) then seeds 2 fully-isolated demo campuses (4 semesters each, 3rd current; grades 7–9; subjects 数/英/物/化; `times` 16; 180 students). Demo logins `admin` / `user1`–`user3`, password `password`. Aborts in production. `bin/ci` runs `env RAILS_ENV=test bin/rails db:seed:replant`.
+- `db/seeds.rb` deletes ALL business data (users/sessions included) then seeds 1 campus (4 semesters, 3rd current; grades 7–9; 数/英/物/化; all 5 genres; 45 classes/semester; 258 students = 86/grade). Logins (password `password`): `admin`, `manager`, `user7`–`user9` (TG/JY), `user7s`–`user9s` (XZ/XQ/CC). Aborts in production. `bin/ci` runs `env RAILS_ENV=test bin/rails db:seed:replant`.
 - Work lands directly on `main` (no PR flow); pushing triggers deploy after CI — never push without an explicit request. Commit messages are short, often Chinese.

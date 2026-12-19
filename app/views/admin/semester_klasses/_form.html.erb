@@ -17,11 +17,15 @@
   <% existing_klass_students = item.persisted? ? item.klass_students.includes(:student).to_a : [] %>
   <% grade_locked = item.persisted? && item.all_klass_students.exists? %>
   <% phase_locked = grade_locked %>
+  <%# 下学期（准备中）编辑：只开放教师 / 教室 / 时段 / 上课日 / 序号与未开课班的名单调整 %>
+  <% prep_edit = item.persisted? && SemesterWritePolicy.preparing?(item.semester) %>
+  <% prep_roster_locked = prep_edit && item.courses.where.not(start_date: nil).exists? %>
 
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold"><%= item.new_record? ? "开班" : "编辑班级 · #{item.name}" %></h3>
     <p class="mt-1 text-xs text-base-content/50">
       <%= item.new_record? ? "创建后自动按课次排课，并可勾选学员入班。" : "修改班级信息会同步更新班级名称与课次，可在下方追加学员。" %>
+      <% if prep_edit %>下学期班级当前仅支持排课与名单准备：年级、科目、班型、阶段与课次数不可改。<% end %>
     </p>
 
     <% if item.persisted? %>
@@ -58,7 +62,7 @@
     </div>
     <% if item.new_record? %>
       <p class="-mt-1 mb-3 text-[11px] leading-tight text-base-content/40">
-        默认选中当前学期；历史学期可补建班级，下学期可提前开班，更晚的学期需先在「学期管理」设为当前学期。
+        默认选中当前学期；当前学期与紧邻的下学期可开班（下学期用于提前准备），历史学期已锁定不可开班，更晚的学期需经「学期管理」逐步「切换到下学期」推进。
       </p>
     <% end %>
 
@@ -72,7 +76,7 @@
         <div id="klass_<%= item.id || "new" %>_semester_klass_grade_id" class="flex flex-wrap gap-1.5">
           <% grades.each do |grade| %>
             <%= form.radio_button :grade_id, grade.id,
-                  checked: grade.id == selected_grade_id, disabled: grade_locked, class: "btn btn-xs",
+                  checked: grade.id == selected_grade_id, disabled: grade_locked || prep_edit, class: "btn btn-xs",
                   aria: { label: grade.name }, required: grade == grades.first,
                   data: { klass_times_target: "grade", action: "change->klass-times#apply" } %>
           <% end %>
@@ -98,7 +102,7 @@
         <div class="flex flex-wrap gap-1.5">
           <% genre_options.each do |name, code| %>
             <%= form.radio_button :genre, code, checked: (item.genre.presence || genre_options.values.first) == code,
-                  aria: { label: name }, required: code == genre_options.values.first,
+                  aria: { label: name }, required: code == genre_options.values.first, disabled: prep_edit,
                   class: "btn btn-xs",
                   data: { klass_times_target: "genre", action: "change->klass-times#apply" } %>
           <% end %>
@@ -110,7 +114,7 @@
         <%= form.select :subject_id,
               options_from_collection_for_select(@subjects || Current.campuse.subjects.order(:position, :id), :id, :name, item.subject_id),
               { include_blank: "选择科目" },
-              { class: "select select-sm w-full", required: true,
+              { class: "select select-sm w-full", required: true, disabled: prep_edit,
                 data: { klass_times_target: "subject", action: "change->klass-times#apply" } } %>
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">先选择科目；教师选项只列出该科目且具备当前年级 / 班型权限的教师。</p>
       </div>
@@ -153,7 +157,7 @@
         <span class="mb-1 block text-xs font-medium text-base-content/60">阶段</span>
         <div class="flex flex-wrap gap-1.5">
           <% SemesterKlass::PHASE_MAP.each do |value, label| %>
-            <%= form.radio_button :phase, value, checked: (item.phase || 1) == value, disabled: phase_locked,
+            <%= form.radio_button :phase, value, checked: (item.phase || 1) == value, disabled: phase_locked || prep_edit,
                   aria: { label: label }, required: value == 1, class: "btn btn-xs" %>
           <% end %>
         </div>
@@ -216,6 +220,7 @@
       <div class="sm:col-span-2">
         <%= form.label :times, "课次", class: "mb-1 block text-xs font-medium text-base-content/60" %>
         <%= form.number_field :times, value: item.times, min: 1, class: "input input-sm w-full",
+              disabled: prep_edit,
               placeholder: "默认使用年级科目配置", data: { klass_times_target: "times" } %>
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">
           留空时按所选学期的年级科目课次设置；修改后会自动补齐或删除未开课的课次，已开课的课次不能减少。
@@ -224,6 +229,11 @@
     </div>
   </div>
 
+  <% if prep_roster_locked %>
+    <div class="wt-surface p-4 text-xs text-base-content/50">
+      该班级已有开课记录（学期退回保留的数据），名单调整需等该学期成为当前学期后进行；本表单仍可修改排课信息。
+    </div>
+  <% else %>
   <% enrolled_ids = existing_klass_students.map(&:student_id) %>
   <% candidates = (@new_class_candidates || []).reject { |student| enrolled_ids.include?(student.id) } %>
 
@@ -290,6 +300,7 @@
           empty_message: "没有匹配的学员。" %>
     </div>
   </div>
+  <% end %>
 
   <%= form.submit item.new_record? ? "开班" : "保存修改", class: "btn btn-primary w-full" %>
 <% end %>

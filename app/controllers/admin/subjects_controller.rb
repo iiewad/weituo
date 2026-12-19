@@ -29,6 +29,7 @@ class Admin::SubjectsController < AdminController
     blockers << "班级" if SemesterKlass.exists?(subject_id: subject.id)
     blockers << "年级科目组合" if GradeSubject.exists?(subject_id: subject.id)
     blockers << "成绩" if ExamScore.exists?(subject_id: subject.id)
+    blockers << "考试满分设置" if ExamFullScore.exists?(subject_id: subject.id)
 
     if blockers.any?
       redirect_to grade_subjects_path, alert: "该科目已被#{blockers.join("、")}使用，不能删除"

@@ -1,3 +1,8 @@
+<%# 学期锁定：历史 / 更晚未来学期隐藏全部写入口，仅保留查看与导出；下学期（准备中）只保留排课与名单准备入口 %>
+<% klass_status = SemesterWritePolicy.status_for(@sk.semester) %>
+<% readonly_klass = %i[historical future].include?(klass_status) %>
+<% prep_klass = klass_status == :preparing %>
+<% operational_klass = klass_status == :current %>
 <% content_for :page_title, @sk.name %>
 <% content_for :page_subtitle, "#{@sk.semester.name} · #{@sk.grade.name} #{@sk.subject.name} · #{@sk.teacher ? "#{@sk.teacher.name} 老师" : "未指定教师"}" %>
 <% content_for :breadcrumb do %>
@@ -19,16 +24,18 @@
   </details>
   <%= render "admin/shared/drawer", item: SemesterKlass.new, drawer_id: "drawer-klass-new", button_name: "开班", button_class: "btn btn-sm btn-primary", drawer_width: "240",
         drawer_src: klass_drawer_src("new"), drawer_frame_id: klass_drawer_frame_id("new") %>
-  <% if access.owns_klass?(@sk) %>
+  <% if readonly_klass %>
+    <span class="btn btn-sm btn-primary btn-disabled" title="<%= SemesterWritePolicy.message_for(@sk.semester, requirement: :operational) %>">编辑班级</span>
+  <% elsif access.owns_klass?(@sk) %>
     <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "编辑班级", button_class: "btn btn-sm btn-primary", drawer_width: "180",
           drawer_src: klass_drawer_src("edit", @sk), drawer_frame_id: klass_drawer_frame_id("edit", @sk) %>
   <% else %>
     <span class="btn btn-sm btn-primary btn-disabled" title="只能编辑自己负责的班级">编辑班级</span>
   <% end %>
-  <%# 复制只对当前学期、按下学期为目标的班级开放；没有学员预留也可复制（生成暂无学员的班级）；
-      历史班级回填走首页的复制班级页；年级主任仅限自己负责的班级 %>
-  <% if access.can?(:copy_klass) && access.owns_klass?(@sk) && @sk.semester_id == Current.semester&.id &&
-        @sk.semester.related_next_semester.present? %>
+  <%# 复制目标固定为下学期；来源可为当前学期或历史学期（历史只读参照）；没有学员预留也可复制（生成暂无学员的班级）；
+      年级主任仅限自己负责的班级 %>
+  <% if access.can?(:copy_klass) && access.owns_klass?(@sk) && %i[current historical].include?(klass_status) &&
+        Current.semester&.related_next_semester.present? %>
     <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-copy", button_name: "复制班级", button_class: "btn btn-sm btn-outline btn-primary", drawer_width: "240",
           drawer_src: klass_drawer_src("copy", @sk), drawer_frame_id: klass_drawer_frame_id("copy", @sk) %>
   <% end %>
@@ -36,10 +43,15 @@
     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
     导出考勤
   <% end %>
-  <% if access.admin? %>
+  <% if operational_klass && access.admin? %>
     <%= button_to "删除班级", admin_semester_klass_path(@sk), method: :delete,
           class: "btn btn-sm btn-outline btn-error",
           data: { turbo_confirm: "确定删除班级「#{@sk.name}」吗？课次、学员报名和考勤记录会一并删除，且不可恢复。" } %>
+  <% elsif prep_klass && access.owns_klass?(@sk) %>
+    <%= button_to "删除班级", admin_semester_klass_path(@sk), method: :delete,
+          class: "btn btn-sm btn-outline btn-error",
+          title: "仅可删除无学员且未开课的准备班",
+          data: { turbo_confirm: "确定删除准备班「#{@sk.name}」吗？未开课课次会一并删除，且不可恢复。" } %>
   <% end %>
 <% end %>
 
@@ -59,6 +71,24 @@
   <% end %>
   <span class="badge badge-ghost badge-sm">共 <%= @courses.size %> 课次</span>
   <span class="badge badge-ghost badge-sm">已开 <%= @courses.count(&:started?) %> 课</span>
+  <% if klass_status == :historical %>
+    <span class="badge badge-warning badge-sm" title="<%= SemesterWritePolicy.message_for(@sk.semester) %>">历史 · 已锁定</span>
+    <% if access.admin? %>
+      <% if @sk.semester.correction_unlocked? %>
+        <%= button_to relock_admin_semester_path(@sk.semester), method: :delete, class: "btn btn-xs btn-outline btn-error" do %>
+          重新锁定
+        <% end %>
+      <% else %>
+        <%= render "admin/shared/drawer", item: @sk.semester, drawer_id: "drawer-semester-unlock-#{@sk.semester_id}",
+              button_name: "临时解锁更正", button_class: "btn btn-xs btn-outline btn-warning",
+              drawer_width: "100", drawer_content: "admin/semester_unlocks/form" %>
+      <% end %>
+    <% end %>
+  <% elsif klass_status == :future %>
+    <span class="badge badge-warning badge-sm" title="<%= SemesterWritePolicy.message_for(@sk.semester) %>">未来 · 只读</span>
+  <% elsif prep_klass %>
+    <span class="badge badge-info badge-sm" title="<%= SemesterWritePolicy.message_for(@sk.semester) %>">下学期 · 准备中</span>
+  <% end %>
   <% if @next_semester %>
     <%= link_to admin_reservations_path(semester_id: @next_semester.id, q: { source_semester_klass_id_eq: @sk.id }),
           class: "badge badge-ghost badge-sm hover:badge-primary",
@@ -96,46 +126,51 @@
                  data-action="input->attendance-search#apply keydown.esc->attendance-search#clear">
         </label>
         <span class="text-xs text-base-content/50" data-attendance-search-target="count"></span>
-        <% if @klass_students.any? %>
+        <% if @klass_students.any? && (operational_klass || prep_klass) %>
           <span class="text-xs text-base-content/50" data-attendance-select-target="count"></span>
           <div class="join">
-            <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
-                    data-attendance-select-target="reserveButton" data-action="attendance-select#openReserve" disabled>预留</button>
-            <%# 未开课班级只能移出；已开课班级名单以考勤为准，只能退课 / 转出 %>
+            <% if operational_klass %>
+              <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
+                      data-attendance-select-target="reserveButton" data-action="attendance-select#openReserve" disabled>预留</button>
+            <% end %>
+            <%# 未开课班级只能移出；已开课班级名单以考勤为准，只能退课 / 转出；准备班的已开课数据（回退保留）等成为当前学期后再调整 %>
             <% removal_available = @courses.none?(&:started?) %>
+            <% removal_blocked_hint = prep_klass ? "本班已有开课记录，名单调整需等该学期成为当前学期后进行" : "本班已有开课记录，不能移出学员，请改用「退课」或「转出」" %>
             <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
                     data-attendance-select-target="removeButton" data-action="attendance-select#openRemove"
                     data-remove-available="<%= removal_available %>"
-                    title="<%= "本班已有开课记录，不能移出学员，请改用「退课」或「转出」" unless removal_available %>"
+                    title="<%= removal_blocked_hint unless removal_available %>"
                     disabled>移出</button>
-            <% transfer_available = @courses.any?(&:started?) %>
-            <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
-                    data-attendance-select-target="transferButton" data-action="attendance-select#openTransfer"
-                    data-transfer-genre="<%= @sk.genre %>"
-                    data-transfer-url="<%= transfer_batch_admin_semester_klass_klass_students_path(@sk) %>"
-                    data-transfer-subject-id="<%= @sk.subject_id %>"
-                    data-has-targets="<%= @transfer_target_klasses.any? %>"
-                    data-transfer-available="<%= transfer_available %>"
-                    title="<%= "本班还没有已开课的课次，不能转出，请直接使用「移出」" unless transfer_available %>"
-                    disabled>转出</button>
-            <button type="button" class="btn btn-sm btn-outline join-item whitespace-nowrap"
-                    data-attendance-select-target="quitButton" data-action="attendance-select#openQuit" disabled>退课</button>
-            <% if exclusion_available %>
-              <button type="button" class="btn btn-sm btn-outline btn-warning join-item whitespace-nowrap"
-                      data-attendance-select-target="excludeButton" data-action="attendance-select#openExclude"
-                      title="把所选学员从本学期预留统计中排除，不影响考勤与预留表"
-                      disabled>排除预留统计</button>
-            <% end %>
-            <% if access.admin? %>
-              <%# 超级管理员专属的数据修正入口：连同考勤彻底删除报名，仅用于纠正错误报名 %>
-              <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
-                      data-attendance-select-target="purgeButton" data-action="attendance-select#openPurge"
-                      title="永久删除所选学员在本班的报名与考勤，不可恢复"
-                      disabled>硬删除</button>
+            <% if operational_klass %>
+              <% transfer_available = @courses.any?(&:started?) %>
+              <button type="button" class="btn btn-sm btn-outline btn-primary join-item whitespace-nowrap"
+                      data-attendance-select-target="transferButton" data-action="attendance-select#openTransfer"
+                      data-transfer-genre="<%= @sk.genre %>"
+                      data-transfer-url="<%= transfer_batch_admin_semester_klass_klass_students_path(@sk) %>"
+                      data-transfer-subject-id="<%= @sk.subject_id %>"
+                      data-has-targets="<%= @transfer_target_klasses.any? %>"
+                      data-transfer-available="<%= transfer_available %>"
+                      title="<%= "本班还没有已开课的课次，不能转出，请直接使用「移出」" unless transfer_available %>"
+                      disabled>转出</button>
+              <button type="button" class="btn btn-sm btn-outline join-item whitespace-nowrap"
+                      data-attendance-select-target="quitButton" data-action="attendance-select#openQuit" disabled>退课</button>
+              <% if exclusion_available %>
+                <button type="button" class="btn btn-sm btn-outline btn-warning join-item whitespace-nowrap"
+                        data-attendance-select-target="excludeButton" data-action="attendance-select#openExclude"
+                        title="把所选学员从本学期预留统计中排除，不影响考勤与预留表"
+                        disabled>排除预留统计</button>
+              <% end %>
+              <% if access.admin? %>
+                <%# 超级管理员专属的数据修正入口：连同考勤彻底删除报名，仅用于纠正错误报名 %>
+                <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
+                        data-attendance-select-target="purgeButton" data-action="attendance-select#openPurge"
+                        title="永久删除所选学员在本班的报名与考勤，不可恢复"
+                        disabled>硬删除</button>
+              <% end %>
             <% end %>
           </div>
         <% end %>
-        <% if @next_course %>
+        <% if operational_klass && @next_course %>
           <% unstarted_courses = @courses.reject(&:started?) %>
           <%= form_with url: start_through_admin_semester_klass_courses_path(@sk), method: :put,
                 class: "flex items-center gap-1" do |form| %>
@@ -149,10 +184,10 @@
                   id: "through_seq", class: "select select-sm w-28" %>
             <%= form.submit "批量开课", class: "btn btn-sm btn-outline btn-primary whitespace-nowrap" %>
           <% end %>
-        <% else %>
+        <% elsif operational_klass %>
           <span class="badge badge-success badge-sm">全部课次已开课</span>
         <% end %>
-        <% if @calendar_day_type.present? && @calendar_dates_for_klass.any? %>
+        <% if operational_klass && @calendar_day_type.present? && @calendar_dates_for_klass.any? %>
           <% if @next_course %>
             <% calendar_unstarted = @courses.reject(&:started?) %>
             <%= form_with url: start_through_admin_semester_klass_courses_path(@sk), method: :put,
@@ -241,9 +276,10 @@
               <span class="block">第 <%= course.seq %> 课</span>
               <div class="flex items-center justify-center gap-1">
                 <button type="button"
-                        class="group cursor-pointer rounded px-1 py-0.5 text-center text-[11px] font-normal normal-case tracking-normal hover:bg-base-300"
-                        title="设置第 <%= course.seq %> 课" aria-label="设置第 <%= course.seq %> 课"
-                        data-action="course-settings#open">
+                        class="group <%= "cursor-pointer" unless readonly_klass %> rounded px-1 py-0.5 text-center text-[11px] font-normal normal-case tracking-normal hover:bg-base-300"
+                        title="<%= readonly_klass ? SemesterWritePolicy.message_for(@sk.semester) : "设置第 #{course.seq} 课" %>"
+                        aria-label="设置第 <%= course.seq %> 课"
+                        data-action="<%= "course-settings#open" unless readonly_klass %>">
                   <span class="block underline decoration-dotted underline-offset-2 group-hover:text-primary <%= course.started? ? "text-base-content/60" : "text-base-content/40" %>">
                     <%= course.started? ? course.start_date.strftime("%m-%d") : "未开课" %>
                   </span>
@@ -379,7 +415,7 @@
                 </p>
               <% end %>
             </div>
-            <% unless transfer %>
+            <% unless transfer || !operational_klass %>
               <%= button_to "撤销", reinstate_admin_semester_klass_klass_student_path(@sk, klass_student),
                     method: :put, class: "btn btn-xs btn-ghost text-primary",
                     data: { turbo_confirm: "确定撤销该学员的退课记录，恢复为在班吗？" } %>
@@ -402,8 +438,10 @@
               <span class="text-sm font-medium"><%= klass_student.student.identity_label %></span>
               <span class="ml-2 text-xs text-base-content/40">移出于 <%= klass_student.archived_at.strftime("%Y-%m-%d %H:%M") %></span>
             </div>
-            <%= button_to "恢复", restore_admin_semester_klass_klass_student_path(@sk, klass_student),
-                  method: :put, class: "btn btn-xs btn-ghost text-primary" %>
+            <% unless readonly_klass %>
+              <%= button_to "恢复", restore_admin_semester_klass_klass_student_path(@sk, klass_student),
+                    method: :put, class: "btn btn-xs btn-ghost text-primary" %>
+            <% end %>
           </li>
         <% end %>
       </ul>

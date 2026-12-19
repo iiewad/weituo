@@ -85,7 +85,7 @@ module McpApi
       end
 
       def default_semester
-        Semester.current(campuse.id) || campuse.semesters.order(:seq).last
+        Semester.effective_current(campuse.id)
       end
   end
 end

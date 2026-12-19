@@ -47,7 +47,14 @@ class Admin::SemesterKlassesController < AdminController
 
   def index
     @semesters = Current.campuse.semesters.order(:seq)
+    if invalid_semester_filter?
+      redirect_to admin_semester_klasses_path, alert: "所选学期不存在或不属于当前校区"
+      return
+    end
     @semester = selected_semester
+    @operational_view = operational_semester?(@semester)
+    @semester_status = @semester ? SemesterWritePolicy.status_for(@semester) : nil
+    @preparing_view = @semester_status == :preparing
     @can_create_klass = Current.semester.present? && new_klass_semester_allowed?(@semester)
     # 只看归属于我：按班级归属（grade_director_id）过滤；超级管理员 / 管理员默认不勾选，年级主任默认勾选
     @mine = params.key?(:mine) ? params[:mine].present? : grade_director?
@@ -57,8 +64,9 @@ class Admin::SemesterKlassesController < AdminController
       semester_id: @semester&.id,
     ).includes(:grade, :subject, :teacher, :grade_director, :semester, :courses).distinct.to_a
     @sks = @sks.select { |sk| sk.grade_director_id == Current.user.id } if @mine
+    @batch_edit = batch_edit_mode? && (@operational_view || @preparing_view)
     # 批量编辑只对负责人开放：年级主任的表格只列自己名下班级（管理员 / 经理不受限）
-    @sks = @sks.select { |sk| access.owns_klass?(sk) } if batch_edit_mode?
+    @sks = @sks.select { |sk| access.owns_klass?(sk) } if @batch_edit
     @sks.sort_by! { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     # 预留率按预留表的登记口径：在班学员中已登记下学期同科目预留的人数 / 在班人数
@@ -70,20 +78,24 @@ class Admin::SemesterKlassesController < AdminController
     end
     @grade_groups = @sks.group_by(&:grade).sort_by { |grade, _| grade.level }
     set_klass_filter_options
-    @copy_view = copy_view_mode? && access.can?(:copy_klass)
-    if batch_edit_mode?
+    # 复制视图：来源可为当前或历史学期（目标固定为下学期），只读展示预留率与复制入口
+    @copy_view = copy_view_mode? && access.can?(:copy_klass) &&
+      %i[current historical].include?(@semester_status) && copy_view_target_semester.present?
+    if @batch_edit
       set_batch_edit_context
     elsif @copy_view
       set_copy_view_context(@sks.map(&:id))
+    else
+      set_card_statement_reserve_rates
     end
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
 
   def create
-    # 开班默认落在当前学期；历史学期可补建、下学期可提前开班，更晚的未来学期不可写入
-    semester = new_klass_semester(params.dig(:semester_klass, :semester_id))
+    raw_semester_id = params.dig(:semester_klass, :semester_id)
+    semester = new_klass_semester(raw_semester_id)
     if semester.blank?
-      redirect_to admin_semester_klasses_path, alert: "只能为历史学期、当前学期或下学期开班，更晚的学期请先在学期管理设为当前学期"
+      redirect_to admin_semester_klasses_path, alert: new_klass_semester_denial_message(raw_semester_id)
       return
     end
 
@@ -147,11 +159,23 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    @sk = campuse_writable_klasses.find(params[:id])
+    @sk = find_prep_editable_klass!(params[:id])
     # 班级管理只对负责人开放：年级主任只能编辑自己名下班级（管理员 / 经理不受限）
     unless access.owns_klass?(@sk)
       redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
       return
+    end
+
+    # 下学期（准备中）与历史临时解锁只开放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数改动明确拒绝，不静默忽略
+    if SemesterWritePolicy.preparing?(@sk.semester) || historical_correction?(@sk)
+      if prep_locked_field_change?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
+        return
+      end
+      if SemesterWritePolicy.preparing?(@sk.semester) && prep_roster_change? && @sk.courses.where.not(start_date: nil).exists?
+        redirect_to admin_semester_klass_path(@sk), alert: "该班级已有开课记录，名单调整需等该学期成为当前学期后进行。"
+        return
+      end
     end
 
     new_genre = params.dig(:semester_klass, :genre)
@@ -163,6 +187,10 @@ class Admin::SemesterKlassesController < AdminController
     teacher, subject, subject_error = resolve_teacher_and_subject(@sk)
     if subject_error
       redirect_to admin_semester_klasses_path, alert: subject_error
+      return
+    end
+    if (SemesterWritePolicy.preparing?(@sk.semester) || historical_correction?(@sk)) && subject.id != @sk.subject_id
+      redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
       return
     end
     attrs = semester_klass_params.except(:teacher_id, :subject_id).merge(teacher_id: teacher&.id, subject_id: subject.id)
@@ -184,6 +212,7 @@ class Admin::SemesterKlassesController < AdminController
     attrs[:grade_director] = owner
 
     if @sk.update(attrs)
+      log_corrected_write(@sk.semester, "班级信息更正", @sk)
       added, created, skipped, grade_mismatch, same_subject_names, conflict_labels = apply_students(@sk)
       message = klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
       redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
@@ -194,7 +223,7 @@ class Admin::SemesterKlassesController < AdminController
 
   # 批量编辑表格：一次只提交一个字段，turbo_stream 回显整行（成功 / 失败都保持行内选项最新）
   def update_field
-    @sk = campuse_writable_klasses.find(params[:id])
+    @sk = find_prep_editable_klass!(params[:id])
     unless access.owns_klass?(@sk)
       render_batch_row_update(alert: "只能修改自己负责的班级")
       return
@@ -214,6 +243,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     if @sk.update(field.to_sym => value)
+      log_corrected_write(@sk.semester, "班级排课字段更正", @sk, field: field)
       # 冲突照常保存，只给红色告警（与 CopyService 冲突可覆盖口径一致）
       set_batch_edit_context
       conflicts = @klass_conflicts.fetch(@sk.id, [])
@@ -229,13 +259,36 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 删除班级：连同课次、报名与考勤记录一并删除，仅超级管理员可执行
+  # 删除班级：当前学期连同课次、报名与考勤记录一并删除，仅超级管理员可执行；
+  # 下学期仅可删「无学员且未开课」的准备班（创建即生成的未开课课次不算业务数据）
   def destroy
-    @sk = campuse_writable_klasses.find(params[:id])
+    @sk = campuse_klasses.find(params[:id])
 
-    unless access.admin?
-      redirect_to admin_semester_klass_path(@sk), alert: "只有超级管理员可以删除班级"
-      return
+    if SemesterWritePolicy.preparing?(@sk.semester)
+      unless access.owns_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "只能删除自己负责的班级"
+        return
+      end
+      if @sk.klass_students.exists? || @sk.courses.where.not(start_date: nil).exists?
+        redirect_to admin_semester_klass_path(@sk),
+          alert: "该班级已有学员或已开课，不能删除；请先移出预分班学员。"
+        return
+      elsif @sk.execution_recorded?
+        redirect_to admin_semester_klass_path(@sk),
+          alert: "该班级已有考勤或成绩记录，不能删除；请等该学期成为当前学期后由超级管理员处理。"
+        return
+      end
+    else
+      if SemesterWritePolicy.historical?(@sk.semester)
+        redirect_to admin_semester_klass_path(@sk),
+          alert: @sk.semester.correction_unlocked? ? "临时解锁仅用于更正，不支持删除学期、班级或学员。" : "历史学期已锁定，不能删除。"
+        return
+      end
+      SemesterWritePolicy.allow!(@sk.semester, requirement: :operational, record: @sk)
+      unless access.admin?
+        redirect_to admin_semester_klass_path(@sk), alert: "只有超级管理员可以删除班级"
+        return
+      end
     end
 
     name = @sk.name
@@ -249,6 +302,20 @@ class Admin::SemesterKlassesController < AdminController
 
     if source.nil?
       redirect_to admin_semester_klasses_path, alert: "未找到要复制的班级"
+      return
+    end
+
+    # 来源可为当前或历史学期（历史只读参照）；准备中 / 更晚学期明确拒绝
+    source_status = SemesterWritePolicy.status_for(source.semester)
+    unless %i[current historical].include?(source_status)
+      redirect_to admin_semester_klasses_path,
+        alert: "只能复制当前或历史学期的班级，#{SemesterWritePolicy.message_for(source.semester, requirement: :operational)}"
+      return
+    end
+
+    if target_semester.nil?
+      redirect_to admin_semester_klass_path(source),
+        alert: "只能复制到当前学期的下一学期，请先在学期管理中创建下学期"
       return
     end
 
@@ -369,10 +436,14 @@ class Admin::SemesterKlassesController < AdminController
 
   # 预留下学期：仅登记预留，或把勾选的在班学员直接加入 / 开设下学期班级
   def reserve
-    @sk = campuse_writable_klasses.find(params[:id])
+    @sk = find_operational_klass!(params[:id])
+    unless access.owns_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "只能对本班学员登记预留"
+      return
+    end
     next_semester = @sk.semester.related_next_semester
 
-    if next_semester.blank?
+    if next_semester.blank? || !SemesterWritePolicy.preparable?(next_semester)
       redirect_to admin_semester_klass_path(@sk), alert: "下学期尚未创建，无法预留"
       return
     end
@@ -404,14 +475,38 @@ class Admin::SemesterKlassesController < AdminController
     @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
     if @drawer_kind == "new"
       @sk = SemesterKlass.new
-      # 开班默认落在列表当前筛选的学期（未传时回落到当前学期），可切到历史学期或下学期；更晚的未来学期不在选项内
-      @drawer_semester = selected_semester
-      @drawer_semester = Current.semester unless new_klass_semester_allowed?(@drawer_semester)
+      # 开班仅限当前学期与下学期；未传 semester_id 默认当前学期，显式传入非法/锁定学期明确拒绝，不静默回退
+      if params[:semester_id].present?
+        requested = Current.campuse.semesters.find_by(id: params[:semester_id])
+        if requested.nil?
+          redirect_to admin_semester_klasses_path, alert: "所选学期不存在或不属于当前校区"
+          return
+        end
+        unless new_klass_semester_allowed?(requested)
+          redirect_to admin_semester_klasses_path(semester_id: requested.id),
+            alert: SemesterWritePolicy.message_for(requested, requirement: :preparation)
+          return
+        end
+        @drawer_semester = requested
+      else
+        @drawer_semester = Current.semester
+      end
       @drawer_semesters = new_klass_semester_options
     else
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
         .find(params[:id])
+      # 编辑抽屉：当前学期照常，下学期（准备中）开放排课与名单准备，
+      # 下学期班已有执行记录时按执行数据只读，不开编辑抽屉；
+      # 历史学期仅在有效临时解锁（更正）时开放，未来学期策略拒绝；
+      # 复制抽屉的来源学期（当前 / 历史均可）由下方 copy 分支单独控制
+      if @drawer_kind == "edit" && !SemesterWritePolicy.preparable?(@sk.semester) && !historical_correction?(@sk)
+        SemesterWritePolicy.allow!(@sk.semester, requirement: :operational, record: @sk)
+      elsif @drawer_kind == "edit" && SemesterWritePolicy.preparing?(@sk.semester) && @sk.execution_recorded?
+        redirect_to admin_semester_klass_path(@sk),
+          alert: "该班级已有开课、考勤或成绩记录，下学期准备通道仅支持尚无执行记录的班级；请等该学期成为当前学期后操作。"
+        return
+      end
       # 编辑抽屉同样只对负责人开放
       if @drawer_kind == "edit" && !access.owns_klass?(@sk)
         redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
@@ -429,10 +524,20 @@ class Admin::SemesterKlassesController < AdminController
     @new_class_candidates = new_class_candidates
 
     if @drawer_kind == "copy"
-      return head :not_found unless access.can?(:copy_klass) && access.owns_klass?(@sk)
+      unless access.can?(:copy_klass) && access.owns_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "无权限复制该班级"
+        return
+      end
+      # 来源可为当前或历史学期；准备中 / 更晚学期明确拒绝
+      unless %i[current historical].include?(SemesterWritePolicy.status_for(@sk.semester))
+        SemesterWritePolicy.allow!(@sk.semester, requirement: :operational, record: @sk)
+      end
 
-      @target_semester = @sk.semester.related_next_semester
-      return head :not_found if @target_semester.blank?
+      @target_semester = copy_view_target_semester
+      unless @target_semester && SemesterWritePolicy.preparable?(@target_semester)
+        redirect_to admin_semester_klass_path(@sk), alert: "只能复制到当前学期的下一学期，请先在学期管理中创建下学期"
+        return
+      end
 
       @active_counts = { @sk.id => @sk.klass_students.where(status: "in").count }
       @copy_reservations_by_klass = copy_reservations_by_klass([ @sk.id ])
@@ -583,7 +688,7 @@ class Admin::SemesterKlassesController < AdminController
 
     if students.none? { |student| student.grade_id == grade.id }
       redirect_to admin_semester_klass_path(@sk),
-        alert: "所选学员尚未升级到目标年级（每年 7 月 1 日自动升年级），请先将学员升到目标年级后再开设班级"
+        alert: "所选学员尚未升级到目标年级（本学年升年级请在「升年级」页预览并确认执行），请先将学员升到目标年级后再开设班级"
       return
     end
 
@@ -615,7 +720,7 @@ class Admin::SemesterKlassesController < AdminController
 
     if grade_unavailable
       redirect_to admin_semester_klass_path(@sk),
-        alert: "所选学员尚未升级到目标年级（每年 7 月 1 日自动升年级），请先将学员升到目标年级后再开设班级"
+        alert: "所选学员尚未升级到目标年级（本学年升年级请在「升年级」页预览并确认执行），请先将学员升到目标年级后再开设班级"
       return
     end
     if klass.nil?
@@ -748,6 +853,22 @@ class Admin::SemesterKlassesController < AdminController
       return_count: return_count,
       return_rate: category_rate(return_count, total)
     }
+  end
+
+  # 卡片来源行的预留率与统计报表「班级预留」同口径：
+  # 本班在班学员中，下一学期同科目班实际上课达到校区最少次数的人数 / 在班人数
+  def set_card_statement_reserve_rates
+    @card_statement_reserve_rates = if @semester && @sks.any?
+      StatementReport.new(
+        @sks, campuse: Current.campuse,
+        reserve_min_attendances: Current.campuse.reserve_min_attendances,
+        include_rosters: false
+      ).rows.to_h do |row|
+        [ row.semester_klass.id, { rate: row.reserve_rate, reserve_count: row.reserve_count, active_count: row.active_count } ]
+      end
+    else
+      {}
+    end
   end
 
   def category_rate(count, total)
@@ -989,7 +1110,7 @@ class Admin::SemesterKlassesController < AdminController
   def copied_klasses_by_source(klass_ids)
     return {} if klass_ids.empty? || !access.can?(:copy_klass)
 
-    target = SemesterKlass.where(id: klass_ids).first&.semester&.related_next_semester
+    target = copy_view_target_semester
     return {} if target.blank?
 
     SemesterKlass.where(semester_id: target.id, source_semester_klass_id: klass_ids)
@@ -1001,7 +1122,7 @@ class Admin::SemesterKlassesController < AdminController
     @copy_reserve_rates = {}
     return if klass_ids.empty? || @semester.nil?
 
-    next_semester = @semester.related_next_semester
+    next_semester = copy_view_target_semester
     klasses = SemesterKlass.where(id: klass_ids).to_a
     student_ids = KlassStudent.active.where(semester_klass_id: klass_ids, status: "in")
       .pluck(:semester_klass_id, :student_id).group_by(&:first)
@@ -1028,17 +1149,45 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 复制视图可复制范围：有 copy_klass 权限、存在下一学期且归属当前账号；
+  # 复制视图可复制范围：有 copy_klass 权限、来源为当前或历史学期、存在下学期目标且归属当前账号；
   # 无学员预留也可勾选 / 打开复制抽屉（复制后班级暂无学员），是否复制由用户自行判断
   def copyable_klass_ids(klass_ids)
     return Set.new if klass_ids.empty? || !access.can?(:copy_klass)
+    return Set.new if @semester.blank? || !%i[current historical].include?(SemesterWritePolicy.status_for(@semester))
 
-    klasses = SemesterKlass.includes(:semester).where(id: klass_ids).to_a
-    target = klasses.first&.semester&.related_next_semester
+    target = copy_view_target_semester
     return Set.new if target.blank?
 
+    klasses = SemesterKlass.where(id: klass_ids, semester_id: @semester.id).to_a
     # 年级主任只可复制自己名下的班（与抽屉 action 的 owns_klass? 闸门一致）
     klasses.select { |sk| access.owns_klass?(sk) }.map(&:id).to_set
+  end
+
+  # 下学期准备态禁改的班级结构字段：提交了新值且与现值不同才算改动（禁用控件不提交，留空走现值）
+  # 阶段4：历史学期处于有效临时解锁（班级信息更正通道）
+  def historical_correction?(sk)
+    SemesterWritePolicy.historical?(sk.semester) && sk.semester.correction_unlocked?
+  end
+
+  def klass_field_lock_message(sk)
+    if SemesterWritePolicy.preparing?(sk.semester)
+      "下学期班级当前仅支持排课与名单准备。"
+    else
+      "临时解锁期间班级仅支持排课字段更正，年级、科目、班型、阶段与课次数不可修改。"
+    end
+  end
+
+  def prep_locked_field_change?(sk)
+    submitted = semester_klass_params
+    %i[genre subject_id grade_id phase times].any? do |field|
+      value = submitted[field]
+      value.present? && value.to_s != sk.public_send(field).to_s
+    end
+  end
+
+  # 编辑抽屉是否提交了名单调整（粘贴或勾选）
+  def prep_roster_change?
+    params[:students_text].present? || Array(params[:student_ids]).reject(&:blank?).any?
   end
 
   # 单格提交的权限与联动校验；教室 / 时段归属由模型校验兜底
@@ -1126,29 +1275,41 @@ class Admin::SemesterKlassesController < AdminController
     GradeDirectorClassOwnership.valid_owner?(owner, Current.campuse.id, grade_id, genre) ? owner : :invalid
   end
 
-  # 开班目标学期：默认当前学期；历史学期补建、下学期提前开班均允许，更晚的未来学期返回 nil
+  # 开班目标学期：仅当前学期与下学期；未传默认当前学期，显式传入非法 / 跨校区 / 历史 / 更晚学期返回 nil
   def new_klass_semester(raw_id)
-    semester = raw_id.present? ? Current.campuse.semesters.find_by(id: raw_id) : Current.semester
-    return Current.semester if semester.blank?
-    return nil unless new_klass_semester_allowed?(semester)
+    return Current.semester if raw_id.blank?
+
+    semester = Current.campuse.semesters.find_by(id: raw_id)
+    return nil if semester.blank? || !new_klass_semester_allowed?(semester)
 
     semester
   end
 
-  # 可开班学期：历史学期、当前学期与当前学期的下一学期（下学期）
-  def new_klass_semester_allowed?(semester)
-    return false if semester.blank?
-    return true if Current.semester.blank? || semester.seq <= Current.semester.seq
+  def new_klass_semester_denial_message(raw_id)
+    if raw_id.present?
+      requested = Current.campuse.semesters.find_by(id: raw_id)
+      return "所选学期不存在或不属于当前校区" if requested.nil?
+      return SemesterWritePolicy.message_for(requested, requirement: :preparation) unless new_klass_semester_allowed?(requested)
+    end
 
-    semester.id == Current.semester.related_next_semester&.id
+    "当前校区还没有学期，无法开班"
   end
 
-  # 开班可选学期 = 历史学期 + 当前学期 + 下学期（按 seq 排序）
-  def new_klass_semester_options
-    return Current.campuse.semesters.none if Current.semester.blank?
+  # 可开班学期：仅当前学期与当前学期的下一学期（下学期）
+  def new_klass_semester_allowed?(semester)
+    return false if semester.blank?
+    return false unless semester.campuse_id == Current.campuse.id
 
-    max_seq = Current.semester.related_next_semester&.seq || Current.semester.seq
-    Current.campuse.semesters.where("seq <= ?", max_seq).order(:seq)
+    SemesterWritePolicy.preparable?(semester)
+  end
+
+  # 开班可选学期 = 当前学期 + 下学期（按 seq 排序）
+  def new_klass_semester_options
+    current = Semester.effective_current(Current.campuse.id)
+    return Current.campuse.semesters.none if current.nil?
+
+    ids = [ current.id, current.related_next_semester&.id ].compact
+    Current.campuse.semesters.where(id: ids).order(:seq)
   end
 
   def configured_times_for(grade_id, subject_id, semester: Current.semester)
@@ -1333,13 +1494,25 @@ class Admin::SemesterKlassesController < AdminController
     SemesterScheduling::CopyService.mark_reservation_generated(reservation, klass)
   end
 
-  # 目标学期只能选当前学期及其之后的学期；默认当前学期
+  # 目标学期固定为当前学期的下一学期；显式传入其它学期返回 nil，不静默回退
   def copy_target_semester
-    return Current.semester if params[:target_semester_id].blank?
+    target = Current.semester&.related_next_semester
+    return target if params[:target_semester_id].blank?
 
-    Current.campuse.semesters
-      .where("seq >= ?", Current.semester.seq)
-      .find_by(id: params[:target_semester_id]) || Current.semester
+    return target if target && params[:target_semester_id].to_s == target.id.to_s
+
+    nil
+  end
+
+  # 复制视图的目标学期：无论来源是当前还是历史学期，目标都是当前学期的紧邻下学期
+  def copy_view_target_semester
+    Current.semester&.related_next_semester
+  end
+
+  # 列表学期筛选：显式传入的 semester_id 不存在或跨校区时报错，不静默回落到当前学期
+  def invalid_semester_filter?
+    raw_id = params[:semester_id].presence || ransack_semester_id
+    raw_id.present? && !Current.campuse.semesters.exists?(id: raw_id)
   end
 
   # 复制视图批量复制入口：能力 + 当前学期存在下一学期（与视图 batch_copy 开关同口径）
@@ -1351,7 +1524,7 @@ class Admin::SemesterKlassesController < AdminController
     source_ids = Array(params[:source_klass_ids]).reject(&:blank?).map(&:to_i).uniq
     # 已复制过的班级不再进入计划（与复制视图置灰口径一致），名单回显到预览里说明原因
     copied_ids = SemesterKlass.where(
-      semester_id: Current.semester.related_next_semester.id, source_semester_klass_id: source_ids
+      semester_id: copy_view_target_semester.id, source_semester_klass_id: source_ids
     ).pluck(:source_semester_klass_id)
     @batch_copy_copied_names = SemesterKlass.where(id: copied_ids).includes(:grade, :subject).map(&:name)
     {
@@ -1361,10 +1534,18 @@ class Admin::SemesterKlassesController < AdminController
     }
   end
 
+  # 批量复制来源学期：取所选来源班级所在学期（复制视图已限定当前 / 历史），目标固定为下学期
+  def batch_copy_source_semester
+    @batch_copy_source_semester ||= begin
+      source_ids = Array(params[:source_klass_ids]).reject(&:blank?)
+      SemesterKlass.where(campuse_id: Current.campuse.id, id: source_ids).first&.semester || Current.semester
+    end
+  end
+
   def batch_copy_service
     @batch_copy_service ||= SemesterScheduling::CopyService.new(
       campuse: Current.campuse, user: Current.user, access: access,
-      target_semester: Current.semester.related_next_semester, source_semester: Current.semester
+      target_semester: copy_view_target_semester, source_semester: batch_copy_source_semester
     )
   end
 

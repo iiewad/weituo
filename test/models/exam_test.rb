@@ -1,8 +1,11 @@
 require "test_helper"
 
 class ExamTest < ActiveSupport::TestCase
-  test "activating an exam makes it current for its covered grades" do
-    exam = exams(:exam_previous)
+  test "activating a current-semester exam makes it current for its covered grades" do
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "阶段测试", grade_ids: [ grades(:grade_7).id, grades(:grade_8).id, grades(:grade_9).id ]
+    )
 
     exam.activate!
 
@@ -10,6 +13,12 @@ class ExamTest < ActiveSupport::TestCase
     assert exam.current_for?(grades(:grade_7).id)
     assert_not exams(:exam_current).reload.current?
     assert_equal exam, Exam.current_for(campuses(:campuse_1).id, grades(:grade_7).id)
+  end
+
+  test "activating an exam outside the current semester is rejected" do
+    assert_raises(SemesterWritePolicy::Denied) { exams(:exam_previous).activate! }
+
+    assert exams(:exam_current).reload.current?, "被拒的激活不应改动当前考试指针"
   end
 
   test "deleting the current exam removes it from current exams" do

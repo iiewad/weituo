@@ -16,6 +16,29 @@ class GradeDirectorClassOwnershipTest < ActiveSupport::TestCase
     assert_nil admin_class.reload.grade_director_id
   end
 
+  test "backfill skips classes in historical semesters" do
+    director = create_director
+    historical = semester_klasses(:sk_math_1)
+    historical.update!(created_by: director, grade_director: nil)
+
+    assert_equal 0, GradeDirectorClassOwnership.backfill!
+    assert_nil historical.reload.grade_director_id
+  end
+
+  test "clearing released pairs keeps historical assignments untouched" do
+    director = create_director
+    historical = semester_klasses(:sk_math_1)
+    current = semester_klasses(:sk_math_2)
+    historical.update!(grade_director: director)
+    current.update!(grade_director: director)
+    UserCampuse.where(user: director).delete_all
+
+    removed = [ { "campuse_id" => campuses(:campuse_1).id, "grade_id" => grades(:grade_7).id, "genre" => "TG" } ]
+    assert_equal 1, GradeDirectorClassOwnership.clear!(director, removed)
+    assert_nil current.reload.grade_director_id
+    assert_equal director.id, historical.reload.grade_director_id
+  end
+
   test "managers with grade and genre authorization are class owners" do
     manager = User.create!(name: "带班型管理员", password: "password")
     UserCampuse.create!(

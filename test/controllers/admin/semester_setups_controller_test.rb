@@ -4,7 +4,7 @@ class Admin::SemesterSetupsControllerTest < ActionDispatch::IntegrationTest
   setup { sign_in_as users(:one) }
 
   test "step one is reachable before any semester exists and defaults to current" do
-    campuses(:campuse_1).semesters.destroy_all
+    remove_semesters(campuses(:campuse_1))
 
     get admin_semester_setup_path
 
@@ -25,7 +25,7 @@ class Admin::SemesterSetupsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "step two renders the matrix and dictionary forms for the target semester" do
-    semester = campuses(:campuse_1).semesters.create!(name: "准备学期", seq: 9)
+    semester = semesters(:semester_next)
 
     get admin_semester_setup_path(step: "grade_subjects", semester_id: semester.id)
 
@@ -37,7 +37,7 @@ class Admin::SemesterSetupsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "step two writes combinations into the target semester even when it is not current" do
-    semester = campuses(:campuse_1).semesters.create!(name: "准备学期", seq: 9)
+    semester = semesters(:semester_next)
 
     put admin_semester_setup_sync_path(step: "grade_subjects", semester_id: semester.id), params: { combinations: [ "7-2" ] }
 
@@ -49,7 +49,7 @@ class Admin::SemesterSetupsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "step three updates times without dropping the target semester combinations" do
-    semester = campuses(:campuse_1).semesters.create!(name: "准备学期", seq: 9)
+    semester = semesters(:semester_next)
     combo = campuses(:campuse_1).grade_subjects.create!(
       semester: semester, grade: grades(:grade_7), subject: subjects(:math), times: 16
     )
@@ -72,8 +72,20 @@ class Admin::SemesterSetupsControllerTest < ActionDispatch::IntegrationTest
     assert_match "请先创建学期", flash[:alert]
 
     put admin_semester_setup_sync_path(step: "times", semester_id: other_semester.id), params: { combinations: [] }
-    assert_redirected_to admin_semester_setup_path
+    assert_redirected_to admin_semester_setup_path(step: "semester")
     assert_match "不属于当前校区", flash[:alert]
+  end
+
+  test "steps refuse a semester beyond the next one" do
+    beyond = campuses(:campuse_1).semesters.create!(name: "更晚学期", seq: 9)
+
+    get admin_semester_setup_path(step: "grade_subjects", semester_id: beyond.id)
+    assert_redirected_to admin_semester_setup_path(step: "semester")
+    assert_match "该学期为更晚的未来学期", flash[:alert]
+
+    put admin_semester_setup_sync_path(step: "grade_subjects", semester_id: beyond.id), params: { combinations: [ "7-2" ] }
+    assert_redirected_to admin_semester_setup_path(step: "semester")
+    assert_equal 0, GradeSubject.where(campuse_id: campuses(:campuse_1).id, semester_id: beyond.id).count
   end
 
   test "adding a grade from the wizard returns to the wizard step" do

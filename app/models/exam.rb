@@ -47,6 +47,13 @@ class Exam < ApplicationRecord
   end
 
   def activate!
+    unless SemesterWritePolicy.operational?(semester)
+      raise SemesterWritePolicy::Denied.new(
+        semester, requirement: :operational,
+        message: "只能将当前学期的考试设为当前考试，#{SemesterWritePolicy.message_for(semester, requirement: :operational)}"
+      )
+    end
+
     transaction do
       covered_grade_ids.each do |grade_id|
         ExamGradeCurrent.where(campuse_id: campuse_id, grade_id: grade_id).delete_all

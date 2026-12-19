@@ -78,12 +78,12 @@ class Mobile::StudentsController < MobileController
   end
 
   def update
-    unless student_scope_valid?
+    @student = mobile_student_scope.find(params[:id])
+    unless student_scope_valid?(current_in_semester_id: @student.in_semester_id)
       redirect_to edit_mobile_student_path(params[:id]), alert: "年级、日校或入学学期不在当前授权范围内"
       return
     end
 
-    @student = mobile_student_scope.find(params[:id])
     @student.require_guardian = true
     if @student.update(student_params)
       redirect_to mobile_student_path(@student), notice: "学员信息已更新"

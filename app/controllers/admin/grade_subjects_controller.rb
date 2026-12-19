@@ -3,6 +3,7 @@ class Admin::GradeSubjectsController < AdminController
   before_action :resolve_semester
 
   def index
+    @calendar_editable = SemesterWritePolicy.preparable?(@semester)
     @grades = Current.campuse.grades.order(:level).to_a
     @subjects = Current.campuse.subjects.ordered.to_a
     @grade_subjects = current_grade_subjects
@@ -13,6 +14,12 @@ class Admin::GradeSubjectsController < AdminController
   end
 
   def sync
+    unless SemesterWritePolicy.preparable?(@semester)
+      redirect_to admin_grade_subjects_path(semester_id: @semester.id),
+        alert: SemesterWritePolicy.message_for(@semester, requirement: :preparation)
+      return
+    end
+
     result = GradeSubject.sync_selection!(
       campuse: Current.campuse, semester: @semester,
       combinations: params[:combinations], times: params[:times]&.to_unsafe_h

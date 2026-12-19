@@ -9,7 +9,7 @@
 <div class="m-block m-score-student">
   <div class="m-score-student__name"><%= @student.name %></div>
   <div class="m-score-student__meta">
-    <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
+    <%= [ (Grade.where(id: @score_grade_id).pluck(:name).first if @score_grade_id.present?) || @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
   </div>
 </div>
 

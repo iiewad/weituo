@@ -3,7 +3,7 @@ class Admin::SemesterCalendarsController < AdminController
 
   def show
     @semesters = Current.campuse.semesters.order(:seq)
-    @semester = @semesters.find_by(id: params[:semester_id]) || Current.semester || @semesters.last
+    @semester = @semesters.find_by(id: params[:semester_id]) || Current.semester || @semesters.first
     return if @semester.blank?
 
     @row_count = row_count_for(@semester)
@@ -15,6 +15,11 @@ class Admin::SemesterCalendarsController < AdminController
 
   def update
     @semester = Current.campuse.semesters.find(params[:semester_id])
+    unless SemesterWritePolicy.preparable?(@semester)
+      redirect_to admin_semester_calendar_path(semester_id: @semester.id, rows: params[:rows]),
+        alert: SemesterWritePolicy.message_for(@semester, requirement: :preparation)
+      return
+    end
 
     @errors = []
     stats = { saved: 0, deleted: 0 }

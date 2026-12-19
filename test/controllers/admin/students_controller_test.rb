@@ -1286,6 +1286,48 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal referrer, student.referrer
   end
 
+  # 阶段3：入学学期新值仅限当前学期与下学期；保持原值（含历史 / 空）仍可保存
+  test "update can keep a locked historical in_semester while editing other fields" do
+    student = students(:student_7_1)
+    student.update!(in_semester: semesters(:semester_previous))
+
+    put admin_student_path(student), params: { student: { remark: "保持历史入学学期", in_semester_id: semesters(:semester_previous).id } }
+
+    assert_redirected_to admin_students_path
+    assert_equal "保持历史入学学期", student.reload.remark
+    assert_equal semesters(:semester_previous), student.in_semester
+  end
+
+  test "update refuses switching in_semester to a historical semester" do
+    student = students(:student_7_1)
+
+    put admin_student_path(student), params: { student: { in_semester_id: semesters(:semester_previous).id } }
+
+    assert_redirected_to admin_students_path
+    assert_match "年级、日校或入学学期不在当前授权范围内", flash[:alert]
+    assert_not_equal semesters(:semester_previous).id, student.reload.in_semester_id
+  end
+
+  test "update refuses switching in_semester to a beyond-next semester" do
+    student = students(:student_7_1)
+    beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
+
+    put admin_student_path(student), params: { student: { in_semester_id: beyond.id } }
+
+    assert_redirected_to admin_students_path
+    assert_match "年级、日校或入学学期不在当前授权范围内", flash[:alert]
+    assert_not_equal beyond.id, student.reload.in_semester_id
+  end
+
+  test "update allows switching in_semester to the preparing next semester" do
+    student = students(:student_7_1)
+
+    put admin_student_path(student), params: { student: { in_semester_id: semesters(:semester_next).id } }
+
+    assert_redirected_to admin_students_path
+    assert_equal semesters(:semester_next), student.reload.in_semester
+  end
+
   test "update changes the name sequence when it is free" do
     student = Student.create!(name: "手改序号", campuse: campuses(:campuse_1), grade: grades(:grade_7))
     student.guardians.create!(phone: "13900000000")

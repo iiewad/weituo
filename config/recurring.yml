@@ -20,8 +20,5 @@ production:
     queue: default
     schedule: every day at 3am
 
-  # 每年 7 月 1 日 00:00（北京时间）把所有学员升入下一年级
-  student_grade_promotion:
-    class: StudentGradePromotionJob
-    queue: default
-    schedule: "0 0 1 7 * Asia/Shanghai"
+  # 阶段 5：7/1 自动升年级已停用，改为 admin/manager 在「升年级」页预览并确认执行
+  # （见 app/models/grade_promotion.rb；StudentGradePromotionJob 仅作兼容保留，不再改动数据）

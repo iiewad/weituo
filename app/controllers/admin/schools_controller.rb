@@ -20,11 +20,21 @@ class Admin::SchoolsController < AdminController
       end
       redirect_to admin_schools_path, notice: notice
     else
-      redirect_to admin_schools_path, alert: "学校更新失败，#{@school.errors.full_messages.join("；")}"
+      school_update_failed
     end
+  rescue ActiveRecord::RecordNotDestroyed => e
+    # 嵌套 _destroy 走 destroy!，被删除保护拦截时转成业务提示而不是 500
+    school_update_failed(e.record)
   end
 
   private
+    def school_update_failed(record = nil)
+      messages = (@school.errors.full_messages + [ record ].compact.flat_map { |r| r.errors.full_messages } +
+        @school.campuses.flat_map { |campuse| campuse.errors.full_messages }).uniq
+      messages << "校区下仍有学期或业务数据，不能删除" if messages.empty?
+      redirect_to admin_schools_path, alert: "学校更新失败，#{messages.join("；")}"
+    end
+
     # 校区授权在「用户管理」维护，但新建校区后当前超管会自动获得该校区权限，
     # 否则新校区不会出现在顶栏的校区切换菜单里，也无法进入配置。
     # 新校区还没有自己的年级字典，grade_ids 先为空，创建年级后在用户管理里勾选。

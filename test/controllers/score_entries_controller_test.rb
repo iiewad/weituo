@@ -172,8 +172,7 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
 
   test "submit creates a record when none exists" do
     unlock!
-    exams(:exam_current).exam_grade_currents.delete_all
-    exams(:exam_previous).activate!
+    ExamRecord.where(exam: exams(:exam_current), student: students(:student_7_1)).delete_all
 
     assert_difference -> { ExamRecord.count }, 1 do
       post submit_score_entry_student_path(students(:student_7_1)), params: {
@@ -204,6 +203,55 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
     get score_entry_student_path(students(:student_7_1))
 
     assert_redirected_to score_entry_path
+  end
+
+  test "a historical exam holding the grade pointer is hidden and not submittable" do
+    past_exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_previous),
+      name: "历史归档考试", grade_ids: [ grades(:grade_7).id ]
+    )
+    exam_grade_currents(:grade7_current).update!(exam: past_exam)
+    unlock!
+
+    get score_entry_path, params: { name: "学生" }
+    assert_response :success
+    assert_no_match "历史归档考试", response.body
+    assert_match "期中考试", response.body
+
+    get score_entry_student_path(students(:student_7_1))
+    assert_redirected_to score_entry_path
+    assert_match "本年级当前没有开放的成绩收集", flash[:alert]
+
+    assert_no_difference [ "ExamRecord.count", "ExamScore.count" ] do
+      post submit_score_entry_student_path(students(:student_7_1)), params: {
+        scores: { "1" => { score: "55", full_score: "100" } }
+      }
+    end
+    assert_redirected_to score_entry_path
+    assert_equal BigDecimal("88"), exam_records(:record_1).reload.exam_scores.find_by(subject_id: 1).score
+  end
+
+  test "a next semester exam holding the grade pointer is hidden and not submittable" do
+    next_exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      name: "下学期摸底考", grade_ids: [ grades(:grade_7).id ]
+    )
+    exam_grade_currents(:grade7_current).update!(exam: next_exam)
+    unlock!
+
+    get score_entry_path, params: { name: "学生" }
+    assert_response :success
+    assert_no_match "下学期摸底考", response.body
+
+    get score_entry_student_path(students(:student_7_1))
+    assert_redirected_to score_entry_path
+    assert_match "本年级当前没有开放的成绩收集", flash[:alert]
+
+    post submit_score_entry_student_path(students(:student_7_1)), params: {
+      scores: { "1" => { score: "60", full_score: "100" } }
+    }
+    assert_redirected_to score_entry_path
+    assert_equal BigDecimal("88"), exam_records(:record_1).reload.exam_scores.find_by(subject_id: 1).score
   end
 
   test "students enter the current exam of their own grade" do

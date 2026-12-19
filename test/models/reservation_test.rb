@@ -63,12 +63,15 @@ class ReservationTest < ActiveSupport::TestCase
     assert_equal 2, build(source_semester_klass: second_phase).phase
   end
 
-  test "deleting the semester removes its reservations" do
+  test "deleting a semester with reservations is refused" do
     build.save!
+    reservation_count = Reservation.count
+    semester = semesters(:semester_next)
 
-    assert_difference -> { Reservation.count }, -1 do
-      semesters(:semester_next).destroy!
-    end
+    assert_raises(ActiveRecord::RecordNotDestroyed) { semester.destroy! }
+
+    assert_equal reservation_count, Reservation.count
+    assert_match "业务数据", semester.errors.full_messages.join
   end
 
   test "editable_grade_list matches editable_grades on the preloaded path" do

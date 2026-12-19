@@ -6,6 +6,7 @@
   <span>校历</span>
 <% end %>
 
+<% calendar_readonly = @semester.present? && !SemesterWritePolicy.preparable?(@semester) %>
 <% if @semester.blank? %>
   <div class="wt-surface p-10 text-center text-sm text-base-content/50">
     当前校区还没有学期，请先在「学期管理」创建学期。
@@ -47,6 +48,10 @@
     <% end %>
     <span class="text-base-content/30">·</span>
     <span>允许不同「次」使用相同日期；未来学期也可以提前维护。</span>
+    <% if calendar_readonly %>
+      <span class="text-base-content/30">·</span>
+      <span class="text-warning"><%= SemesterWritePolicy.message_for(@semester, requirement: :preparation) %>，日期仅供查看。</span>
+    <% end %>
   </div>
 
   <%= form_with url: admin_semester_calendar_path(semester_id: @semester.id), method: :patch, local: true do %>
@@ -79,31 +84,32 @@
               <% if @semester.weekend? %>
                 <td>
                   <%= date_field_tag "entries[#{seq}][saturday_date]", saturday&.date&.iso8601,
-                        id: "entries_#{seq}_saturday_date", class: "input input-sm w-full" %>
+                        id: "entries_#{seq}_saturday_date", class: "input input-sm w-full", disabled: calendar_readonly %>
                 </td>
                 <td>
                   <%= date_field_tag "entries[#{seq}][sunday_date]", sunday&.date&.iso8601,
                         id: "entries_#{seq}_sunday_date", class: "input input-sm w-full",
-                        placeholder: saturday ? "默认 #{saturday.date.next_day.strftime("%m-%d")}" : "留空 = 周六 + 1 天" %>
+                        placeholder: saturday ? "默认 #{saturday.date.next_day.strftime("%m-%d")}" : "留空 = 周六 + 1 天",
+                        disabled: calendar_readonly %>
                 </td>
                 <td>
                   <%= text_field_tag "entries[#{seq}][note]", saturday&.note.presence || sunday&.note,
                         id: "entries_#{seq}_note", class: "input input-sm w-full",
-                        placeholder: "如：开学第一课 / 免费复习（选填）" %>
+                        placeholder: "如：开学第一课 / 免费复习（选填）", disabled: calendar_readonly %>
                 </td>
               <% else %>
                 <td>
                   <%= date_field_tag "entries[#{seq}][phase1_date]", phase1&.date&.iso8601,
-                        id: "entries_#{seq}_phase1_date", class: "input input-sm w-full" %>
+                        id: "entries_#{seq}_phase1_date", class: "input input-sm w-full", disabled: calendar_readonly %>
                 </td>
                 <td>
                   <%= date_field_tag "entries[#{seq}][phase2_date]", phase2&.date&.iso8601,
-                        id: "entries_#{seq}_phase2_date", class: "input input-sm w-full" %>
+                        id: "entries_#{seq}_phase2_date", class: "input input-sm w-full", disabled: calendar_readonly %>
                 </td>
                 <td>
                   <%= text_field_tag "entries[#{seq}][note]", phase1&.note.presence || phase2&.note,
                         id: "entries_#{seq}_note", class: "input input-sm w-full",
-                        placeholder: "如：开学第一课（选填）" %>
+                        placeholder: "如：开学第一课（选填）", disabled: calendar_readonly %>
                 </td>
               <% end %>
             </tr>
@@ -125,7 +131,9 @@
           本学期班级：一期 <%= phase1_count %> 个 · 二期 <%= phase2_count %> 个，各自按上方对应期的日期上课。
         <% end %>
       </p>
-      <%= submit_tag "保存校历", class: "btn btn-primary btn-sm" %>
+      <% unless calendar_readonly %>
+        <%= submit_tag "保存校历", class: "btn btn-primary btn-sm" %>
+      <% end %>
     </div>
   <% end %>
 <% end %>

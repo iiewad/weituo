@@ -10,13 +10,17 @@ module StudentScope
       )
     end
 
-    def student_scope_valid?
+    # current_in_semester_id：编辑学员时传入其现值，历史学员保持原入学学期不改仍允许保存；
+    # 新选入学学期只允许当前学期与下学期（历史锁定 / 更晚未来不回落不静默）
+    def student_scope_valid?(current_in_semester_id: nil)
       grade_id = params.dig(:student, :grade_id)
       day_school_id = params.dig(:student, :day_school_id)
       in_semester_id = params.dig(:student, :in_semester_id)
       grade_ok = grade_id.blank? || Current.user.grades_by_campuse(Current.campuse.id).exists?(id: grade_id)
       day_school_ok = day_school_id.blank? || Current.campuse.day_schools.exists?(id: day_school_id)
-      in_semester_ok = in_semester_id.blank? || Current.campuse.semesters.exists?(id: in_semester_id)
+      in_semester_ok = in_semester_id.blank? ||
+        in_semester_id.to_s == current_in_semester_id.to_s ||
+        SemesterWritePolicy.preparable?(Current.campuse.semesters.find_by(id: in_semester_id))
 
       grade_ok && day_school_ok && in_semester_ok
     end

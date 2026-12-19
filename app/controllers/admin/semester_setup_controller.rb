@@ -10,6 +10,9 @@ class Admin::SemesterSetupController < AdminController
 
   def create_semester
     semester = Current.campuse.semesters.new(semester_params)
+    # 阶段 2：新建学期不抢占当前标记（首个学期由模型回调自动成为当前）；切换只走「切换到下学期」
+    semester.current = false if Semester.effective_current(Current.campuse.id)
+
     if semester.save
       redirect_to admin_semester_setup_path(step: "grade_subjects", semester_id: semester.id),
                   notice: "学期已添加，接下来开设年级科目"
@@ -20,6 +23,12 @@ class Admin::SemesterSetupController < AdminController
   end
 
   def sync
+    unless SemesterWritePolicy.preparable?(@semester)
+      redirect_to admin_semester_setup_path(step: "semester"),
+        alert: SemesterWritePolicy.message_for(@semester, requirement: :preparation)
+      return
+    end
+
     result = GradeSubject.sync_selection!(
       campuse: Current.campuse, semester: @semester,
       combinations: params[:combinations], times: params[:times]&.to_unsafe_h
@@ -40,7 +49,7 @@ class Admin::SemesterSetupController < AdminController
         @new_semester = Semester.new(
           campuse: Current.campuse,
           seq: Current.campuse.semesters.maximum(:seq).to_i + 1,
-          current: Semester.current(Current.campuse.id).nil?
+          current: Semester.effective_current(Current.campuse.id).nil?
         )
         return
       end
@@ -48,6 +57,11 @@ class Admin::SemesterSetupController < AdminController
       @semester = Current.campuse.semesters.find_by(id: params[:semester_id])
       if @semester.nil?
         redirect_to admin_semester_setup_path, alert: "请先创建学期或选择本校区的学期"
+        return
+      end
+      unless SemesterWritePolicy.preparable?(@semester)
+        redirect_to admin_semester_setup_path(step: "semester"),
+          alert: SemesterWritePolicy.message_for(@semester, requirement: :preparation)
         return
       end
 
@@ -58,7 +72,7 @@ class Admin::SemesterSetupController < AdminController
       @semester = Current.campuse.semesters.find_by(id: params[:semester_id])
       return if @semester
 
-      redirect_to admin_semester_setup_path, alert: "学期不存在或不属于当前校区"
+      redirect_to admin_semester_setup_path(step: "semester"), alert: "学期不存在或不属于当前校区"
     end
 
     def active_step

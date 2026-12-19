@@ -13,8 +13,10 @@
     <% notes.each_with_index do |note, index| %>
       <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
       <% locked = note.locked? %>
-      <% can_edit = editable && can_modify && (!locked || access.admin?) %>
-      <% can_delete = deletable && can_modify && (!locked || access.admin?) %>
+      <%# 学期锁定口径与控制器 ensure_operational_note! 一致；无学期的历史记录沿用旧行为可编辑 %>
+      <% semester_editable = note.semester.nil? || SemesterWritePolicy.operational?(note.semester) %>
+      <% can_edit = editable && can_modify && semester_editable && (!locked || access.admin?) %>
+      <% can_delete = deletable && can_modify && semester_editable && (!locked || access.admin?) %>
       <% note_color = if note.sales?
                         note.intention.present? ? sales_intention_color(note.intention) : "var(--color-base-300)"
                       else

@@ -63,7 +63,7 @@
     <div class="weui-cell">
       <div class="weui-cell__hd"><label class="weui-label">入学学期</label></div>
       <div class="weui-cell__bd">
-        <%= f.select :in_semester_id, @semesters.map { |semester| [ semester.name, semester.id ] }, { include_blank: "未设置" }, class: "weui-select" %>
+        <%= f.select :in_semester_id, @semesters.select { |semester| SemesterWritePolicy.preparable?(semester) || semester.id == @student.in_semester_id }.map { |semester| [ semester.name, semester.id ] }, { include_blank: "未设置" }, class: "weui-select" %>
       </div>
     </div>
     <div class="weui-cell">

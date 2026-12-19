@@ -222,7 +222,11 @@
         </ul>
       </details>
     <% else %>
-      <p class="mt-3 rounded-box border border-dashed border-base-300 px-3 py-2 text-xs text-base-content/50">本班在目标学期还没有预留记录，复制后班级暂无学员。</p>
+      <% if SemesterWritePolicy.historical?(item.semester) %>
+        <p class="mt-3 rounded-box border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-base-content/70">该历史班在这些学员中无下学期预留记录，将生成空班（名单为空），生成后可再调整预分班名单。</p>
+      <% else %>
+        <p class="mt-3 rounded-box border border-dashed border-base-300 px-3 py-2 text-xs text-base-content/50">本班在目标学期还没有预留记录，复制后班级暂无学员。</p>
+      <% end %>
     <% end %>
   </div>
 

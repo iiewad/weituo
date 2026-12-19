@@ -11,6 +11,15 @@ class Admin::SemesterCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='entries[2][sunday_date]'][value='2026-09-20']"
   end
 
+  test "falls back to the smallest seq semester when none is marked current" do
+    Semester.update_all(current: false)
+
+    get admin_semester_calendar_path
+
+    assert_response :success
+    assert_select "select#semester_calendar_semester_id option[selected][value='#{semesters(:semester_previous).id}']"
+  end
+
   test "manager saves saturday, sunday exception and notes" do
     semester = semesters(:semester_current)
 
@@ -88,9 +97,8 @@ class Admin::SemesterCalendarsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "saves phase dates for a daily semester" do
-    semester = Semester.create!(
-      campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
-    )
+    semester = semesters(:semester_next)
+    semester.update!(calendar_type: "daily")
 
     patch admin_semester_calendar_path,
       params: { semester_id: semester.id, rows: 3,
@@ -111,9 +119,8 @@ class Admin::SemesterCalendarsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "blanking both phase dates deletes the daily entries" do
-    semester = Semester.create!(
-      campuse: campuses(:campuse_1), name: "2027 寒假学期", seq: 9, calendar_type: "daily"
-    )
+    semester = semesters(:semester_next)
+    semester.update!(calendar_type: "daily")
     semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
     semester.semester_calendar_entries.create!(seq: 1, day_type: "phase2", date: Date.new(2027, 2, 20))
 

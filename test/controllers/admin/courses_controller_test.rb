@@ -300,7 +300,8 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "start_through with use_calendar follows the daily calendar phase dates" do
-    semester = semesters(:semester_previous)
+    semester = semesters(:semester_current)
+    semester.semester_calendar_entries.delete_all
     semester.update!(calendar_type: "daily")
     semester.semester_calendar_entries.create!(seq: 1, day_type: "phase1", date: Date.new(2027, 1, 20))
     semester.semester_calendar_entries.create!(seq: 2, day_type: "phase1", date: Date.new(2027, 1, 21))
@@ -364,7 +365,7 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
     assert_match "还没有绑定上课日", flash[:alert]
   end
 
-  test "calendar actions reject classes in future semesters" do
+  test "calendar actions reject classes outside the current semester" do
     sk = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_next),
       grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
@@ -372,9 +373,58 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
     )
 
     put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 2, use_calendar: "1" }
-    assert_response :not_found
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期尚处于准备阶段", flash[:alert]
 
     put sync_calendar_admin_semester_klass_courses_path(sk)
-    assert_response :not_found
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期尚处于准备阶段", flash[:alert]
+    assert_equal 0, sk.courses.where.not(start_date: nil).count
+  end
+
+  # 阶段3：下学期未开课课次可调整教室 / 时段；已开课课次（回退保留数据）与历史学期拒绝
+  test "update_settings allows classroom and time slot on preparing unstarted course" do
+    sk = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 71, times: 2
+    )
+    course = sk.courses.find_by!(seq: 1)
+
+    patch update_settings_admin_semester_klass_course_path(sk, course),
+      params: { classroom_id: classrooms(:one).id, time_slot_id: time_slots(:one).id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal classrooms(:one).id, course.reload.classroom_id
+    assert_equal time_slots(:one).id, course.time_slot_id
+  end
+
+  test "update_settings refuses started courses in a preparing semester" do
+    sk = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 72, times: 2
+    )
+    course = sk.courses.find_by!(seq: 1)
+    course.update!(start_date: Date.current)
+
+    patch update_settings_admin_semester_klass_course_path(sk, course),
+      params: { classroom_id: classrooms(:two).id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    # 阶段3补丁：类级执行记录锁先于课次级判定生效（已开课课次即锁全班准备通道）
+    assert_match "已有开课、考勤或成绩记录", flash[:alert]
+    assert_nil course.reload.classroom_id
+  end
+
+  test "update_settings refuses courses in a historical semester" do
+    sk = semester_klasses(:sk_math_1)
+    course = sk.courses.order(:seq).first
+
+    patch update_settings_admin_semester_klass_course_path(sk, course),
+      params: { classroom_id: classrooms(:one).id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已锁定只读", flash[:alert]
   end
 end

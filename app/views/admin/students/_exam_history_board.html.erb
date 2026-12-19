@@ -16,7 +16,7 @@
           <p class="text-[11px] uppercase tracking-wide text-base-content/40">成绩历史</p>
           <p class="truncate text-lg font-semibold"><%= student.name %></p>
           <p class="mt-1 text-xs text-base-content/60">
-            <%= [ student.grade&.name, student.day_school&.name, student.day_school_class_name ].compact.join(" · ") %>
+            <%= [ ("当前年级 · #{student.grade.name}" if student.grade), student.day_school&.name, student.day_school_class_name ].compact.join(" · ") %>
           </p>
         </div>
         <span class="badge badge-ghost badge-sm shrink-0">参加考试 <%= history.exams_count %> 场</span>
