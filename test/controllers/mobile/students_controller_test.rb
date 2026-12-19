@@ -320,6 +320,24 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "show selects and displays guardians by relationship instead of name" do
+    student = students(:student_7_1)
+    guardian = Guardian.create!(student: student, name: "手机家长姓名不展示", phone: "13800002222", relationship: "父亲")
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), guardian: guardian, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "父亲来电", parent_feedback: "", school_plan: "", score: 4
+    )
+
+    get mobile_student_path(student)
+
+    assert_response :success
+    assert_select "select[name='communication_note[guardian_id]'] option[value='#{guardian.id}']", text: "父亲"
+    assert_select "select[name='communication_note[guardian_id]'] option", text: "手机家长姓名不展示", count: 0
+    assert_includes response.body, "· 父亲"
+    assert_not_includes response.body, "· 手机家长姓名不展示"
+  end
+
   test "show lists recent communication notes" do
     student = students(:student_7_1)
     CommunicationNote.create!(

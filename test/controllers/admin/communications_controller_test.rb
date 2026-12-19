@@ -122,7 +122,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "section#communication-form form[action='#{admin_communications_path}'][data-turbo-frame='_top']"
     assert_select "section#communication-form input[name='communication_note[student_id]'][value='#{@student.id}']"
     assert_select "section#communication-form textarea[name='communication_note[student_issue]']"
-    assert_select "section#communication-form select[name='communication_note[guardian_id]'] option", text: guardians(:g_1).name
+    assert_select "section#communication-form select[name='communication_note[guardian_id]'] option", text: guardians(:g_1).display_label
     assert_select "dd", text: /电话回访/, minimum: 1
     # 沟通方式带图标（微信 / 电话 / 面谈 / 其他）
     assert_select "span.badge svg[aria-hidden='true']", minimum: 1
@@ -148,6 +148,23 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       form_html.index("communication_note[score]")
     assert_operator form_html.index("communication_note[score]"), :<,
       form_html.index("type=\"submit\"")
+  end
+
+  test "timeline displays guardian relationship instead of name in the select and note badge" do
+    guardian = Guardian.create!(student: @student, name: "家长姓名不应展示", phone: "13800001111", relationship: "母亲")
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester, author: @admin, guardian: guardian,
+      happened_at: 1.day.ago, channel: "phone",
+      student_issue: "母亲来电", parent_feedback: "家长反馈：母亲来电", school_plan: "学校方案：母亲来电", score: 3
+    )
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+
+    option = css_select("section#communication-form select[name='communication_note[guardian_id]'] option[value='#{guardian.id}']").sole
+    assert_equal "母亲", option.text.strip
+    assert_select "ol li#note-#{note.id} span.badge", text: "母亲"
+    assert_select "ol li#note-#{note.id} span.badge", text: /家长姓名不应展示/, count: 0
   end
 
   test "timeline shows student profile classes attendance absences and exam history" do

@@ -1,6 +1,10 @@
 class Guardian < ApplicationRecord
     belongs_to :student
 
+    def display_label
+      relationship.presence || "监护人"
+    end
+
     def self.add_by_text(campuse_id, str)
         campuse = Campuse.find(campuse_id)
         str.split("\n").each do |line|

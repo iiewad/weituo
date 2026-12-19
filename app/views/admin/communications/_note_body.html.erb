@@ -19,7 +19,7 @@
           <%= note.channel_label %>
         </span>
         <% if note.guardian %>
-          <span class="badge badge-ghost badge-sm"><%= note.guardian.name %><%= note.guardian.relationship.present? ? " · #{note.guardian.relationship}" : "" %></span>
+          <span class="badge badge-ghost badge-sm"><%= note.guardian.display_label %></span>
         <% end %>
         <%= note.sales? ? sales_intention_badge(note.intention) : communication_score_badge(note.score) %>
         <% if note.warning? %>

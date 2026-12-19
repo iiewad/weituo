@@ -39,7 +39,7 @@
   </div>
   <div class="min-w-0">
     <%= f.label :guardian_id, "家长", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.collection_select :guardian_id, guardians, :id, :name,
+    <%= f.collection_select :guardian_id, guardians, :id, :display_label,
           include_blank: "不指定", class: "select select-sm w-full min-w-0 rounded-field" %>
   </div>
   <div class="@sm:col-span-2">
