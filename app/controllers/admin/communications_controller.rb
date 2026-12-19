@@ -29,71 +29,56 @@ class Admin::CommunicationsController < AdminController
   end
 
   def timeline
-    @student = visible_students.find(params[:student_id])
-    @notes = @student.communication_notes.recent.includes(
-      :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
-    )
-    @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
-    load_guardians(@student)
-    load_exam_records(@student)
-    @managers = GradeDirectorAssignment.for_students(
-      [ @student.id ], campuse: Current.campuse, semester: Current.semester
-    )
-  end
-
-  # 登记沟通弹窗的表单按需加载：不嵌在学员详情 / 成绩沟通抽屉里。
-  def new
-    @student = visible_students.includes(:grade).find(params[:student_id])
-    @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
-    @note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id]) if params[:exam_record_id].present?
-    @embedded = params[:embedded] == "1"
-    load_guardians(@student)
-    load_exam_records(@student)
-
-    render layout: false
+    @embedded = params[:embedded].present?
+    @student = visible_students
+      .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
+      .find(params[:student_id])
+    note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
+    if params[:exam_record_id].present?
+      note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id])
+    end
+    load_timeline_context(note: note)
+    render :timeline, layout: false if @embedded
   end
 
   def create
+    @embedded = params[:embedded].present?
     @student = visible_students.find(params[:communication_note][:student_id])
     @note = CommunicationNote.new(note_params)
     @note.campuse = Current.campuse
     @note.semester = Current.semester
     @note.author = Current.user
 
-    if params[:from] == "drawer"
-      destination = if params[:embedded] == "1"
-        communication_history_admin_student_path(@student, embedded: 1)
-      else
-        communication_history_admin_student_path(@student)
-      end
-    else
-      destination = admin_communication_timeline_path(@student)
-    end
-
     if @note.save
-      redirect_to destination, notice: "已添加沟通记录"
+      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}"), notice: "已添加沟通记录"
     else
-      redirect_to destination, alert: "保存失败，#{@note.errors.full_messages.join("；")}"
+      load_timeline_context(note: @note)
+      render_timeline_error
     end
   end
 
   def edit
     @note = editable_note
+    @embedded = params[:embedded].present?
     load_guardians(@note.student)
     load_exam_records(@note.student)
+    prepare_edit_frame(frame_id: "communication-edit-frame-#{@note.id}")
+    render :edit, layout: false if @embedded
   end
 
   def update
     @note = editable_note
+    @embedded = params[:embedded].present?
     @note.assign_attributes(note_params.except(:student_id))
     load_guardians(@note.student)
     load_exam_records(@note.student)
 
     if @note.save
-      redirect_to admin_communication_timeline_path(@note.student_id, anchor: "note-#{@note.id}"),
-        notice: "已更新沟通记录"
+      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}"), notice: "已更新沟通记录"
     else
-      render :edit, status: :unprocessable_entity
+      frame_id = @embedded ? "communication-workspace-frame" : "communication-edit-frame-#{@note.id}"
+      prepare_edit_frame(frame_id: frame_id)
+      render_edit_error
     end
   end
 
@@ -101,10 +86,62 @@ class Admin::CommunicationsController < AdminController
     note = editable_note
 
     note.destroy!
-    redirect_to admin_communication_timeline_path(note.student_id), notice: "已删除沟通记录"
+    redirect_to timeline_destination(note.student_id), notice: "已删除沟通记录"
   end
 
   private
+    def load_timeline_context(note:)
+      @note = note
+      @notes = @student.communication_notes.recent.includes(
+        :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
+      )
+      load_guardians(@student)
+      load_exam_records(@student)
+      @managers = GradeDirectorAssignment.for_students(
+        [ @student.id ], campuse: Current.campuse, semester: Current.semester
+      )
+      @exclusions = StudentExclusion
+        .where(campuse_id: Current.campuse.id, student_id: @student.id)
+        .joins(:semester)
+        .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
+        .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
+      @current_exclusion = @exclusions.detect do |exclusion|
+        Current.semester && exclusion.semester_id == Current.semester.id &&
+          StudentExclusion::ACTIVE_STATUSES.include?(exclusion.status)
+      end
+      @klass_history = StudentKlassHistory.new(student: @student)
+      @recent_absences = @klass_history.recent_absences
+      @exam_history = StudentExamHistory.new(student: @student)
+    end
+
+    def prepare_edit_frame(frame_id:)
+      @edit_frame_id = frame_id
+      @form_frame = @embedded ? "communication-workspace-frame" : "_top"
+      @cancel_path = timeline_destination(@note.student_id, anchor: "note-#{@note.id}")
+    end
+
+    def render_timeline_error
+      if @embedded
+        render :timeline, status: :unprocessable_entity, layout: false
+      else
+        render :timeline, status: :unprocessable_entity
+      end
+    end
+
+    def render_edit_error
+      if @embedded
+        render :edit, status: :unprocessable_entity, layout: false
+      else
+        render :edit, status: :unprocessable_entity
+      end
+    end
+
+    def timeline_destination(student, anchor: nil)
+      query = {}
+      query[:embedded] = "1" if params[:embedded] == "1"
+      query[:anchor] = anchor if anchor.present?
+      admin_communication_timeline_path(student, query)
+    end
     # 复选框默认勾选：无 query 时视为开；取消勾选时只提交隐藏空值（关闭）；勾选提交 ["", "1"]。
     def warning_filter_param
       raw = params[:only_warning]

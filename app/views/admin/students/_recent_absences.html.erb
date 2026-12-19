@@ -1,0 +1,49 @@
+<% absences = local_assigns.fetch(:absences) %>
+<div class="wt-surface p-4">
+  <div class="flex items-center justify-between gap-2">
+    <h3 class="text-sm font-semibold">最近缺勤 / 请假</h3>
+    <span class="text-xs text-base-content/50">最近 <%= absences.size %> 条</span>
+  </div>
+
+  <% if absences.empty? %>
+    <p class="mt-3 text-xs text-base-content/40">暂无缺勤或请假记录</p>
+  <% else %>
+    <div class="mt-3 space-y-1.5">
+      <% absences.each do |absence| %>
+        <% course = absence.course %>
+        <% semester_klass = absence.semester_klass %>
+        <% attendance = absence.attendance %>
+        <div class="rounded-box border border-base-300 bg-base-100 px-3 py-2">
+          <div class="flex items-center justify-between gap-2">
+            <p class="min-w-0 truncate text-xs text-base-content/60">
+              <%= course.start_date ? course.start_date.strftime("%Y-%m-%d") : "未排日期" %>
+              <span class="mx-1 text-base-content/30">·</span>
+              第 <%= course.seq %> 课
+            </p>
+            <span class="badge badge-soft badge-<%= attendance.badge_class %> badge-sm shrink-0"><%= attendance.status_name %></span>
+          </div>
+          <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <%= link_to semester_klass.name, admin_semester_klass_path(semester_klass),
+                  class: "font-medium transition hover:text-primary",
+                  title: "打开班级详情", data: { turbo_frame: "_top" } %>
+            <span class="text-base-content/40"><%= semester_klass.semester.name %></span>
+          </div>
+          <% if absence.makeup_records.any? %>
+            <div class="mt-1 space-y-0.5 text-[11px] text-base-content/60">
+              <% absence.makeup_records.each do |makeup| %>
+                <p>
+                  已补课：<%= makeup.semester_klass.name %> · 第 <%= makeup.course.seq %> 课
+                  <% if makeup.course.start_date %>
+                    · <%= makeup.course.start_date.strftime("%Y-%m-%d") %>
+                  <% end %>
+                </p>
+              <% end %>
+            </div>
+          <% else %>
+            <p class="mt-1 text-[11px] text-base-content/40">尚未登记补课</p>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

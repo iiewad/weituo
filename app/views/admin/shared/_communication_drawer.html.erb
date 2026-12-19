@@ -1,0 +1,19 @@
+<div class="drawer drawer-end w-auto shrink-0" data-controller="communication-drawer">
+  <input id="communication-workspace-toggle" type="checkbox" class="drawer-toggle"
+         data-communication-drawer-target="toggle" />
+  <div class="drawer-content"></div>
+  <div class="drawer-side z-[60]">
+    <label for="communication-workspace-toggle" aria-label="关闭沟通登记" class="drawer-overlay"></label>
+    <div class="relative h-dvh max-h-dvh overflow-hidden bg-base-200 p-4 text-left whitespace-normal text-base sm:p-6"
+         style="width: min(94vw, 1680px)">
+      <div class="absolute right-3 top-3 z-20 sm:right-4 sm:top-4">
+        <label for="communication-workspace-toggle" class="btn btn-sm btn-circle btn-ghost bg-base-200/90"
+               aria-label="关闭" title="关闭">✕</label>
+      </div>
+      <turbo-frame id="communication-workspace-frame" class="block h-full min-h-0"
+                   data-communication-drawer-target="frame">
+        <p class="py-16 text-center text-xs text-base-content/50">加载中…</p>
+      </turbo-frame>
+    </div>
+  </div>
+</div>

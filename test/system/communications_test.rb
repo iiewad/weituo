@@ -64,4 +64,34 @@ class CommunicationsTest < ApplicationSystemTestCase
     assert_text "8_学生1"
     assert_no_text "7_学生1"
   end
+
+  test "沟通台账打开超大登记抽屉登记并关闭后保留筛选状态" do
+    visit admin_communications_path
+
+    fill_in "关键词", with: "补课"
+    click_button "查找"
+    assert_text @student.identity_label
+    assert_no_text @classmate.identity_label
+
+    find("tr", text: @student.identity_label).click_button "沟通登记"
+
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      assert_selector "turbo-frame#communication-workspace-frame", text: "学员信息"
+      assert_text "班级信息"
+      assert_text "成绩历史"
+      assert_selector "textarea[name='communication_note[student_issue]']"
+      fill_in "学生存在的问题", with: "台账抽屉登记沟通"
+      click_button "登记沟通"
+      assert_text "已添加沟通记录"
+      assert_text "台账抽屉登记沟通"
+      find("label[aria-label='关闭']").click
+    end
+
+    refute find("#communication-workspace-toggle", visible: :all).checked?
+    assert_field "关键词", with: "补课"
+    assert_text @student.identity_label
+    assert_no_text @classmate.identity_label
+    assert CommunicationNote.exists?(student: @student, student_issue: "台账抽屉登记沟通")
+  end
 end

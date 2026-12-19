@@ -1,6 +1,7 @@
 <% editable = local_assigns.fetch(:editable, false) %>
 <% deletable = local_assigns.fetch(:deletable, false) %>
 <% empty_hint = local_assigns.fetch(:empty_hint, "还没有沟通记录") %>
+<% embedded = local_assigns.fetch(:embedded, false) %>
 <% if notes.empty? %>
   <div class="py-12 text-center text-sm text-base-content/50"><%= empty_hint %></div>
 <% else %>
@@ -18,7 +19,7 @@
         <% if box_on_start %>
           <div class="timeline-start w-full">
             <div class="timeline-box w-full">
-              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify %>
+              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify, embedded: embedded %>
             </div>
           </div>
           <div class="timeline-middle">
@@ -42,7 +43,7 @@
           </div>
           <div class="timeline-end w-full">
             <div class="timeline-box w-full">
-              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify %>
+              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify, embedded: embedded %>
             </div>
           </div>
         <% end %>

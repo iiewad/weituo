@@ -125,7 +125,7 @@ class StudentsTest < ApplicationSystemTestCase
     end
   end
 
-  test "学员详情抽屉展示沟通时间线" do
+  test "学员详情抽屉打开超大沟通登记抽屉登记后关闭保留原详情抽屉" do
     student = students(:student_7_1)
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
@@ -147,15 +147,27 @@ class StudentsTest < ApplicationSystemTestCase
       click_button "登记沟通"
     end
 
-    within("dialog#communication-modal") do
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      assert_selector "turbo-frame#communication-workspace-frame", text: "学员信息"
+      assert_text "班级信息"
+      assert_text "最近缺勤 / 请假"
+      assert_text "成绩历史"
       assert_selector "textarea[name='communication_note[student_issue]']"
       assert_selector "input[name='embedded'][value='1']", visible: :all
-      fill_in "学生存在的问题", with: "弹窗登记沟通"
+      fill_in "学生存在的问题", with: "超大抽屉登记沟通"
       click_button "登记沟通"
+      assert_text "已添加沟通记录"
+      assert_text "超大抽屉登记沟通"
+      find("label[aria-label='关闭']").click
     end
 
-    assert_no_selector "dialog#communication-modal[open]"
-    within(drawer) { assert_text "弹窗登记沟通" }
-    assert CommunicationNote.exists?(student: student, student_issue: "弹窗登记沟通")
+    refute find("#communication-workspace-toggle", visible: :all).checked?
+    assert find("#drawer-student-#{student.id}", visible: :all).checked?
+    within(drawer) do
+      assert_text "学员信息"
+      assert_text "电话回访"
+    end
+    assert CommunicationNote.exists?(student: student, student_issue: "超大抽屉登记沟通")
   end
 end

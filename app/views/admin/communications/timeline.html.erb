@@ -1,20 +1,122 @@
-<% content_for :page_title, "沟通记录 · #{@student.identity_label}" %>
+<% embedded = @embedded %>
+<% content_for :page_title, "沟通登记 · #{@student.identity_label}" %>
 <% content_for :page_subtitle, "#{@student.grade&.name} · 管理人 #{@managers[@student.id]&.name || "—"}" %>
 
 <% content_for :page_actions do %>
-  <%= render "admin/shared/drawer", item: @student,
-        drawer_id: "drawer-communication-new",
-        button_name: "添加沟通记录",
-        button_class: "btn btn-sm btn-primary",
-        drawer_width: "260",
-        drawer_content: "admin/communications/form",
-        drawer_locals: { note: @note, guardians: @guardians, exam_records: @exam_records,
-                        url: admin_communications_path, submit_label: "保存记录" } %>
   <%= link_to "返回台账", admin_communications_path, class: "btn btn-xs btn-ghost" %>
 <% end %>
 
-<div class="wt-surface p-4">
-  <h2 class="text-sm font-semibold">沟通时间线</h2>
-  <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: true,
-        empty_hint: "还没有沟通记录，点右上角「添加沟通记录」登记第一条。" %>
-</div>
+<turbo-frame id="communication-workspace-frame" class="<%= embedded ? "block h-full min-h-0" : "block" %>">
+  <div class="<%= embedded ? "flex h-full min-h-0 flex-col gap-3 overflow-hidden" : "space-y-4" %>">
+    <% if embedded && (flash[:notice].present? || flash[:alert].present?) %>
+      <div role="alert" class="alert <%= flash[:alert].present? ? "alert-error" : "alert-success" %> alert-soft shrink-0 rounded-box">
+        <span><%= flash[:alert].presence || flash[:notice] %></span>
+      </div>
+    <% end %>
+
+    <div class="shrink-0 pr-12">
+      <h2 class="text-lg font-semibold tracking-tight">沟通登记 · <%= @student.identity_label %></h2>
+      <p class="mt-0.5 text-xs text-base-content/60">
+        <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact_blank.join(" · ") %>
+        <span class="mx-1 text-base-content/30">·</span>
+        管理人 <%= @managers[@student.id]&.name || "—" %>
+      </p>
+    </div>
+
+    <div class="<%= embedded ? "grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain lg:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[minmax(0,1.15fr)_minmax(0,1fr)] lg:overflow-hidden 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_25rem] 2xl:grid-rows-1" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_25rem] 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_25rem]" %>">
+      <% info_scroll_classes = embedded ? "wt-scroll order-1 min-w-0 space-y-3 lg:order-none lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1" : "order-1 min-w-0 space-y-3 lg:order-none lg:col-start-1 lg:row-start-1" %>
+      <section class="<%= info_scroll_classes %>">
+        <%
+          gender = { "male" => "男", "female" => "女" }[@student.gender]
+          chip_class = "rounded-box bg-base-200/60 px-2.5 py-1"
+        %>
+        <header class="wt-surface p-4">
+          <div class="flex items-start gap-3">
+            <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+              <%= @student.name.to_s.first %>
+            </div>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <p class="truncate text-lg font-semibold <%= "text-base-content/50" if @student.deleted? %>">
+                  <%= @student.name %>
+                </p>
+                <span class="badge badge-outline badge-primary badge-sm"><%= @student.grade&.name || "未设置年级" %></span>
+                <% if gender.present? %><span class="badge badge-ghost badge-sm"><%= gender %></span><% end %>
+                <% if @student.layer.present? %><span class="badge badge-ghost badge-sm"><%= @student.layer %></span><% end %>
+                <% if @student.name_seq.to_i > 1 %>
+                  <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= @student.name_seq %></span>
+                <% end %>
+                <% if @student.deleted? %><span class="badge badge-error badge-xs">已删除</span><% end %>
+                <% if @current_exclusion&.approved? %>
+                  <span class="badge badge-ghost badge-xs" title="本学期已排除：不计入统计报表">已排除</span>
+                <% elsif @current_exclusion %>
+                  <span class="badge badge-warning badge-xs" title="排除审批中：审批通过后不计入统计报表">排除审批中</span>
+                <% end %>
+              </div>
+              <p class="mt-0.5 text-xs text-base-content/60">
+                <%= [ @student.day_school&.name, @student.day_school_class_name, "入学 #{@student.in_semester&.name || "—"}" ].compact_blank.join(" · ") %>
+              </p>
+              <p class="mt-0.5 text-xs text-base-content/50">管理人：<%= @managers[@student.id]&.name || "—" %></p>
+            </div>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="<%= chip_class %>">
+              沟通记录 <span class="ml-0.5 font-medium"><%= @notes.size %></span> 条
+            </span>
+            <span class="<%= chip_class %>">
+              班级 <span class="mx-0.5 font-medium"><%= @klass_history.klass_students.size %></span> 个
+            </span>
+            <span class="<%= chip_class %>">
+              参加考试 <span class="mx-0.5 font-medium"><%= @exam_history.exams_count %></span> 场
+            </span>
+          </div>
+        </header>
+
+        <section class="space-y-2">
+          <h3 class="px-1 text-sm font-semibold">学员信息</h3>
+          <%= render "admin/students/detail", item: @student, exclusions: @exclusions %>
+        </section>
+
+        <section class="space-y-3">
+          <%= render "admin/students/klass_history",
+                history: @klass_history.klass_students,
+                attendance_stats: @klass_history.attendance_stats,
+                absence_courses: @klass_history.absence_courses %>
+          <%= render "admin/students/recent_absences", absences: @recent_absences %>
+        </section>
+
+        <section class="space-y-2">
+          <%= render "admin/students/exam_history_board", student: @student, history: @exam_history, embedded: true %>
+        </section>
+      </section>
+
+      <% timeline_scroll_classes = embedded ? "wt-scroll wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-2 2xl:row-start-1" : "wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 2xl:col-start-2 2xl:row-start-1" %>
+      <section id="communication-timeline" class="<%= timeline_scroll_classes %>">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold">沟通记录</h3>
+          <span class="text-xs text-base-content/50">共 <%= @notes.size %> 条</span>
+        </div>
+        <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: true,
+              embedded: embedded, empty_hint: "还没有沟通记录，在登记表单中登记第一条。" %>
+      </section>
+
+      <% form_scroll_classes = embedded ? "wt-scroll @container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" : "@container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" %>
+      <section id="communication-form" class="<%= form_scroll_classes %>">
+        <div class="wt-surface p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold">登记沟通</h3>
+            <span class="text-xs text-base-content/50">记录与学员 / 家长的一次沟通</span>
+          </div>
+          <div class="mt-3">
+            <%= render "admin/communications/form",
+                  note: @note, guardians: @guardians, exam_records: @exam_records,
+                  url: admin_communications_path, submit_label: "登记沟通",
+                  form_frame: (embedded ? "communication-workspace-frame" : "_top"),
+                  embedded: embedded %>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</turbo-frame>

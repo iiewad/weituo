@@ -49,12 +49,13 @@ module CommunicationsHelper
     number_with_precision(value, precision: 2, strip_insignificant_zeros: true)
   end
 
-  # 登记沟通弹窗按需加载表单的地址（保留嵌入模式与成绩预选）
-  def communication_form_url(student, embedded: false, exam_record_id: nil)
-    query = { student_id: student.id }
+  # 沟通登记工作台地址（/admin/communications/:student_id），超大抽屉按需加载
+  def communication_workspace_url(student, embedded: true, exam_record_id: nil, focus: nil)
+    query = {}
     query[:embedded] = "1" if embedded
     query[:exam_record_id] = exam_record_id if exam_record_id.present?
-    new_admin_communication_path(query)
+    query[:focus] = focus if focus.present?
+    admin_communication_timeline_path(student, query)
   end
 
   def communication_exam_record_option(record)

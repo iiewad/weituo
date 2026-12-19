@@ -242,6 +242,16 @@
   transform: none !important;
 }
 
+/* 超大沟通抽屉外层锁定视口，不出现整页滚动；滚动只发生在工作台内部各栏。 */
+[data-controller="communication-drawer"] > .drawer-side {
+  overflow: hidden;
+}
+
+/* 超大沟通抽屉打开时清掉面板自身的 translate，避免为内部 fixed 定位的编辑抽屉建立包含块而随面板滚动错位。 */
+[data-controller="communication-drawer"] > .drawer-toggle:checked ~ .drawer-side > :not(.drawer-overlay) {
+  translate: none;
+}
+
 /* 学员列 sticky th 会形成层叠上下文，处于其中的 fixed 浮卡会被下一行 sticky th 盖住；
    卡片展开时抬高所在单元格层级。放在 @layer 外以覆盖 Tailwind 的 z-10。 */
 th:has([data-floating-card-target="card"].flex) {

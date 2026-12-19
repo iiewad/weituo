@@ -55,9 +55,10 @@ class Admin::StudentsController < AdminController
   # 班级历史抽屉：跨学期班级与考勤汇总，从学员详情里拆出来按需加载
   def klass_history
     @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
-    @history = klass_student_history([ @student.id ])[@student.id] || []
-    @attendance_stats = attendance_stats_for(@history)
-    @absence_courses = absence_courses_for(@history)
+    history = StudentKlassHistory.new(student: @student)
+    @history = history.klass_students
+    @attendance_stats = history.attendance_stats
+    @absence_courses = history.absence_courses
     @drawer_frame_id = helpers.student_klass_history_frame_id(@student)
 
     render layout: false
@@ -339,43 +340,6 @@ class Admin::StudentsController < AdminController
         attendance_status: normalize_attendance_status(params[:attendance_status]),
         q: normalized_q_params
       }.compact
-    end
-
-    # 当前页学员的全部历史报名，按学期倒序，供详情抽屉追溯在班记录；
-    # 不按当前所选学期截断，切换学期后仍能看到所有学期的班级。
-    def klass_student_history(student_ids)
-      KlassStudent
-        .active
-        .where(student_id: student_ids)
-        .includes(semester_klass: [ :semester, :grade, :subject, :teacher ])
-        .group_by(&:student_id)
-        .transform_values do |records|
-          records.sort_by { |ks| [ -ks.semester_klass.semester.seq.to_i, ks.semester_klass.seq.to_i ] }
-        end
-    end
-
-    def attendance_stats_for(klass_students)
-      ids = klass_students.map(&:id)
-      return {} if ids.empty?
-
-      Attendance.where(klass_student_id: ids)
-        .group(:klass_student_id, :status)
-        .count
-        .each_with_object({}) do |((klass_student_id, status), count), memo|
-          (memo[klass_student_id] ||= {})[status] = count
-        end
-    end
-
-    # 班级信息卡片里的缺课明细：按报名记录分组，列出具体缺课的课次序号
-    def absence_courses_for(klass_students)
-      ids = klass_students.map(&:id)
-      return {} if ids.empty?
-
-      Attendance.where(klass_student_id: ids, status: "absent")
-        .joins(:course)
-        .order("courses.seq")
-        .pluck(:klass_student_id, "courses.seq")
-        .each_with_object({}) { |(klass_student_id, seq), memo| (memo[klass_student_id] ||= []) << seq }
     end
 
     # 两张状态卡合并为一条聚合查询：当前学期在班学员（active）+ 已删除学员。

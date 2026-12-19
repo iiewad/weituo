@@ -21,9 +21,23 @@
   两个接口都沿用 `editable_students` 范围，越权 404；编辑抽屉可携带 `from=follow_up`，表单保存后跳回跟进页并保留筛选；
   新建/导入成功后统一跳到跟进页；`StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势
   （`exam_history.html.erb` 用内联 SVG 画折线），班级历史展示在 `_klass_history.html.erb`。
-  沟通区块的新建登记通过页面级 modal（`admin/shared/_communication_modal` + `communication_modal_controller.js`）抽离：
-  区块内「登记沟通」按钮触发按需加载 `Admin::CommunicationsController#new` 的表单，表单以 `data-turbo-frame` 指向
-  `student-communication-frame-*`，保存后只刷新沟通区块并关闭弹窗；表单不再嵌在详情抽屉或成绩沟通抽屉内。
+  桌面端沟通登记统一到 `/admin/communications/:student_id` 工作台（`Admin::CommunicationsController#timeline`），
+  并以页面级超大右侧 drawer 呈现：`admin/shared/_communication_drawer`（`data-controller="communication-drawer"` +
+  `turbo-frame#communication-workspace-frame`，宽 `min(94vw, 1680px)`，`drawer-side z-[60]` 盖过普通详情抽屉）
+  挂在在班学员页、未入班跟进页、成绩收集页与沟通台账页；各入口（含在班学员列表操作列「登记沟通」）用 `communication-drawer-trigger` 派发
+  `communication-drawer:open { url }` 事件，控制器按需设置或 `reload()` 工作台地址；关闭 checkbox 后保留原页面、
+  筛选、滚动位置与已打开的详情抽屉；直接访问 `/admin/communications/:student_id` 仍渲染完整独立页面。
+  工作台在抽屉内锁定 `h-dvh` 视口高度（自定义 CSS 将 `drawer-side` 设为 `overflow: hidden`），只允许内部各栏滚动；
+  加宽的学员上下文栏放身份摘要、`admin/students/_detail` 档案与排除记录、`StudentKlassHistory`
+  班级考勤 / 课次 / 最近缺勤与跨班补课、抽取自 `exam_history.html.erb` 的 `admin/students/_exam_history_board`
+  完整成绩展板；右侧固定 `25rem` 登记表单栏；沟通时间线在 `lg` 与上下文上下分栏、`2xl` 三栏并排；
+  窄屏按上下文、表单、时间线上下堆叠（`timeline.html.erb`）。表单用 `@container` 容器查询在窄栏内改为两列紧凑布局。
+  抽屉内链接与表单带 `embedded=1`，工作台返回只渲染 `communication-workspace-frame` 内容（`layout: false`），
+  表单以 `data-turbo-frame="communication-workspace-frame"` 提交，创建 / 更新 / 删除重定向保留 `embedded=1`
+  并刷新 frame（创建 / 更新带 `#note-:id` 锚点，失败 422 保留输入与错误），独立页面表单目标 `_top`；
+  嵌套编辑抽屉复用 `admin/shared/_drawer` + `drawer-lazy`，超大抽屉打开时通过自定义 CSS 清掉面板 `translate`
+  避免为内部 fixed 浮层建立包含块；旧 `Admin::CommunicationsController#new`、modal partial 与 modal JS 已移除；
+  手机端 `/m` 学员详情仍使用独立表单。
 
 ## 老带新推荐（StudentReferral）
 

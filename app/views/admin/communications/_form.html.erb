@@ -1,33 +1,45 @@
-<% note = local_assigns.fetch(:note) %>
-<% guardians = local_assigns.fetch(:guardians) %>
-<% url = local_assigns.fetch(:url) %>
-<% submit_label = local_assigns.fetch(:submit_label, "保存记录") %>
-<% cancel_path = local_assigns[:cancel_path] %>
-<% cancel_action = local_assigns[:cancel_action] %>
-<% exam_records = local_assigns.fetch(:exam_records, []) %>
-<% source = local_assigns[:source] %>
-<% form_frame = local_assigns.fetch(:form_frame, "_top") %>
-<% embedded = local_assigns.fetch(:embedded, false) %>
+<%
+  note = local_assigns.fetch(:note)
+  guardians = local_assigns.fetch(:guardians)
+  url = local_assigns.fetch(:url)
+  submit_label = local_assigns.fetch(:submit_label, "保存记录")
+  cancel_path = local_assigns[:cancel_path]
+  exam_records = local_assigns.fetch(:exam_records, [])
+  form_frame = local_assigns.fetch(:form_frame, "_top")
+  embedded = local_assigns.fetch(:embedded, false)
+%>
 
-<%= form_with model: note, url: url, class: "grid gap-3 md:grid-cols-2",
-      data: (form_frame ? { turbo_frame: form_frame } : {}) do |f| %>
+<% if note.errors.any? %>
+  <div role="alert" class="alert alert-error alert-soft mb-3 rounded-box">
+    <div>
+      <p class="text-xs font-semibold">保存失败，请检查以下问题：</p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+        <% note.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  </div>
+<% end %>
+
+<%= form_with model: note, url: url, class: "grid gap-3 @sm:grid-cols-2",
+      data: { turbo_frame: form_frame } do |f| %>
   <%= f.hidden_field :student_id, value: note.student_id %>
-  <%= hidden_field_tag :from, source if source.present? %>
   <%= hidden_field_tag :embedded, "1" if embedded %>
-  <div>
+  <div class="min-w-0 @sm:col-span-2">
     <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.datetime_local_field :happened_at, class: "input input-sm w-full rounded-field", required: true %>
+    <%= f.datetime_local_field :happened_at, class: "input input-sm w-full min-w-0 rounded-field", required: true %>
   </div>
-  <div>
+  <div class="min-w-0">
     <%= f.label :channel, "方式", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.select :channel, CommunicationNote::CHANNELS.map { |value, label| [ label, value ] }, {}, class: "select select-sm w-full rounded-field" %>
+    <%= f.select :channel, CommunicationNote::CHANNELS.map { |value, label| [ label, value ] }, {}, class: "select select-sm w-full min-w-0 rounded-field" %>
   </div>
-  <div>
+  <div class="min-w-0">
     <%= f.label :guardian_id, "家长", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.collection_select :guardian_id, guardians, :id, :name,
-          include_blank: "不指定", class: "select select-sm w-full rounded-field" %>
+          include_blank: "不指定", class: "select select-sm w-full min-w-0 rounded-field" %>
   </div>
-  <div class="md:col-span-2">
+  <div class="@sm:col-span-2">
     <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通评价</span>
     <div class="flex flex-wrap gap-2">
       <% CommunicationNote::SCORES.each do |value, label| %>
@@ -39,37 +51,35 @@
     </div>
     <p class="mt-1 text-xs text-base-content/40">评价可不填，留空即视为未评价；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
   </div>
-  <div class="md:col-span-2">
+  <div class="@sm:col-span-2">
     <%= f.label :exam_record_id, "关联成绩（可选）", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.collection_select :exam_record_id, exam_records, :id,
           ->(record) { communication_exam_record_option(record) },
-          { include_blank: "不关联成绩" }, class: "select select-sm w-full rounded-field" %>
+          { include_blank: "不关联成绩" }, class: "select select-sm w-full min-w-0 rounded-field" %>
     <p class="mt-1 text-xs text-base-content/40">只列出该学员已有的考试成绩，可不关联。</p>
   </div>
-  <div class="md:col-span-2">
+  <div class="@sm:col-span-2">
     <p class="text-xs text-base-content/40">学生问题、家长反馈、学校处理方案至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。</p>
   </div>
-  <div class="md:col-span-2">
+  <div class="@sm:col-span-2">
     <%= f.label :student_issue, "学生存在的问题", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.text_area :student_issue, rows: 2, class: "textarea textarea-sm w-full rounded-field",
           placeholder: "例如：近两周作业完成率下降，课堂注意力不集中" %>
   </div>
-  <div class="md:col-span-2">
+  <div class="@sm:col-span-2">
     <%= f.label :parent_feedback, "家长的反馈", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.text_area :parent_feedback, rows: 2, class: "textarea textarea-sm w-full rounded-field",
           placeholder: "例如：家长反映孩子在家写作业拖延，希望老师多督促" %>
   </div>
-  <div class="md:col-span-2">
+  <div class="@sm:col-span-2">
     <%= f.label :school_plan, "学校处理方案", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.text_area :school_plan, rows: 2, class: "textarea textarea-sm w-full rounded-field",
           placeholder: "例如：课后单独辅导，每天作业打卡，两周后回访" %>
   </div>
-  <div class="md:col-span-2 flex items-center gap-2">
+  <div class="@sm:col-span-2 flex items-center gap-2">
     <%= f.submit submit_label, class: "btn btn-sm btn-primary" %>
     <% if cancel_path %>
-      <%= link_to "取消", cancel_path, class: "btn btn-sm btn-ghost", data: { turbo_frame: "_top" } %>
-    <% elsif cancel_action %>
-      <button type="button" class="btn btn-sm btn-ghost" data-action="<%= cancel_action %>">取消</button>
+      <%= link_to "取消", cancel_path, class: "btn btn-sm btn-ghost", data: { turbo_frame: form_frame } %>
     <% end %>
   </div>
 <% end %>

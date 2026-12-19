@@ -91,7 +91,7 @@ Rails.application.routes.draw do
         patch :revoke
       end
     end
-    resources :communications, only: [ :index, :new, :create ] do
+    resources :communications, only: [ :index, :create ] do
       member do
         get :edit
         patch :update

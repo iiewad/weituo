@@ -58,14 +58,22 @@
         <div class="flex items-center gap-1">
           <%= button_tag "登记沟通", type: "button", class: "btn btn-xs btn-primary",
                 data: {
-                  controller: "communication-modal-trigger",
-                  communication_modal_trigger_url_value: communication_form_url(
-                    @student, embedded: embedded, exam_record_id: params[:exam_record_id]
+                  controller: "communication-drawer-trigger",
+                  communication_drawer_trigger_url_value: communication_workspace_url(
+                    @student, embedded: true, exam_record_id: params[:exam_record_id]
                   ),
-                  action: "communication-modal-trigger#open"
+                  action: "communication-drawer-trigger#open"
                 } %>
-          <%= link_to "编辑 / 删除记录", admin_communication_timeline_path(@student),
-                class: "btn btn-xs btn-ghost", data: { turbo_frame: "_top" } %>
+          <%= link_to "编辑 / 删除记录",
+                admin_communication_timeline_path(@student, embedded: 1, focus: "timeline"),
+                class: "btn btn-xs btn-ghost",
+                data: {
+                  controller: "communication-drawer-trigger",
+                  communication_drawer_trigger_url_value: communication_workspace_url(
+                    @student, embedded: true, exam_record_id: params[:exam_record_id], focus: "timeline"
+                  ),
+                  action: "communication-drawer-trigger#open"
+                } %>
         </div>
       </div>
       <div class="p-4">

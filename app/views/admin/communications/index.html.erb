@@ -130,8 +130,12 @@
             <% end %>
           </td>
           <td class="text-right">
-            <%= link_to "沟通记录", admin_communication_timeline_path(student),
-                  class: "btn btn-xs btn-ghost" %>
+            <%= button_tag "沟通登记", type: "button", class: "btn btn-xs btn-ghost",
+                  data: {
+                    controller: "communication-drawer-trigger",
+                    communication_drawer_trigger_url_value: communication_workspace_url(student, embedded: true),
+                    action: "communication-drawer-trigger#open"
+                  } %>
           </td>
         </tr>
       <% end %>
@@ -154,3 +158,5 @@
         )
       },
       aria_label: "家校沟通分页" %>
+
+<%= render "admin/shared/communication_drawer" %>
