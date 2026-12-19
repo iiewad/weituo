@@ -2,6 +2,7 @@ class Admin::CommunicationsController < AdminController
   PER_PAGE_OPTIONS = [ 20, 30, 50, 100 ]
   DEFAULT_PER_PAGE = 30
   RECENT_DAYS = 30
+  RECORD_TYPES = %w[all home_school sales].freeze
 
   before_action -> { require_capability!(:view_communication_ledger, message: "无权限访问该页面") }
 
@@ -52,7 +53,7 @@ class Admin::CommunicationsController < AdminController
     @note.author = Current.user
 
     if @note.save
-      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}", note_type: @note.note_type),
+      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type]),
         notice: "已添加沟通记录"
     else
       load_timeline_context(note: @note)
@@ -63,6 +64,7 @@ class Admin::CommunicationsController < AdminController
   def edit
     @note = editable_note
     @embedded = params[:embedded].present?
+    @explicit_record_type = explicit_record_type(params[:record_type])
     load_guardians(@note.student)
     load_exam_records(@note.student)
     render :edit, layout: false if @embedded || turbo_frame_request?
@@ -74,7 +76,7 @@ class Admin::CommunicationsController < AdminController
     @note.assign_attributes(note_params.except(:student_id, :note_type))
 
     if @note.save
-      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}", note_type: @note.note_type),
+      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type]),
         notice: "已更新沟通记录"
     else
       @student = find_timeline_student(@note.student_id)
@@ -90,12 +92,12 @@ class Admin::CommunicationsController < AdminController
   def destroy
     note = visible_notes.find(params[:id])
     unless access.admin?
-      redirect_to timeline_destination(note.student_id, note_type: note.note_type), alert: "只有超级管理员可以删除沟通记录"
+      redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]), alert: "只有超级管理员可以删除沟通记录"
       return
     end
 
     note.destroy!
-    redirect_to timeline_destination(note.student_id, note_type: note.note_type), notice: "已删除沟通记录"
+    redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]), notice: "已删除沟通记录"
   end
 
   private
@@ -108,9 +110,12 @@ class Admin::CommunicationsController < AdminController
     def load_timeline_context(note:)
       @note = note
       @note_type = normalize_note_type(note.note_type)
-      @notes = @student.communication_notes.where(note_type: @note_type).recent.includes(
+      @record_type = normalize_record_type(params[:record_type], default: @note_type)
+      @explicit_record_type = explicit_record_type(params[:record_type])
+      notes_scope = @student.communication_notes.recent.includes(
         :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
       )
+      @notes = @record_type == "all" ? notes_scope : notes_scope.where(note_type: @record_type)
       load_guardians(@student)
       load_exam_records(@student)
       @managers = GradeDirectorAssignment.for_students(
@@ -149,12 +154,24 @@ class Admin::CommunicationsController < AdminController
       end
     end
 
-    def timeline_destination(student, anchor: nil, note_type: nil)
+    def timeline_destination(student, anchor: nil, note_type: nil, record_type: nil)
       query = {}
       query[:embedded] = "1" if params[:embedded] == "1"
       query[:anchor] = anchor if anchor.present?
       query[:note_type] = "sales" if note_type.to_s == "sales"
+      explicit_type = explicit_record_type(record_type)
+      query[:record_type] = explicit_type if explicit_type
       admin_communication_timeline_path(student, query)
+    end
+
+    def normalize_record_type(value, default:)
+      type = value.to_s
+      RECORD_TYPES.include?(type) ? type : default
+    end
+
+    def explicit_record_type(value)
+      type = value.to_s
+      RECORD_TYPES.include?(type) ? type : nil
     end
     # 复选框默认勾选：无 query 时视为开；取消勾选时只提交隐藏空值（关闭）；勾选提交 ["", "1"]。
     def warning_filter_param

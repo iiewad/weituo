@@ -92,8 +92,12 @@
       </section>
 
       <section id="student-section-communications" class="scroll-mt-44">
+        <%
+          communication_history_params = { embedded: 1 }
+          communication_history_params[:from] = "follow_up" if @from == "follow_up"
+        %>
         <turbo-frame id="<%= student_communication_frame_id(@student) %>"
-                     src="<%= communication_history_admin_student_path(@student, embedded: 1) %>" class="block">
+                     src="<%= communication_history_admin_student_path(@student, communication_history_params) %>" class="block">
           <div class="wt-surface flex items-center gap-2 p-4 text-xs text-base-content/50">
             <span class="loading loading-spinner loading-xs"></span>正在加载沟通…
           </div>

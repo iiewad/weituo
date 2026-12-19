@@ -693,6 +693,35 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes text, "销售内容"
   end
 
+  test "communication workspace opened from follow up defaults to sales context" do
+    student = students(:student_7_2)
+
+    get drawer_admin_student_path(student, from: "follow_up")
+
+    assert_response :success
+    assert_select "turbo-frame#student-communication-frame-#{student.id}[src='#{communication_history_admin_student_path(student, embedded: 1, from: "follow_up")}']"
+
+    get communication_history_admin_student_path(student, from: "follow_up", embedded: 1)
+
+    assert_response :success
+    workspace_url = admin_communication_timeline_path(student, embedded: 1, note_type: "sales")
+    timeline_url = admin_communication_timeline_path(student, embedded: 1, focus: "timeline", note_type: "sales")
+    assert_select "button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{workspace_url}']", text: "登记沟通"
+    assert_select "a[href='#{timeline_url}'][data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{timeline_url}']", text: "编辑 / 删除记录"
+  end
+
+  test "communication history without follow up keeps the home_school workspace default" do
+    student = students(:student_7_1)
+
+    get communication_history_admin_student_path(student, embedded: 1)
+
+    assert_response :success
+    workspace_url = admin_communication_timeline_path(student, embedded: 1)
+    timeline_url = admin_communication_timeline_path(student, embedded: 1, focus: "timeline")
+    assert_select "button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{workspace_url}']", text: "登记沟通"
+    assert_select "a[href='#{timeline_url}'][data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{timeline_url}']", text: "编辑 / 删除记录"
+  end
+
   test "embedded communication section omits the student header and points the drawer at embedded mode" do
     student = students(:student_7_1)
 

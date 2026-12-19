@@ -2,6 +2,7 @@
 <% deletable = local_assigns.fetch(:deletable, false) %>
 <% empty_hint = local_assigns.fetch(:empty_hint, "还没有沟通记录") %>
 <% embedded = local_assigns.fetch(:embedded, false) %>
+<% record_type = local_assigns[:record_type] %>
 <% if notes.empty? %>
   <div class="mt-4 rounded-box border border-dashed border-base-300 bg-base-200/30 px-4 py-10 text-center text-sm text-base-content/50">
     <%= empty_hint %>
@@ -26,7 +27,7 @@
           <span class="relative mt-4 h-2.5 w-2.5 rounded-full ring-4 ring-base-100" style="background-color: <%= note_color %>;"></span>
         </div>
         <article class="min-w-0 rounded-box border border-base-200/80 bg-base-100 p-4 <%= "mb-3" unless last_note %>">
-          <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded %>
+          <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded, record_type: record_type %>
         </article>
       </li>
     <% end %>

@@ -7,6 +7,7 @@
   exam_records = local_assigns.fetch(:exam_records, [])
   form_frame = local_assigns.fetch(:form_frame, "_top")
   embedded = local_assigns.fetch(:embedded, false)
+  record_type = local_assigns[:record_type]
   sales = note.sales?
   section_labels = note.section_labels
 %>
@@ -29,6 +30,7 @@
   <%= f.hidden_field :student_id, value: note.student_id %>
   <%= f.hidden_field :note_type, value: note.note_type %>
   <%= hidden_field_tag :embedded, "1" if embedded %>
+  <%= hidden_field_tag :record_type, record_type if record_type.present? %>
   <div class="min-w-0 @sm:col-span-2">
     <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.datetime_local_field :happened_at, class: "input input-sm w-full min-w-0 rounded-field", required: true %>

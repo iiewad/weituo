@@ -133,7 +133,7 @@
                     button_name: "详情",
                     button_class: "btn btn-xs btn-ghost",
                     drawer_width: "260",
-                    drawer_src: drawer_admin_student_path(student),
+                    drawer_src: drawer_admin_student_path(student, from: "follow_up"),
                     drawer_frame_id: student_drawer_frame_id(student) %>
               <%= render "admin/shared/drawer", item: student,
                     drawer_id: student_edit_drawer_id(student),

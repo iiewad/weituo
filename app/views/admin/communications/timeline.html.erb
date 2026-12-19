@@ -102,18 +102,41 @@
 
       <% timeline_scroll_classes = embedded ? "wt-scroll wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-2 2xl:row-start-1" : "wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 2xl:col-start-2 2xl:row-start-1" %>
       <section id="communication-timeline" class="<%= timeline_scroll_classes %>">
+        <%
+          tab_params = { record_type: nil }
+          tab_params[:embedded] = 1 if embedded
+          tab_params[:note_type] = "sales" if @note_type == "sales"
+          tab_params[:exam_record_id] = params[:exam_record_id] if params[:exam_record_id].present?
+          record_tabs = [ [ "全部", "all" ], [ "家校沟通", "home_school" ], [ "销售沟通", "sales" ] ]
+          empty_hint = case @record_type
+                       when "sales" then "还没有销售沟通记录，在登记表单中登记第一条。"
+                       when "all" then "还没有沟通记录，在登记表单中登记第一条。"
+                       else "还没有家校沟通记录，在登记表单中登记第一条。"
+                       end
+        %>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold">沟通记录</h3>
-          <span class="text-xs text-base-content/50">共 <%= @notes.size %> 条</span>
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-semibold">沟通记录</h3>
+            <span class="text-xs text-base-content/50">共 <%= @notes.size %> 条</span>
+          </div>
+          <nav class="join" aria-label="沟通记录类型">
+            <% record_tabs.each do |label, value| %>
+              <% active = @record_type == value %>
+              <%= link_to label, admin_communication_timeline_path(@student, tab_params.merge(record_type: value)),
+                    class: "btn btn-xs join-item #{active ? "btn-primary" : "btn-ghost"}",
+                    aria: (active ? { current: "page" } : {}) %>
+            <% end %>
+          </nav>
         </div>
         <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: access.admin?,
-              embedded: embedded, empty_hint: sales ? "还没有销售沟通记录，在登记表单中登记第一条。" : "还没有沟通记录，在登记表单中登记第一条。" %>
+              embedded: embedded, record_type: @explicit_record_type, empty_hint: empty_hint %>
       </section>
 
       <% form_scroll_classes = embedded ? "wt-scroll @container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" : "@container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" %>
       <section id="communication-form" class="<%= form_scroll_classes %>">
         <%= render "admin/communications/form_panel",
-              note: @note, guardians: @guardians, exam_records: @exam_records, embedded: embedded %>
+              note: @note, guardians: @guardians, exam_records: @exam_records, embedded: embedded,
+              record_type: @explicit_record_type %>
       </section>
     </div>
   </div>

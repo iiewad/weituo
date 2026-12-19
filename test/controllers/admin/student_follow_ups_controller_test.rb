@@ -314,7 +314,7 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     get admin_student_follow_ups_path
 
     assert_response :success
-    assert_select "tr#student-row-#{student.id} div[data-drawer-lazy-src-value='#{drawer_admin_student_path(student)}']"
+    assert_select "tr#student-row-#{student.id} div[data-drawer-lazy-src-value='#{drawer_admin_student_path(student, from: "follow_up")}']"
     assert_select "tr#student-row-#{student.id} div[data-drawer-lazy-src-value='#{edit_admin_student_path(student, from: "follow_up")}']"
     assert_select "tr#student-row-#{student.id} label.drawer-button", count: 2
     assert_select "tr#student-row-#{student.id} label.drawer-button", text: "详情"

@@ -76,6 +76,7 @@ class Admin::StudentsController < AdminController
   # 沟通记录抽屉：只查当前学员的沟通时间线，按需加载到抽屉里
   def communication_history
     @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
+    @from = params[:from] == "follow_up" ? "follow_up" : nil
     @notes = @student.communication_notes.home_school.recent.includes(
       :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
     )
@@ -90,6 +91,7 @@ class Admin::StudentsController < AdminController
     @student = editable_student_scope
       .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
       .find(params[:id])
+    @from = params[:from] == "follow_up" ? "follow_up" : nil
     @drawer_frame_id = helpers.student_drawer_frame_id(@student)
 
     @exclusions = StudentExclusion

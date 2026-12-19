@@ -49,7 +49,10 @@
   最近一次评价筛选含 0 档并按精确评分匹配（空 / 进行中不匹配任何评分档）。
   未入班跟进页面只按销售沟通统计：联系状态 / 已联系 / 未联系、最近沟通、姓名颜色与意向筛选均只取 `note_type = sales` 记录；筛选参数 `intention`（`normalize_sales_intention`，接受 `high/medium/low/pending`，空白 / 非法值按「全部」），空意向（进行中）不匹配任何意向档。
   其余所有入口均只看家校沟通：在班学员列表评价筛选与姓名颜色、学员详情抽屉概览与 `communication_history`、家校台账关键词 / 统计 / 预警 / 最近沟通、手机端 `/m` 学员详情与表单、MCP 两个沟通工具（`list_communication_notes` / `get_student_communications`）都限定 `.home_school`。
-  工作台 `@notes` / `@latest_note` 按当前 `note_type` 过滤，创建 / 更新 / 删除重定向保留 `note_type=sales`，编辑时忽略篡改的 `note_type`；`StudentListFilters` 的沟通辅助方法均带 `note_type:` 参数（默认 `home_school`）。
+  工作台表单模式由 `@note_type` 决定（新建记录取 `note_type`，编辑取记录自身类型），记录列表由 `@record_type` 过滤（`RECORD_TYPES`：`all` / `home_school` / `sales`，缺省或非法值回退到 `@note_type`），`@notes` / `@latest_note` 按 `@record_type` 过滤；
+  `timeline` 沟通记录标题右侧渲染三档页签（全部 / 家校沟通 / 销售沟通），默认跟随入口：在班列表、台账、学员详情与成绩页等默认 `home_school`，未入班跟进行内按钮与跟进页详情抽屉（`from=follow_up`）默认 `note_type=sales` / 销售沟通；
+  页签链接保留 `embedded=1`、`note_type=sales` 与 `exam_record_id`；显式传入的 `record_type` 通过 `_form` 隐藏字段、编辑 / 取消 / 删除链接以及 create / update / destroy 重定向保留（未显式传入时省略以保持既有 URL），编辑时忽略篡改的 `note_type`；
+  跟进页详情抽屉传 `from=follow_up`，`students/drawer` 的 `communication_history` turbo-frame src 透传该参数，`communication_history` 据此把两个工作台触发链接设为 `note_type=sales`（在班 / 默认入口为 nil，工作台回退到家校沟通）；`StudentListFilters` 的沟通辅助方法均带 `note_type:` 参数（默认 `home_school`）。
   MCP `list_communication_notes` 的 `score` 过滤支持 0-5，空白记录 `score` 返回 `null`、`score_label` 为「进行中」，`warning_only` 仍只取 1-2。校验失败 422 重新渲染完整 `timeline`（`@note` 为已持久化记录，表单栏保持编辑态与错误提示），
   独立页面与超大抽屉一致。抽屉内链接与表单带 `embedded=1`，工作台返回只渲染 `communication-workspace-frame` 内容
   （`layout: false`），表单以 `data-turbo-frame="communication-workspace-frame"` 提交，创建 / 更新 / 删除重定向保留

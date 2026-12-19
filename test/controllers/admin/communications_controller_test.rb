@@ -982,6 +982,120 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/销售内容/, response.body)
   end
 
+  test "timeline record tabs switch between all home_school and sales records" do
+    home_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 2.days.ago, channel: "phone",
+      student_issue: "家校内容", parent_feedback: "", school_plan: "", score: 4
+    )
+    sales_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "wechat",
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "high"
+    )
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+    assert_select "nav[aria-label='沟通记录类型'] a[aria-current='page']", text: "家校沟通"
+    assert_select "nav[aria-label='沟通记录类型'] a[href='#{admin_communication_timeline_path(@student, record_type: "all")}']", text: "全部"
+    assert_select "nav[aria-label='沟通记录类型'] a[href='#{admin_communication_timeline_path(@student, record_type: "home_school")}']", text: "家校沟通"
+    assert_select "nav[aria-label='沟通记录类型'] a[href='#{admin_communication_timeline_path(@student, record_type: "sales")}']", text: "销售沟通"
+    assert_select "li#note-#{home_note.id}", text: /家校内容/
+    assert_select "li#note-#{sales_note.id}", count: 0
+    assert_select "section#communication-form input[name='communication_note[note_type]'][value='home_school']"
+
+    get admin_communication_timeline_path(@student, record_type: "all")
+    assert_response :success
+    assert_select "nav[aria-label='沟通记录类型'] a[aria-current='page']", text: "全部"
+    assert_select "li#note-#{home_note.id}", text: /家校内容/
+    assert_select "li#note-#{sales_note.id}", text: /销售内容/
+    assert_select "section#communication-form input[name='communication_note[note_type]'][value='home_school']"
+
+    get admin_communication_timeline_path(@student, record_type: "sales")
+    assert_response :success
+    assert_select "nav[aria-label='沟通记录类型'] a[aria-current='page']", text: "销售沟通"
+    assert_select "li#note-#{sales_note.id}", text: /销售内容/
+    assert_select "li#note-#{home_note.id}", count: 0
+    assert_select "section#communication-form input[name='communication_note[note_type]'][value='home_school']"
+
+    get admin_communication_timeline_path(@student, note_type: "sales")
+    assert_response :success
+    assert_select "nav[aria-label='沟通记录类型'] a[aria-current='page']", text: "销售沟通"
+    assert_select "nav[aria-label='沟通记录类型'] a[href*='note_type=sales'][href*='record_type=all']", text: "全部"
+    assert_select "li#note-#{sales_note.id}", text: /销售内容/
+    assert_select "li#note-#{home_note.id}", count: 0
+    assert_select "section#communication-form input[name='communication_note[note_type]'][value='sales']"
+
+    get admin_communication_timeline_path(@student, note_type: "sales", record_type: "all")
+    assert_response :success
+    assert_select "nav[aria-label='沟通记录类型'] a[aria-current='page']", text: "全部"
+    assert_select "li#note-#{home_note.id}", text: /家校内容/
+    assert_select "li#note-#{sales_note.id}", text: /销售内容/
+    assert_select "section#communication-form input[name='communication_note[note_type]'][value='sales']"
+
+    get admin_communication_timeline_path(@student, note_type: "sales", record_type: "home_school")
+    assert_response :success
+    assert_select "nav[aria-label='沟通记录类型'] a[aria-current='page']", text: "家校沟通"
+    assert_select "li#note-#{home_note.id}", text: /家校内容/
+    assert_select "li#note-#{sales_note.id}", count: 0
+    assert_select "section#communication-form input[name='communication_note[note_type]'][value='sales']"
+
+    get admin_communication_timeline_path(@student, record_type: "unknown")
+    assert_response :success
+    assert_select "nav[aria-label='沟通记录类型'] a[aria-current='page']", text: "家校沟通"
+    assert_select "li#note-#{home_note.id}"
+    assert_select "li#note-#{sales_note.id}", count: 0
+  end
+
+  test "record tabs preserve embedded context exam record and explicit filter through actions" do
+    note = create_note(@student, score: 4)
+    record = exam_records(:record_1)
+
+    get admin_communication_timeline_path(@student, embedded: 1, exam_record_id: record.id)
+    assert_response :success
+    tabs = Nokogiri::HTML(response.body).css("nav[aria-label='沟通记录类型'] a").to_h { |link| [ link.text.strip, link["href"] ] }
+    { "all" => "全部", "home_school" => "家校沟通", "sales" => "销售沟通" }.each do |type, label|
+      query = Rack::Utils.parse_query(tabs.fetch(label).split("?", 2).last)
+      assert_equal "1", query["embedded"]
+      assert_equal record.id.to_s, query["exam_record_id"]
+      assert_equal type, query["record_type"]
+    end
+
+    get admin_communication_timeline_path(@student, embedded: 1, record_type: "all")
+    assert_select "a[href='#{edit_admin_communication_path(note, embedded: 1, record_type: "all")}']", text: "编辑"
+    assert_select "form[action='#{admin_communication_path(note, embedded: "1", record_type: "all")}'] button", text: "删除"
+
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        embedded: "1", record_type: "all",
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          student_issue: "保留筛选", parent_feedback: "", school_plan: "", score: 5
+        }
+      }
+    end
+    created = CommunicationNote.last
+    assert_redirected_to admin_communication_timeline_path(
+      @student, embedded: 1, record_type: "all", anchor: "note-#{created.id}"
+    )
+
+    sales_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "medium"
+    )
+    patch admin_communication_path(sales_note), params: {
+      embedded: "1", record_type: "home_school",
+      communication_note: { student_issue: "更新销售内容" }
+    }
+    assert_redirected_to admin_communication_timeline_path(
+      @student, embedded: 1, note_type: "sales", record_type: "home_school", anchor: "note-#{sales_note.id}"
+    )
+
+    delete admin_communication_path(created), params: { embedded: "1", record_type: "all" }
+    assert_redirected_to admin_communication_timeline_path(@student, embedded: 1, record_type: "all")
+  end
+
   test "create sales note stores intention and redirects to the sales timeline" do
     assert_difference "CommunicationNote.count", 1 do
       post admin_communications_path, params: {

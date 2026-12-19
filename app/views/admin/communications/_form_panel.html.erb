@@ -3,12 +3,14 @@
   guardians = local_assigns.fetch(:guardians)
   exam_records = local_assigns.fetch(:exam_records, [])
   embedded = local_assigns.fetch(:embedded, false)
+  record_type = local_assigns[:record_type]
   editing = note.persisted?
   sales = note.sales?
   form_frame = embedded ? "communication-workspace-frame" : "_top"
   cancel_params = { anchor: "note-#{note.id}" }
   cancel_params[:embedded] = "1" if embedded
   cancel_params[:note_type] = "sales" if sales
+  cancel_params[:record_type] = record_type if record_type.present?
   cancel_path = editing ? admin_communication_timeline_path(note.student_id, cancel_params) : nil
 %>
 <turbo-frame id="communication-form-frame" class="block">
@@ -34,7 +36,8 @@
             note: note, guardians: guardians, exam_records: exam_records,
             url: editing ? admin_communication_path(note) : admin_communications_path,
             submit_label: editing ? "保存修改" : "登记沟通",
-            cancel_path: cancel_path, form_frame: form_frame, embedded: embedded %>
+            cancel_path: cancel_path, form_frame: form_frame, embedded: embedded,
+            record_type: record_type %>
     </div>
   </div>
 </turbo-frame>

@@ -1,4 +1,9 @@
 <% embedded = params[:embedded].present? %>
+<%
+  default_note_type = @from == "follow_up" ? "sales" : nil
+  timeline_params = { embedded: 1, focus: "timeline" }
+  timeline_params[:note_type] = "sales" if default_note_type == "sales"
+%>
 <turbo-frame id="<%= @drawer_frame_id %>" class="block">
   <% latest_note = @notes.first %>
   <div class="<%= embedded ? "space-y-4" : "mx-auto max-w-3xl space-y-4" %>">
@@ -60,17 +65,18 @@
                 data: {
                   controller: "communication-drawer-trigger",
                   communication_drawer_trigger_url_value: communication_workspace_url(
-                    @student, embedded: true, exam_record_id: params[:exam_record_id]
+                    @student, embedded: true, exam_record_id: params[:exam_record_id], note_type: default_note_type
                   ),
                   action: "communication-drawer-trigger#open"
                 } %>
           <%= link_to "编辑 / 删除记录",
-                admin_communication_timeline_path(@student, embedded: 1, focus: "timeline"),
+                admin_communication_timeline_path(@student, timeline_params),
                 class: "btn btn-xs btn-ghost",
                 data: {
                   controller: "communication-drawer-trigger",
                   communication_drawer_trigger_url_value: communication_workspace_url(
-                    @student, embedded: true, exam_record_id: params[:exam_record_id], focus: "timeline"
+                    @student, embedded: true, exam_record_id: params[:exam_record_id], focus: "timeline",
+                    note_type: default_note_type
                   ),
                   action: "communication-drawer-trigger#open"
                 } %>

@@ -1,7 +1,14 @@
 <%
   embedded = local_assigns.fetch(:embedded, false)
-  edit_path = embedded ? edit_admin_communication_path(note, embedded: 1) : edit_admin_communication_path(note)
-  delete_url = embedded ? admin_communication_path(note, embedded: "1") : admin_communication_path(note)
+  record_type = local_assigns[:record_type]
+  edit_params = {}
+  edit_params[:embedded] = 1 if embedded
+  edit_params[:record_type] = record_type if record_type.present?
+  edit_path = edit_admin_communication_path(note, edit_params)
+  delete_params = {}
+  delete_params[:embedded] = "1" if embedded
+  delete_params[:record_type] = record_type if record_type.present?
+  delete_url = admin_communication_path(note, delete_params)
   section_labels = note.section_labels
 %>
 <div class="@container min-w-0">
