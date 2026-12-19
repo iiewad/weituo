@@ -17,7 +17,7 @@
         <%= form.label :seq, "序号", class: "mb-1 block text-xs font-medium text-base-content/60" %>
         <% if item.persisted? %>
           <input type="text" class="input input-sm w-full" value="<%= item.seq %>" disabled>
-          <p class="mt-1 text-[11px] leading-tight text-base-content/40">序号创建后不可修改，序号小于当前学期的学期会自动归档锁定。</p>
+          <p class="mt-1 text-[11px] leading-tight text-base-content/40">序号创建后不可修改，序号小于当前学期的学期会锁定为历史学期。</p>
         <% else %>
           <%= form.number_field :seq, class: "input input-sm w-full", required: true, min: 1 %>
         <% end %>

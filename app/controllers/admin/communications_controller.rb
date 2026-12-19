@@ -197,7 +197,7 @@ class Admin::CommunicationsController < AdminController
       note
     end
 
-    # 沟通编辑 / 删除仅限当前学期（或未绑定学期的旧记录）；历史锁定与更晚未来学期只读
+    # 沟通编辑 / 删除仅限当前学期（或未绑定学期的旧记录）；历史与更晚未来学期只读
     def ensure_operational_note!(note)
       return true if note.semester.blank? || SemesterWritePolicy.operational?(note.semester)
 

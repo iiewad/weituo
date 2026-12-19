@@ -3,7 +3,7 @@ class Admin::KlassStudentsController < AdminController
 
   # 普通移出只做归档；硬删除仅超级管理员可用的数据修正入口
   def destroy
-    @sk = find_operational_klass!(params[:semester_klass_id])
+    @sk = find_roster_editable_klass!(params[:semester_klass_id])
     return if removal_blocked?
     @klass_student = @sk.klass_students.find(params[:id])
     @klass_student.archive!
@@ -12,7 +12,7 @@ class Admin::KlassStudentsController < AdminController
 
   # 考勤表勾选后批量移出，历史考勤保留
   def remove_batch
-    @sk = find_operational_klass!(params[:semester_klass_id])
+    @sk = find_roster_editable_klass!(params[:semester_klass_id])
     return if removal_blocked?
     klass_students = @sk.klass_students.where(id: params[:ids]).to_a
     if klass_students.empty?
@@ -131,7 +131,7 @@ class Admin::KlassStudentsController < AdminController
   end
 
   def restore
-    @sk = find_operational_klass!(params[:semester_klass_id])
+    @sk = find_roster_editable_klass!(params[:semester_klass_id])
     @klass_student = @sk.all_klass_students.find(params[:id])
     @klass_student.restore!
     redirect_to admin_semester_klass_path(@sk), notice: "已恢复到班级"
@@ -157,8 +157,8 @@ class Admin::KlassStudentsController < AdminController
   def removal_blocked?
     return false unless @sk.courses.where.not(start_date: nil).exists?
 
-    redirect_to admin_semester_klass_path(@sk),
-      alert: "本班已有开课记录，不能移出学员，请改用「退课」或「转出」"
+    # 准备中学期的已开课班在 find_roster_editable_klass! 就被拒绝，这里只剩当前学期
+    redirect_to admin_semester_klass_path(@sk), alert: "本班已有开课记录，不能移出学员，请改用「退课」或「转出」"
     true
   end
 end

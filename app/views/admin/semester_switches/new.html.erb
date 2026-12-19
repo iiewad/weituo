@@ -39,11 +39,11 @@
     <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
       <span class="badge badge-primary"><%= current_semester&.name %>（当前）</span>
       <span class="text-base-content/50">→</span>
-      <span class="badge badge-ghost">「<%= current_semester&.name %>」归档锁定 · 只读</span>
+      <span class="badge badge-ghost">「<%= current_semester&.name %>」历史 · 已锁定</span>
       <span class="text-base-content/30">/</span>
       <span class="badge badge-success badge-outline">「<%= @target&.name %>」成为当前学期</span>
     </div>
-    <p class="mt-2 text-xs text-base-content/50">切换后历史学期仅可查看；新学期开放全部操作。只能切换到紧邻的下学期，切换不可自行回退（退一步仅超级管理员）。</p>
+    <p class="mt-2 text-xs text-base-content/50">切换后历史学期仅可查看，如需更正请联系超级管理员；新学期开放全部操作，其紧邻下学期进入准备态。切换不可自行回退（退一步仅超级管理员）。</p>
   </div>
 
   <div class="wt-surface p-4">

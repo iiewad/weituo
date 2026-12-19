@@ -88,8 +88,13 @@ class Admin::CoursesController < AdminController
   # 统一调整课次的教室、时段与开课日期；日期只对已开课课次生效，
   # 勾选「后续已开课课次按间隔顺延」时把后面已开课的课次按新日期逐个累加
   def update_settings
-    @sk = find_operational_klass!(params[:semester_klass_id])
+    @sk = find_prep_editable_klass!(params[:semester_klass_id])
     @course = @sk.courses.find(params[:id])
+    # 下学期准备态可调未开课课次的教室 / 时段；已开课课次（回退保留数据）的日期重排仍属运营操作
+    if SemesterWritePolicy.preparing?(@sk.semester) && @course.started?
+      redirect_to course_page_path, alert: "下学期准备阶段不能调整已开课课次，请等该学期成为当前学期后操作。"
+      return
+    end
 
     classroom = params[:classroom_id].presence && Current.campuse.classrooms.find_by(id: params[:classroom_id])
     if params[:classroom_id].present? && classroom.nil?

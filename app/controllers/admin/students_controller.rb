@@ -224,12 +224,12 @@ class Admin::StudentsController < AdminController
   end
 
   def update
-    unless student_scope_valid?
+    @student = editable_student_scope.find(params[:id])
+    unless student_scope_valid?(current_in_semester_id: @student.in_semester_id)
       redirect_to update_destination_path, alert: "年级、日校或入学学期不在当前授权范围内"
       return
     end
 
-    @student = editable_student_scope.find(params[:id])
     @student.require_guardian = true
 
     if @student.update(student_params)

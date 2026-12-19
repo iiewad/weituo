@@ -72,7 +72,7 @@ class AdminController < ApplicationController
       visible_klasses(Current.campuse.semester_klasses)
     end
 
-    # 可写班级：仅当前学期；历史学期已归档锁定、下学期仅准备类操作、更晚的未来学期只读
+    # 可写班级：仅当前学期；历史学期已锁定、下学期仅准备类（排课与名单等）、更晚的未来学期只读
     def campuse_writable_klasses
       return campuse_klasses.none if Current.semester.blank?
 
@@ -91,6 +91,28 @@ class AdminController < ApplicationController
     # 历史 / 下学期 / 未来学期抛出统一策略拒绝，由 handle_semester_write_denied 转成中文提示。
     def find_operational_klass!(klass_id, message: nil)
       klass = campuse_klasses.find(klass_id)
+      SemesterWritePolicy.allow!(klass.semester, requirement: :operational, message: message, record: klass)
+      klass
+    end
+
+    # 下学期准备白名单的班级编辑通道：当前学期照常，下学期（准备中）放行排课类修改
+    # （年级 / 科目 / 班型 / 阶段 / 课次数等仍由调用方按字段拒绝），历史与未来学期抛策略拒绝。
+    def find_prep_editable_klass!(klass_id)
+      klass = campuse_klasses.find(klass_id)
+      return klass if SemesterWritePolicy.operational?(klass.semester) || SemesterWritePolicy.preparing?(klass.semester)
+
+      SemesterWritePolicy.allow!(klass.semester, requirement: :operational, record: klass)
+      klass
+    end
+
+    # 预分班名单增删通道：当前学期照常；下学期仅限未开课的班
+    # （回退保留数据的下学期班已有开课记录时，名单调整要等它重新成为当前学期）。
+    def find_roster_editable_klass!(klass_id)
+      klass = campuse_klasses.find(klass_id)
+      return klass if SemesterWritePolicy.operational?(klass.semester)
+      return klass if SemesterWritePolicy.preparing?(klass.semester) && !klass.courses.where.not(start_date: nil).exists?
+
+      message = "下学期准备班的名单调整仅限未开课的班，该班级已有开课记录，请等该学期成为当前学期后操作。" if SemesterWritePolicy.preparing?(klass.semester)
       SemesterWritePolicy.allow!(klass.semester, requirement: :operational, message: message, record: klass)
       klass
     end

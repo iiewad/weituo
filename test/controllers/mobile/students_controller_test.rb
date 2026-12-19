@@ -195,6 +195,33 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "手机端修改", student.remark
   end
 
+  # 阶段3：手机端入学学期口径与桌面一致：保持原值可存，改历史 / 更远未来拒绝，改下学期允许
+  test "update can keep a historical in_semester and allows switching to next semester" do
+    student = students(:student_7_2)
+    student.guardians.create!(name: "手机端家长", phone: "13900007002", relationship: "母亲")
+    student.update!(in_semester: semesters(:semester_previous))
+
+    put mobile_student_path(student), params: { student: { remark: "手机端保持历史入学学期", in_semester_id: semesters(:semester_previous).id } }
+    assert_redirected_to mobile_student_path(student)
+    assert_equal "手机端保持历史入学学期", student.reload.remark
+
+    put mobile_student_path(student), params: { student: { in_semester_id: semesters(:semester_next).id } }
+    assert_redirected_to mobile_student_path(student)
+    assert_equal semesters(:semester_next), student.reload.in_semester
+  end
+
+  test "update refuses switching in_semester to a beyond-next semester" do
+    student = students(:student_7_2)
+    student.guardians.create!(name: "手机端家长", phone: "13900007003", relationship: "母亲")
+    beyond = campuses(:campuse_1).semesters.create!(name: "下下学期", seq: 4, calendar_type: "weekend")
+
+    put mobile_student_path(student), params: { student: { in_semester_id: beyond.id } }
+
+    assert_redirected_to edit_mobile_student_path(student)
+    assert_match "年级、日校或入学学期不在当前授权范围内", flash[:alert]
+    assert_not_equal beyond.id, student.reload.in_semester_id
+  end
+
   test "update refuses grades outside the account's scope" do
     student = students(:student_8_1)
 

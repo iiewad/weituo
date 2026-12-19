@@ -100,7 +100,7 @@ class SemesterTest < ActiveSupport::TestCase
     semester = semesters(:semester_previous)
 
     assert_not semester.destroy
-    assert_includes semester.errors.full_messages.join, "历史学期已归档锁定"
+    assert_includes semester.errors.full_messages.join, "历史学期已锁定，不能删除"
   end
 
   test "destroying a semester with business data is rejected and an empty future semester can go" do

@@ -374,11 +374,56 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
 
     put start_through_admin_semester_klass_courses_path(sk), params: { through_seq: 2, use_calendar: "1" }
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "下学期仅支持准备类操作", flash[:alert]
+    assert_match "下学期尚处于准备阶段", flash[:alert]
 
     put sync_calendar_admin_semester_klass_courses_path(sk)
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "下学期仅支持准备类操作", flash[:alert]
+    assert_match "下学期尚处于准备阶段", flash[:alert]
     assert_equal 0, sk.courses.where.not(start_date: nil).count
+  end
+
+  # 阶段3：下学期未开课课次可调整教室 / 时段；已开课课次（回退保留数据）与历史学期拒绝
+  test "update_settings allows classroom and time slot on preparing unstarted course" do
+    sk = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 71, times: 2
+    )
+    course = sk.courses.find_by!(seq: 1)
+
+    patch update_settings_admin_semester_klass_course_path(sk, course),
+      params: { classroom_id: classrooms(:one).id, time_slot_id: time_slots(:one).id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal classrooms(:one).id, course.reload.classroom_id
+    assert_equal time_slots(:one).id, course.time_slot_id
+  end
+
+  test "update_settings refuses started courses in a preparing semester" do
+    sk = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 72, times: 2
+    )
+    course = sk.courses.find_by!(seq: 1)
+    course.update!(start_date: Date.current)
+
+    patch update_settings_admin_semester_klass_course_path(sk, course),
+      params: { classroom_id: classrooms(:two).id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期准备阶段不能调整已开课课次", flash[:alert]
+    assert_nil course.reload.classroom_id
+  end
+
+  test "update_settings refuses courses in a historical semester" do
+    sk = semester_klasses(:sk_math_1)
+    course = sk.courses.order(:seq).first
+
+    patch update_settings_admin_semester_klass_course_path(sk, course),
+      params: { classroom_id: classrooms(:one).id }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "历史学期已锁定", flash[:alert]
   end
 end

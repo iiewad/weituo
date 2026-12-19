@@ -66,15 +66,17 @@ class SemesterWritePolicyTest < ActiveSupport::TestCase
 
   test "messages name the semester state and the allowed scope" do
     assert_equal "", SemesterWritePolicy.message_for(semesters(:semester_current))
-    assert_equal "该学期已归档锁定，仅可查看，不能修改",
+    assert_equal "历史学期已锁定，如需更正请联系超级管理员",
       SemesterWritePolicy.message_for(semesters(:semester_previous))
-    assert_equal "下学期仅支持准备类操作（开班、复制、预留、校历与年级科目配置），不能执行该操作",
+    assert_equal "下学期尚处于准备阶段，仅支持校历、年级科目、开班/复制/预留与排课调整；开课、考勤与成绩请在设为当前学期后操作。",
       SemesterWritePolicy.message_for(semesters(:semester_next))
+    assert_equal "下学期仅支持准备类操作（校历、年级科目、开班/复制/预留、排课调整与预分班名单），不能执行该操作",
+      SemesterWritePolicy.message_for(semesters(:semester_next), requirement: :preparation)
 
     beyond = create_beyond_semester
-    assert_equal "未来学期只读，仅当前学期支持该操作",
+    assert_equal "该学期为更晚的未来学期，暂不可操作；请先启用紧邻的下学期。",
       SemesterWritePolicy.message_for(beyond)
-    assert_equal "未来学期只读，仅当前学期和下学期支持准备操作",
+    assert_equal "该学期为更晚的未来学期，暂不可操作；请先启用紧邻的下学期。",
       SemesterWritePolicy.message_for(beyond, requirement: :preparation)
     assert_equal "该学期不可操作", SemesterWritePolicy.message_for(nil)
   end

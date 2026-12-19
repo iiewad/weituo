@@ -124,7 +124,7 @@ class SemesterSwitchService
           return invalid_report(target, "当前学期「#{current.name}」之后还没有学期，请先到「学期准备」创建下学期。")
         end
         if target.seq < current.seq
-          return invalid_report(target, "「#{target.name}」是历史学期，已归档锁定，不能作为当前学期。")
+          return invalid_report(target, "「#{target.name}」是历史学期，已锁定，不能作为当前学期。")
         end
         if target.id != next_semester.id
           return invalid_report(target, "只能切换到紧邻的下学期「#{next_semester.name}」；目标学期无效：只能选择当前学期或紧邻的下学期。")

@@ -45,15 +45,22 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for='drawer-klass-new']", count: 2, text: "开班"
   end
 
-  test "invalid or cross-campus semester filter falls back to the current semester" do
+  # 非法 / 跨校区学期 id：报错并清掉筛选回列表，不再静默回落到当前学期
+  test "invalid or cross-campus semester filter is rejected without fallback" do
     other = Campuse.create!(name: "其他学期校区", school: schools(:school_1))
     other_semester = other.semesters.create!(name: "其他学期", seq: 1)
 
     get admin_semester_klasses_path(q: { semester_id_eq: other_semester.id })
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "所选学期不存在或不属于当前校区", flash[:alert]
 
-    assert_response :success
-    assert_select "a[href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']", count: 1
-    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_current).name)} ·/
+    get admin_semester_klasses_path(q: { semester_id_eq: 999_999 })
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "所选学期不存在或不属于当前校区", flash[:alert]
+
+    get admin_semester_klasses_path(semester_id: 999_999)
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "所选学期不存在或不属于当前校区", flash[:alert]
   end
 
   test "empty other semester explains that the semester has no classes" do
@@ -502,14 +509,52 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3, sk.reload.seq
   end
 
-  test "update_field refuses classes outside the current semester" do
+  # 下学期（准备中）批量编辑放行排课字段；历史学期仍拒绝
+  test "update_field saves scheduling fields on a preparing semester class" do
     sk = semester_klasses(:sk_math_n2)
 
     patch update_field_admin_semester_klass_path(sk), params: { field: "seq", semester_klass: { seq: 9 } }
 
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_equal 9, sk.reload.seq
+  end
+
+  test "update_field refuses classes in a historical semester" do
+    sk = semester_klasses(:sk_math_1)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "seq", semester_klass: { seq: 9 } }
+
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "下学期仅支持准备类操作", flash[:alert]
-    assert_not_equal 9, sk.reload.seq
+    assert_match "历史学期已锁定", flash[:alert]
+    assert_equal 1, sk.reload.seq
+  end
+
+  # 下学期只放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数结构改动被拒
+  test "update preparing class refuses structural field changes" do
+    sk = semester_klasses(:sk_math_n2)
+    original = sk.attributes.slice("genre", "subject_id", "grade_id", "phase", "times")
+
+    put admin_semester_klass_path(sk), params: { semester_klass: { genre: "JY" } }
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期班级当前仅支持排课与名单准备", flash[:alert]
+
+    put admin_semester_klass_path(sk), params: { semester_klass: { times: 20 } }
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "下学期班级当前仅支持排课与名单准备", flash[:alert]
+
+    assert_equal original, sk.reload.attributes.slice("genre", "subject_id", "grade_id", "phase", "times")
+  end
+
+  test "update preparing class allows scheduling field changes" do
+    sk = semester_klasses(:sk_math_n2)
+
+    put admin_semester_klass_path(sk), params: {
+      semester_klass: { teacher_id: sk.teacher_id, classroom_id: classrooms(:one).id, seq: sk.seq }
+    }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal classrooms(:one).id, sk.reload.classroom_id
   end
 
   test "update_field ignores unknown fields" do
@@ -2167,18 +2212,44 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "已删除班级", flash[:notice]
   end
 
-  test "classes outside the current semester stay read-only" do
+  # 下学期仅可删「无学员且未开课」的准备班（勿以有未开课课次拦删）；有学员拒删；历史拒删
+  test "preparing semester empty class can be deleted" do
     sk = SemesterKlass.create!(
       semester: semesters(:semester_next), campuse: campuses(:campuse_1),
       grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
       genre: "TG", seq: 61, times: 1
     )
 
-    delete admin_semester_klass_path(sk)
+    assert_difference -> { SemesterKlass.count }, -1 do
+      delete admin_semester_klass_path(sk)
+    end
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "已删除班级", flash[:notice]
+  end
 
+  test "preparing semester class with students cannot be deleted" do
+    sk = SemesterKlass.create!(
+      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 61, times: 1
+    )
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_1), status: "in")
+
+    assert_no_difference -> { SemesterKlass.count } do
+      delete admin_semester_klass_path(sk)
+    end
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "下学期仅支持准备类操作", flash[:alert]
-    assert SemesterKlass.exists?(sk.id)
+    assert_match "该班级已有学员或已开课，不能删除；请先移出预分班学员。", flash[:alert]
+  end
+
+  test "historical semester classes cannot be deleted" do
+    sk = semester_klasses(:sk_math_1)
+
+    assert_no_difference -> { SemesterKlass.count } do
+      delete admin_semester_klass_path(sk)
+    end
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "历史学期已锁定，不能删除。", flash[:alert]
   end
 
   test "transfer drawer orders target classes by phase, genre and seq" do
@@ -2634,7 +2705,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klasses_path
-    assert_match "已归档锁定", flash[:alert]
+    assert_match "历史学期已锁定", flash[:alert]
   end
 
   test "create can open a class in the next semester from the current semester" do
@@ -2687,7 +2758,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klasses_path
-    assert_match "未来学期只读", flash[:alert]
+    assert_match "该学期为更晚的未来学期", flash[:alert]
   end
 
   test "index hides 开班 when viewing a historical semester" do
@@ -2703,6 +2774,90 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "label[for='drawer-klass-new']", text: "开班"
     assert_select "[data-drawer-lazy-src-value='#{drawer_admin_semester_klasses_path(kind: "new", semester_id: semesters(:semester_next).id)}']"
+  end
+
+  # 阶段3：历史视图保留复制视图入口、去掉批量编辑；准备视图相反（只可排课级批量编辑）
+  test "historical semester view hides batch edit and offers copy view" do
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_previous).id })
+
+    assert_response :success
+    assert_select "a", text: "批量编辑", count: 0
+    assert_select "a", text: "复制视图", minimum: 1
+  end
+
+  test "preparing semester view offers batch edit without copy view" do
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_next).id })
+
+    assert_response :success
+    assert_select "a", text: "批量编辑", minimum: 1
+    assert_select "a", text: "复制视图", count: 0
+  end
+
+  test "batch edit table stays available in the preparing semester" do
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_next).id }, edit: "1")
+
+    assert_response :success
+    assert_select "tr[id='klass_row_#{semester_klasses(:sk_math_n2).id}']", minimum: 1
+  end
+
+  # 阶段3：详情页徽标与入口按学期状态区分
+  test "show marks a preparing class with the preparing badge" do
+    sk = semester_klasses(:sk_math_n2)
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select ".badge", text: "下学期 · 准备中"
+    assert_select "label[for='drawer-klass-show']", text: "编辑班级"
+    assert_select "label[for='drawer-klass-copy']", count: 0
+  end
+
+  test "show marks a historical class as locked with copy entry kept" do
+    sk = semester_klasses(:sk_math_1)
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select ".badge", text: "历史 · 已锁定"
+    assert_select "label[for='drawer-klass-show']", count: 0
+    assert_select "label[for='drawer-klass-copy']", text: "复制班级"
+  end
+
+  test "edit drawer opens for a preparing class and disables structural fields" do
+    sk = semester_klasses(:sk_math_n2)
+
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[subject_id]'][disabled]"
+    assert_select "input[name='semester_klass[times]'][disabled]"
+    assert_select "select[name='semester_klass[classroom_id]']:not([disabled])"
+  end
+
+  test "edit drawer refuses a historical class" do
+    sk = semester_klasses(:sk_math_1)
+
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
+
+    assert_response :redirect
+    assert_match "历史学期已锁定", flash[:alert]
+  end
+
+  test "copy drawer opens for a historical source class" do
+    sk = semester_klasses(:sk_math_1)
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
+
+    assert_response :success
+  end
+
+  test "copy drawer refuses a preparing source class" do
+    sk = semester_klasses(:sk_math_n2)
+
+    get drawer_admin_semester_klasses_path(kind: "copy", id: sk.id)
+
+    assert_response :redirect
+    assert_match "下学期", flash[:alert]
   end
 
   test "drawer defaults the new class semester to the semester filter" do
@@ -2733,7 +2888,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get drawer_admin_semester_klasses_path(kind: "new", semester_id: beyond.id)
 
     assert_redirected_to admin_semester_klasses_path(semester_id: beyond.id)
-    assert_match "未来学期只读", flash[:alert]
+    assert_match "该学期为更晚的未来学期", flash[:alert]
   end
 
   test "manager only sees classes in authorized grades" do
@@ -2947,10 +3102,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "跳过 1 行", flash[:notice]
   end
 
-  test "copy_create refuses a source class from a historical semester" do
+  # 历史学期是只读参照：允许以其为源复制到下学期，历史班级本身不动
+  test "copy_create allows a source class from a historical semester" do
+    next_semester = semesters(:semester_next)
     source = semester_klasses(:sk_math_1)
 
-    assert_no_difference -> { SemesterKlass.count } do
+    assert_difference -> { SemesterKlass.count }, 1 do
       post copy_create_admin_semester_klasses_path, params: {
         source_klass_id: source.id,
         student_scope: "all",
@@ -2962,8 +3119,30 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
+    sk = SemesterKlass.order(:id).last
+    assert_equal next_semester.id, sk.semester_id
+    assert_equal source, sk.source_semester_klass
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "复制成功", flash[:notice]
+  end
+
+  test "copy_create refuses a source class from the preparing semester" do
+    source = semester_klasses(:sk_math_n2)
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post copy_create_admin_semester_klasses_path, params: {
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 89, times: 2
+        }
+      }
+    end
+
     assert_redirected_to admin_semester_klasses_path
-    assert_match "只能复制当前学期的班级", flash[:alert]
+    assert_match "只能复制当前或历史学期的班级", flash[:alert]
   end
 
   test "grade director sees all classes in authorized grades" do

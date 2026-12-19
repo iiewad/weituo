@@ -121,12 +121,12 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
 
     put admin_semester_path(previous), params: { semester: { name: "改写历史" } }
     assert_redirected_to admin_semesters_path
-    assert_match "已归档锁定", flash[:alert]
+    assert_match "历史学期已锁定", flash[:alert]
     assert_equal "current previous", previous.reload.name
 
     put admin_semester_path(previous), params: { semester: { current: "1" } }
     assert_redirected_to admin_semesters_path
-    assert_match "已归档锁定", flash[:alert]
+    assert_match "历史学期已锁定", flash[:alert]
     assert_not previous.reload.current
   end
 
@@ -134,7 +134,7 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     put admin_semester_path(semesters(:semester_previous)), params: { semester: { current: "1" } }
 
     assert_redirected_to admin_semesters_path
-    assert_match "已归档锁定", flash[:alert]
+    assert_match "历史学期已锁定", flash[:alert]
     assert semesters(:semester_current).reload.current
     assert_not semesters(:semester_previous).reload.current
   end
@@ -178,10 +178,18 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     get admin_semesters_path
 
     assert_response :success
-    assert_select ".badge", text: "已归档 · 锁定"
+    assert_select ".badge", text: "历史 · 已锁定"
     assert_select "input[type=submit][value='设为当前']", count: 0
     assert_select "label[for='drawer-semester-#{semesters(:semester_previous).id}']", count: 0
     assert_select "a[href='#{admin_semester_calendar_path(semester_id: semesters(:semester_previous).id)}']", text: "校历"
+  end
+
+  test "index marks the next semester as preparing with a switch entry" do
+    get admin_semesters_path
+
+    assert_response :success
+    assert_select ".badge", text: "下学期 · 准备中"
+    assert_select "a", text: "切换到下学期"
   end
 
   test "destroying the current semester is rejected" do

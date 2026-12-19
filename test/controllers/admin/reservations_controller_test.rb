@@ -178,19 +178,19 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
       grade_id: grades(:grade_7).id, genre: "TG", teacher_id: ""
     }
     assert_redirected_to admin_reservations_path
-    assert_match "未来学期只读，仅当前学期和下学期支持准备操作", flash[:alert]
+    assert_match "该学期为更晚的未来学期", flash[:alert]
     assert_equal grades(:grade_8), far.reload.grade
 
     patch toggle_paid_admin_reservation_path(historical)
     assert_redirected_to admin_reservations_path
-    assert_match "已归档锁定", flash[:alert]
+    assert_match "历史学期已锁定", flash[:alert]
     assert_not historical.reload.paid
 
     assert_no_difference "Reservation.count" do
       delete admin_reservation_path(far)
     end
     assert_redirected_to admin_reservations_path
-    assert_match "未来学期只读", flash[:alert]
+    assert_match "该学期为更晚的未来学期", flash[:alert]
     assert far.reload.persisted?
   end
 

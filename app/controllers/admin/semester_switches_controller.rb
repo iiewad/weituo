@@ -17,7 +17,7 @@ class Admin::SemesterSwitchesController < AdminController
     kind, result = SemesterSwitchService.switch!(campuse:, target:, actor: Current.user, report:)
     if kind == :ok
       redirect_to admin_semesters_path,
-        notice: "已切换到「#{result.target.name}」：「#{result.old.name}」已归档锁定（只读），" \
+        notice: "已切换到「#{result.target.name}」：「#{result.old.name}」已锁定为历史学期，" \
                 "其 #{result.closed_exam_pointers} 个当前考试设置已自动关闭" \
                 "#{result.carryover_pending.positive? ? "；#{result.carryover_pending} 条待分班预留已进入「当前学期待处理」" : ""}。"
     else

@@ -81,7 +81,7 @@ class Admin::SemesterSetupsControllerTest < ActionDispatch::IntegrationTest
 
     get admin_semester_setup_path(step: "grade_subjects", semester_id: beyond.id)
     assert_redirected_to admin_semester_setup_path(step: "semester")
-    assert_match "未来学期只读", flash[:alert]
+    assert_match "该学期为更晚的未来学期", flash[:alert]
 
     put admin_semester_setup_sync_path(step: "grade_subjects", semester_id: beyond.id), params: { combinations: [ "7-2" ] }
     assert_redirected_to admin_semester_setup_path(step: "semester")

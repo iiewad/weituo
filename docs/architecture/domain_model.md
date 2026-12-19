@@ -18,8 +18,11 @@
   `rollback!`（仅超级管理员，退一步）改动，学期管理表单不再直接提交 `current`；操作写 `SemesterAuditLog`。
 - 读取场景（请求上下文、MCP、校历、管理人默认学期等）统一走 `Semester.effective_current(campuse_id)`：
   优先 current 标记，脏数据无标记时回落到最小 `seq` 学期（`Semester.current` 仍只查标记）。
-- 学期管理页禁止删除当前学期（需先切换到下一学期）；非当前学期删除会级联删除班级/课次/考勤、
+- 学期管理页禁止删除当前学期（需先切换到下学期）与历史学期（`Semester#ensure_destroyable`，
+  「历史学期已锁定，不能删除。」，如需更正走超级管理员）；准备中 / 未来学期删除会级联删除其班级/课次/考勤、
   校历、年级科目、考试与成绩、预留、特殊学员排除、沟通记录，并把 `students.in_semester_id` 置空。
+- 学员 `in_semester`（入学学期）新值只能指向当前学期或紧邻下学期（准备类口径，`student_scope_valid?`）；
+  保持原值不变始终可保存，历史学员不会被锁死；表单选项同样过滤。
 - `history` 与 `related_next_semester` / `related_previous_semester` / `related_history_semesters` 都按 `seq` 排序。
 
 ### SemesterKlass（班级）

@@ -46,7 +46,7 @@ class Admin::SemestersController < AdminController
   def destroy
     semester = Current.campuse.semesters.find(params[:id])
     if semester.current?
-      redirect_to admin_semesters_path, alert: "当前学期不能直接删除，请先将其他学期设为当前学期"
+      redirect_to admin_semesters_path, alert: "当前学期不能直接删除，请先通过「切换到下学期」推进当前学期"
       return
     end
 
@@ -60,7 +60,7 @@ class Admin::SemestersController < AdminController
   private
     def semester_update_denial(semester)
       submitted = semester_params
-      return "历史学期已归档锁定，仅可查看，不能修改" if semester.historical?
+      return "历史学期已锁定，如需更正请联系超级管理员" if semester.historical?
 
       if submitted.key?(:seq) && submitted[:seq].present? && submitted[:seq].to_i != semester.seq
         return "学期序号创建后不可修改，如需调整顺序请删除重建（仅无业务数据的空学期可删）"

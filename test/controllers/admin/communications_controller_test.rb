@@ -569,7 +569,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to admin_communication_timeline_path(@student)
     assert_match "只能修改或删除当前学期的沟通记录", flash[:alert]
-    assert_match "已归档锁定", flash[:alert]
+    assert_match "历史学期已锁定", flash[:alert]
     assert_equal "历史回访", note.reload.student_issue
 
     assert_no_difference "CommunicationNote.count" do

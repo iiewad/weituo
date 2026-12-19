@@ -75,15 +75,15 @@ class SemesterWritePolicy
     def message_for(semester, requirement: :operational)
       case status_for(semester)
       when :historical
-        "该学期已归档锁定，仅可查看，不能修改"
+        "历史学期已锁定，如需更正请联系超级管理员"
       when :preparing
-        "下学期仅支持准备类操作（开班、复制、预留、校历与年级科目配置），不能执行该操作"
-      when :future
         if requirement.to_sym == :preparation
-          "未来学期只读，仅当前学期和下学期支持准备操作"
+          "下学期仅支持准备类操作（校历、年级科目、开班/复制/预留、排课调整与预分班名单），不能执行该操作"
         else
-          "未来学期只读，仅当前学期支持该操作"
+          "下学期尚处于准备阶段，仅支持校历、年级科目、开班/复制/预留与排课调整；开课、考勤与成绩请在设为当前学期后操作。"
         end
+      when :future
+        "该学期为更晚的未来学期，暂不可操作；请先启用紧邻的下学期。"
       when :current
         ""
       else

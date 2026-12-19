@@ -143,7 +143,7 @@ class Semester < ApplicationRecord
         throw :abort
       end
       if historical?
-        errors.add(:base, "历史学期已归档锁定，不能删除")
+        errors.add(:base, "历史学期已锁定，不能删除。")
         throw :abort
       end
       if business_data?
