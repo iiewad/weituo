@@ -43,8 +43,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     get admin_students_path
 
     assert_response :success
-    assert_select "tr#student-row-#{approved.id} span[aria-label='已排除'][title*='不计入统计报表']"
-    assert_select "tr#student-row-#{pending.id} span[aria-label='排除审批中']"
+    assert_select "tr#student-row-#{approved.id} span[aria-label='已排除'][title*='不计入统计报表']", text: "❗"
+    assert_select "tr#student-row-#{pending.id} span[aria-label='排除审批中']", text: "❗"
   end
 
   test "index ignores exclusions from other semesters" do

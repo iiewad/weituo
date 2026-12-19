@@ -41,6 +41,10 @@ class Admin::StudentFollowUpsController < AdminController
         GradeDirectorAssignment.for_students(student_ids, campuse: Current.campuse, semester: Current.semester)
       end
     @left_class_student_ids = left_class_student_ids(student_ids)
+    @exclusions_by_student = StudentExclusion.active
+      .where(campuse_id: Current.campuse.id, student_id: student_ids, semester_id: Current.semester&.id)
+      .includes(:rich_text_reason)
+      .index_by(&:student_id)
   end
 
   private

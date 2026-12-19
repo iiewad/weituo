@@ -22,6 +22,22 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_match "共 29 名未入班学员", response.body
   end
 
+  test "index marks approved and pending exclusions" do
+    approved = students(:student_7_2)
+    pending = students(:student_7_10)
+    StudentExclusion.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current), student: approved,
+      status: "approved", reason: "特殊学员",
+      requested_by: users(:one), reviewed_by: users(:one), reviewed_at: Time.current
+    )
+
+    get admin_student_follow_ups_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{approved.id} span[aria-label='已排除'][title*='不计入统计报表']", text: "❗"
+    assert_select "tr#student-row-#{pending.id} span[aria-label='排除审批中']", text: "❗"
+  end
+
   test "scope includes out transfer archived and previous-semester students but excludes deleted and in-class" do
     out = students(:student_7_2)
     transferred = students(:student_7_3)

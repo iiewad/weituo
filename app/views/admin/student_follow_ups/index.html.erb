@@ -60,6 +60,7 @@
       <tr>
         <th class="w-12">#</th>
         <th>学员</th>
+        <th class="w-8"></th>
         <th>日校</th>
         <th>管理人</th>
         <th>录入人</th>
@@ -70,6 +71,7 @@
     <tbody>
       <% @students.each.with_index(1) do |student, index| %>
         <% latest_note = @latest_notes[student.id] %>
+        <% exclusion = @exclusions_by_student[student.id] %>
         <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
           <td class="text-base-content/40"><%= index %></td>
           <td>
@@ -92,6 +94,15 @@
                 <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= student.name_seq %></span>
               <% end %>
             </div>
+          </td>
+          <td class="text-center">
+            <% if exclusion&.approved? %>
+              <span class="text-sm leading-none" role="img" aria-label="已排除"
+                    title="本学期已排除：不计入统计报表（<%= exclusion.reason&.to_plain_text %>）">❗</span>
+            <% elsif exclusion %>
+              <span class="text-sm leading-none" role="img" aria-label="排除审批中"
+                    title="排除审批中：审批通过后不计入统计报表">❗</span>
+            <% end %>
           </td>
           <td class="text-base-content/70">
             <div><%= student.day_school&.name || "—" %></div>
