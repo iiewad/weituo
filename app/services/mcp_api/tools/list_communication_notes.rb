@@ -10,7 +10,7 @@ module McpApi
           name: { type: "string", description: "学员姓名模糊搜索" },
           grade_ids: { type: "array", items: { type: "integer" }, description: "限定年级 id" },
           channel: { type: "string", enum: CommunicationNote::CHANNELS.keys, description: "沟通方式" },
-          score: { type: "integer", enum: CommunicationNote::SCORES.keys, description: "评价档位 1-5" },
+          score: { type: "integer", enum: CommunicationNote::SCORES.keys, description: "评价档位 0-5（0 表示不需要预警）" },
           warning_only: { type: "boolean", description: "只看最近一次评价为 1 / 2 档的预警学员" },
           semester_id: { type: [ "integer", "string" ], description: "记录所属学期 id 或 current；不传不限学期" },
           from_date: { type: "string", description: "沟通时间起（YYYY-MM-DD）" },
@@ -46,9 +46,9 @@ module McpApi
 
             scope = scope.where(channel:)
           end
-          if score.present?
+          unless score.nil?
             value = score.to_i
-            raise McpApi::Error.new("评价需为 1-5 档") unless CommunicationNote::SCORES.key?(value)
+            raise McpApi::Error.new("评价需为 0-5 档") unless CommunicationNote::SCORES.key?(value)
 
             scope = scope.where(score: value)
           end

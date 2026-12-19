@@ -15,8 +15,9 @@ module CommunicationsHelper
       "aria-hidden": "true")
   end
 
-  # 五档评价色：1 红 / 2 紫 / 3 黄 / 4 绿 / 5 蓝（与业务给定的评价标准一致）
+  # 评价色：0 不需要预警（灰）/ 1 红 / 2 紫 / 3 黄 / 4 绿 / 5 蓝（与业务给定的评价标准一致）
   SCORE_COLOR_STYLES = {
+    0 => "background-color: #f3f4f6; color: #4b5563; border-color: #e5e7eb;",
     1 => "background-color: #fee2e2; color: #991b1b; border-color: #fecaca;",
     2 => "background-color: #f3e8ff; color: #6b21a8; border-color: #e9d5ff;",
     3 => "background-color: #fef9c3; color: #854d0e; border-color: #fef08a;",
@@ -33,14 +34,15 @@ module CommunicationsHelper
   }.freeze
 
   def communication_score_badge(score, css_class: "badge badge-sm")
-    return tag.span("未评分", class: "#{css_class} badge-ghost") if score.blank?
+    return tag.span(CommunicationNote::IN_PROGRESS_LABEL, class: "#{css_class} badge-ghost") if score.nil?
 
-    tag.span("#{score} · #{CommunicationNote::SCORES.fetch(score)}", class: css_class,
-      style: SCORE_COLOR_STYLES.fetch(score))
+    value = score.to_i
+    label = CommunicationNote::SCORES.fetch(value, CommunicationNote::IN_PROGRESS_LABEL)
+    tag.span("#{value} · #{label}", class: css_class, style: SCORE_COLOR_STYLES.fetch(value, ""))
   end
 
   def communication_score_color(score)
-    SCORE_TEXT_COLORS.fetch(score, "inherit")
+    SCORE_TEXT_COLORS.fetch(score.to_i, "inherit")
   end
 
   def communication_exam_score_text(value)

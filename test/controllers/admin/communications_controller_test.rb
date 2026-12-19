@@ -26,7 +26,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog#communication-modal", count: 0
   end
 
-  test "index checks warning filter by default and keeps all five score levels" do
+  test "index checks warning filter by default and keeps all score levels" do
     other = students(:student_7_3)
     enroll_in_current_semester(other)
     create_note(@student, score: 1)
@@ -40,7 +40,16 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /#{other.identity_label}/
   end
 
-  test "warning filter drops students whose latest note is unevaluated" do
+  test "warning filter drops students whose latest note is score 0" do
+    create_note(@student, score: 2)
+    create_note(@student, score: 0, happened_at: 1.hour.ago)
+
+    get admin_communications_path
+
+    assert_select "td", text: /#{@student.identity_label}/, count: 0
+  end
+
+  test "warning filter drops students whose latest note has a blank score" do
     create_note(@student, score: 2)
     create_note(@student, score: nil, happened_at: 1.hour.ago)
 
@@ -125,6 +134,20 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "span.badge", text: "关联成绩"
     assert_match "期中考试", response.body
     assert_match "178.5", response.body
+  end
+
+  test "timeline places evaluation last and leaves new notes unscored" do
+    get admin_communication_timeline_path(@student)
+
+    assert_response :success
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 6
+    assert_select "input[type='radio'][name='communication_note[score]'][checked]", count: 0
+    assert_select "input[type='radio'][name='communication_note[score]'][value='1']:not([checked])"
+    form_html = Nokogiri::HTML(response.body).at_css("section#communication-form form").to_html
+    assert_operator form_html.index("communication_note[school_plan]"), :<,
+      form_html.index("communication_note[score]")
+    assert_operator form_html.index("communication_note[score]"), :<,
+      form_html.index("type=\"submit\"")
   end
 
   test "timeline shows student profile classes attendance absences and exam history" do
@@ -319,12 +342,12 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "textarea[name='communication_note[student_issue]']", text: "保留的学生问题"
   end
 
-  test "create accepts one section and no evaluation" do
+  test "create leaves evaluation blank when no score is selected" do
     assert_difference "CommunicationNote.count", 1 do
       post admin_communications_path, params: {
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
-          student_issue: "只记录学生问题", parent_feedback: "", school_plan: "", score: ""
+          student_issue: "只记录学生问题", parent_feedback: "", school_plan: ""
         }
       }
     end
@@ -334,6 +357,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "", note.parent_feedback
     assert_equal "", note.school_plan
     assert_nil note.score
+    assert_equal "进行中", note.score_label
+    assert_not note.score_locked?
   end
 
   test "timeline only renders the filled sections" do
@@ -365,7 +390,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "section#communication-form form[action='#{admin_communications_path}']"
   end
 
-  test "destroy removes own note" do
+  test "super admin destroys a note" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "待删除", parent_feedback: "家长反馈：待删除", school_plan: "学校方案：待删除", score: 3
@@ -389,22 +414,24 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#communication-form-frame"
     assert_select "h3", text: "编辑沟通"
     assert_select "textarea[name='communication_note[student_issue]']", text: /原问题/
-    assert_select "input[type='radio'][name='communication_note[score]']", count: 5
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 6
     assert_select "input[type='radio'][name='communication_note[score]'][value='3'][checked]", count: 1
     assert_select "select[name='communication_note[exam_record_id]'] option", text: /期中考试/
     assert_select "a", text: "取消"
   end
 
-  test "edit leaves all evaluation options unchecked when score is blank" do
+  test "edit leaves evaluation unchecked for a note with a blank score" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
-      student_issue: "未评价", parent_feedback: "", school_plan: "", score: nil
+      student_issue: "进行中的沟通", parent_feedback: "", school_plan: "", score: nil
     )
 
     get edit_admin_communication_path(note)
 
     assert_response :success
+    assert_nil note.score
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 6
     assert_select "input[type='radio'][name='communication_note[score]'][checked]", count: 0
   end
 
@@ -570,10 +597,55 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal author, note.author
   end
 
+  test "manager cannot delete a communication note" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "管理记录", parent_feedback: "", school_plan: "", score: 3
+    )
+    manager = User.create!(name: "沟通经理#{User.count}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: @campuse, role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    sign_in_as manager
+
+    assert_no_difference "CommunicationNote.count" do
+      delete admin_communication_path(note)
+    end
+    assert_redirected_to admin_communication_timeline_path(@student)
+    assert_match "只有超级管理员可以删除沟通记录", flash[:alert]
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+    assert_select "a", text: "编辑", count: 0
+    assert_select "button", text: "删除", count: 0
+  end
+
+  test "grade director cannot delete their own communication note" do
+    director = create_director(grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ])
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: director, happened_at: 1.day.ago, channel: "phone", student_issue: "本人记录", parent_feedback: "", school_plan: "", score: 3
+    )
+    sign_in_as director
+
+    assert_no_difference "CommunicationNote.count" do
+      delete admin_communication_path(note)
+    end
+    assert_redirected_to admin_communication_timeline_path(@student)
+    assert_match "只有超级管理员可以删除沟通记录", flash[:alert]
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+    assert_select "a", text: "编辑", count: 0
+    assert_select "button", text: "删除", count: 0
+  end
+
   test "grade director cannot delete a note written by someone else" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
-      author: @admin, happened_at: 1.day.ago, channel: "phone", student_issue: "他人记录", parent_feedback: "家长反馈：他人记录", school_plan: "学校方案：他人记录", score: 3
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "他人记录", parent_feedback: "家长反馈：他人记录", school_plan: "学校方案：他人记录", score: 3
     )
     director = create_director(grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ])
     sign_in_as director
@@ -581,7 +653,126 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference "CommunicationNote.count" do
       delete admin_communication_path(note)
     end
+    assert_redirected_to admin_communication_timeline_path(@student)
+    assert_match "只有超级管理员可以删除沟通记录", flash[:alert]
+  end
+
+  test "non super admins cannot edit or delete scored notes" do
+    manager = User.create!(name: "锁定经理#{User.count}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: @campuse, role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    locked_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: manager, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "已评价锁定", parent_feedback: "", school_plan: "", score: 3
+    )
+    locked_zero_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: manager, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "零分锁定", parent_feedback: "", school_plan: "", score: 0
+    )
+    unlocked_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: manager, happened_at: 2.days.ago, channel: "phone",
+      student_issue: "进行中可编辑", parent_feedback: "", school_plan: "", score: nil
+    )
+    sign_in_as manager
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+    assert_select "li#note-#{locked_note.id} a", text: "编辑", count: 0
+    assert_select "li#note-#{locked_note.id} button", text: "删除", count: 0
+    assert_select "li#note-#{locked_zero_note.id} a", text: "编辑", count: 0
+    assert_select "li#note-#{locked_zero_note.id} button", text: "删除", count: 0
+    assert_select "li#note-#{unlocked_note.id} a", text: "编辑", count: 1
+    assert_select "li#note-#{unlocked_note.id} button", text: "删除", count: 0
+
+    get edit_admin_communication_path(locked_note)
     assert_response :not_found
+
+    patch admin_communication_path(locked_note), params: {
+      communication_note: { student_issue: "越权修改", score: 0 }
+    }
+    assert_response :not_found
+    assert_equal "已评价锁定", locked_note.reload.student_issue
+    assert_equal 3, locked_note.score
+
+    get edit_admin_communication_path(locked_zero_note)
+    assert_response :not_found
+
+    patch admin_communication_path(locked_zero_note), params: {
+      communication_note: { student_issue: "越权修改" }
+    }
+    assert_response :not_found
+    assert_equal "零分锁定", locked_zero_note.reload.student_issue
+    assert_equal 0, locked_zero_note.score
+
+    delete admin_communication_path(locked_note)
+    assert_redirected_to admin_communication_timeline_path(@student)
+    assert_match "只有超级管理员可以删除沟通记录", flash[:alert]
+    assert CommunicationNote.exists?(locked_note.id)
+  end
+
+  test "manager can edit an in-progress note until a score is filled" do
+    manager = User.create!(name: "进行中经理#{User.count}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: @campuse, role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: manager, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "待补充", parent_feedback: "", school_plan: "", score: nil
+    )
+    sign_in_as manager
+
+    get edit_admin_communication_path(note)
+    assert_response :success
+    assert_select "input[type='radio'][name='communication_note[score]'][checked]", count: 0
+
+    patch admin_communication_path(note), params: {
+      communication_note: { student_issue: "补充进行中", parent_feedback: "", school_plan: "" }
+    }
+    assert_redirected_to admin_communication_timeline_path(@student, anchor: "note-#{note.id}")
+    assert_equal "补充进行中", note.reload.student_issue
+    assert_nil note.score
+
+    get edit_admin_communication_path(note)
+    assert_response :success
+
+    patch admin_communication_path(note), params: {
+      communication_note: { student_issue: "补充完成", parent_feedback: "", school_plan: "", score: 0 }
+    }
+    assert_redirected_to admin_communication_timeline_path(@student, anchor: "note-#{note.id}")
+    assert_equal "补充完成", note.reload.student_issue
+    assert_equal 0, note.score
+
+    get edit_admin_communication_path(note)
+    assert_response :not_found
+  end
+
+  test "super admin can still edit and delete evaluated notes" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: User.create!(name: "他人#{User.count}", password: "password"),
+      happened_at: 1.day.ago, channel: "phone",
+      student_issue: "已评价", parent_feedback: "", school_plan: "", score: 4
+    )
+
+    get edit_admin_communication_path(note)
+    assert_response :success
+
+    patch admin_communication_path(note), params: {
+      communication_note: { student_issue: "超管修正", parent_feedback: "", school_plan: "", score: 4 }
+    }
+    assert_redirected_to admin_communication_timeline_path(@student, anchor: "note-#{note.id}")
+    assert_equal "超管修正", note.reload.student_issue
+
+    assert_difference "CommunicationNote.count", -1 do
+      delete admin_communication_path(note)
+    end
   end
 
   test "index counts only the last 30 days and shows the latest note" do

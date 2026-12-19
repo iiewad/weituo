@@ -102,7 +102,7 @@
           <h3 class="text-sm font-semibold">沟通记录</h3>
           <span class="text-xs text-base-content/50">共 <%= @notes.size %> 条</span>
         </div>
-        <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: true,
+        <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: access.admin?,
               embedded: embedded, empty_hint: "还没有沟通记录，在登记表单中登记第一条。" %>
       </section>
 

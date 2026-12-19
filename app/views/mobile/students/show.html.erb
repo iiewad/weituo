@@ -153,14 +153,14 @@
           <% end %>
           <div class="m-student-row__meta">
             评价：
-            <% if note.score.present? %>
+            <% if note.score.nil? %>
+              <span style="color: #6b7280; font-weight: 600;"><%= note.score_label %></span>
+            <% else %>
               <span style="color: <%= communication_score_color(note.score) %>; font-weight: 600;">
                 <%= note.score %> · <%= note.score_label %>
               </span>
-              <% if note.warning? %><span class="m-channel-label" style="color: #e5484d;">预警</span><% end %>
-            <% else %>
-              未评分
             <% end %>
+            <% if note.warning? %><span class="m-channel-label" style="color: #e5484d;">预警</span><% end %>
           </div>
           <% if note.student_issue.present? %>
             <div class="m-student-row__meta" style="white-space: pre-line;">学生存在的问题：<%= note.student_issue %></div>
@@ -229,6 +229,9 @@
               </span>
             </label>
           <% end %>
+        </div>
+        <div style="margin-top: 6px; color: #6b7280; font-size: 12px;">
+          不选择评价表示本轮沟通仍在进行，保存后可继续编辑；选择 0-5 任一评分保存后会锁定该条记录，除超级管理员外不可再编辑或删除。
         </div>
       </div>
     </div>

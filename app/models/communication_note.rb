@@ -8,15 +8,19 @@ class CommunicationNote < ApplicationRecord
     "other" => "其他"
   }.freeze
 
-  # 沟通评价五档：1 最需要关注，5 最轻；最近一次为 1 / 2 档时触发预警。
+  # 沟通评价 0-5 档：留空表示本轮沟通仍在进行、可继续编辑；填写任一评分后锁定（仅超级管理员可再编辑 / 删除）。
+  # 1 最需要关注，5 最轻；最近一次为 1 / 2 档时触发预警。
   SCORES = {
+    0 => "不需要预警",
     1 => "整体问题大",
     2 => "久学不进步，退步",
     3 => "固定后进生",
     4 => "成绩波动大",
     5 => "持续关注"
   }.freeze
+  IN_PROGRESS_LABEL = "进行中"
   WARNING_SCORE_MAX = 2
+  WARNING_LIST_SCORE_RANGE = 1..5
   DEFAULT_TIME_ZONE = "Asia/Shanghai"
 
   belongs_to :student
@@ -28,7 +32,7 @@ class CommunicationNote < ApplicationRecord
 
   validates :channel, inclusion: { in: CHANNELS.keys }
   validates :happened_at, presence: true
-  # 评价可选：未评价（nil）是正常状态，用于信息还没形成判断时先记录沟通内容。
+  # 评价可为空（本轮沟通进行中）；填写后须为 0-5 档。
   validates :score, inclusion: { in: SCORES.keys }, allow_nil: true
   validate :at_least_one_section_present
   validate :guardian_belongs_to_student
@@ -50,11 +54,15 @@ class CommunicationNote < ApplicationRecord
   end
 
   def score_label
-    SCORES.fetch(score, "未评分")
+    SCORES.fetch(score, IN_PROGRESS_LABEL)
   end
 
   def warning?
-    score.present? && score <= WARNING_SCORE_MAX
+    score.to_i.between?(1, WARNING_SCORE_MAX)
+  end
+
+  def score_locked?
+    SCORES.key?(score)
   end
 
   private

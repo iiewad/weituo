@@ -31,7 +31,7 @@ export default class extends Controller {
     if (event.target.value === "") this.element.requestSubmit()
   }
 
-  // 同一 filter 组内单选：勾选某项时清除同组其它项（如沟通预警的「全部 / 1-5 档」）
+  // 同一 filter 组内单选：勾选某项时清除同组其它项（如沟通评价的「全部 / 0-5 档」）
   selectExclusive(event) {
     const checkbox = event.target
     if (checkbox.checked) {

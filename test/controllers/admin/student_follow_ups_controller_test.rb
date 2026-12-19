@@ -124,6 +124,28 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input#communication_score_all[checked]"
   end
 
+  test "index filters by latest communication score 0 (不需要预警)" do
+    default_score = students(:student_7_2)
+    evaluated = students(:student_7_3)
+    CommunicationNote.create!(
+      student: default_score, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "不需要预警", parent_feedback: "", school_plan: "", score: 0
+    )
+    CommunicationNote.create!(
+      student: evaluated, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "需要关注", parent_feedback: "", school_plan: "", score: 4
+    )
+
+    get admin_student_follow_ups_path(communication_score: 0)
+
+    assert_response :success
+    assert_select "tr#student-row-#{default_score.id}", text: /0 · 不需要预警/
+    assert_select "tr#student-row-#{evaluated.id}", count: 0
+    assert_select "input#communication_score_0[checked]"
+  end
+
   test "index filters by grade manager duplicate and keeps state on status cards" do
     director = User.create!(name: "跟进归属主任", password: "password")
     UserCampuse.create!(

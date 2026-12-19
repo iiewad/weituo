@@ -67,7 +67,7 @@
       <%= check_box_tag :only_warning, "1", @only_warning, class: "checkbox checkbox-sm",
             data: { action: "change->filter-form#submit" } %>
       仅看沟通预警
-      <span class="text-xs text-base-content/40">最近一次已评定 1-5 档</span>
+      <span class="text-xs text-base-content/40">最近一次评价 1-5 档（0 / 进行中不预警）</span>
     </label>
     <% unless grade_director? %>
       <span class="text-xs text-base-content/50">共 <%= @students.total_count %> 名学员</span>

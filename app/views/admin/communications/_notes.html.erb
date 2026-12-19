@@ -9,7 +9,10 @@
   <ul class="timeline timeline-vertical mt-4">
     <% notes.each_with_index do |note, index| %>
       <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
-      <% note_color = note.score.present? ? communication_score_color(note.score) : "var(--color-base-300)" %>
+      <% locked = note.score_locked? %>
+      <% can_edit = editable && can_modify && (!locked || access.admin?) %>
+      <% can_delete = deletable && can_modify && (!locked || access.admin?) %>
+      <% note_color = note.score.to_i.positive? ? communication_score_color(note.score) : "var(--color-base-300)" %>
       <% box_on_start = index.even? %>
       <li id="note-<%= note.id %>">
         <% if index.positive? %>
@@ -19,7 +22,7 @@
         <% if box_on_start %>
           <div class="timeline-start w-full">
             <div class="timeline-box w-full">
-              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify, embedded: embedded %>
+              <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded %>
             </div>
           </div>
           <div class="timeline-middle">
@@ -43,7 +46,7 @@
           </div>
           <div class="timeline-end w-full">
             <div class="timeline-box w-full">
-              <%= render "admin/communications/note_body", note: note, editable: editable, deletable: deletable, can_modify: can_modify, embedded: embedded %>
+              <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded %>
             </div>
           </div>
         <% end %>

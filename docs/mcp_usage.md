@@ -258,8 +258,8 @@ curl -i https://wt.bcxs.work/mcp \
 | `get_makeup_summary` | `semester_id`、`semester_klass_id` | 跨班补课记录：补课班、课次、学员、来源班 |
 | `get_reservation_details` | `semester_id`、`status`、`grade_id`、`subject_id`、`teacher_id` | 预留学员明细、待分班 / 已进班状态与缴费标记（`payment_status` 为 unpaid / paid） |
 | `list_student_exclusions` | `semester_id`、`status` | 排除学员、原因、审批信息（只读） |
-| `list_communication_notes` | `student_id`、`name`、`grade_ids`、`channel`、`score`、`warning_only`、`semester_id`、`from_date`、`to_date`、`page`、`per_page` | 沟通记录、三段内容、评价、预警、记录人、关联考试成绩与评价 / 方式分布 |
-| `get_student_communications` | `student_id`、`limit` | 单个学员沟通历史、最近评价、预警状态与评价 / 方式分布 |
+| `list_communication_notes` | `student_id`、`name`、`grade_ids`、`channel`、`score`（0-5，0 为不需要预警）、`warning_only`、`semester_id`、`from_date`、`to_date`、`page`、`per_page` | 沟通记录、三段内容、评价（未评价返回 `score: null` / `score_label: "进行中"`）、预警、记录人、关联考试成绩与评价 / 方式分布 |
+| `get_student_communications` | `student_id`、`limit` | 单个学员沟通历史、最近评价（未评价为「进行中」）、预警状态与评价 / 方式分布 |
 | `list_exams` | `semester_id`、`grade_ids`、`page`、`per_page` | 考试、覆盖年级、是否当前考试、应录 / 已录人数、完成率、收集科目 |
 | `get_exam_scores` | `exam_id`、`grade_ids`、`klass_id`、`genre_ids`、`name`、`status`、`page`、`per_page` | 应录学员各科分数 / 满分 / 折算成绩 / 日校单科排名、总分、年级排名与录入进度 |
 | `get_student_exam_scores` | `student_id`、`limit` | 单个学员最近若干场考试的成绩、总分 / 单科趋势、最好总分与最好年级排名 |

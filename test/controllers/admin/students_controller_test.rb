@@ -100,10 +100,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input#communication_score_all[checked]"
   end
 
-  test "evaluation filter excludes students whose latest communication has no evaluation" do
+  test "evaluation filter excludes students whose latest communication is score 0" do
     cleared = students(:student_7_1)
     normal = students(:student_7_2)
+    in_progress = students(:student_7_3)
     enroll_in_current_semester!(normal)
+    enroll_in_current_semester!(in_progress)
     CommunicationNote.create!(
       student: cleared, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 2.days.ago, channel: "phone",
@@ -112,12 +114,17 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: cleared, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      student_issue: "已解除", parent_feedback: "", school_plan: "", score: nil
+      student_issue: "已解除", parent_feedback: "", school_plan: "", score: 0
     )
     CommunicationNote.create!(
       student: normal, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
       student_issue: "成绩波动", parent_feedback: "", school_plan: "", score: 4
+    )
+    CommunicationNote.create!(
+      student: in_progress, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 2.days.ago, channel: "phone",
+      student_issue: "进行中", parent_feedback: "", school_plan: "", score: nil
     )
 
     get admin_students_path(communication_score: 4)
@@ -125,6 +132,15 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#student-row-#{cleared.id}", count: 0
     assert_select "tr#student-row-#{normal.id}"
+    assert_select "tr#student-row-#{in_progress.id}", count: 0
+
+    get admin_students_path(communication_score: 0)
+
+    assert_response :success
+    assert_select "tr#student-row-#{cleared.id}"
+    assert_select "tr#student-row-#{normal.id}", count: 0
+    assert_select "tr#student-row-#{in_progress.id}", count: 0
+    assert_select "input#communication_score_0[checked]"
   end
 
   test "index filters students by current semester attendance status" do
@@ -341,7 +357,8 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "div.filter[aria-label='管理人筛选'] input[type='checkbox'][checked]", count: 0
     assert_select "input[name='manager[]'][value='unassigned']", count: 0
     assert_select "fieldset legend", text: "沟通预警"
-    assert_select "div.filter[aria-label='沟通预警筛选'] input[name='communication_score']", count: 6
+    assert_select "div.filter[aria-label='沟通预警筛选'] input[name='communication_score']", count: 7
+    assert_select "div.filter[aria-label='沟通预警筛选'] input#communication_score_0"
     assert_select "div.filter[aria-label='沟通预警筛选'] input#communication_score_all[checked]"
   end
 

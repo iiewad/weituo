@@ -313,6 +313,58 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     assert_equal "作业拖延", history.dig("data", "notes", 0, "student_issue")
   end
 
+  test "communication notes support score 0 without warning" do
+    student = students(:student_7_1)
+    note = CommunicationNote.create!(
+      student:, campuse: @campuse, semester: semesters(:semester_current),
+      author: @user, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "常规沟通", parent_feedback: "", school_plan: "", score: 0
+    )
+
+    list = tool_payload(rpc("tools/call", params: {
+      name: "list_communication_notes",
+      arguments: { student_id: student.id, score: 0 }
+    }))
+    row = list.dig("data", "rows", 0)
+    assert_equal note.id, row["note_id"]
+    assert_equal 0, row["score"]
+    assert_equal "不需要预警", row["score_label"]
+    assert_not row["warning"]
+
+    history = tool_payload(rpc("tools/call", params: {
+      name: "get_student_communications", arguments: { student_id: student.id }
+    }))
+    assert_equal 0, history.dig("data", "summary", "latest_score")
+    assert_equal "不需要预警", history.dig("data", "summary", "latest_score_label")
+    assert_not history.dig("data", "summary", "latest_warning")
+  end
+
+  test "communication notes allow a blank score for in-progress notes" do
+    student = students(:student_7_1)
+    note = CommunicationNote.create!(
+      student:, campuse: @campuse, semester: semesters(:semester_current),
+      author: @user, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "沟通进行中", parent_feedback: "", school_plan: "", score: nil
+    )
+
+    list = tool_payload(rpc("tools/call", params: {
+      name: "list_communication_notes",
+      arguments: { student_id: student.id }
+    }))
+    row = list.dig("data", "rows").find { |item| item["note_id"] == note.id }
+    assert row
+    assert_nil row["score"]
+    assert_equal "进行中", row["score_label"]
+    assert_not row["warning"]
+
+    history = tool_payload(rpc("tools/call", params: {
+      name: "get_student_communications", arguments: { student_id: student.id }
+    }))
+    assert_nil history.dig("data", "summary", "latest_score")
+    assert_equal "进行中", history.dig("data", "summary", "latest_score_label")
+    assert_not history.dig("data", "summary", "latest_warning")
+  end
+
   test "export_class_attendance returns a signed download link" do
     original_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new

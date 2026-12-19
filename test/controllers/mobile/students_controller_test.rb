@@ -279,6 +279,22 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal campuses(:campuse_1).id, note.campuse_id
   end
 
+  test "notes leaves score blank when the evaluation is omitted" do
+    student = students(:student_7_1)
+
+    assert_difference -> { CommunicationNote.count }, 1 do
+      post notes_mobile_student_path(student), params: { communication_note: {
+        happened_at: Time.current.iso8601, channel: "phone",
+        student_issue: "沟通进行中", parent_feedback: "家长反馈：沟通进行中", school_plan: "学校方案：沟通进行中"
+      } }
+    end
+
+    note = CommunicationNote.order(:id).last
+    assert_nil note.score
+    assert_equal "进行中", note.score_label
+    assert_not note.score_locked?
+  end
+
   test "notes rejects blank content" do
     student = students(:student_7_1)
 
@@ -320,5 +336,37 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".m-section-title", text: "登记沟通"
     assert_includes response.body, "面谈家长"
     assert_includes response.body, "关联成绩"
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 6
+    assert_select "input[type='radio'][name='communication_note[score]'][checked]", count: 0
+  end
+
+  test "show displays a blank score as 进行中" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "沟通进行中", parent_feedback: "", school_plan: "", score: nil
+    )
+
+    get mobile_student_path(student)
+
+    assert_response :success
+    assert_includes response.body, "进行中"
+    assert_select "span.m-channel-label", text: "预警", count: 0
+  end
+
+  test "show displays a score 0 evaluation as 不需要预警" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "常规回访", parent_feedback: "", school_plan: "", score: 0
+    )
+
+    get mobile_student_path(student)
+
+    assert_response :success
+    assert_includes response.body, "0 · 不需要预警"
+    assert_select "span.m-channel-label", text: "预警", count: 0
   end
 end

@@ -68,7 +68,7 @@ module StudentListFilters
       scope.where(id: matched_ids.uniq)
     end
 
-    # 沟通预警筛选只认最近一次沟通的评分：每个学员取最新一条记录，未评分视为已解除。
+    # 沟通预警筛选只认最近一次沟通的评分：每个学员取最新一条记录，0（不需要预警）与空（进行中）都不计入。
     def latest_communication_student_ids(score)
       latest_scores = CommunicationNote.where(campuse_id: Current.campuse.id).recent
         .pluck(:student_id, :score)
@@ -76,10 +76,12 @@ module StudentListFilters
       latest_scores.select { |_student_id, latest_score| latest_score == score }.keys
     end
 
-    # 只接受 1-5 档，其余值（含空值、0、非法字符串）都按「全部」处理。
+    # 只接受 0-5 档，其余值（含空值、非法字符串）都按「全部」处理。
     def normalize_communication_score(value)
-      score = value.to_i
-      CommunicationNote::SCORES.key?(score) ? score : nil
+      return nil if value.blank?
+
+      score = Integer(value.to_s, exception: false)
+      score && CommunicationNote::SCORES.key?(score) ? score : nil
     end
 
     def latest_communication_scores(student_ids)

@@ -10,7 +10,7 @@
 
     <% unless embedded %>
       <header class="wt-surface overflow-hidden">
-        <div class="h-1.5" style="background-color: <%= latest_note&.score.present? ? communication_score_color(latest_note.score) : "var(--color-base-300)" %>;"></div>
+        <div class="h-1.5" style="background-color: <%= latest_note && latest_note.score.to_i.positive? ? communication_score_color(latest_note.score) : "var(--color-base-300)" %>;"></div>
         <div class="p-4">
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 items-center gap-3">

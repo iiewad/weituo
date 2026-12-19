@@ -35,7 +35,16 @@
   窄屏按上下文、表单、时间线上下堆叠（`timeline.html.erb`）。表单用 `@container` 容器查询在窄栏内改为两列紧凑布局。
   `admin/communications/_form_panel` 用 `turbo-frame#communication-form-frame` 包住标题与表单，默认展示「登记沟通」；
   记录「编辑」是 `data-turbo-frame="communication-form-frame"` 链接，加载 `edit` 返回同一 frame 并就地切换为「编辑沟通」，
-  不另开编辑抽屉；校验失败 422 重新渲染完整 `timeline`（`@note` 为已持久化记录，表单栏保持编辑态与错误提示），
+  不另开编辑抽屉；评价单选位于表单最后（`_form.html.erb`），`CommunicationNote::SCORES` 为 0-5 六档，新建与编辑表单默认都不选中任何档位；
+  `communication_notes.score` 可空且无默认值，留空表示本轮沟通仍在进行（标签「进行中」，`IN_PROGRESS_LABEL`），
+  `score_locked?` 对任一 0-5 评分（`SCORES.key?(score)`）为真、空白为假。
+  未评价（进行中）记录按原规则可编辑（本人登记，或管理员 / 经理任意记录）；填写 0-5 任一评分后锁定，除超级管理员（`access.admin?`）外不可编辑或删除：
+  `_notes` 按 `score_locked?` 与 `access.admin?` 计算 `can_edit` / `can_delete` 隐藏按钮，`editable_note` 对非超级管理员的锁定记录抛
+  `ActiveRecord::RecordNotFound`（`edit` / `update` 返回 404）；删除仍仅超级管理员，`timeline` 按该权限传 `deletable` 隐藏按钮，
+  `destroy` 非超级管理员重定向回工作台并 alert。预警口径：`warning?` 只认 1-2；台账「仅看沟通预警」取最近一次评价，1-5 入列（`warning_student_ids`），
+  0（不需要预警）与空（进行中）均不预警、不入列；`StudentListFilters#normalize_communication_score` 接受 0-5（空白 / 非法值按「全部」），
+  最近一次评价筛选含 0 档并按精确评分匹配（空 / 进行中不匹配任何评分档）；
+  MCP `list_communication_notes` 的 `score` 过滤支持 0-5，空白记录 `score` 返回 `null`、`score_label` 为「进行中」，`warning_only` 仍只取 1-2。校验失败 422 重新渲染完整 `timeline`（`@note` 为已持久化记录，表单栏保持编辑态与错误提示），
   独立页面与超大抽屉一致。抽屉内链接与表单带 `embedded=1`，工作台返回只渲染 `communication-workspace-frame` 内容
   （`layout: false`），表单以 `data-turbo-frame="communication-workspace-frame"` 提交，创建 / 更新 / 删除重定向保留
   `embedded=1` 并刷新 frame（创建 / 更新带 `#note-:id` 锚点，失败 422 保留输入与错误），独立页面表单目标 `_top`；

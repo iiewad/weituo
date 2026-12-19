@@ -40,18 +40,6 @@
           include_blank: "不指定", class: "select select-sm w-full min-w-0 rounded-field" %>
   </div>
   <div class="@sm:col-span-2">
-    <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通评价</span>
-    <div class="flex flex-wrap gap-2">
-      <% CommunicationNote::SCORES.each do |value, label| %>
-        <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-          <%= f.radio_button :score, value, class: "radio radio-sm" %>
-          <%= communication_score_badge(value) %>
-        </label>
-      <% end %>
-    </div>
-    <p class="mt-1 text-xs text-base-content/40">评价可不填，留空即视为未评价；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
-  </div>
-  <div class="@sm:col-span-2">
     <%= f.label :exam_record_id, "关联成绩（可选）", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.collection_select :exam_record_id, exam_records, :id,
           ->(record) { communication_exam_record_option(record) },
@@ -75,6 +63,18 @@
     <%= f.label :school_plan, "学校处理方案", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.text_area :school_plan, rows: 2, class: "textarea textarea-sm w-full rounded-field",
           placeholder: "例如：课后单独辅导，每天作业打卡，两周后回访" %>
+  </div>
+  <div class="@sm:col-span-2">
+    <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通评价</span>
+    <div class="flex flex-wrap gap-2">
+      <% CommunicationNote::SCORES.each do |value, label| %>
+        <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+          <%= f.radio_button :score, value, class: "radio radio-sm" %>
+          <%= communication_score_badge(value) %>
+        </label>
+      <% end %>
+    </div>
+    <p class="mt-1 text-xs text-base-content/40">不选择评价表示本轮沟通仍在进行，保存后可继续编辑；选择 0-5 任一评分保存后会锁定该条记录，除超级管理员外不可再编辑或删除；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
   </div>
   <div class="@sm:col-span-2 flex items-center gap-2">
     <%= f.submit submit_label, class: "btn btn-sm btn-primary" %>

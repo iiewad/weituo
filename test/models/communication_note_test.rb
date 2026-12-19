@@ -16,8 +16,9 @@ class CommunicationNoteTest < ActiveSupport::TestCase
   end
 
   test "score labels follow the evaluation standard" do
-    labels = (1..5).map { |score| build_note(score: score).score_label }
-    assert_equal [ "整体问题大", "久学不进步，退步", "固定后进生", "成绩波动大", "持续关注" ], labels
+    labels = (0..5).map { |score| build_note(score: score).score_label }
+    assert_equal [ "不需要预警", "整体问题大", "久学不进步，退步", "固定后进生", "成绩波动大", "持续关注" ], labels
+    assert_equal "进行中", build_note(score: nil).score_label
   end
 
   test "requires at least one section and happened_at" do
@@ -33,10 +34,19 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     end
   end
 
-  test "allows a blank evaluation" do
-    note = build_note(score: nil)
-    assert note.valid?
-    assert_equal "未评分", note.score_label
+  test "allows a blank score for an in-progress note" do
+    note = CommunicationNote.new(
+      student: @student, campuse: @campuse, semester: @semester, author: @author,
+      happened_at: Time.current, channel: "wechat", student_issue: "作业完成率下降"
+    )
+    assert_nil note.score
+    assert_equal "进行中", note.score_label
+    assert_not note.score_locked?
+
+    blank = build_note(score: "")
+    assert blank.valid?
+    assert_nil blank.score
+    assert_equal "进行中", blank.score_label
   end
 
   test "accepts a note with only one section filled" do
@@ -51,8 +61,8 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     assert_includes note.errors[:base], "学生问题、家长反馈、学校处理方案至少填写一项"
   end
 
-  test "rejects score outside 1 to 5" do
-    [ 0, 6 ].each do |score|
+  test "rejects score outside 0 to 5" do
+    [ -1, 6 ].each do |score|
       note = build_note(score: score)
       assert_not note.valid?
       assert_not_empty note.errors[:score]
@@ -60,9 +70,17 @@ class CommunicationNoteTest < ActiveSupport::TestCase
   end
 
   test "warning only for scores at or below two" do
+    assert_not build_note(score: 0).warning?
     assert build_note(score: 1).warning?
     assert build_note(score: 2).warning?
     assert_not build_note(score: 3).warning?
+  end
+
+  test "any filled score locks the note while a blank score stays editable" do
+    assert_not build_note(score: nil).score_locked?
+    (0..5).each do |score|
+      assert build_note(score: score).score_locked?
+    end
   end
 
   test "accepts an exam record belonging to the student" do

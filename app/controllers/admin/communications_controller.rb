@@ -82,7 +82,11 @@ class Admin::CommunicationsController < AdminController
   end
 
   def destroy
-    note = editable_note
+    note = visible_notes.find(params[:id])
+    unless access.admin?
+      redirect_to timeline_destination(note.student_id), alert: "只有超级管理员可以删除沟通记录"
+      return
+    end
 
     note.destroy!
     redirect_to timeline_destination(note.student_id), notice: "已删除沟通记录"
@@ -152,10 +156,13 @@ class Admin::CommunicationsController < AdminController
       Array(raw).compact.any?(&:present?)
     end
 
-    # 编辑 / 删除同一口径：本人登记的记录，或管理员 / 经理可操作任意记录。
+    # 编辑口径：本人登记的记录或管理员 / 经理可操作任意记录；填写评分（0-5）后锁定，仅超级管理员可编辑。
     def editable_note
       note = visible_notes.find(params[:id])
-      raise ActiveRecord::RecordNotFound unless note.author_id == Current.user.id || access.admin? || access.manager?
+      unless access.admin?
+        raise ActiveRecord::RecordNotFound if note.score_locked?
+        raise ActiveRecord::RecordNotFound unless note.author_id == Current.user.id || access.manager?
+      end
 
       note
     end
@@ -230,12 +237,12 @@ class Admin::CommunicationsController < AdminController
       visible_notes.where("happened_at >= ?", RECENT_DAYS.days.ago).select(:student_id)
     end
 
-    # 预警看「最近一次沟通」的评分：最近一次已评定 1-5 任意档位即入列；最近一条未评价的不算。
+    # 预警看「最近一次沟通」的评分：最近一次已评定 1-5 任意档位即入列；0（不需要预警）与空（进行中）不入列。
     def warning_student_ids
       latest_scores = visible_notes.where(student_id: roster_students.ids).recent
         .pluck(:student_id, :score)
         .each_with_object({}) { |(student_id, score), latest| latest[student_id] = score unless latest.key?(student_id) }
-      latest_scores.select { |_student_id, score| score.present? }.keys
+      latest_scores.select { |_student_id, score| CommunicationNote::WARNING_LIST_SCORE_RANGE.cover?(score.to_i) }.keys
     end
 
     def load_grade_options
