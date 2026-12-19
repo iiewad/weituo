@@ -634,7 +634,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "details", count: 0
     assert_select "button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{workspace_url}']", text: "登记沟通"
     assert_select "a[href='#{timeline_url}'][data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{timeline_url}']", text: "编辑 / 删除记录"
-    assert_select "ul.timeline li#note-#{CommunicationNote.last.id}"
+    assert_select "ol li#note-#{CommunicationNote.last.id}"
   end
 
   test "embedded communication section omits the student header and points the drawer at embedded mode" do

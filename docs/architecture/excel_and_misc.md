@@ -31,8 +31,10 @@
   加宽的学员上下文栏放身份摘要、`admin/students/_overview_chips` 概览（与学员详情抽屉共用：最近沟通、最近总分 / 最好名次、
   本学期在班数、排除统计口径，工作台另列沟通记录 / 班级 / 参加考试数量）、`admin/students/_detail` 档案与排除记录、`StudentKlassHistory`
   班级考勤 / 课次 / 最近缺勤与跨班补课、抽取自 `exam_history.html.erb` 的 `admin/students/_exam_history_board`
-  完整成绩展板；右侧固定 `25rem` 登记表单栏；沟通时间线在 `lg` 与上下文上下分栏、`2xl` 三栏并排；
-  窄屏按上下文、表单、时间线上下堆叠（`timeline.html.erb`）。表单用 `@container` 容器查询在窄栏内改为两列紧凑布局。
+  完整成绩展板；右侧固定 `25rem` 登记表单栏；沟通记录在 `lg` 与上下文上下分栏、`2xl` 三栏并排，
+  用单列全宽卡片替代旧 daisyUI 左右交错 timeline（`admin/communications/_notes`：左侧评价色圆点竖线、
+  卡片内 `_note_body` 头部日期时间与徽章、关联成绩独立块 + 科目分数网格、三段内容分块、记录人），避免窄栏挤压；
+  窄屏按上下文、表单、沟通记录上下堆叠（`timeline.html.erb`）。表单用 `@container` 容器查询在窄栏内改为两列紧凑布局。
   `admin/communications/_form_panel` 用 `turbo-frame#communication-form-frame` 包住标题与表单，默认展示「登记沟通」；
   记录「编辑」是 `data-turbo-frame="communication-form-frame"` 链接，加载 `edit` 返回同一 frame 并就地切换为「编辑沟通」，
   不另开编辑抽屉；评价单选位于表单最后（`_form.html.erb`），`CommunicationNote::SCORES` 为 0-5 六档，新建与编辑表单默认都不选中任何档位；

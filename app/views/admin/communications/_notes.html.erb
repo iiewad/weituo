@@ -3,58 +3,28 @@
 <% empty_hint = local_assigns.fetch(:empty_hint, "还没有沟通记录") %>
 <% embedded = local_assigns.fetch(:embedded, false) %>
 <% if notes.empty? %>
-  <div class="py-12 text-center text-sm text-base-content/50"><%= empty_hint %></div>
+  <div class="mt-4 rounded-box border border-dashed border-base-300 bg-base-200/30 px-4 py-10 text-center text-sm text-base-content/50">
+    <%= empty_hint %>
+  </div>
 <% else %>
   <% notes = notes.to_a %>
-  <ul class="timeline timeline-vertical mt-4">
+  <ol class="mt-4">
     <% notes.each_with_index do |note, index| %>
       <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
       <% locked = note.score_locked? %>
       <% can_edit = editable && can_modify && (!locked || access.admin?) %>
       <% can_delete = deletable && can_modify && (!locked || access.admin?) %>
       <% note_color = note.score.to_i.positive? ? communication_score_color(note.score) : "var(--color-base-300)" %>
-      <% box_on_start = index.even? %>
-      <li id="note-<%= note.id %>">
-        <% if index.positive? %>
-          <hr style="background-color: <%= note_color %>;" />
-        <% end %>
-
-        <% if box_on_start %>
-          <div class="timeline-start w-full">
-            <div class="timeline-box w-full">
-              <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded %>
-            </div>
-          </div>
-          <div class="timeline-middle">
-            <span class="block h-3.5 w-3.5 rounded-full ring-4 ring-base-100" style="background-color: <%= note_color %>;"></span>
-          </div>
-          <div class="timeline-end mb-1 text-left md:mb-0">
-            <time class="text-xs font-medium text-base-content/60" datetime="<%= note.happened_at.iso8601 %>">
-              <%= note.happened_at.strftime("%Y-%m-%d") %>
-            </time>
-            <div class="text-[11px] text-base-content/40"><%= note.happened_at.strftime("%H:%M") %></div>
-          </div>
-        <% else %>
-          <div class="timeline-start mb-1 text-right md:mb-0">
-            <time class="text-xs font-medium text-base-content/60" datetime="<%= note.happened_at.iso8601 %>">
-              <%= note.happened_at.strftime("%Y-%m-%d") %>
-            </time>
-            <div class="text-[11px] text-base-content/40"><%= note.happened_at.strftime("%H:%M") %></div>
-          </div>
-          <div class="timeline-middle">
-            <span class="block h-3.5 w-3.5 rounded-full ring-4 ring-base-100" style="background-color: <%= note_color %>;"></span>
-          </div>
-          <div class="timeline-end w-full">
-            <div class="timeline-box w-full">
-              <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded %>
-            </div>
-          </div>
-        <% end %>
-
-        <% if index < notes.size - 1 %>
-          <hr style="background-color: <%= note_color %>;" />
-        <% end %>
+      <% last_note = index == notes.size - 1 %>
+      <li id="note-<%= note.id %>" class="grid scroll-mt-4 grid-cols-[0.75rem_minmax(0,1fr)] gap-x-3">
+        <div class="relative flex justify-center" aria-hidden="true">
+          <span class="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-base-200"></span>
+          <span class="relative mt-4 h-2.5 w-2.5 rounded-full ring-4 ring-base-100" style="background-color: <%= note_color %>;"></span>
+        </div>
+        <article class="min-w-0 rounded-box border border-base-200/80 bg-base-100 p-4 <%= "mb-3" unless last_note %>">
+          <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded %>
+        </article>
       </li>
     <% end %>
-  </ul>
+  </ol>
 <% end %>

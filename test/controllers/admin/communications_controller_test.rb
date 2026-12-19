@@ -126,7 +126,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dd", text: /电话回访/, minimum: 1
     # 沟通方式带图标（微信 / 电话 / 面谈 / 其他）
     assert_select "span.badge svg[aria-hidden='true']", minimum: 1
-    assert_select "ul.timeline li#note-#{note.id}"
+    assert_select "ol li#note-#{note.id}"
     assert_select "a[href='#{edit_admin_communication_path(note)}'][data-turbo-frame='communication-form-frame']", text: "编辑"
     assert_select "div[data-drawer-lazy-src-value='#{edit_admin_communication_path(note)}']", count: 0
     assert_select "label.drawer-button", text: "添加沟通记录", count: 0
