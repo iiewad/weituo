@@ -85,6 +85,8 @@ class Admin::SemesterKlassesController < AdminController
       set_batch_edit_context
     elsif @copy_view
       set_copy_view_context(@sks.map(&:id))
+    else
+      set_card_statement_reserve_rates
     end
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
@@ -851,6 +853,22 @@ class Admin::SemesterKlassesController < AdminController
       return_count: return_count,
       return_rate: category_rate(return_count, total)
     }
+  end
+
+  # 卡片来源行的预留率与统计报表「班级预留」同口径：
+  # 本班在班学员中，下一学期同科目班实际上课达到校区最少次数的人数 / 在班人数
+  def set_card_statement_reserve_rates
+    @card_statement_reserve_rates = if @semester && @sks.any?
+      StatementReport.new(
+        @sks, campuse: Current.campuse,
+        reserve_min_attendances: Current.campuse.reserve_min_attendances,
+        include_rosters: false
+      ).rows.to_h do |row|
+        [ row.semester_klass.id, { rate: row.reserve_rate, reserve_count: row.reserve_count, active_count: row.active_count } ]
+      end
+    else
+      {}
+    end
   end
 
   def category_rate(count, total)

@@ -115,8 +115,30 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path
 
     assert_response :success
-    # 卡片上的预留 = 已缴 / 已预留 / 在班人数
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留\s*1\/2\/2/
+    # 卡片上的预留下学期 = 已缴 / 已预留 / 在班人数
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留下学期\s*1\/2\/2/
+    # 来源行预留率按统计报表口径（下学期同科目班未达最少上课次数） → 0%
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*0\.00%/
+  end
+
+  test "class card source row reserve rate follows statement report threshold" do
+    campuses(:campuse_1).update!(reserve_min_attendances: 2)
+    sk = semester_klasses(:sk_math_2)
+    next_klass = semester_klasses(:sk_math_n1)
+    student = students(:student_7_1)
+    student.join_klass(next_klass)
+
+    get admin_semester_klasses_path
+    card = "a[href='#{admin_semester_klass_path(sk)}']"
+    assert_select card, text: /预留率\s*0\.00%/
+
+    ks = KlassStudent.find_by!(semester_klass: next_klass, student: student)
+    next_klass.courses.where(seq: [ 1, 2 ]).each do |course|
+      Attendance.create!(course: course, klass_student: ks, status: "normal")
+    end
+
+    get admin_semester_klasses_path
+    assert_select card, text: /预留率\s*100\.00%/
   end
 
   test "index shows new expand and return rates on class cards" do
