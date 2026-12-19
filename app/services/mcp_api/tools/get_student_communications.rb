@@ -18,7 +18,7 @@ module McpApi
           student = context.access.editable_students(Student).includes(:grade, :day_school).find_by(id: student_id)
           raise McpApi::Error.new("学员不存在或无权访问", code: "not_found") unless student
 
-          scope = student.communication_notes.recent
+          scope = student.communication_notes.home_school.recent
             .includes(:semester, :author, exam_record: :exam)
           notes = scope.limit(limit_value(limit)).to_a
           latest = notes.first

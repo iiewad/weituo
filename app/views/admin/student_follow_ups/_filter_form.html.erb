@@ -49,15 +49,15 @@
   </fieldset>
 
   <fieldset class="min-w-0">
-    <legend class="text-xs font-medium tracking-wide text-base-content/50">最近沟通评价</legend>
-    <div class="filter mt-2" role="group" aria-label="最近沟通评价筛选">
-      <%= check_box_tag :communication_score, "", @communication_score.nil?, id: "communication_score_all",
+    <legend class="text-xs font-medium tracking-wide text-base-content/50">最近沟通意向</legend>
+    <div class="filter mt-2" role="group" aria-label="最近沟通意向筛选">
+      <%= check_box_tag :intention, "", @intention.nil?, id: "intention_all",
             class: "btn btn-sm", aria: { label: "全部" },
             data: { action: "change->filter-form#selectExclusive" } %>
-      <% CommunicationNote::SCORES.each do |score, label| %>
-        <%= check_box_tag :communication_score, score, @communication_score == score,
-              id: "communication_score_#{score}", class: "btn btn-sm",
-              aria: { label: "#{score} #{label}" }, title: label,
+      <% CommunicationNote::SALES_INTENTIONS.each do |value, label| %>
+        <%= check_box_tag :intention, value, @intention == value,
+              id: "intention_#{value}", class: "btn btn-sm",
+              aria: { label: label }, title: label,
               data: { action: "change->filter-form#selectExclusive" } %>
       <% end %>
     </div>
@@ -72,7 +72,7 @@
             aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区内姓名重复的全部学员",
             data: { action: "click->filter-form#toggleDuplicate" } %>
     </div>
-    <% if params[:q].present? || @manager_filter.present? || @duplicate_only || @communication_score || @contact_status %>
+    <% if params[:q].present? || @manager_filter.present? || @duplicate_only || @intention || @contact_status %>
       <%= link_to "重置", admin_student_follow_ups_path, class: "btn btn-sm btn-ghost" %>
     <% end %>
   </div>

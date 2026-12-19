@@ -365,6 +365,43 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     assert_not history.dig("data", "summary", "latest_warning")
   end
 
+  test "communication notes exclude sales notes from list and student history" do
+    student = students(:student_7_1)
+    home_note = CommunicationNote.create!(
+      student:, campuse: @campuse, semester: semesters(:semester_current),
+      author: @user, happened_at: 2.days.ago, channel: "phone",
+      student_issue: "家校沟通内容", parent_feedback: "", school_plan: "", score: 2
+    )
+    CommunicationNote.create!(
+      student:, campuse: @campuse, semester: semesters(:semester_current),
+      author: @user, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "销售沟通内容", parent_feedback: "", school_plan: "", intention: "low"
+    )
+
+    list = tool_payload(rpc("tools/call", params: {
+      name: "list_communication_notes",
+      arguments: { student_id: student.id }
+    }))
+    rows = list.dig("data", "rows")
+    assert_equal [ home_note.id ], rows.map { |row| row["note_id"] }
+    assert_equal 1, list.dig("data", "summary", "total")
+    assert_equal 1, list.dig("data", "summary", "by_score", "2")
+    assert_equal 1, list.dig("data", "summary", "warning")
+
+    warning_list = tool_payload(rpc("tools/call", params: {
+      name: "list_communication_notes",
+      arguments: { student_id: student.id, warning_only: true }
+    }))
+    assert_equal 1, warning_list.dig("data", "summary", "total")
+
+    history = tool_payload(rpc("tools/call", params: {
+      name: "get_student_communications", arguments: { student_id: student.id }
+    }))
+    assert_equal 1, history.dig("data", "summary", "total")
+    assert_equal 2, history.dig("data", "summary", "latest_score")
+    assert_equal [ home_note.id ], history.dig("data", "notes").map { |note| note["note_id"] }
+  end
+
   test "export_class_attendance returns a signed download link" do
     original_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new

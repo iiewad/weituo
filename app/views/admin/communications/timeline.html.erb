@@ -1,5 +1,6 @@
 <% embedded = @embedded %>
-<% content_for :page_title, "沟通登记 · #{@student.identity_label}" %>
+<% sales = @note_type == "sales" %>
+<% content_for :page_title, "#{sales ? "销售沟通登记" : "沟通登记"} · #{@student.identity_label}" %>
 <% content_for :page_subtitle, "#{@student.grade&.name} · 管理人 #{@managers[@student.id]&.name || "—"}" %>
 
 <% content_for :page_actions do %>
@@ -15,7 +16,10 @@
     <% end %>
 
     <div class="shrink-0 pr-12">
-      <h2 class="text-lg font-semibold tracking-tight">沟通登记 · <%= @student.identity_label %></h2>
+      <h2 class="text-lg font-semibold tracking-tight"><%= sales ? "销售沟通登记" : "沟通登记" %> · <%= @student.identity_label %></h2>
+      <% if sales %>
+        <span class="badge badge-outline badge-sm mt-1">销售沟通</span>
+      <% end %>
       <p class="mt-0.5 text-xs text-base-content/60">
         <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact_blank.join(" · ") %>
         <span class="mx-1 text-base-content/30">·</span>
@@ -103,7 +107,7 @@
           <span class="text-xs text-base-content/50">共 <%= @notes.size %> 条</span>
         </div>
         <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: access.admin?,
-              embedded: embedded, empty_hint: "还没有沟通记录，在登记表单中登记第一条。" %>
+              embedded: embedded, empty_hint: sales ? "还没有销售沟通记录，在登记表单中登记第一条。" : "还没有沟通记录，在登记表单中登记第一条。" %>
       </section>
 
       <% form_scroll_classes = embedded ? "wt-scroll @container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" : "@container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" %>

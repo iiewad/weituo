@@ -1,5 +1,5 @@
 # 学员列表共用的筛选逻辑：管理人归属、沟通评价、最近沟通与联系状态，
-# 在班学员管理与未入班学员跟进两个列表共用同一口径。
+# 在班学员管理与未入班学员跟进两个列表按沟通类型（家校沟通 / 销售沟通）共用。
 module StudentListFilters
   extend ActiveSupport::Concern
 
@@ -68,12 +68,14 @@ module StudentListFilters
       scope.where(id: matched_ids.uniq)
     end
 
-    # 沟通预警筛选只认最近一次沟通的评分：每个学员取最新一条记录，0（不需要预警）与空（进行中）都不计入。
-    def latest_communication_student_ids(score)
-      latest_scores = CommunicationNote.where(campuse_id: Current.campuse.id).recent
-        .pluck(:student_id, :score)
-        .each_with_object({}) { |(student_id, latest_score), latest| latest[student_id] = latest_score unless latest.key?(student_id) }
-      latest_scores.select { |_student_id, latest_score| latest_score == score }.keys
+    # 最近一条沟通筛选：按沟通类型隔离，sales 看意向（intention），家校看评分（score）；
+    # 每个学员只取最新一条记录，0（不需要预警）与空（进行中）都不计入。
+    def latest_communication_student_ids(value, note_type: CommunicationNote::DEFAULT_NOTE_TYPE)
+      column = note_type == "sales" ? :intention : :score
+      latest_values = CommunicationNote.where(campuse_id: Current.campuse.id, note_type: note_type).recent
+        .pluck(:student_id, column)
+        .each_with_object({}) { |(student_id, latest_value), latest| latest[student_id] = latest_value unless latest.key?(student_id) }
+      latest_values.select { |_student_id, latest_value| latest_value == value }.keys
     end
 
     # 只接受 0-5 档，其余值（含空值、非法字符串）都按「全部」处理。
@@ -84,37 +86,43 @@ module StudentListFilters
       score && CommunicationNote::SCORES.key?(score) ? score : nil
     end
 
+    # 只接受销售意向档位，其余值（含空值、非法字符串）都按「全部」处理。
+    def normalize_sales_intention(value)
+      value = value.to_s
+      CommunicationNote::SALES_INTENTIONS.key?(value) ? value : nil
+    end
+
     def latest_communication_scores(student_ids)
-      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids).recent
+      CommunicationNote.home_school.where(campuse_id: Current.campuse.id, student_id: student_ids).recent
         .pluck(:student_id, :score)
         .each_with_object({}) { |(student_id, score), scores| scores[student_id] = score unless scores.key?(student_id) }
     end
 
-    # 一次查询取每个学员最近一条沟通的时间 / 评分 / 渠道，供未入班跟进列表展示。
-    def latest_communication_notes(student_ids)
-      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids).recent
-        .pluck(:student_id, :happened_at, :score, :channel)
-        .each_with_object({}) do |(student_id, happened_at, score, channel), latest|
-          latest[student_id] ||= { happened_at: happened_at, score: score, channel: channel }
+    # 一次查询取每个学员最近一条指定类型的沟通，供未入班跟进列表展示。
+    def latest_communication_notes(student_ids, note_type:)
+      CommunicationNote.where(campuse_id: Current.campuse.id, student_id: student_ids, note_type: note_type).recent
+        .pluck(:student_id, :happened_at, :score, :intention, :channel)
+        .each_with_object({}) do |(student_id, happened_at, score, intention, channel), latest|
+          latest[student_id] ||= { happened_at: happened_at, score: score, intention: intention, channel: channel }
         end
     end
 
-    # 联系状态只看当前校区是否有沟通记录（跨学期），不区分评价。
+    # 联系状态只看当前校区指定类型是否有沟通记录（跨学期），不区分评价。
     def normalize_contact_status(value)
       value = value.to_s
       CONTACT_STATUS_FILTERS.include?(value) ? value : nil
     end
 
-    def contacted_student_ids_subquery
-      CommunicationNote.where(campuse_id: Current.campuse.id).select(:student_id).distinct
+    def contacted_student_ids_subquery(note_type:)
+      CommunicationNote.where(campuse_id: Current.campuse.id, note_type: note_type).select(:student_id).distinct
     end
 
-    def apply_contact_status_filter(scope, status)
+    def apply_contact_status_filter(scope, status, note_type:)
       case status
       when "contacted"
-        scope.where(id: contacted_student_ids_subquery)
+        scope.where(id: contacted_student_ids_subquery(note_type: note_type))
       when "uncontacted"
-        scope.where.not(id: contacted_student_ids_subquery)
+        scope.where.not(id: contacted_student_ids_subquery(note_type: note_type))
       else
         scope
       end
@@ -126,7 +134,7 @@ module StudentListFilters
         contact_status: normalize_contact_status(params[:contact_status]),
         manager: normalize_manager_filter(params[:manager]).presence,
         duplicate: ("1" if params[:duplicate] == "1"),
-        communication_score: normalize_communication_score(params[:communication_score]),
+        intention: normalize_sales_intention(params[:intention]),
         q: normalized_q_params
       }.compact
     end

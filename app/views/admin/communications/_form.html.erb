@@ -7,6 +7,8 @@
   exam_records = local_assigns.fetch(:exam_records, [])
   form_frame = local_assigns.fetch(:form_frame, "_top")
   embedded = local_assigns.fetch(:embedded, false)
+  sales = note.sales?
+  section_labels = note.section_labels
 %>
 
 <% if note.errors.any? %>
@@ -25,6 +27,7 @@
 <%= form_with model: note, url: url, class: "grid gap-3 @sm:grid-cols-2",
       data: { turbo_frame: form_frame } do |f| %>
   <%= f.hidden_field :student_id, value: note.student_id %>
+  <%= f.hidden_field :note_type, value: note.note_type %>
   <%= hidden_field_tag :embedded, "1" if embedded %>
   <div class="min-w-0 @sm:col-span-2">
     <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
@@ -47,34 +50,53 @@
     <p class="mt-1 text-xs text-base-content/40">只列出该学员已有的考试成绩，可不关联。</p>
   </div>
   <div class="@sm:col-span-2">
-    <p class="text-xs text-base-content/40">学生问题、家长反馈、学校处理方案至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。</p>
-  </div>
-  <div class="@sm:col-span-2">
-    <%= f.label :student_issue, "学生存在的问题", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.text_area :student_issue, rows: 2, class: "textarea textarea-sm w-full rounded-field",
-          placeholder: "例如：近两周作业完成率下降，课堂注意力不集中" %>
-  </div>
-  <div class="@sm:col-span-2">
-    <%= f.label :parent_feedback, "家长的反馈", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.text_area :parent_feedback, rows: 2, class: "textarea textarea-sm w-full rounded-field",
-          placeholder: "例如：家长反映孩子在家写作业拖延，希望老师多督促" %>
-  </div>
-  <div class="@sm:col-span-2">
-    <%= f.label :school_plan, "学校处理方案", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.text_area :school_plan, rows: 2, class: "textarea textarea-sm w-full rounded-field",
-          placeholder: "例如：课后单独辅导，每天作业打卡，两周后回访" %>
-  </div>
-  <div class="@sm:col-span-2">
-    <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通评价</span>
-    <div class="flex flex-wrap gap-2">
-      <% CommunicationNote::SCORES.each do |value, label| %>
-        <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-          <%= f.radio_button :score, value, class: "radio radio-sm" %>
-          <%= communication_score_badge(value) %>
-        </label>
+    <p class="text-xs text-base-content/40">
+      <% if sales %>
+        学员情况、家长需求与顾虑、跟进计划至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。
+      <% else %>
+        学生问题、家长反馈、学校处理方案至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。
       <% end %>
-    </div>
-    <p class="mt-1 text-xs text-base-content/40">不选择评价表示本轮沟通仍在进行，保存后可继续编辑；选择 0-5 任一评分保存后会锁定该条记录，除超级管理员外不可再编辑或删除；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
+    </p>
+  </div>
+  <div class="@sm:col-span-2">
+    <%= f.label :student_issue, section_labels[:student_issue], class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.text_area :student_issue, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+          placeholder: sales ? "例如：初一在读，数学基础薄弱，想提高期中成绩" : "例如：近两周作业完成率下降，课堂注意力不集中" %>
+  </div>
+  <div class="@sm:col-span-2">
+    <%= f.label :parent_feedback, section_labels[:parent_feedback], class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.text_area :parent_feedback, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+          placeholder: sales ? "例如：家长希望先试听一节，担心孩子跟不上进度" : "例如：家长反映孩子在家写作业拖延，希望老师多督促" %>
+  </div>
+  <div class="@sm:col-span-2">
+    <%= f.label :school_plan, section_labels[:school_plan], class: "mb-1 block text-xs font-medium text-base-content/60" %>
+    <%= f.text_area :school_plan, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+          placeholder: sales ? "例如：周五再电话确认试听时间，发送课程介绍" : "例如：课后单独辅导，每天作业打卡，两周后回访" %>
+  </div>
+  <div class="@sm:col-span-2">
+    <% if sales %>
+      <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通意向</span>
+      <div class="flex flex-wrap gap-2">
+        <% CommunicationNote::SALES_INTENTIONS.each do |value, _label| %>
+          <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+            <%= f.radio_button :intention, value, class: "radio radio-sm" %>
+            <%= sales_intention_badge(value) %>
+          </label>
+        <% end %>
+      </div>
+      <p class="mt-1 text-xs text-base-content/40">不选择意向表示本轮沟通仍在进行，保存后可继续编辑；选择任一意向保存后会锁定该条记录，除超级管理员外不可再编辑或删除；销售沟通不触发家校预警</p>
+    <% else %>
+      <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通评价</span>
+      <div class="flex flex-wrap gap-2">
+        <% CommunicationNote::SCORES.each do |value, label| %>
+          <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+            <%= f.radio_button :score, value, class: "radio radio-sm" %>
+            <%= communication_score_badge(value) %>
+          </label>
+        <% end %>
+      </div>
+      <p class="mt-1 text-xs text-base-content/40">不选择评价表示本轮沟通仍在进行，保存后可继续编辑；选择 0-5 任一评分保存后会锁定该条记录，除超级管理员外不可再编辑或删除；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
+    <% end %>
   </div>
   <div class="@sm:col-span-2 flex items-center gap-2">
     <%= f.submit submit_label, class: "btn btn-sm btn-primary" %>

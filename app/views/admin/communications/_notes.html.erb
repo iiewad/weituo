@@ -11,10 +11,14 @@
   <ol class="mt-4">
     <% notes.each_with_index do |note, index| %>
       <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
-      <% locked = note.score_locked? %>
+      <% locked = note.locked? %>
       <% can_edit = editable && can_modify && (!locked || access.admin?) %>
       <% can_delete = deletable && can_modify && (!locked || access.admin?) %>
-      <% note_color = note.score.to_i.positive? ? communication_score_color(note.score) : "var(--color-base-300)" %>
+      <% note_color = if note.sales?
+                        note.intention.present? ? sales_intention_color(note.intention) : "var(--color-base-300)"
+                      else
+                        note.score.to_i.positive? ? communication_score_color(note.score) : "var(--color-base-300)"
+                      end %>
       <% last_note = index == notes.size - 1 %>
       <li id="note-<%= note.id %>" class="grid scroll-mt-4 grid-cols-[0.75rem_minmax(0,1fr)] gap-x-3">
         <div class="relative flex justify-center" aria-hidden="true">

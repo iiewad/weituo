@@ -4,16 +4,30 @@
   exam_records = local_assigns.fetch(:exam_records, [])
   embedded = local_assigns.fetch(:embedded, false)
   editing = note.persisted?
+  sales = note.sales?
   form_frame = embedded ? "communication-workspace-frame" : "_top"
   cancel_params = { anchor: "note-#{note.id}" }
   cancel_params[:embedded] = "1" if embedded
+  cancel_params[:note_type] = "sales" if sales
   cancel_path = editing ? admin_communication_timeline_path(note.student_id, cancel_params) : nil
 %>
 <turbo-frame id="communication-form-frame" class="block">
   <div class="wt-surface p-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold"><%= editing ? "编辑沟通" : "登记沟通" %></h3>
-      <span class="text-xs text-base-content/50"><%= editing ? "修改这条沟通记录" : "记录与学员 / 家长的一次沟通" %></span>
+      <h3 class="text-sm font-semibold">
+        <%= if sales
+              editing ? "编辑销售沟通" : "登记销售沟通"
+            else
+              editing ? "编辑沟通" : "登记沟通"
+            end %>
+      </h3>
+      <span class="text-xs text-base-content/50">
+        <%= if editing
+              sales ? "修改这条销售沟通记录" : "修改这条沟通记录"
+            else
+              sales ? "记录与学员 / 家长的一次销售沟通" : "记录与学员 / 家长的一次沟通"
+            end %>
+      </span>
     </div>
     <div class="mt-3">
       <%= render "admin/communications/form",

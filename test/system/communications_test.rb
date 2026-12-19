@@ -94,4 +94,38 @@ class CommunicationsTest < ApplicationSystemTestCase
     assert_no_text @classmate.identity_label
     assert CommunicationNote.exists?(student: @student, student_issue: "台账抽屉登记沟通")
   end
+
+  test "未入班跟进行内登记销售沟通后列表展示最新意向" do
+    student = students(:student_7_2)
+    visit admin_student_follow_ups_path
+
+    within("tr#student-row-#{student.id}") do
+      click_button "登记沟通"
+    end
+
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      assert_selector "turbo-frame#communication-workspace-frame", text: "销售沟通登记"
+      assert_text "学员情况"
+      assert_text "家长需求与顾虑"
+      assert_text "跟进计划"
+      assert_selector "input[type='radio'][name='communication_note[intention]']", count: 4
+      fill_in "学员情况", with: "系统测试销售沟通"
+      find("input[name='communication_note[intention]'][value='high']").choose
+      click_button "登记沟通"
+      assert_text "已添加沟通记录"
+      assert_text "系统测试销售沟通"
+      assert_text "高意向"
+      find("label[aria-label='关闭']").click
+    end
+
+    within("tr#student-row-#{student.id}") do
+      assert_text "高意向"
+      assert_no_text "未联系"
+    end
+    note = CommunicationNote.find_by!(student_issue: "系统测试销售沟通")
+    assert note.sales?
+    assert_equal "high", note.intention
+    assert_nil note.score
+  end
 end

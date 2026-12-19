@@ -2,6 +2,7 @@
   embedded = local_assigns.fetch(:embedded, false)
   edit_path = embedded ? edit_admin_communication_path(note, embedded: 1) : edit_admin_communication_path(note)
   delete_url = embedded ? admin_communication_path(note, embedded: "1") : admin_communication_path(note)
+  section_labels = note.section_labels
 %>
 <div class="@container min-w-0">
   <div class="flex items-start justify-between gap-3">
@@ -20,7 +21,7 @@
         <% if note.guardian %>
           <span class="badge badge-ghost badge-sm"><%= note.guardian.name %><%= note.guardian.relationship.present? ? " · #{note.guardian.relationship}" : "" %></span>
         <% end %>
-        <%= communication_score_badge(note.score) %>
+        <%= note.sales? ? sales_intention_badge(note.intention) : communication_score_badge(note.score) %>
         <% if note.warning? %>
           <span class="badge badge-error badge-sm">预警</span>
         <% end %>
@@ -96,19 +97,19 @@
     <dl class="mt-3 space-y-2">
       <% if note.student_issue.present? %>
         <div class="rounded-box bg-base-200/40 px-3 py-2">
-          <dt class="flex items-center gap-1.5 text-xs font-medium text-base-content/50 before:block before:size-1.5 before:shrink-0 before:rounded-full before:bg-warning before:content-['']">学生存在的问题</dt>
+          <dt class="flex items-center gap-1.5 text-xs font-medium text-base-content/50 before:block before:size-1.5 before:shrink-0 before:rounded-full before:bg-warning before:content-['']"><%= section_labels[:student_issue] %></dt>
           <dd class="mt-1 whitespace-pre-line break-words text-sm leading-relaxed"><%= note.student_issue %></dd>
         </div>
       <% end %>
       <% if note.parent_feedback.present? %>
         <div class="rounded-box bg-base-200/40 px-3 py-2">
-          <dt class="flex items-center gap-1.5 text-xs font-medium text-base-content/50 before:block before:size-1.5 before:shrink-0 before:rounded-full before:bg-info before:content-['']">家长的反馈</dt>
+          <dt class="flex items-center gap-1.5 text-xs font-medium text-base-content/50 before:block before:size-1.5 before:shrink-0 before:rounded-full before:bg-info before:content-['']"><%= section_labels[:parent_feedback] %></dt>
           <dd class="mt-1 whitespace-pre-line break-words text-sm leading-relaxed"><%= note.parent_feedback %></dd>
         </div>
       <% end %>
       <% if note.school_plan.present? %>
         <div class="rounded-box bg-base-200/40 px-3 py-2">
-          <dt class="flex items-center gap-1.5 text-xs font-medium text-base-content/50 before:block before:size-1.5 before:shrink-0 before:rounded-full before:bg-success before:content-['']">学校处理方案</dt>
+          <dt class="flex items-center gap-1.5 text-xs font-medium text-base-content/50 before:block before:size-1.5 before:shrink-0 before:rounded-full before:bg-success before:content-['']"><%= section_labels[:school_plan] %></dt>
           <dd class="mt-1 whitespace-pre-line break-words text-sm leading-relaxed"><%= note.school_plan %></dd>
         </div>
       <% end %>

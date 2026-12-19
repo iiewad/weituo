@@ -37,7 +37,7 @@ module McpApi
             student_scope = student_scope.where("students.name LIKE ?", pattern)
           end
 
-          scope = CommunicationNote.where(
+          scope = CommunicationNote.home_school.where(
             campuse_id: context.campuse.id, student_id: student_scope.select(:id)
           )
           if channel.present?

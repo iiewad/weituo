@@ -41,7 +41,7 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     )
     assert_nil note.score
     assert_equal "进行中", note.score_label
-    assert_not note.score_locked?
+    assert_not note.locked?
 
     blank = build_note(score: "")
     assert blank.valid?
@@ -77,10 +77,78 @@ class CommunicationNoteTest < ActiveSupport::TestCase
   end
 
   test "any filled score locks the note while a blank score stays editable" do
-    assert_not build_note(score: nil).score_locked?
+    assert_not build_note(score: nil).locked?
     (0..5).each do |score|
-      assert build_note(score: score).score_locked?
+      assert build_note(score: score).locked?
     end
+  end
+
+  test "defaults to home_school note type and rejects unknown types" do
+    note = build_note
+    assert note.home_school?
+    assert_not note.sales?
+    assert_equal "家校沟通", note.note_type_label
+    assert_equal "学生存在的问题", note.section_labels[:student_issue]
+    assert_equal [ "学生存在的问题", "家长的反馈", "学校处理方案" ],
+      [ note.section_labels[:student_issue], note.section_labels[:parent_feedback], note.section_labels[:school_plan] ]
+
+    invalid = build_note(note_type: "other")
+    assert_not invalid.valid?
+    assert_not_empty invalid.errors[:note_type]
+  end
+
+  test "sales note uses sales sections and intention labels" do
+    note = build_sales_note(intention: "high")
+    assert note.valid?
+    assert note.sales?
+    assert_equal "销售沟通", note.note_type_label
+    assert_equal "高意向", note.intention_label
+    assert_equal [ "学员情况", "家长需求与顾虑", "跟进计划" ],
+      [ note.section_labels[:student_issue], note.section_labels[:parent_feedback], note.section_labels[:school_plan] ]
+
+    blank_intention = build_sales_note(intention: "")
+    assert blank_intention.valid?
+    assert_nil blank_intention.intention
+    assert_equal "进行中", blank_intention.intention_label
+  end
+
+  test "sales note requires one of the sales sections" do
+    note = build_sales_note(student_issue: "", parent_feedback: "", school_plan: "")
+    assert_not note.valid?
+    assert_includes note.errors[:base], "学员情况、家长需求与顾虑、跟进计划至少填写一项"
+  end
+
+  test "sales note rejects invalid intention" do
+    note = build_sales_note(intention: "very_high")
+    assert_not note.valid?
+    assert_not_empty note.errors[:intention]
+  end
+
+  test "score and intention are exclusive to their note type" do
+    sales_with_score = build_sales_note(score: 4)
+    assert_not sales_with_score.valid?
+    assert_includes sales_with_score.errors[:score], "不适用于销售沟通"
+
+    home_school_with_intention = build_note(intention: "high")
+    assert_not home_school_with_intention.valid?
+    assert_includes home_school_with_intention.errors[:intention], "不适用于家校沟通"
+  end
+
+  test "any filled intention locks the sales note while a blank intention stays editable" do
+    assert_not build_sales_note(intention: nil).locked?
+    assert_not build_sales_note(intention: "").locked?
+    CommunicationNote::SALES_INTENTIONS.each_key do |intention|
+      assert build_sales_note(intention: intention).locked?
+    end
+  end
+
+  test "sales notes never warn and are excluded from warning scope" do
+    note = build_sales_note(intention: "low")
+    assert note.save!
+    assert_not note.warning?
+    assert_not_includes CommunicationNote.warning, note
+    assert_includes CommunicationNote.sales, note
+    assert_not_includes CommunicationNote.home_school, note
   end
 
   test "accepts an exam record belonging to the student" do
@@ -132,6 +200,24 @@ class CommunicationNoteTest < ActiveSupport::TestCase
         parent_feedback: "家长希望多督促",
         school_plan: "课后单独辅导并每日打卡",
         score: 4
+      )
+      attributes.each { |key, value| note.assign_attributes(key => value) }
+      note
+    end
+
+    def build_sales_note(attributes = {})
+      note = CommunicationNote.new(
+        student: @student,
+        campuse: @campuse,
+        semester: @semester,
+        author: @author,
+        happened_at: Time.current,
+        channel: "wechat",
+        note_type: "sales",
+        student_issue: "初一在读，想提高数学成绩",
+        parent_feedback: "希望先试听",
+        school_plan: "周五电话确认试听时间",
+        intention: "high"
       )
       attributes.each { |key, value| note.assign_attributes(key => value) }
       note

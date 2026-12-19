@@ -230,6 +230,32 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "span[style*='#991b1b']", text: student.name, count: 0
   end
 
+  test "in-class list filter and name color ignore sales notes" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 2.days.ago, channel: "phone",
+      student_issue: "家校评价", parent_feedback: "", school_plan: "", score: 2
+    )
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "销售高意向", parent_feedback: "", school_plan: "", intention: "high"
+    )
+
+    get admin_students_path(communication_score: 2)
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id}"
+    assert_select "tr#student-row-#{student.id} span[style*='#6b21a8']", text: student.name
+    assert_select "tr#student-row-#{student.id} span[style*='#166534']", text: student.name, count: 0
+
+    get admin_students_path(communication_score: 4)
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id}", count: 0
+  end
+
   test "student rows expose detail and edit drawers" do
     student = students(:student_7_1)
 
@@ -635,6 +661,36 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{workspace_url}']", text: "登记沟通"
     assert_select "a[href='#{timeline_url}'][data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{timeline_url}']", text: "编辑 / 删除记录"
     assert_select "ol li#note-#{CommunicationNote.last.id}"
+  end
+
+  test "communication history and drawer overview only include home_school notes" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 2.days.ago, channel: "phone",
+      student_issue: "家校内容", parent_feedback: "", school_plan: "", score: 4
+    )
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "high"
+    )
+
+    get drawer_admin_student_path(student)
+
+    assert_response :success
+    text = Nokogiri::HTML(response.body).text
+    assert_includes text, "4 · #{CommunicationNote::SCORES[4]}"
+    assert_not_includes text, "销售内容"
+    assert_not_includes text, "高意向"
+
+    get communication_history_admin_student_path(student)
+
+    assert_response :success
+    text = Nokogiri::HTML(response.body).text
+    assert_includes text, "共 1 条"
+    assert_includes text, "家校内容"
+    assert_not_includes text, "销售内容"
   end
 
   test "embedded communication section omits the student header and points the drawer at embedded mode" do

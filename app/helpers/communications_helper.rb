@@ -45,6 +45,32 @@ module CommunicationsHelper
     SCORE_TEXT_COLORS.fetch(score.to_i, "inherit")
   end
 
+  # 销售意向配色：高=绿 / 中=蓝 / 低=红 / 待定=黄
+  INTENTION_COLOR_STYLES = {
+    "high" => "background-color: #dcfce7; color: #166534; border-color: #bbf7d0;",
+    "medium" => "background-color: #dbeafe; color: #1e40af; border-color: #bfdbfe;",
+    "low" => "background-color: #fee2e2; color: #991b1b; border-color: #fecaca;",
+    "pending" => "background-color: #fef9c3; color: #854d0e; border-color: #fef08a;"
+  }.freeze
+
+  INTENTION_TEXT_COLORS = {
+    "high" => "#166534",
+    "medium" => "#1e40af",
+    "low" => "#991b1b",
+    "pending" => "#854d0e"
+  }.freeze
+
+  def sales_intention_badge(intention, css_class: "badge badge-sm")
+    return tag.span(CommunicationNote::IN_PROGRESS_LABEL, class: "#{css_class} badge-ghost") if intention.blank?
+
+    label = CommunicationNote::SALES_INTENTIONS.fetch(intention.to_s, intention.to_s)
+    tag.span(label, class: css_class, style: INTENTION_COLOR_STYLES.fetch(intention.to_s, ""))
+  end
+
+  def sales_intention_color(intention)
+    INTENTION_TEXT_COLORS.fetch(intention.to_s, "inherit")
+  end
+
   def communication_exam_score_text(value)
     return "—" if value.blank?
 
@@ -52,11 +78,14 @@ module CommunicationsHelper
   end
 
   # 沟通登记工作台地址（/admin/communications/:student_id），超大抽屉按需加载
-  def communication_workspace_url(student, embedded: true, exam_record_id: nil, focus: nil)
+  def communication_workspace_url(student, embedded: true, exam_record_id: nil, focus: nil, note_type: nil)
     query = {}
     query[:embedded] = "1" if embedded
     query[:exam_record_id] = exam_record_id if exam_record_id.present?
     query[:focus] = focus if focus.present?
+    if note_type.present? && note_type.to_s != CommunicationNote::DEFAULT_NOTE_TYPE
+      query[:note_type] = note_type
+    end
     admin_communication_timeline_path(student, query)
   end
 

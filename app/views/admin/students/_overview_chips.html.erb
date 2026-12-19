@@ -10,7 +10,9 @@
   <div class="<%= chip_class %>">
     <span class="text-base-content/40">最近沟通</span>
     <% if latest_note %>
-      <span class="ml-1"><%= communication_score_badge(latest_note.score, css_class: "badge badge-xs") %></span>
+      <span class="ml-1">
+        <%= latest_note.sales? ? sales_intention_badge(latest_note.intention, css_class: "badge badge-xs") : communication_score_badge(latest_note.score, css_class: "badge badge-xs") %>
+      </span>
       <span class="ml-1 text-base-content/40"><%= latest_note.happened_at.strftime("%Y-%m-%d") %></span>
     <% else %>
       <span class="ml-1 text-base-content/40">暂无记录</span>

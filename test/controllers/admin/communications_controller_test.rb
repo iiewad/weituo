@@ -358,7 +358,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "", note.school_plan
     assert_nil note.score
     assert_equal "进行中", note.score_label
-    assert_not note.score_locked?
+    assert_not note.locked?
   end
 
   test "timeline only renders the filled sections" do
@@ -915,6 +915,324 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "td", text: /#{@student.identity_label}/
     assert_select "td", text: /#{students(:student_8_1).identity_label}/, count: 0
+  end
+
+  test "sales timeline renders sales sections and intention radios without scores" do
+    get admin_communication_timeline_path(@student, note_type: "sales")
+
+    assert_response :success
+    assert_select "h2", text: /销售沟通登记/
+    assert_select "span.badge", text: "销售沟通"
+    assert_select "section#communication-form input[name='communication_note[note_type]'][value='sales']"
+    assert_select "label[for='communication_note_student_issue']", text: "学员情况"
+    assert_select "label[for='communication_note_parent_feedback']", text: "家长需求与顾虑"
+    assert_select "label[for='communication_note_school_plan']", text: "跟进计划"
+    assert_select "input[type='radio'][name='communication_note[intention]']", count: 4
+    assert_select "input[type='radio'][name='communication_note[intention]'][checked]", count: 0
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 0
+    assert_select "textarea[name='communication_note[student_issue]'][placeholder*='初一在读']"
+    assert_select "h3", text: "登记销售沟通"
+  end
+
+  test "sales and home_school timelines keep their notes isolated" do
+    home_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 2.days.ago, channel: "phone",
+      student_issue: "家校内容", parent_feedback: "", school_plan: "", score: 4
+    )
+    sales_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "wechat",
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "high"
+    )
+
+    get admin_communication_timeline_path(@student, note_type: "sales")
+
+    assert_response :success
+    assert_select "li#note-#{sales_note.id}", text: /销售内容/
+    assert_select "li#note-#{sales_note.id} span.badge", text: "高意向"
+    assert_select "li#note-#{home_note.id}", count: 0
+    assert_select "dt", text: "学员情况"
+    assert_includes response.body, "销售内容"
+    assert_no_match(/家校内容/, response.body)
+
+    get admin_communication_timeline_path(@student)
+
+    assert_response :success
+    assert_select "li#note-#{home_note.id}", text: /家校内容/
+    assert_select "li#note-#{sales_note.id}", count: 0
+    assert_select "dt", text: "学生存在的问题"
+    assert_no_match(/销售内容/, response.body)
+  end
+
+  test "create sales note stores intention and redirects to the sales timeline" do
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          note_type: "sales", student_issue: "学员情况说明", parent_feedback: "家长希望先试听",
+          school_plan: "周五电话确认", intention: "high"
+        }
+      }
+    end
+    note = CommunicationNote.last
+    assert_equal "sales", note.note_type
+    assert_equal "high", note.intention
+    assert_nil note.score
+    assert_redirected_to admin_communication_timeline_path(@student, note_type: "sales", anchor: "note-#{note.id}")
+  end
+
+  test "create sales note from embedded workspace keeps embedded and sales context" do
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        embedded: "1",
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "meeting",
+          note_type: "sales", student_issue: "抽屉销售登记", parent_feedback: "", school_plan: "", intention: "low"
+        }
+      }
+    end
+
+    note = CommunicationNote.last
+    assert note.sales?
+    assert_redirected_to admin_communication_timeline_path(
+      @student, embedded: 1, note_type: "sales", anchor: "note-#{note.id}"
+    )
+
+    follow_redirect!
+
+    assert_response :success
+    assert_no_match(/<html[\s>]/i, response.body)
+    assert_select "turbo-frame#communication-workspace-frame"
+    assert_select ".alert-success", text: "已添加沟通记录"
+    assert_select "li#note-#{note.id}", text: /抽屉销售登记/
+    assert_select "input[name='communication_note[note_type]'][value='sales']"
+  end
+
+  test "sales note create failure re-renders the sales context with sales section error" do
+    assert_no_difference "CommunicationNote.count" do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          note_type: "sales", student_issue: "", parent_feedback: "", school_plan: "", intention: "high"
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select ".alert-error", text: /学员情况、家长需求与顾虑、跟进计划至少填写一项/
+    assert_select "h2", text: /销售沟通登记/
+    assert_select "input[type='radio'][name='communication_note[intention]'][value='high'][checked]"
+    assert_select "input[name='communication_note[note_type]'][value='sales']"
+  end
+
+  test "create sales note rejects a score and home_school note rejects an intention" do
+    assert_no_difference "CommunicationNote.count" do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          note_type: "sales", student_issue: "带评分", parent_feedback: "", school_plan: "", score: 3
+        }
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_select ".alert-error", text: /不适用于销售沟通/
+
+    assert_no_difference "CommunicationNote.count" do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          student_issue: "家校带意向", parent_feedback: "", school_plan: "", intention: "high"
+        }
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_select ".alert-error", text: /不适用于家校沟通/
+  end
+
+  test "edit sales note renders intention radios and keeps sales cancel path" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "原学员情况", parent_feedback: "", school_plan: "", intention: "medium"
+    )
+
+    get edit_admin_communication_path(note, embedded: 1)
+
+    assert_response :success
+    assert_select "h3", text: "编辑销售沟通"
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 0
+    assert_select "input[type='radio'][name='communication_note[intention]']", count: 4
+    assert_select "input[type='radio'][name='communication_note[intention]'][value='medium'][checked]"
+    assert_select "input[name='communication_note[note_type]'][value='sales']"
+    assert_select "a[href='#{admin_communication_timeline_path(@student, embedded: 1, note_type: "sales", anchor: "note-#{note.id}")}']", text: "取消"
+  end
+
+  test "update sales note ignores note_type tampering and keeps sales context" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "原学员情况", parent_feedback: "", school_plan: "", intention: "medium"
+    )
+
+    patch admin_communication_path(note, embedded: 1), params: {
+      embedded: "1",
+      communication_note: {
+        note_type: "home_school", channel: "wechat",
+        student_issue: "修改后的学员情况", parent_feedback: "家长顾虑", school_plan: "跟进计划",
+        intention: "high"
+      }
+    }
+
+    assert_redirected_to admin_communication_timeline_path(
+      @student, embedded: 1, note_type: "sales", anchor: "note-#{note.id}"
+    )
+    note.reload
+    assert_equal "sales", note.note_type
+    assert_equal "high", note.intention
+    assert_nil note.score
+    assert_equal "修改后的学员情况", note.student_issue
+  end
+
+  test "manager can edit an in-progress sales note until an intention is filled" do
+    manager = User.create!(name: "销售经理#{User.count}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: @campuse, role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: manager, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "待补充", parent_feedback: "", school_plan: "", intention: nil
+    )
+    sign_in_as manager
+
+    get edit_admin_communication_path(note)
+    assert_response :success
+    assert_select "input[type='radio'][name='communication_note[intention]'][checked]", count: 0
+
+    patch admin_communication_path(note), params: {
+      communication_note: { student_issue: "补充进行中", parent_feedback: "", school_plan: "" }
+    }
+    assert_redirected_to admin_communication_timeline_path(@student, note_type: "sales", anchor: "note-#{note.id}")
+    assert_equal "补充进行中", note.reload.student_issue
+    assert_nil note.intention
+
+    patch admin_communication_path(note), params: {
+      communication_note: { student_issue: "补充完成", parent_feedback: "", school_plan: "", intention: "high" }
+    }
+    assert_redirected_to admin_communication_timeline_path(@student, note_type: "sales", anchor: "note-#{note.id}")
+    assert_equal "high", note.reload.intention
+
+    get edit_admin_communication_path(note)
+    assert_response :not_found
+
+    patch admin_communication_path(note), params: {
+      communication_note: { student_issue: "越权修改", intention: "low" }
+    }
+    assert_response :not_found
+    assert_equal "high", note.reload.intention
+  end
+
+  test "non super admins cannot edit or delete locked sales notes" do
+    manager = User.create!(name: "锁定销售经理#{User.count}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: @campuse, role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    locked_note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: manager, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "已定意向", parent_feedback: "", school_plan: "", intention: "pending"
+    )
+    sign_in_as manager
+
+    get admin_communication_timeline_path(@student, note_type: "sales")
+    assert_response :success
+    assert_select "li#note-#{locked_note.id} a", text: "编辑", count: 0
+    assert_select "li#note-#{locked_note.id} button", text: "删除", count: 0
+
+    get edit_admin_communication_path(locked_note)
+    assert_response :not_found
+
+    patch admin_communication_path(locked_note), params: {
+      communication_note: { student_issue: "越权修改", intention: "high" }
+    }
+    assert_response :not_found
+    assert_equal "pending", locked_note.reload.intention
+
+    assert_no_difference "CommunicationNote.count" do
+      delete admin_communication_path(locked_note)
+    end
+    assert_redirected_to admin_communication_timeline_path(@student, note_type: "sales")
+    assert_match "只有超级管理员可以删除沟通记录", flash[:alert]
+  end
+
+  test "destroy sales note redirects back to the sales workspace" do
+    note = CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "待删除销售记录", parent_feedback: "", school_plan: "", intention: "high"
+    )
+
+    assert_difference "CommunicationNote.count", -1 do
+      delete admin_communication_path(note, embedded: 1)
+    end
+
+    assert_redirected_to admin_communication_timeline_path(@student, embedded: 1, note_type: "sales")
+  end
+
+  test "ledger keyword contact and warning stats ignore sales notes" do
+    other = students(:student_7_3)
+    enroll_in_current_semester(other)
+    CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "销售专属关键词", parent_feedback: "家长顾虑", school_plan: "跟进计划",
+      intention: "low"
+    )
+
+    get admin_communications_path, params: { keyword: "销售专属关键词", only_warning: "" }
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/, count: 0
+
+    get admin_communications_path, params: { only_no_contact: "1", only_warning: "" }
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/
+
+    get admin_communications_path, params: { only_warning: "1", keyword: @student.name }
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/, count: 0
+
+    get admin_communications_path, params: { keyword: @student.name, only_warning: "" }
+    assert_response :success
+    assert_select "td", text: /#{@student.identity_label}/
+    assert_no_match(/销售专属关键词/, response.body)
+  end
+
+  test "sales timeline overview shows the latest sales intention while home_school shows latest score" do
+    CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 2.days.ago, channel: "phone",
+      student_issue: "家校最近", parent_feedback: "", school_plan: "", score: 4
+    )
+    CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      note_type: "sales", student_issue: "销售最近", parent_feedback: "", school_plan: "", intention: "low"
+    )
+
+    get admin_communication_timeline_path(@student, note_type: "sales")
+    assert_response :success
+    overview_text = Nokogiri::HTML(response.body).at_css("[data-student-overview-chips]").text.squish
+    assert_includes overview_text, "低意向"
+    assert_not_includes overview_text, "4 · #{CommunicationNote::SCORES[4]}"
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+    overview_text = Nokogiri::HTML(response.body).at_css("[data-student-overview-chips]").text.squish
+    assert_includes overview_text, "4 · #{CommunicationNote::SCORES[4]}"
+    assert_not_includes overview_text, "低意向"
   end
 
   private

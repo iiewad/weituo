@@ -26,7 +26,7 @@ class Admin::StudentsController < AdminController
     @duplicate_only = params[:duplicate] == "1"
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
     @communication_score = normalize_communication_score(params[:communication_score])
-    scoped = scoped.where(id: latest_communication_student_ids(@communication_score)) if @communication_score
+    scoped = scoped.where(id: latest_communication_student_ids(@communication_score, note_type: "home_school")) if @communication_score
     @attendance_status = normalize_attendance_status(params[:attendance_status])
     scoped = scoped.where(id: attendance_student_ids(@attendance_status)) if @attendance_status
 
@@ -76,7 +76,7 @@ class Admin::StudentsController < AdminController
   # 沟通记录抽屉：只查当前学员的沟通时间线，按需加载到抽屉里
   def communication_history
     @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
-    @notes = @student.communication_notes.recent.includes(
+    @notes = @student.communication_notes.home_school.recent.includes(
       :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
     )
     @drawer_frame_id = helpers.student_communication_frame_id(@student)
@@ -273,8 +273,8 @@ class Admin::StudentsController < AdminController
   private
     # 抽屉顶部概览条与锚点计数：只取轻量聚合，完整明细由各区块懒加载。
     def load_drawer_overview
-      @latest_note = @student.communication_notes.recent.first
-      @notes_count = @student.communication_notes.count
+      @latest_note = @student.communication_notes.home_school.recent.first
+      @notes_count = @student.communication_notes.home_school.count
       @klass_count = KlassStudent.active.where(student_id: @student.id).count
       @current_semester_klass_count =
         if Current.semester

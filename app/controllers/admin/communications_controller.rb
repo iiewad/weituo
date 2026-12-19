@@ -31,7 +31,11 @@ class Admin::CommunicationsController < AdminController
   def timeline
     @embedded = params[:embedded].present?
     @student = find_timeline_student(params[:student_id])
-    note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
+    note = CommunicationNote.new(
+      student: @student,
+      happened_at: CommunicationNote.default_happened_at,
+      note_type: normalize_note_type(params[:note_type])
+    )
     if params[:exam_record_id].present?
       note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id])
     end
@@ -48,7 +52,8 @@ class Admin::CommunicationsController < AdminController
     @note.author = Current.user
 
     if @note.save
-      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}"), notice: "已添加沟通记录"
+      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}", note_type: @note.note_type),
+        notice: "已添加沟通记录"
     else
       load_timeline_context(note: @note)
       render_timeline_error
@@ -66,10 +71,11 @@ class Admin::CommunicationsController < AdminController
   def update
     @note = editable_note
     @embedded = params[:embedded].present?
-    @note.assign_attributes(note_params.except(:student_id))
+    @note.assign_attributes(note_params.except(:student_id, :note_type))
 
     if @note.save
-      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}"), notice: "已更新沟通记录"
+      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}", note_type: @note.note_type),
+        notice: "已更新沟通记录"
     else
       @student = find_timeline_student(@note.student_id)
       load_timeline_context(note: @note)
@@ -84,12 +90,12 @@ class Admin::CommunicationsController < AdminController
   def destroy
     note = visible_notes.find(params[:id])
     unless access.admin?
-      redirect_to timeline_destination(note.student_id), alert: "只有超级管理员可以删除沟通记录"
+      redirect_to timeline_destination(note.student_id, note_type: note.note_type), alert: "只有超级管理员可以删除沟通记录"
       return
     end
 
     note.destroy!
-    redirect_to timeline_destination(note.student_id), notice: "已删除沟通记录"
+    redirect_to timeline_destination(note.student_id, note_type: note.note_type), notice: "已删除沟通记录"
   end
 
   private
@@ -101,7 +107,8 @@ class Admin::CommunicationsController < AdminController
 
     def load_timeline_context(note:)
       @note = note
-      @notes = @student.communication_notes.recent.includes(
+      @note_type = normalize_note_type(note.note_type)
+      @notes = @student.communication_notes.where(note_type: @note_type).recent.includes(
         :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
       )
       load_guardians(@student)
@@ -142,10 +149,11 @@ class Admin::CommunicationsController < AdminController
       end
     end
 
-    def timeline_destination(student, anchor: nil)
+    def timeline_destination(student, anchor: nil, note_type: nil)
       query = {}
       query[:embedded] = "1" if params[:embedded] == "1"
       query[:anchor] = anchor if anchor.present?
+      query[:note_type] = "sales" if note_type.to_s == "sales"
       admin_communication_timeline_path(student, query)
     end
     # 复选框默认勾选：无 query 时视为开；取消勾选时只提交隐藏空值（关闭）；勾选提交 ["", "1"]。
@@ -156,11 +164,11 @@ class Admin::CommunicationsController < AdminController
       Array(raw).compact.any?(&:present?)
     end
 
-    # 编辑口径：本人登记的记录或管理员 / 经理可操作任意记录；填写评分（0-5）后锁定，仅超级管理员可编辑。
+    # 编辑口径：本人登记的记录或管理员 / 经理可操作任意记录；填写评分或销售意向（已锁定）后仅超级管理员可编辑。
     def editable_note
       note = visible_notes.find(params[:id])
       unless access.admin?
-        raise ActiveRecord::RecordNotFound if note.score_locked?
+        raise ActiveRecord::RecordNotFound if note.locked?
         raise ActiveRecord::RecordNotFound unless note.author_id == Current.user.id || access.manager?
       end
 
@@ -198,6 +206,11 @@ class Admin::CommunicationsController < AdminController
       CommunicationNote.where(campuse_id: Current.campuse.id, student_id: visible_students.select(:id))
     end
 
+    # 家校沟通台账与相关统计只看家校沟通；销售沟通只在销售池工作台维护。
+    def home_school_notes
+      visible_notes.home_school
+    end
+
     def filtered_students
       scope = roster_students.includes(:grade, :campuse)
       scope = apply_keyword(scope)
@@ -215,7 +228,7 @@ class Admin::CommunicationsController < AdminController
       return scope if @keyword.blank?
 
       pattern = "%#{Student.sanitize_sql_like(@keyword)}%"
-      matched_ids = visible_notes.where(
+      matched_ids = home_school_notes.where(
         "student_issue LIKE :pattern OR parent_feedback LIKE :pattern OR school_plan LIKE :pattern",
         pattern: pattern
       ).distinct.pluck(:student_id)
@@ -234,12 +247,12 @@ class Admin::CommunicationsController < AdminController
     end
 
     def contacted_recently_ids
-      visible_notes.where("happened_at >= ?", RECENT_DAYS.days.ago).select(:student_id)
+      home_school_notes.where("happened_at >= ?", RECENT_DAYS.days.ago).select(:student_id)
     end
 
     # 预警看「最近一次沟通」的评分：最近一次已评定 1-5 任意档位即入列；0（不需要预警）与空（进行中）不入列。
     def warning_student_ids
-      latest_scores = visible_notes.where(student_id: roster_students.ids).recent
+      latest_scores = home_school_notes.where(student_id: roster_students.ids).recent
         .pluck(:student_id, :score)
         .each_with_object({}) { |(student_id, score), latest| latest[student_id] = score unless latest.key?(student_id) }
       latest_scores.select { |_student_id, score| CommunicationNote::WARNING_LIST_SCORE_RANGE.cover?(score.to_i) }.keys
@@ -266,7 +279,7 @@ class Admin::CommunicationsController < AdminController
 
     def load_stats
       roster_ids = roster_students.ids
-      contacted_ids = visible_notes.where("happened_at >= ?", RECENT_DAYS.days.ago)
+      contacted_ids = home_school_notes.where("happened_at >= ?", RECENT_DAYS.days.ago)
         .distinct.pluck(:student_id)
       @stats = {
         roster_count: roster_ids.size,
@@ -276,7 +289,7 @@ class Admin::CommunicationsController < AdminController
     end
 
     def load_last_notes(students)
-      notes = visible_notes.where(student_id: students.map(&:id)).recent.includes(:author)
+      notes = home_school_notes.where(student_id: students.map(&:id)).recent.includes(:author)
       @last_note_by_student = notes.group_by(&:student_id).transform_values(&:first)
       cutoff = RECENT_DAYS.days.ago
       @counts_by_student = notes.group_by(&:student_id).transform_values do |student_notes|
@@ -284,10 +297,15 @@ class Admin::CommunicationsController < AdminController
       end
     end
 
+    def normalize_note_type(value)
+      value = value.to_s
+      CommunicationNote::NOTE_TYPES.key?(value) ? value : CommunicationNote::DEFAULT_NOTE_TYPE
+    end
+
     def note_params
       params.require(:communication_note).permit(
-        :student_id, :guardian_id, :happened_at, :channel,
-        :student_issue, :parent_feedback, :school_plan, :score, :exam_record_id
+        :student_id, :guardian_id, :happened_at, :channel, :note_type,
+        :student_issue, :parent_feedback, :school_plan, :score, :intention, :exam_record_id
       )
     end
 

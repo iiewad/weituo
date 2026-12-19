@@ -72,6 +72,9 @@
   （`app/controllers/concerns/student_list_filters.rb`）的 `manager` 筛选（空=全部、`mine`、`unassigned`、
   或某个主任 user id）：`apply_manager_filter` 经 `GradeDirectorAssignment.for_students` 解析 id 集合后
   `where(id:)` 过滤，分页与卡片计数留在 SQL 里；筛选只影响展示，绝不放大可编辑学员范围。
+  沟通相关辅助（最近沟通 id / 最近沟通摘要 / 联系状态 / 关键词）按 `note_type:` 参数化，默认 `home_school`；
+  在班页用家校评价 `communication_score`，未入班跟进页用销售意向 `intention`（`normalize_sales_intention`），
+  两页的沟通统计互相隔离，不跨类型计数。
 - 两页的未入班/在班口径统一由 `StudentScope#current_semester_in_class_student_ids`（当前学期 active 且
   `status = in` 的 `student_id` 子查询）给出：在班页 = `active` ∩ 该子查询，跟进页 = `active` \ 该子查询，
   首页 `@not_in_class_count` 也只排除 `status = in`（含本学期退课/转出）。手机端与 MCP 仍沿用旧的

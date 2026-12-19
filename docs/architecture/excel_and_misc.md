@@ -24,8 +24,8 @@
   桌面端沟通登记统一到 `/admin/communications/:student_id` 工作台（`Admin::CommunicationsController#timeline`），
   并以页面级超大右侧 drawer 呈现：`admin/shared/_communication_drawer`（`data-controller="communication-drawer"` +
   `turbo-frame#communication-workspace-frame`，宽 `min(94vw, 1680px)`，`drawer-side z-[60]` 盖过普通详情抽屉）
-  挂在在班学员页、未入班跟进页、成绩收集页与沟通台账页；各入口（含在班学员列表操作列「登记沟通」与成绩页操作列「沟通」）用 `communication-drawer-trigger` 派发
-  `communication-drawer:open { url }` 事件，控制器按需设置或 `reload()` 工作台地址；关闭 checkbox 后保留原页面、
+  挂在在班学员页、未入班跟进页、成绩收集页与沟通台账页；各入口（含在班学员列表操作列「登记沟通」、未入班跟进行内「登记沟通」（`note_type=sales`）、成绩页操作列「沟通」）用 `communication-drawer-trigger` 派发
+  `communication-drawer:open { url }` 事件（URL 由 `communication_workspace_url` 生成，仅销售上下文追加 `note_type=sales`），控制器按需设置或 `reload()` 工作台地址；关闭 checkbox 后保留原页面、
   筛选、滚动位置与已打开的详情抽屉；直接访问 `/admin/communications/:student_id` 仍渲染完整独立页面。
   工作台在抽屉内锁定 `h-dvh` 视口高度（自定义 CSS 将 `drawer-side` 设为 `overflow: hidden`），只允许内部各栏滚动；
   加宽的学员上下文栏放身份摘要、`admin/students/_overview_chips` 概览（与学员详情抽屉共用：最近沟通、最近总分 / 最好名次、
@@ -37,20 +37,24 @@
   窄屏按上下文、表单、沟通记录上下堆叠（`timeline.html.erb`）。表单用 `@container` 容器查询在窄栏内改为两列紧凑布局。
   `admin/communications/_form_panel` 用 `turbo-frame#communication-form-frame` 包住标题与表单，默认展示「登记沟通」；
   记录「编辑」是 `data-turbo-frame="communication-form-frame"` 链接，加载 `edit` 返回同一 frame 并就地切换为「编辑沟通」，
-  不另开编辑抽屉；评价单选位于表单最后（`_form.html.erb`），`CommunicationNote::SCORES` 为 0-5 六档，新建与编辑表单默认都不选中任何档位；
-  `communication_notes.score` 可空且无默认值，留空表示本轮沟通仍在进行（标签「进行中」，`IN_PROGRESS_LABEL`），
-  `score_locked?` 对任一 0-5 评分（`SCORES.key?(score)`）为真、空白为假。
-  未评价（进行中）记录按原规则可编辑（本人登记，或管理员 / 经理任意记录）；填写 0-5 任一评分后锁定，除超级管理员（`access.admin?`）外不可编辑或删除：
-  `_notes` 按 `score_locked?` 与 `access.admin?` 计算 `can_edit` / `can_delete` 隐藏按钮，`editable_note` 对非超级管理员的锁定记录抛
+  不另开编辑抽屉；评价单选位于表单最后（`_form.html.erb`）；`communication_notes.note_type` 区分 `home_school`（默认，家校沟通）与 `sales`（销售沟通，未入班跟进行内「登记沟通」以 `note_type=sales` 打开同一工作台）。
+  家校沟通三段为 学生存在的问题 / 家长的反馈 / 学校处理方案，评价为 `CommunicationNote::SCORES` 0-5 六档；销售沟通三段为 学员情况 / 家长需求与顾虑 / 跟进计划，评价为意向 `CommunicationNote::SALES_INTENTIONS`（`high` 高意向 / `medium` 中意向 / `low` 低意向 / `pending` 待定），
+  两套评价字段互斥（`score` 仅家校、`intention` 仅销售，交叉填写校验失败）。`score` / `intention` 均可空且无默认值，
+  留空表示本轮沟通仍在进行（标签「进行中」，`IN_PROGRESS_LABEL`）；`locked?` 在家校看是否已填 0-5 评分、在销售看是否已填意向，空白为假。
+  未评价（进行中）记录按原规则可编辑（本人登记，或管理员 / 经理任意记录）；填写任一评分 / 意向即锁定，除超级管理员（`access.admin?`）外不可编辑或删除：
+  `_notes` 按 `locked?` 与 `access.admin?` 计算 `can_edit` / `can_delete` 隐藏按钮，`editable_note` 对非超级管理员的锁定记录抛
   `ActiveRecord::RecordNotFound`（`edit` / `update` 返回 404）；删除仍仅超级管理员，`timeline` 按该权限传 `deletable` 隐藏按钮，
-  `destroy` 非超级管理员重定向回工作台并 alert。预警口径：`warning?` 只认 1-2；台账「仅看沟通预警」取最近一次评价，1-5 入列（`warning_student_ids`），
+  `destroy` 非超级管理员重定向回工作台并 alert。预警口径：`warning?` 只认家校 1-2（销售永不预警）；台账「仅看沟通预警」取最近一次家校评价，1-5 入列（`warning_student_ids`），
   0（不需要预警）与空（进行中）均不预警、不入列；`StudentListFilters#normalize_communication_score` 接受 0-5（空白 / 非法值按「全部」），
-  最近一次评价筛选含 0 档并按精确评分匹配（空 / 进行中不匹配任何评分档）；
+  最近一次评价筛选含 0 档并按精确评分匹配（空 / 进行中不匹配任何评分档）。
+  未入班跟进页面只按销售沟通统计：联系状态 / 已联系 / 未联系、最近沟通、姓名颜色与意向筛选均只取 `note_type = sales` 记录；筛选参数 `intention`（`normalize_sales_intention`，接受 `high/medium/low/pending`，空白 / 非法值按「全部」），空意向（进行中）不匹配任何意向档。
+  其余所有入口均只看家校沟通：在班学员列表评价筛选与姓名颜色、学员详情抽屉概览与 `communication_history`、家校台账关键词 / 统计 / 预警 / 最近沟通、手机端 `/m` 学员详情与表单、MCP 两个沟通工具（`list_communication_notes` / `get_student_communications`）都限定 `.home_school`。
+  工作台 `@notes` / `@latest_note` 按当前 `note_type` 过滤，创建 / 更新 / 删除重定向保留 `note_type=sales`，编辑时忽略篡改的 `note_type`；`StudentListFilters` 的沟通辅助方法均带 `note_type:` 参数（默认 `home_school`）。
   MCP `list_communication_notes` 的 `score` 过滤支持 0-5，空白记录 `score` 返回 `null`、`score_label` 为「进行中」，`warning_only` 仍只取 1-2。校验失败 422 重新渲染完整 `timeline`（`@note` 为已持久化记录，表单栏保持编辑态与错误提示），
   独立页面与超大抽屉一致。抽屉内链接与表单带 `embedded=1`，工作台返回只渲染 `communication-workspace-frame` 内容
   （`layout: false`），表单以 `data-turbo-frame="communication-workspace-frame"` 提交，创建 / 更新 / 删除重定向保留
-  `embedded=1` 并刷新 frame（创建 / 更新带 `#note-:id` 锚点，失败 422 保留输入与错误），独立页面表单目标 `_top`；
-  旧 `Admin::CommunicationsController#new`、modal partial 与 modal JS 已移除；手机端 `/m` 学员详情仍使用独立表单。
+  `embedded=1` 与销售上下文 `note_type=sales` 并刷新 frame（创建 / 更新带 `#note-:id` 锚点，失败 422 保留输入与错误），独立页面表单目标 `_top`；
+  旧 `Admin::CommunicationsController#new`、modal partial 与 modal JS 已移除；手机端 `/m` 学员详情仍使用独立表单（只读写家校沟通）。
 
 ## 老带新推荐（StudentReferral）
 

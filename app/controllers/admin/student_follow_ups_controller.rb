@@ -22,18 +22,18 @@ class Admin::StudentFollowUpsController < AdminController
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
     @duplicate_only = params[:duplicate] == "1"
     scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
-    @communication_score = normalize_communication_score(params[:communication_score])
-    scoped = scoped.where(id: latest_communication_student_ids(@communication_score)) if @communication_score
+    @intention = normalize_sales_intention(params[:intention])
+    scoped = scoped.where(id: latest_communication_student_ids(@intention, note_type: "sales")) if @intention
 
     @contact_status = normalize_contact_status(params[:contact_status])
     @filter_counts = contact_status_counts(scoped) unless grade_director?
-    @students = apply_contact_status_filter(scoped, @contact_status)
+    @students = apply_contact_status_filter(scoped, @contact_status, note_type: "sales")
       .includes(:grade, :day_school, :created_by)
       .order(created_at: :desc, id: :desc)
       .page(params[:page]).per(PER_PAGE)
 
     student_ids = @students.map(&:id)
-    @latest_notes = latest_communication_notes(student_ids)
+    @latest_notes = latest_communication_notes(student_ids, note_type: "sales")
     @managers_by_student =
       if @manager_assignments
         @manager_assignments.slice(*student_ids)
@@ -50,7 +50,7 @@ class Admin::StudentFollowUpsController < AdminController
   private
     # 三张状态卡（全部未入班 / 未联系 / 已联系）单条聚合查询，不受 contact_status 自身影响。
     def contact_status_counts(scoped)
-      contacted = contacted_student_ids_subquery
+      contacted = contacted_student_ids_subquery(note_type: "sales")
       row = scoped
         .joins("LEFT JOIN (#{contacted.to_sql}) contacted_students ON contacted_students.student_id = students.id")
         .pick(

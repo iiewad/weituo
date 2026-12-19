@@ -66,7 +66,7 @@ class Mobile::StudentsController < MobileController
       .joins(:semester)
       .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
-    @communication_notes = @student.communication_notes.recent
+    @communication_notes = @student.communication_notes.home_school.recent
       .includes(:author, :guardian, exam_record: :exam).first(5)
     @exam_records = exam_records_for(@student)
     @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)

@@ -258,13 +258,13 @@ curl -i https://wt.bcxs.work/mcp \
 | `get_makeup_summary` | `semester_id`、`semester_klass_id` | 跨班补课记录：补课班、课次、学员、来源班 |
 | `get_reservation_details` | `semester_id`、`status`、`grade_id`、`subject_id`、`teacher_id` | 预留学员明细、待分班 / 已进班状态与缴费标记（`payment_status` 为 unpaid / paid） |
 | `list_student_exclusions` | `semester_id`、`status` | 排除学员、原因、审批信息（只读） |
-| `list_communication_notes` | `student_id`、`name`、`grade_ids`、`channel`、`score`（0-5，0 为不需要预警）、`warning_only`、`semester_id`、`from_date`、`to_date`、`page`、`per_page` | 沟通记录、三段内容、评价（未评价返回 `score: null` / `score_label: "进行中"`）、预警、记录人、关联考试成绩与评价 / 方式分布 |
-| `get_student_communications` | `student_id`、`limit` | 单个学员沟通历史、最近评价（未评价为「进行中」）、预警状态与评价 / 方式分布 |
+| `list_communication_notes` | `student_id`、`name`、`grade_ids`、`channel`、`score`（0-5，0 为不需要预警）、`warning_only`、`semester_id`、`from_date`、`to_date`、`page`、`per_page` | 家校沟通记录（仅 `home_school`，不含销售沟通）、三段内容、评价（未评价返回 `score: null` / `score_label: "进行中"`）、预警、记录人、关联考试成绩与评价 / 方式分布 |
+| `get_student_communications` | `student_id`、`limit` | 单个学员家校沟通历史（仅 `home_school`，不含销售沟通）、最近评价（未评价为「进行中」）、预警状态与评价 / 方式分布 |
 | `list_exams` | `semester_id`、`grade_ids`、`page`、`per_page` | 考试、覆盖年级、是否当前考试、应录 / 已录人数、完成率、收集科目 |
 | `get_exam_scores` | `exam_id`、`grade_ids`、`klass_id`、`genre_ids`、`name`、`status`、`page`、`per_page` | 应录学员各科分数 / 满分 / 折算成绩 / 日校单科排名、总分、年级排名与录入进度 |
 | `get_student_exam_scores` | `student_id`、`limit` | 单个学员最近若干场考试的成绩、总分 / 单科趋势、最好总分与最好年级排名 |
 
-学员、推荐、考勤、教师、成绩类工具只返回姓名和业务状态，不返回手机、监护人联系方式、住址、备注；家校沟通工具会返回三段沟通内容与关联成绩，但不返回监护人联系方式；成绩类工具只读，不能修改分数。校务配置（学期 / 年级科目 / 日校 / 用户）与教师工具要求对应管理权限（管理员 / 主管）；成绩工具要求成绩查看权限（管理员 / 主管 / 年级主任都有），年级主任只能查授权年级的考试与学员；年级主任的班级、课次、学员与考勤同样限定在授权年级内。
+学员、推荐、考勤、教师、成绩类工具只返回姓名和业务状态，不返回手机、监护人联系方式、住址、备注；家校沟通工具会返回三段沟通内容与关联成绩，但不返回监护人联系方式；两个沟通工具只返回家校沟通（`home_school`），未入班跟进池的销售沟通（`sales` / 意向）不通过 MCP 暴露；成绩类工具只读，不能修改分数。校务配置（学期 / 年级科目 / 日校 / 用户）与教师工具要求对应管理权限（管理员 / 主管）；成绩工具要求成绩查看权限（管理员 / 主管 / 年级主任都有），年级主任只能查授权年级的考试与学员；年级主任的班级、课次、学员与考勤同样限定在授权年级内。
 
 ---
 

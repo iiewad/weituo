@@ -292,7 +292,7 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     note = CommunicationNote.order(:id).last
     assert_nil note.score
     assert_equal "进行中", note.score_label
-    assert_not note.score_locked?
+    assert_not note.locked?
   end
 
   test "notes rejects blank content" do
@@ -338,6 +338,39 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "关联成绩"
     assert_select "input[type='radio'][name='communication_note[score]']", count: 6
     assert_select "input[type='radio'][name='communication_note[score]'][checked]", count: 0
+  end
+
+  test "mobile show ignores sales notes and notes always create home_school records" do
+    student = students(:student_7_1)
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "手机家校记录", parent_feedback: "", school_plan: "", score: 4
+    )
+    CommunicationNote.create!(
+      student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      author: users(:one), happened_at: 1.hour.ago, channel: "phone",
+      note_type: "sales", student_issue: "手机销售记录", parent_feedback: "", school_plan: "", intention: "high"
+    )
+
+    get mobile_student_path(student)
+
+    assert_response :success
+    assert_includes response.body, "手机家校记录"
+    assert_not_includes response.body, "手机销售记录"
+    assert_not_includes response.body, "高意向"
+    assert_select "input[type='radio'][name='communication_note[score]']", count: 6
+
+    assert_difference -> { CommunicationNote.count }, 1 do
+      post notes_mobile_student_path(student), params: { communication_note: {
+        happened_at: Time.current.iso8601, channel: "phone", note_type: "sales", intention: "high",
+        student_issue: "手机提交", parent_feedback: "", school_plan: "", score: 3
+      } }
+    end
+    note = CommunicationNote.order(:id).last
+    assert note.home_school?
+    assert_equal 3, note.score
+    assert_nil note.intention
   end
 
   test "show displays a blank score as 进行中" do
