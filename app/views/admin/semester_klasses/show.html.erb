@@ -219,19 +219,19 @@
         <% if @next_semester.present? %>
           <span class="h-3 w-px bg-base-300"></span>
           <span class="inline-flex items-center gap-1" title="尚未登记下学期预留">
-            <span class="badge badge-soft badge-warning badge-xs">未预留</span>
+            <span class="badge badge-outline badge-warning badge-xs">未预留</span>
           </span>
           <span class="text-base-content/30">→</span>
           <span class="inline-flex items-center gap-1" title="下学期同科目预留未缴费">
-            <span class="badge badge-soft badge-error badge-xs">预留未缴费</span>
+            <span class="badge badge-outline badge-error badge-xs">预留未缴费</span>
           </span>
           <span class="text-base-content/30">→</span>
           <span class="inline-flex items-center gap-1" title="下学期同科目预留已缴费">
-            <span class="badge badge-soft badge-success badge-xs">预留已缴费</span>
+            <span class="badge badge-outline badge-success badge-xs">预留已缴费</span>
           </span>
           <span class="text-base-content/30">→</span>
           <span class="inline-flex items-center gap-1" title="已排入下学期同科目班级">
-            <span class="badge badge-soft badge-info badge-xs">已排班</span>
+            <span class="badge badge-outline badge-info badge-xs">已排班</span>
           </span>
         <% end %>
         <% if exclusion_available %>
@@ -331,20 +331,32 @@
               </span>
             </td>
             <th class="sticky left-0 z-10 bg-base-200/30 text-[15px] font-medium">
-              <div class="flex items-center gap-1">
+              <div class="flex flex-col items-start gap-1">
                 <div class="whitespace-nowrap">
                   <span class="block"><%= student.name %></span>
                   <% if student.identity_suffix.present? %>
                     <span class="block text-[11px] font-normal text-base-content/40"><%= student.identity_suffix %></span>
                   <% end %>
                 </div>
-                <span class="shrink-0 text-success"
-                      role="img" aria-label="补课 · 来自 <%= records.first.source_semester_klass.name %>"
-                      title="补课 · 来自 <%= records.first.source_semester_klass.name %>">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
-                  </svg>
-                </span>
+                <% tags = @student_tags_by_student_id&.fetch(student.id, []) %>
+                <div class="flex flex-nowrap items-center gap-1" data-student-tag-row>
+                  <% if tags.present? %>
+                    <div class="flex flex-nowrap items-center gap-1" data-student-tag-group="category">
+                      <%= render "admin/semester_klasses/student_tags", tags: tags %>
+                    </div>
+                    <span class="h-3 w-px shrink-0 bg-base-300" aria-hidden="true"></span>
+                  <% end %>
+                  <div class="flex flex-nowrap items-center gap-1" data-student-tag-group="status">
+                    <span class="badge badge-outline badge-success badge-xs shrink-0 gap-1 whitespace-nowrap"
+                          role="img" aria-label="补课 · 来自 <%= records.first.source_semester_klass.name %>"
+                          title="补课 · 来自 <%= records.first.source_semester_klass.name %>">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+                      </svg>
+                      补课
+                    </span>
+                  </div>
+                </div>
               </div>
             </th>
             <% @courses.each do |course| %>

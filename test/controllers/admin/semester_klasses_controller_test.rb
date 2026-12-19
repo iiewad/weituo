@@ -103,7 +103,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     sk = semester_klasses(:sk_math_2)
     Reservation.create!(
       student: students(:student_7_1), semester: semesters(:semester_next), subject: subjects(:math),
-      grade: grades(:grade_8), genre: "JY", paid: true, source_semester: sk.semester, source_semester_klass: sk
+      grade: grades(:grade_8), genre: "JY", paid: true, source_semester: sk.semester, source_semester_klass: sk,
+      semester_klass: semester_klasses(:sk_math_n1)
     )
     unpaid_student = students(:student_7_2)
     KlassStudent.create!(semester_klass: sk, student: unpaid_student, status: "in")
@@ -115,33 +116,32 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path
 
     assert_response :success
-    # 卡片上的预留下学期 = 已缴 / 已预留 / 在班人数
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留下学期\s*1\/2\/2/
-    # 来源行预留率按统计报表口径（下学期同科目班未达最少上课次数） → 0%
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留率\s*0\.00%/
+    # 卡片上的预留已进班 = 已进班人数 / 在班人数（待分班预留不计入）
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留已进班\s*1\/2/
+    # 来源行老生人数：student_7_1 上学期也在数学班 → 1 人
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /老生\s*1\s*人/
   end
 
-  test "class card source row reserve rate follows statement report threshold" do
-    campuses(:campuse_1).update!(reserve_min_attendances: 2)
+  test "class card old student count follows previous semester same subject enrollment" do
     sk = semester_klasses(:sk_math_2)
-    next_klass = semester_klasses(:sk_math_n1)
-    student = students(:student_7_1)
-    student.join_klass(next_klass)
-
-    get admin_semester_klasses_path
     card = "a[href='#{admin_semester_klass_path(sk)}']"
-    assert_select card, text: /预留率\s*0\.00%/
-
-    ks = KlassStudent.find_by!(semester_klass: next_klass, student: student)
-    next_klass.courses.where(seq: [ 1, 2 ]).each do |course|
-      Attendance.create!(course: course, klass_student: ks, status: "normal")
-    end
+    # 上学期读其他科目不计入老生
+    other_subject_student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_eng_1), student: other_subject_student, status: "in")
+    KlassStudent.create!(semester_klass: sk, student: other_subject_student, status: "in")
 
     get admin_semester_klasses_path
-    assert_select card, text: /预留率\s*100\.00%/
+    assert_select card, text: /老生\s*1\s*人/
+
+    same_subject_student = students(:student_7_3)
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: same_subject_student, status: "in")
+    KlassStudent.create!(semester_klass: sk, student: same_subject_student, status: "in")
+
+    get admin_semester_klasses_path
+    assert_select card, text: /老生\s*2\s*人/
   end
 
-  test "index shows new expand and return rates on class cards" do
+  test "index shows new expand and return counts on class cards" do
     sk = semester_klasses(:sk_math_2)
     # student_7_1 上学期也读数学 → 延续
     new_student = students(:student_7_2)
@@ -177,9 +177,82 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     card = "a[href='#{admin_semester_klass_path(sk)}']"
-    assert_select card, text: /纯新\s*25\.00%/
-    assert_select card, text: /拓科\s*25\.00%/
-    assert_select card, text: /回流\s*25\.00%/
+    assert_select card, text: /纯新\s*1\s*人/
+    # 数学班：拓科生上学期也在数学班，归类为老生，不计入本班拓科
+    assert_select card, text: /拓科\s*0\s*人/
+    assert_select card, text: /回流\s*1\s*人/
+    assert_select card, text: /老生\s*2\s*人/
+    # 英语班：上学期读数学、本学期新报英语，本班科目属于新报 → 拓科
+    eng_card = "a[href='#{admin_semester_klass_path(eng_klass)}']"
+    assert_select eng_card, text: /拓科\s*1\s*人/
+    assert_select eng_card, text: /老生\s*0\s*人/
+    # 汇总卡按学员去重，拓科按班级科目判定
+    assert_select "div[data-filter-summary='expand']", text: /1\s*人.*25\.00%/m
+  end
+
+  test "attendance table student column shows new expand return and old tags" do
+    sk = semester_klasses(:sk_math_2)
+    new_student = students(:student_7_2)
+    expand_student = students(:student_7_3)
+    return_student = students(:student_7_4)
+    enrollments = [ new_student, expand_student, return_student ].to_h do |student|
+      [ student, KlassStudent.create!(semester_klass: sk, student: student, status: "in") ]
+    end
+
+    # 拓科：上学期读数学，本学期新增英语
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: expand_student, status: "in")
+    eng_klass = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:eng), teacher: teachers(:eng_teacher_1),
+      genre: "TG", seq: 9, times: 16
+    )
+    KlassStudent.create!(semester_klass: eng_klass, student: expand_student, status: "in")
+    eng_enrollment = KlassStudent.find_by!(semester_klass: eng_klass, student: expand_student)
+
+    # 回流：更早学期读过、上学期缺席、本学期回归
+    semesters(:semester_next).update_column(:seq, 4)
+    semesters(:semester_current).update_column(:seq, 3)
+    semesters(:semester_previous).update_column(:seq, 2)
+    earliest_semester = campuses(:campuse_1).semesters.create!(name: "最早学期", seq: 1)
+    earliest_klass = SemesterKlass.create!(
+      semester: earliest_semester, campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 9, times: 16
+    )
+    KlassStudent.create!(semester_klass: earliest_klass, student: return_student, status: "in")
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    row_tags = ->(ks) { css_select("tr#klass_student_#{ks.id} span.badge").map(&:text) }
+
+    tags = row_tags.call(klass_students(:ks_2))
+    assert_includes tags, "老生"
+    assert_not_includes tags, "纯新"
+    ks = klass_students(:ks_2)
+    assert_select "tr#klass_student_#{ks.id} [data-student-tag-group='category'] span.badge.badge-soft.badge-xs", text: "老生"
+    assert_select "tr#klass_student_#{ks.id} [data-student-tag-group='reservation'] span.badge.badge-outline.badge-xs[aria-label='未预留']"
+
+    tags = row_tags.call(enrollments.fetch(new_student))
+    assert_includes tags, "纯新"
+    assert_not_includes tags, "老生"
+
+    tags = row_tags.call(enrollments.fetch(expand_student))
+    # 数学班：上学期也读数学 → 只显示老生，不再同时显示拓科
+    assert_includes tags, "老生"
+    assert_not_includes tags, "拓科"
+    assert_not_includes tags, "纯新"
+
+    tags = row_tags.call(enrollments.fetch(return_student))
+    assert_includes tags, "回流"
+    assert_not_includes tags, "老生"
+
+    # 英语班：本班科目是这学期新报的 → 只显示拓科
+    get admin_semester_klass_path(eng_klass)
+    assert_response :success
+    tags = row_tags.call(eng_enrollment)
+    assert_includes tags, "拓科"
+    assert_not_includes tags, "老生"
   end
 
   test "index summary cards aggregate the filtered classes" do
@@ -677,7 +750,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "span[data-student-conflict-summary='1']", text: /冲突学员 1 人/
-    assert_select "tr#klass_student_#{conflict_ks.id} span[data-student-conflict='#{sk3.name}']", text: "冲突"
+    assert_select "tr#klass_student_#{conflict_ks.id} [data-student-tag-group='status'] span.badge.badge-outline.badge-xs[data-student-conflict='#{sk3.name}']", text: "冲突"
     assert_select "tr#klass_student_#{clean_ks.id} [data-student-conflict]", count: 0
   end
 
@@ -2071,7 +2144,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match "已转入 #{target.name}", response.body
     assert_select "li", text: /第 1 课起/
-    assert_select "span.badge", text: "转出"
+    ks = klass_students(:ks_2)
+    assert_select "tr#klass_student_#{ks.id} [data-student-tag-group='status'] span.badge.badge-outline.badge-neutral.badge-xs", text: "转出"
   end
 
   test "show does not offer rejoin for a transferred attendance card" do
