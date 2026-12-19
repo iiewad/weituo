@@ -62,7 +62,9 @@ class GradePromotion < ApplicationRecord
       )
     end
 
-    # 确认执行：升年级 + 建批次记录 + 写审计，同一事务；本学年已执行返回既有批次（幂等）
+    # 确认执行：升年级 + 建批次记录 + 写审计，同一事务；本学年已执行返回既有批次（幂等）。
+    # 并发双击加固：撞 campuse×学年唯一约束时事务整体回滚（学员升级与审计一并撤销），
+    # 兜底返回对端已执行批次，审计只写一次。
     def run!(campuse:, actor:, held_ids: [], date: Date.current)
       held_ids = held_ids.map(&:to_i).reject(&:zero?)
       year = academic_year_start(date)
@@ -109,6 +111,13 @@ class GradePromotion < ApplicationRecord
         )
       end
       batch
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
+      # 对端并发批次已提交才会撞这两个约束；其他校验/约束错误照抛不吞
+      # （注意：唯一性用了自定义 message，errors.added?(:taken) 恒为 false，只能按属性判）
+      raise unless e.is_a?(ActiveRecord::RecordNotUnique) || e.record.errors[:academic_year].any?
+      executed = find_by(campuse: campuse, academic_year: year)
+      raise unless executed&.executed?
+      executed
     end
 
     private

@@ -46,7 +46,7 @@ class StudentIntentionServiceTest < ActiveSupport::TestCase
     # 学员仍在七年级，目标年级（来源班级 +1）是八年级
     result = StudentIntentionService.convert(record, actor: @actor)
     assert_equal :grade_mismatch, result.kind
-    assert_equal "学员当前年级 七年级 与目标年级 八年级 不一致，请先完成升年级。", result.message
+    assert_equal "学员当前年级为 七年级，与目标年级 八年级 不一致；如为留级学员，请先确认学员年级，或在目标年级班级页登记预留。", result.message
     assert_equal 0, Reservation.count
   end
 
@@ -122,23 +122,25 @@ class StudentIntentionServiceTest < ActiveSupport::TestCase
     assert_nil reservation.semester_klass_id
   end
 
-  test "预登记：在班学员走同一路径但提示用普通文案" do
+  test "预登记：当前学期已入班学员被拒绝，改走意向转预留" do
     result = StudentIntentionService.pre_register(student: @student, subject: subjects(:eng),
       genre: "TG", actor: @actor)
-    assert_equal :created, result.kind
-    assert_equal "已生成下学期预留。", result.message
+    assert_equal :already_enrolled, result.kind
+    assert_equal "该学员当前学期已入班，请通过下学期意向转预留。", result.message
+    assert_equal 0, Reservation.count
   end
 
-  test "预登记：已有同科目预留跳过、班型非法拒绝" do
-    result = StudentIntentionService.pre_register(student: @student, subject: @subject, genre: "TG", actor: @actor)
+  test "预登记：未入班学员已有同科目预留跳过、班型非法拒绝" do
+    fresh = students(:student_9_1) # 未在当前学期入班
+    result = StudentIntentionService.pre_register(student: fresh, subject: @subject, genre: "TG", actor: @actor)
     assert_equal :created, result.kind
 
-    second = StudentIntentionService.pre_register(student: @student, subject: @subject, genre: "XZ", actor: @actor)
+    second = StudentIntentionService.pre_register(student: fresh, subject: @subject, genre: "XZ", actor: @actor)
     assert_equal :skipped, second.kind
     assert_equal "已有同科目预留，已跳过。", second.message
     assert_equal 1, Reservation.count
 
-    bad = StudentIntentionService.pre_register(student: @student, subject: subjects(:eng), genre: "XX", actor: @actor)
+    bad = StudentIntentionService.pre_register(student: fresh, subject: subjects(:eng), genre: "XX", actor: @actor)
     assert_equal :invalid_genre, bad.kind
     assert_equal "请选择目标班型。", bad.message
   end
@@ -150,8 +152,9 @@ class StudentIntentionServiceTest < ActiveSupport::TestCase
     assert_equal "仅可为当前学期的下学期登记意向或预登记。", result.message
 
     @current.update!(seq: 2)
-    @student.update_column(:grade_id, nil)
-    missing = StudentIntentionService.pre_register(student: @student, subject: @subject, genre: "TG", actor: @actor)
+    fresh = students(:student_9_1)
+    fresh.update_column(:grade_id, nil)
+    missing = StudentIntentionService.pre_register(student: fresh, subject: @subject, genre: "TG", actor: @actor)
     assert_equal :missing_grade, missing.kind
     assert_equal 0, Reservation.count
   end

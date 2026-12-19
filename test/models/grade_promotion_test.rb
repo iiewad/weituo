@@ -85,6 +85,30 @@ class GradePromotionTest < ActiveSupport::TestCase
     assert_equal 1, SemesterAuditLog.where(event: "grade_promotion").count
   end
 
+  test "并发双击：查批窗口撞唯一约束时整体回滚，幂等返回已执行批次且只写一次审计" do
+    first = GradePromotion.run!(campuse: @campuse, actor: @actor, date: Date.new(2026, 7, 1))
+
+    # 模拟第二个请求在并发窗口内没读到已执行批次（首查返回 nil），
+    # 直达 save! 撞 campuse×学年的唯一校验 / 唯一索引
+    original = GradePromotion.method(:find_by)
+    calls = 0
+    GradePromotion.define_singleton_method(:find_by) do |*args, **kwargs|
+      calls += 1
+      calls == 1 ? nil : original.call(*args, **kwargs)
+    end
+
+    second = nil
+    assert_no_changes -> { [ Student.where(grade_id: grades(:grade_8)).count,
+                             Student.where(grade_id: grades(:grade_9)).count ] } do
+      second = GradePromotion.run!(campuse: @campuse, actor: @actor, date: Date.new(2026, 7, 2))
+    end
+    assert_equal first.id, second.id
+    assert_equal 1, GradePromotion.where(campuse: @campuse).count
+    assert_equal 1, SemesterAuditLog.where(event: "grade_promotion").count
+  ensure
+    GradePromotion.define_singleton_method(:find_by, original)
+  end
+
   test "不同学年可各自执行批次" do
     GradePromotion.run!(campuse: @campuse, actor: @actor, date: Date.new(2026, 7, 1))
     # 学员已全部到位后，下一学年从 2027-07-01 起可再执行

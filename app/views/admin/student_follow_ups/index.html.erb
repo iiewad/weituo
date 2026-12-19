@@ -135,6 +135,10 @@
                     drawer_width: "260",
                     drawer_src: drawer_admin_student_path(student, from: "follow_up"),
                     drawer_frame_id: student_drawer_frame_id(student) %>
+              <% if @pre_register_available %>
+                <label for="<%= student_drawer_id(student) %>" class="btn btn-xs btn-outline btn-primary"
+                       title="打开该学员详情抽屉，在「下学期预登记」区块按下学期科目直接登记预留">预登记下学期</label>
+              <% end %>
               <%= render "admin/shared/drawer", item: student,
                     drawer_id: student_edit_drawer_id(student),
                     button_name: "编辑",

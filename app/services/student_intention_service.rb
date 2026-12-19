@@ -5,6 +5,7 @@ class StudentIntentionService
 
   INVALID_SEMESTER = "仅可为当前学期的下学期登记意向或预登记。"
   PRE_REGISTER_NOTICE = "该学员当前学期未入班，已登记为下学期预登记（不进入本学期名单与统计）。"
+  ALREADY_ENROLLED = "该学员当前学期已入班，请通过下学期意向转预留。"
 
   class << self
     def current_window(campuse)
@@ -54,7 +55,8 @@ class StudentIntentionService
       student_grade = student.grade
       if expected_grade && student_grade && student_grade.id != expected_grade.id
         return Result.new(kind: :grade_mismatch, intention: intention,
-          message: "学员当前年级 #{student_grade.name} 与目标年级 #{expected_grade.name} 不一致，请先完成升年级。")
+          message: "学员当前年级为 #{student_grade.name}，与目标年级 #{expected_grade.name} 不一致；" \
+                   "如为留级学员，请先确认学员年级，或在目标年级班级页登记预留。")
       end
 
       grade = expected_grade || student_grade
@@ -72,12 +74,21 @@ class StudentIntentionService
       Result.new(kind: :invalid, intention: intention, message: "转预留失败：#{e.record.errors.full_messages.join("；")}")
     end
 
-    # 阶段 5 P1：新学员预登记——当前学期未入班学员直接建下学期预留（源班级为空）
+    # 阶段 5 P1：新学员预登记——仅限当前学期未入班学员直接建下学期预留（源班级为空）；
+    # 已入班学员走「下学期意向 → 转预留」，后端直接拒绝。
     def pre_register(student:, subject:, genre:, actor:)
       current, target = current_window(student.campuse)
       return Result.new(kind: :invalid_semester, message: INVALID_SEMESTER) if target.blank?
       unless SemesterKlass::GENRE_MAP.value?(genre.to_s)
         return Result.new(kind: :invalid_genre, message: "请选择目标班型。")
+      end
+
+      if KlassStudent.active
+        .where(student_id: student.id, status: "in")
+        .joins(:semester_klass)
+        .where(semester_klasses: { semester_id: current.id })
+        .exists?
+        return Result.new(kind: :already_enrolled, message: ALREADY_ENROLLED)
       end
 
       if Reservation.exists?(student_id: student.id, semester_id: target.id, subject_id: subject.id)
@@ -88,18 +99,11 @@ class StudentIntentionService
       grade = student.grade
       return Result.new(kind: :missing_grade, message: "请先为学员设置年级，再预登记。") if grade.blank?
 
-      in_class_now = KlassStudent.active
-        .where(student_id: student.id, status: "in")
-        .joins(:semester_klass)
-        .where(semester_klasses: { semester_id: current.id })
-        .exists?
-
       reservation = Reservation.create!(
         student: student, semester: target, subject: subject, grade: grade,
         genre: genre, teacher: nil, source_semester: current, source_semester_klass: nil
       )
-      message = in_class_now ? "已生成下学期预留。" : PRE_REGISTER_NOTICE
-      Result.new(kind: :created, reservation: reservation, message: message)
+      Result.new(kind: :created, reservation: reservation, message: PRE_REGISTER_NOTICE)
     rescue ActiveRecord::RecordInvalid => e
       Result.new(kind: :invalid, message: "预登记失败：#{e.record.errors.full_messages.join("；")}")
     end

@@ -40,7 +40,7 @@ class Admin::StudentIntentionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference "Reservation.count" do
       post convert_admin_student_intention_path(StudentIntention.sole)
     end
-    assert_match "学员当前年级 七年级 与目标年级 八年级 不一致，请先完成升年级。", flash[:alert]
+    assert_match "学员当前年级为 七年级，与目标年级 八年级 不一致；如为留级学员，请先确认学员年级，或在目标年级班级页登记预留。", flash[:alert]
 
     GradePromotion.run!(campuse: @campuse, actor: users(:one))
 
@@ -99,6 +99,14 @@ class Admin::StudentIntentionsControllerTest < ActionDispatch::IntegrationTest
     assert_nil reservation.source_semester_klass_id
     assert_equal grades(:grade_9).id, reservation.grade_id
     assert_equal "CC", reservation.genre
+  end
+
+  test "预登记：当前学期已入班学员直接提交被拒且不建预留" do
+    assert_no_difference "Reservation.count" do
+      post pre_register_admin_student_intentions_path,
+        params: { student_id: @student.id, subject_id: subjects(:eng).id, genre: "TG" }
+    end
+    assert_match "该学员当前学期已入班，请通过下学期意向转预留。", flash[:alert]
   end
 
   test "预登记：非法班型与越权年级被拒绝" do

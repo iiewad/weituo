@@ -119,6 +119,17 @@ class Admin::StudentsIntentionUiTest < ActionDispatch::IntegrationTest
     assert_match "英语", body # 未预登记的科目仍可登记
   end
 
+  test "未入班跟进页行内提供预登记下学期入口，无下学期时隐藏" do
+    get admin_student_follow_ups_path
+    assert_response :success
+    assert_match "预登记下学期", response.body
+
+    semesters(:semester_current).update!(seq: 9) # 没有紧邻下学期
+    get admin_student_follow_ups_path
+    assert_response :success
+    assert_no_match "预登记下学期", response.body
+  end
+
   private
     def create_intention(subject:, intention:, note: nil)
       StudentIntention.create!(student: @student, campuse: @campuse,
