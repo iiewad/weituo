@@ -69,7 +69,7 @@
       [ "new", "纯新", @filter_summary[:new_count], @filter_summary[:new_rate], "secondary", "占在班",
         "此前任何学期都没有入班记录的学员" ],
       [ "expand", "拓科", @filter_summary[:expand_count], @filter_summary[:expand_rate], "success", "占在班",
-        "上学期在读、本学期新增了未学过的科目的学员" ],
+        "上学期在读、且本学期在筛选班级中就读新报科目的学员" ],
       [ "return", "回流", @filter_summary[:return_count], @filter_summary[:return_rate], "warning", "占在班",
         "此前上过课、上学期缺席、本学期回归的学员" ]
     ]
@@ -129,8 +129,7 @@
     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       <% sks.each do |sk| %>
         <% active = @active_counts.fetch(sk.id, 0) %>
-        <% reserve_count = @reserve_counts.fetch(sk.id, 0) %>
-        <% paid_reserve_count = @paid_reserve_counts.fetch(sk.id, 0) %>
+        <% placed_reserve_count = @placed_reserve_counts.fetch(sk.id, 0) %>
         <% started = sk.courses.count(&:started?) %>
         <% total = sk.times.to_i %>
         <%= link_to admin_semester_klass_path(sk), class: "wt-surface group block p-4 transition hover:border-primary/40" do %>
@@ -144,8 +143,8 @@
 
           <div class="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-base-content/60">
             <span>在班 <span class="font-semibold text-base-content"><%= active %></span> 人</span>
-            <span title="预留下学期已缴费 / 已预留 / 在班人数">
-              预留下学期 <span class="font-semibold text-primary"><%= paid_reserve_count %>/<%= reserve_count %>/<%= active %></span>
+            <span title="预留已进班人数 / 在班人数（预留下学期已排入班级）">
+              预留已进班 <span class="font-semibold text-primary"><%= placed_reserve_count %>/<%= active %></span>
             </span>
             <span>已开 <%= started %>/<%= total %> 课</span>
           </div>
@@ -153,20 +152,20 @@
             <span class="block h-1 rounded-full bg-primary" style="width: <%= total.zero? ? 0 : (started * 100 / total) %>%"></span>
           </div>
 
-          <% rates = @category_rates.fetch(sk.id, { new: 0.0, expand: 0.0, return: 0.0 }) %>
-          <% statement_reserve = @card_statement_reserve_rates.fetch(sk.id, { rate: 0.0, reserve_count: 0, active_count: 0 }) %>
+          <% counts = @category_counts.fetch(sk.id, { new: 0, expand: 0, return: 0 }) %>
+          <% old_student_count = @old_student_counts.fetch(sk.id, 0) %>
           <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-base-content/50">
             <span title="纯新：此前任何学期都没有入班记录">
-              纯新 <span class="font-semibold text-base-content/80"><%= number_with_precision(rates[:new] * 100, precision: 2) %>%</span>
+              纯新 <span class="font-semibold text-base-content/80"><%= counts[:new] %> 人</span>
             </span>
-            <span title="拓科：上学期在读，本学期新增了未学过的科目">
-              拓科 <span class="font-semibold text-base-content/80"><%= number_with_precision(rates[:expand] * 100, precision: 2) %>%</span>
+            <span title="拓科：上学期在读，本班科目是这学期新报的（上学期未读该科目）">
+              拓科 <span class="font-semibold text-base-content/80"><%= counts[:expand] %> 人</span>
             </span>
             <span title="回流：此前上过课，上学期缺席，本学期回归">
-              回流 <span class="font-semibold text-base-content/80"><%= number_with_precision(rates[:return] * 100, precision: 2) %>%</span>
+              回流 <span class="font-semibold text-base-content/80"><%= counts[:return] %> 人</span>
             </span>
-            <span title="预留率（统计报表口径）：统计学期在班且下一学期同科目班上课 ≥ <%= Current.campuse.reserve_min_attendances %> 次 · 预留 <%= statement_reserve[:reserve_count] %> / 在班 <%= statement_reserve[:active_count] %>">
-              预留率 <span class="font-semibold text-base-content/80"><%= number_with_precision(statement_reserve[:rate] * 100, precision: 2) %>%</span>
+            <span title="老生：本班在班学员中，上学期也在同科目班级上课的人数">
+              老生 <span class="font-semibold text-base-content/80"><%= old_student_count %> 人</span>
             </span>
           </div>
 

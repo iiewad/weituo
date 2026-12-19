@@ -7,6 +7,7 @@ module KlassDetailContext
       @klass_students = @sk.klass_students
         .includes(student: [ :grade, :day_school ], transfer_source_klass: [ :grade, :subject ])
         .to_a
+      @student_tags_by_student_id = student_category_tags_by_student_id
       # 在班学员中与同学期同阶段其它在班班级时段冲突的明细：考勤行标「冲突」并悬停看冲突班级
       @conflicting_klass_names_by_student_id = ScheduleConflict.conflicting_klass_names_by_student(
         @sk,
@@ -54,6 +55,54 @@ module KlassDetailContext
       @transfer_target_counts = KlassStudent.active.where(
         semester_klass_id: @transfer_target_klasses.map(&:id), status: "in"
       ).group(:semester_klass_id).count
+    end
+
+    # 考勤表学员列标签：纯新 / 回流按 GradeReport 学期口径，
+    # 老生 = 上学期读同科目，拓科 = 上学期在读但上学期未读本班科目；同一学员只取一个标签
+    def student_category_tags_by_student_id
+      student_ids = @klass_students.map(&:student_id)
+      student_ids |= MakeupAttendance.where(semester_klass_id: @sk.id).distinct.pluck(:student_id)
+      student_ids.uniq!
+      return {} if student_ids.empty?
+
+      category_ids = GradeReport.new(
+        campuse: @sk.campuse, grade_ids: [ @sk.grade_id ],
+        semester_id: @sk.semester_id, apply_exclusions: false
+      ).category_student_ids
+      previous_semester = @sk.semester.related_previous_semester
+      previous_student_ids = Set.new
+      old_ids = Set.new
+      if previous_semester
+        previous_rows = KlassStudent.active
+          .joins(:semester_klass)
+          .where(
+            semester_klasses: {
+              campuse_id: @sk.campuse_id,
+              semester_id: previous_semester.id
+            },
+            student_id: student_ids,
+            status: "in"
+          )
+          .pluck("semester_klasses.subject_id", :student_id)
+        previous_student_ids = previous_rows.map(&:last).to_set
+        old_ids = previous_rows.filter_map { |subject_id, student_id|
+          student_id if subject_id == @sk.subject_id
+        }.to_set
+      end
+
+      student_ids.index_with do |student_id|
+        if category_ids[:new].include?(student_id)
+          [ :new ]
+        elsif category_ids[:return].include?(student_id)
+          [ :return ]
+        elsif old_ids.include?(student_id)
+          [ :old ]
+        elsif previous_student_ids.include?(student_id)
+          [ :expand ]
+        else
+          []
+        end
+      end
     end
 
     # 源班视角：哪些课次已被学员在外班补课，用于在缺课格上显示「外补」标记

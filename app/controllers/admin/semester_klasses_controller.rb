@@ -85,8 +85,6 @@ class Admin::SemesterKlassesController < AdminController
       set_batch_edit_context
     elsif @copy_view
       set_copy_view_context(@sks.map(&:id))
-    else
-      set_card_statement_reserve_rates
     end
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
@@ -767,10 +765,11 @@ class Admin::SemesterKlassesController < AdminController
     [ reservations, skipped ]
   end
 
-  # 班级卡的纯新 / 拓科 / 回流率：学员按本班所在学期分类（GradeReport 口径），
-  # 分母是在班人数；班级管理展示真实在班，不应用排除。
+  # 班级卡的纯新 / 拓科 / 回流 / 老生人数：纯新 / 回流按 GradeReport 学期口径，
+  # 拓科与老生按本班科目判定：老生 = 上学期读同科目；拓科 = 上学期在读但上学期未读本班科目。
+  # 班级管理展示真实在班，不应用排除。
   def set_class_category_rates
-    @category_rates = {}
+    @category_counts = {}
     @filter_summary = {
       active_count: 0, reserve_count: 0, reserve_rate: 0.0,
       paid_count: 0, paid_rate: 0.0,
@@ -784,7 +783,6 @@ class Admin::SemesterKlassesController < AdminController
       semester_id: @semester.id, apply_exclusions: false
     ).category_student_ids
     new_ids = category_ids[:new]
-    expand_ids = category_ids[:expand]
     return_ids = category_ids[:return]
     student_ids = KlassStudent.active
       .where(semester_klass_id: @sks.map(&:id), status: "in")
@@ -799,31 +797,57 @@ class Admin::SemesterKlassesController < AdminController
         semester_id: next_semester.id,
         subject_id: @sks.map(&:subject_id).uniq,
         student_id: all_student_ids
-      ).pluck(:subject_id, :student_id, :paid)
+      ).pluck(:subject_id, :student_id, :paid, :semester_klass_id)
     else
       []
     end
-    reserved_pairs = reserved_rows.map { |subject_id, student_id, _paid| [ subject_id, student_id ] }.to_set
-    paid_pairs = reserved_rows.select { |_subject_id, _student_id, paid| paid }
-      .map { |subject_id, student_id, _paid| [ subject_id, student_id ] }.to_set
-    # 班级卡片按「x/在班人数」展示，不用比率
-    @reserve_counts = {}
-    @paid_reserve_counts = {}
+    reserved_pairs = reserved_rows.map { |subject_id, student_id, _paid, _semester_klass_id| [ subject_id, student_id ] }.to_set
+    paid_pairs = reserved_rows.select { |_subject_id, _student_id, paid, _semester_klass_id| paid }
+      .map { |subject_id, student_id, _paid, _semester_klass_id| [ subject_id, student_id ] }.to_set
+    placed_pairs = reserved_rows.select { |_subject_id, _student_id, _paid, semester_klass_id| semester_klass_id.present? }
+      .map { |subject_id, student_id, _paid, _semester_klass_id| [ subject_id, student_id ] }.to_set
+    # 班级卡片按「预留已进班人数/在班人数」展示，不用比率
+    @placed_reserve_counts = {}
     @sks.each do |sk|
       ids = student_ids.fetch(sk.id, [])
-      @reserve_counts[sk.id] = ids.count { |id| reserved_pairs.include?([ sk.subject_id, id ]) }
-      @paid_reserve_counts[sk.id] = ids.count { |id| paid_pairs.include?([ sk.subject_id, id ]) }
+      @placed_reserve_counts[sk.id] = ids.count { |id| placed_pairs.include?([ sk.subject_id, id ]) }
     end
 
-    @category_rates = @sks.to_h do |sk|
+    # 上学期在读学员与同科目就读配对：老生与拓科都以此为准
+    previous_semester = @semester.related_previous_semester
+    previous_rows = if previous_semester && all_student_ids.any?
+      KlassStudent.active
+        .joins(:semester_klass)
+        .where(
+          semester_klasses: { campuse_id: Current.campuse.id, semester_id: previous_semester.id },
+          student_id: all_student_ids,
+          status: "in"
+        )
+        .pluck("semester_klasses.subject_id", :student_id)
+    else
+      []
+    end
+    previous_student_ids = previous_rows.map(&:last).to_set
+    subject_ids = @sks.map(&:subject_id).uniq
+    previous_subject_pairs = previous_rows.filter_map { |subject_id, student_id|
+      [ subject_id, student_id ] if subject_ids.include?(subject_id)
+    }.to_set
+    @old_student_counts = {}
+    expand_student_ids = Set.new
+    @category_counts = @sks.to_h do |sk|
       ids = student_ids.fetch(sk.id, [])
-      total = ids.size
+      old_ids = ids.select { |id| previous_subject_pairs.include?([ sk.subject_id, id ]) }
+      expand_ids = ids.select { |id|
+        previous_student_ids.include?(id) && !previous_subject_pairs.include?([ sk.subject_id, id ])
+      }
+      @old_student_counts[sk.id] = old_ids.size
+      expand_student_ids.merge(expand_ids)
       [
         sk.id,
         {
-          new: category_rate(ids.count { |id| new_ids.include?(id) }, total),
-          expand: category_rate(ids.count { |id| expand_ids.include?(id) }, total),
-          return: category_rate(ids.count { |id| return_ids.include?(id) }, total)
+          new: ids.count { |id| new_ids.include?(id) },
+          expand: expand_ids.size,
+          return: ids.count { |id| return_ids.include?(id) }
         }
       ]
     end
@@ -838,7 +862,7 @@ class Admin::SemesterKlassesController < AdminController
     }.uniq
     total = active_ids.size
     new_count = active_ids.count { |id| new_ids.include?(id) }
-    expand_count = active_ids.count { |id| expand_ids.include?(id) }
+    expand_count = active_ids.count { |id| expand_student_ids.include?(id) }
     return_count = active_ids.count { |id| return_ids.include?(id) }
     @filter_summary = {
       active_count: total,
@@ -853,22 +877,6 @@ class Admin::SemesterKlassesController < AdminController
       return_count: return_count,
       return_rate: category_rate(return_count, total)
     }
-  end
-
-  # 卡片来源行的预留率与统计报表「班级预留」同口径：
-  # 本班在班学员中，下一学期同科目班实际上课达到校区最少次数的人数 / 在班人数
-  def set_card_statement_reserve_rates
-    @card_statement_reserve_rates = if @semester && @sks.any?
-      StatementReport.new(
-        @sks, campuse: Current.campuse,
-        reserve_min_attendances: Current.campuse.reserve_min_attendances,
-        include_rosters: false
-      ).rows.to_h do |row|
-        [ row.semester_klass.id, { rate: row.reserve_rate, reserve_count: row.reserve_count, active_count: row.active_count } ]
-      end
-    else
-      {}
-    end
   end
 
   def category_rate(count, total)

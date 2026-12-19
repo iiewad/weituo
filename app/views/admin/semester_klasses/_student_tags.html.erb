@@ -1,0 +1,4 @@
+<% tags.each do |tag| %>
+  <% meta = student_tag_meta(tag) %>
+  <span class="badge badge-soft badge-<%= meta[:color] %> badge-xs shrink-0 whitespace-nowrap" title="<%= meta[:title] %>"><%= meta[:label] %></span>
+<% end %>
