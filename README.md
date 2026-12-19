@@ -20,9 +20,9 @@ bin/rails data:integrity  # 约束迁移前检查重复/孤儿数据
 
 单独检查：`bin/rubocop`、`bin/bundler-audit`、`bin/importmap audit`、`bin/brakeman`、`bin/rails tailwindcss:build`。
 
-本地 MySQL 通过 `/tmp/mysql.sock` 以 root 免密连接，库为 `weituo_development` / `weituo_test`；`db/seeds.rb` 会先清空业务数据，再生成覆盖学校/校区/学期、班级、课次、考勤与授权账号的演示数据（2 个校区，每校区各有 4 个学期、自己的年级/科目字典，共 180 名学员）。测试用 `fixtures :all`，认证用 `sign_in_as(users(:one))`。
+本地 MySQL 通过 `/tmp/mysql.sock` 以 root 免密连接，库为 `weituo_development` / `weituo_test`；`db/seeds.rb` 会先清空业务数据，再生成覆盖学校/校区/学期、班级、课次、考勤与授权账号的演示数据（1 个校区，4 个学期，7–9 年级，数学/英语/物理/化学全部科目均开设提高/精英/创新/兴趣/超常 5 种班型，每学期 45 个班，共 258 名学员：每年级 80 名常规 + 6 名本学期新生）。测试用 `fixtures :all`，认证用 `sign_in_as(users(:one))`。
 
-演示账号密码均为 `password`：`admin`（超级管理员，两个校区）、`user1`（城东校区管理员，七/八年级）、`user2`（城西校区管理员，全部年级）、`user3`（城东校区管理员，仅九年级）、`director`（城东校区年级主任）、`pending`（未分配校区）。
+演示账号密码均为 `password`：`admin`（超级管理员，全部年级）、`manager`（管理员，全部年级）、`user7` / `user8` / `user9`（7/8/9 年级提高/精英班年级主任）、`user7s` / `user8s` / `user9s`（7/8/9 年级创新/兴趣/超常班年级主任）。
 
 ## 角色与权限
 

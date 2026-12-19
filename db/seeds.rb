@@ -1,6 +1,7 @@
 # 重建一套覆盖全部功能的演示数据（会清空现有业务数据）。
 # 运行：bin/rails db:seed
-# 演示账号：admin / user1 / user2 / user3 / director（年级主任），密码均为 password；pending 为未授权账号。
+# 演示账号：admin（超级管理员）、manager（管理员）、user7~user9（7~9 年级提高/精英班年级主任）、
+# user7s~user9s（7~9 年级创/兴/超班年级主任），密码均为 password。
 
 abort "db/seeds.rb 会清空业务数据，仅用于本地与测试环境。" if Rails.env.production?
 
@@ -11,10 +12,11 @@ puts "清空现有数据…"
   ActiveStorage::Attachment, ActiveStorage::VariantRecord, ActiveStorage::Blob,
   ActionText::RichText,
   GradeDirectorAuditLog, GradeDirectorScope, GradeDirectorSyncRun,
-  Attendance, Reservation, KlassStudent, Course, SemesterKlass,
+  Attendance, MakeupAttendance, Reservation, KlassStudent, Course, SemesterKlass,
+  Classroom, TimeSlot,
   CommunicationNote, StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
-  DaySchool, ExamScore, ExamRecord, Exam, SemesterCalendarEntry, Semester,
-  UserCampuse, McpCall, McpToken, Session, User,
+  DaySchool, ExamScore, ExamRecord, ExamFullScore, ExamGradeCurrent, Exam, SemesterCalendarEntry, Semester,
+  UserCampuse, McpCall, McpToken, Session, Ahoy::Event, Ahoy::Visit, User,
   Subject, Grade,
   Campuse, School
 ].each(&:delete_all)
@@ -46,10 +48,7 @@ end
 
 puts "创建学校、校区与学期…"
 school = School.create!(name: "维拓教育")
-campuses = [
-  school.campuses.create!(name: "城东校区"),
-  school.campuses.create!(name: "城西校区")
-]
+campuse = school.campuses.create!(name: "城东校区")
 
 current_start = Date.today.beginning_of_month - 2.months
 current_end = (current_start + 3.months).end_of_month
@@ -62,263 +61,231 @@ future_end = (future_start + 2.months) - 1.day
 
 # 日期只用来生成演示用的学期名称与课次日期，不再写入学期表；学期/年级/科目按校区各自独立
 term_starts = [ oldest_start, previous_start, current_start, future_start ]
-semesters_by = campuses.to_h do |campuse|
-  [ campuse.id, term_starts.each_with_index.map { |start_date, index|
-      name = term_name(start_date)
-      calendar_type = name.match?(/寒|暑/) ? "daily" : "weekend"
-      campuse.semesters.create!(name:, seq: index + 1, current: index == 2, calendar_type:)
-  } ]
+semesters = term_starts.each_with_index.map do |start_date, index|
+  name = term_name(start_date)
+  calendar_type = name.match?(/寒|暑/) ? "daily" : "weekend"
+  campuse.semesters.create!(name:, seq: index + 1, current: index == 2, calendar_type:)
 end
-current_semester_by = semesters_by.transform_values { |list| list[2] }
+current_semester = semesters[2]
 
 # 校历与课次日期公式对齐：周末学期录入 16 个周六班日期，暑寒学期一期 / 二期各自连排（二期错开半个月）
-semesters_by.each_value do |semesters|
-  semesters.each_with_index do |semester, index|
-    start_date = term_starts[index]
-    16.times do |i|
-      if semester.daily?
-        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "phase1", date: start_date + i)
-        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "phase2", date: start_date + 16 + i)
-      else
-        semester.semester_calendar_entries.create!(seq: i + 1, day_type: "saturday", date: start_date + ((i + 1) * 7).days)
-      end
+semesters.each_with_index do |semester, index|
+  start_date = term_starts[index]
+  16.times do |i|
+    if semester.daily?
+      semester.semester_calendar_entries.create!(seq: i + 1, day_type: "phase1", date: start_date + i)
+      semester.semester_calendar_entries.create!(seq: i + 1, day_type: "phase2", date: start_date + 16 + i)
+    else
+      semester.semester_calendar_entries.create!(seq: i + 1, day_type: "saturday", date: start_date + ((i + 1) * 7).days)
     end
   end
 end
 
 puts "创建年级、科目与教师…"
-grades_by = campuses.to_h do |campuse|
-  [ campuse.id, (7..9).map { |level| campuse.grades.create!(level:, name: "#{level}年级") } ]
+grades = (7..9).map { |level| campuse.grades.create!(level:, name: "#{level}年级") }
+grades_by_level = grades.index_by(&:level)
+subjects = { "数学" => "MATH", "英语" => "ENG", "物理" => "PHY", "化学" => "CHEM" }.to_h do |name, code|
+  [ name, campuse.subjects.create!(name:, code:) ]
 end
-subjects_by = campuses.to_h do |campuse|
-  [ campuse.id, { "数学" => "MATH", "英语" => "ENG", "物理" => "PHY", "化学" => "CHEM" }.to_h { |name, code|
-      [ name, campuse.subjects.create!(name:, code:) ]
-  } ]
-end
-curriculums_by = campuses.to_h do |campuse|
-  grades = grades_by[campuse.id]
-  subjects = subjects_by[campuse.id]
-  [ campuse.id, {
-    grades[0] => %w[数学 英语],
-    grades[1] => %w[数学 英语 物理],
-    grades[2] => %w[数学 英语 物理 化学]
-  }.transform_values { |names| names.map { |name| subjects[name] } } ]
-end
-campuses.each do |campuse|
+curriculum = {
+  grades_by_level[7] => %w[数学 英语],
+  grades_by_level[8] => %w[数学 英语 物理],
+  grades_by_level[9] => %w[数学 英语 物理 化学]
+}.transform_values { |names| names.map { |name| subjects[name] } }
+[ current_semester, semesters[3] ].each do |semester|
   # 当前学期与下学期都配置年级科目，切换到下学期排班/生成班级时课次有默认值
-  [ current_semester_by[campuse.id], semesters_by[campuse.id][3] ].each do |semester|
-    curriculums_by[campuse.id].each do |grade, subject_list|
-      subject_list.each { |subject| GradeSubject.create!(campuse:, semester:, grade:, subject:, times: 16) }
-    end
+  curriculum.each do |grade, subject_list|
+    subject_list.each { |subject| GradeSubject.create!(campuse:, semester:, grade:, subject:, times: 16) }
   end
 end
 
-day_schools = campuses.to_h do |campuse|
-  [ campuse.id, %w[一中 二中 三中].map { |name| campuse.day_schools.create!(name:) } ]
-end
+day_schools = %w[一中 二中 三中].map { |name| campuse.day_schools.create!(name:) }
 
-teacher_names = %w[张伟 王芳 李娜 刘洋 陈静 杨磊 赵敏 黄强 周涛 吴丹 徐晶 孙浩 马丽 朱军 胡雪 郭鹏]
+teacher_names = %w[张伟 王芳 李娜 刘洋 陈静 杨磊 赵敏 黄强]
 teachers = {}
-campuses.each_with_index do |campuse, campus_index|
-  subjects_by[campuse.id].each_with_index do |(_subject_name, subject), subject_index|
-    2.times do |n|
-      name = teacher_names[(campus_index * 8 + subject_index * 2 + n) % teacher_names.size]
-      teacher = campuse.teachers.create!(
-        name:,
-        phone: format("137%08d", campus_index * 100 + subject_index * 10 + n + 1),
-        subject:
-      )
-      (teachers[[ campuse.id, subject.id ]] ||= []) << teacher
-    end
+subjects.each_with_index do |(_subject_name, subject), subject_index|
+  2.times do |n|
+    name = teacher_names[(subject_index * 2 + n) % teacher_names.size]
+    teacher = campuse.teachers.create!(
+      name:,
+      phone: format("137%08d", subject_index * 10 + n + 1),
+      subject:
+    )
+    (teachers[subject.id] ||= []) << teacher
   end
 end
 
 puts "创建账号与校区授权…"
+all_grade_ids = grades.map(&:id)
 admin = User.create!(name: "admin", password: "password")
-campuses.each do |campuse|
-  UserCampuse.create!(user: admin, school:, campuse:, role: "admin", grade_ids: grades_by[campuse.id].map(&:id))
+UserCampuse.create!(user: admin, school:, campuse:, role: "admin", grade_ids: all_grade_ids)
+
+manager = User.create!(name: "manager", password: "password")
+UserCampuse.create!(user: manager, school:, campuse:, role: "manager", grade_ids: all_grade_ids)
+
+directors_by_grade = {}
+grades.each do |grade|
+  main_director = User.create!(name: "user#{grade.level}", password: "password")
+  UserCampuse.create!(
+    user: main_director, school:, campuse:, role: "grade_director",
+    grade_ids: [ grade.id ], genre_ids: %w[TG JY]
+  )
+  special_director = User.create!(name: "user#{grade.level}s", password: "password")
+  UserCampuse.create!(
+    user: special_director, school:, campuse:, role: "grade_director",
+    grade_ids: [ grade.id ], genre_ids: %w[XZ XQ CC]
+  )
+  directors_by_grade[grade.id] = [ main_director, special_director ]
 end
-
-user1 = User.create!(name: "user1", password: "password")
-UserCampuse.create!(user: user1, school:, campuse: campuses[0], role: "manager", grade_ids: grades_by[campuses[0].id].first(2).map(&:id))
-
-user2 = User.create!(name: "user2", password: "password")
-UserCampuse.create!(user: user2, school:, campuse: campuses[1], role: "manager", grade_ids: grades_by[campuses[1].id].map(&:id))
-
-user3 = User.create!(name: "user3", password: "password")
-UserCampuse.create!(user: user3, school:, campuse: campuses[0], role: "manager", grade_ids: [ grades_by[campuses[0].id][2].id ])
-
-# 年级主任：用于演示排除申请的发起与审批链路
-director = User.create!(name: "director", password: "password")
-UserCampuse.create!(
-  user: director, school:, campuse: campuses[0], role: "grade_director",
-  grade_ids: [ grades_by[campuses[0].id].first.id ], genre_ids: [ "TG" ]
-)
-
-User.create!(name: "pending", password: "password")
+user7 = directors_by_grade[grades_by_level[7].id].first
 
 puts "创建学员与监护人…"
 surnames = %w[张 王 李 赵 刘 陈 杨 黄 周 吴 徐 孙 马 朱 胡 郭 何 高 林 罗 郑 梁 谢 宋 唐 许 韩 冯 邓 曹]
 given_names = %w[子涵 雨轩 一凡 欣怡 浩然 思远 佳琪 明哲 梓萱 俊杰 诗涵 天佑 嘉怡 承泽 若曦 博文 雅宁 奕辰 可欣 睿泽]
-students_by = {}
+name_pool = surnames.product(given_names).map(&:join).shuffle(random: rng)
+students_by_grade = {}
+newcomers_by_grade = {}
 
-campuses.each_with_index do |campuse, campus_index|
-  grades_by[campuse.id].each do |grade|
-    pool = 24.times.map do |index|
-      name = "#{surnames[index % surnames.size]}#{given_names[(index + grade.level + campus_index) % given_names.size]}"
-      student = campuse.students.create!(
-        name:,
-        gender: index.even? ? "male" : "female",
-        birthday: Date.new(2021 - grade.level, (index % 12) + 1, (index % 27) + 1),
-        phone: format("138%08d", campus_index * 10_000 + grade.level * 1_000 + index),
-        grade:,
-        layer: "#{(index % 5) + 1}层",
-        in_semester: semesters_by[campuse.id].first,
-        day_school: day_schools[campuse.id][index % day_schools[campuse.id].size],
-        day_school_class_name: "#{grade.level}年级#{(index % 6) + 1}班",
-        remark: (index % 7).zero? ? "家长要求每节课后反馈学习情况" : nil
-      )
+grades.each do |grade|
+  pool = 80.times.map do |index|
+    name = name_pool.shift
+    student = campuse.students.create!(
+      name:,
+      gender: index.even? ? "male" : "female",
+      birthday: Date.new(2021 - grade.level, (index % 12) + 1, (index % 27) + 1),
+      phone: format("138%08d", grade.level * 1_000 + index),
+      grade:,
+      layer: "#{(index % 5) + 1}层",
+      in_semester: semesters.first,
+      day_school: day_schools[index % day_schools.size],
+      day_school_class_name: "#{grade.level}年级#{(index % 6) + 1}班",
+      remark: (index % 7).zero? ? "家长要求每节课后反馈学习情况" : nil
+    )
+    Guardian.create!(
+      student:,
+      name: "#{name[0]}建国",
+      phone: format("139%08d", grade.level * 1_000 + index),
+      relationship: "父亲"
+    )
+    if index.even?
       Guardian.create!(
         student:,
-        name: "#{name[0]}建国",
-        phone: format("139%08d", campus_index * 10_000 + grade.level * 1_000 + index),
-        relationship: "父亲"
+        name: "#{name[0]}丽华",
+        phone: format("136%08d", grade.level * 1_000 + index),
+        relationship: "母亲"
       )
-      if index.even?
-        Guardian.create!(
-          student:,
-          name: "#{name[0]}丽华",
-          phone: format("136%08d", campus_index * 10_000 + grade.level * 1_000 + index),
-          relationship: "母亲"
-        )
-      end
-      student
     end
-    students_by[[ campuse.id, grade.id ]] = pool
+    student
   end
-end
+  students_by_grade[grade.id] = pool
 
-# 本学期才入学的学员，用于让新增率不为 0
-newcomers_by = {}
-campuses.each_with_index do |campuse, campus_index|
-  grades_by[campuse.id].each do |grade|
-    newcomers_by[[ campuse.id, grade.id ]] = 6.times.map do |index|
-      student = campuse.students.create!(
-        name: "#{surnames[24 + index]}#{given_names[(index + grade.level) % given_names.size]}",
-        gender: index.even? ? "male" : "female",
-        birthday: Date.new(2021 - grade.level, (index % 12) + 1, (index % 27) + 1),
-        phone: format("135%08d", campus_index * 10_000 + grade.level * 1_000 + index),
-        grade:,
-        layer: "#{(index % 5) + 1}层",
-        in_semester: current_semester_by[campuse.id],
-        day_school: day_schools[campuse.id][(index + 1) % day_schools[campuse.id].size],
-        day_school_class_name: "#{grade.level}年级#{(index % 6) + 1}班"
-      )
-      Guardian.create!(
-        student:,
-        name: "#{student.name[0]}建国",
-        phone: format("134%08d", campus_index * 10_000 + grade.level * 1_000 + index),
-        relationship: "父亲"
-      )
-      student
-    end
+  newcomers_by_grade[grade.id] = 6.times.map do |index|
+    name = name_pool.shift
+    student = campuse.students.create!(
+      name:,
+      gender: index.even? ? "male" : "female",
+      birthday: Date.new(2021 - grade.level, (index % 12) + 1, (index % 27) + 1),
+      phone: format("135%08d", grade.level * 100 + index),
+      grade:,
+      layer: "#{(index % 5) + 1}层",
+      in_semester: current_semester,
+      day_school: day_schools[(index + 1) % day_schools.size],
+      day_school_class_name: "#{grade.level}年级#{(index % 6) + 1}班"
+    )
+    Guardian.create!(
+      student:,
+      name: "#{student.name[0]}建国",
+      phone: format("134%08d", grade.level * 100 + index),
+      relationship: "父亲"
+    )
+    student
   end
 end
 
 puts "创建推荐关系…"
-campuses.each do |campuse|
-  grades_by[campuse.id].each_with_index do |grade, grade_index|
-    referrer_grade = grade_index.zero? ? grade : grades_by[campuse.id][grade_index - 1]
-    referrer_pool = students_by[[ campuse.id, referrer_grade.id ]]
-    students_by[[ campuse.id, grade.id ]].first(3).each_with_index do |student, index|
-      referrer = referrer_pool[(index + 4) % referrer_pool.size]
-      next if referrer == student
+grades.each_with_index do |grade, grade_index|
+  referrer_grade = grade_index.zero? ? grade : grades[grade_index - 1]
+  referrer_pool = students_by_grade[referrer_grade.id]
+  students_by_grade[grade.id].first(3).each_with_index do |student, index|
+    referrer = referrer_pool[(index + 4) % referrer_pool.size]
+    next if referrer == student
 
-      StudentReferral.create!(referrer:, referred: student)
-    end
+    StudentReferral.create!(referrer:, referred: student)
   end
 end
 
 puts "创建历史、当前与未来学期的班级…"
-class_specs_by = curriculums_by.transform_values do |curriculum|
-  curriculum.flat_map do |grade, subject_list|
-    subject_list.flat_map do |subject|
-      specs = [ { grade:, subject:, genre: "TG", seq: 1 } ]
-      specs << { grade:, subject:, genre: "JY", seq: 2 } if subject.name == "数学"
-      specs
-    end
+genres = %w[TG JY XZ XQ CC]
+class_specs = curriculum.flat_map do |grade, subject_list|
+  subject_list.flat_map do |subject|
+    genres.map { |genre| { grade:, subject:, genre:, seq: 1 } }
   end
 end
 
 rosters = {}
-# 同一学期同学科只允许一个班型在班：按 [校区, 学期, 年级, 科目] 记录已被占用的学员
-subject_roster_used = Hash.new { |hash, key| hash[key] = Set.new }
 classes = []
 
-campuses.each do |campuse|
-  semesters_by[campuse.id].each_with_index do |semester, semester_index|
-    class_specs_by[campuse.id].each_with_index do |spec, spec_index|
-      pool = students_by[[ campuse.id, spec[:grade].id ]]
-      key = [ campuse.id, spec[:grade].id, spec[:subject].id, spec[:genre] ]
-      roster = rosters[key] ||= pool.rotate(spec_index * 3).first(13 + (spec_index % 4))
+semesters.each_with_index do |semester, semester_index|
+  # 同一学期同学科只允许一个班型在班：按 [学期, 年级, 科目] 记录已被占用的学员
+  used_by_subject = Hash.new { |hash, key| hash[key] = Set.new }
 
-      if semester_index.positive?
-        leavers = roster.sample(1, random: rng)
-        additions = (pool - roster).sample(2, random: rng)
-        roster = ((roster - leavers) + additions).first(18)
-        rosters[key] = roster
-      end
+  class_specs.each_with_index do |spec, spec_index|
+    grade = spec[:grade]
+    subject = spec[:subject]
+    genre = spec[:genre]
+    genre_index = genres.index(genre)
+    used_students = used_by_subject[[ semester.id, grade.id, subject.id ]]
+    roster_key = [ grade.id, subject.id, genre ]
 
-      if semester_index >= 2
-        newcomers = newcomers_by[[ campuse.id, spec[:grade].id ]]
-        roster = (roster + newcomers.sample(2, random: rng)).uniq
-        rosters[key] = roster
-      end
+    # 留一个没有学员的当前学期班级，用于验证空考勤与添加学员流程
+    empty_klass = semester == current_semester && grade.level == 9 && subject.name == "化学" && genre == "TG"
 
-      # 留一个没有学员的当前学期班级，用于验证空考勤与添加学员流程
-      if semester == current_semester_by[campuse.id] && campuse == campuses[1] && spec[:grade] == grades_by[campuse.id][2] && spec[:subject].name == "化学"
-        roster = []
-      end
-
-      # 同学期同科目只能在一个班型：剔除已被其它班型占用的学员，并从剩余学员中补足人数
-      subject_key = [ campuse.id, semester.id, spec[:grade].id, spec[:subject].id ]
-      used = subject_roster_used[subject_key]
-      target_size = roster.size
-      roster = roster - used.to_a
-      fill = (pool - used.to_a - roster).sample([ target_size - roster.size, 0 ].max, random: rng)
-      roster = roster + fill
-      rosters[key] = roster
-      used.merge(roster)
-
-      teacher = teachers[[ campuse.id, spec[:subject].id ]][spec[:genre] == "JY" ? 1 : 0]
-      times = case semester_index
-      when 3 then 8
-      when 2 then 12
-      else 6
-      end
-
-      sk = SemesterKlass.create!(
-        campuse:, semester:, grade: spec[:grade], subject: spec[:subject],
-        teacher:, genre: spec[:genre], seq: spec[:seq], times:
-      )
-      # 给当前学期班级绑定上课日，演示「按校历开课 / 校正」；周末学期按序奇偶分周六 / 周日班
-      if semester == current_semester_by[campuse.id] && semester.weekend?
-        sk.update_column(:day_type, spec_index.even? ? "saturday" : "sunday")
-      end
-
-      roster.each_with_index do |student, index|
-        status = if semester_index >= 1 && index == roster.size - 1
-          "out"
-        elsif semester_index >= 2 && index == roster.size - 2 && (spec_index % 3).zero?
-          "transfer"
-        else
-          "in"
-        end
-        KlassStudent.create!(semester_klass: sk, student:, status:)
-      end
-
-      classes << [ sk, semester_index ]
+    roster = if empty_klass
+      rosters[roster_key] = []
+    else
+      previous = rosters[roster_key] || []
+      previous = previous - previous.sample(1, random: rng) if semester_index.positive? && previous.any?
+      previous = previous - used_students.to_a
+      pool = students_by_grade[grade.id]
+      pool += newcomers_by_grade[grade.id] if semester_index >= 2
+      target_size = semester_index >= 2 ? (genre_index.zero? ? 18 : 17) : 16
+      candidates = pool - used_students.to_a - previous
+      fill_count = [ target_size - previous.size, 0 ].max
+      roster = (previous + candidates.sample([ fill_count, candidates.size ].min, random: rng)).first(target_size)
+      rosters[roster_key] = roster
+      used_students.merge(roster)
+      roster
     end
+
+    teacher = teachers[subject.id][genre_index % 2]
+    times = case semester_index
+    when 3 then 8
+    when 2 then 12
+    else 6
+    end
+    grade_director = GradeDirectorClassOwnership.owner_for(campuse.id, grade.id, genre)
+
+    sk = SemesterKlass.create!(
+      campuse:, semester:, grade:, subject:,
+      teacher:, genre:, seq: spec[:seq], times:, grade_director:
+    )
+    # 给当前学期班级绑定上课日，演示「按校历开课 / 校正」；周末学期按序奇偶分周六 / 周日班
+    if semester == current_semester && semester.weekend?
+      sk.update_column(:day_type, spec_index.even? ? "saturday" : "sunday")
+    end
+
+    roster.each_with_index do |student, index|
+      status = if semester_index >= 1 && index == roster.size - 1
+        "out"
+      elsif semester_index >= 2 && index == roster.size - 2 && (spec_index % 3).zero?
+        "transfer"
+      else
+        "in"
+      end
+      KlassStudent.create!(semester_klass: sk, student:, status:)
+    end
+
+    classes << [ sk, semester_index ]
   end
 end
 
@@ -356,7 +323,7 @@ end
 attendance_rows.each_slice(1_000) { |rows| Attendance.insert_all(rows) }
 
 # 从来源学期的班级学员生成目标学期预留；每 5 个班留一组已生成状态，每 4 个班留一组教师待定
-def seed_reservations(classes, rng, source_index:, target_semester_by:)
+def seed_reservations(classes, rng, source_index:, target_semester:)
   created = 0
   generated = 0
 
@@ -364,7 +331,6 @@ def seed_reservations(classes, rng, source_index:, target_semester_by:)
     students = sk.klass_students.where(status: "in").includes(:student).map(&:student)
     next if students.empty?
 
-    target_semester = target_semester_by[sk.campuse.id]
     next_grade = sk.campuse.grades.find_by(level: sk.grade.level + 1) || sk.grade
     target_klass = if (class_index % 5).zero?
       SemesterKlass.find_by(campuse: sk.campuse, semester: target_semester, grade: next_grade, subject: sk.subject, genre: sk.genre)
@@ -394,22 +360,20 @@ end
 puts "创建预留记录…"
 # 上学期 → 当前学期：默认进入预留表即可看到上学期登记的待分班数据
 # 当前学期 → 下学期：切换学期后查看/演示生成班级
-current_count, current_generated = seed_reservations(classes, rng, source_index: 1, target_semester_by: current_semester_by)
-next_count, next_generated = seed_reservations(classes, rng, source_index: 2,
-  target_semester_by: semesters_by.transform_values { |list| list[3] })
+current_count, current_generated = seed_reservations(classes, rng, source_index: 1, target_semester: current_semester)
+next_count, next_generated = seed_reservations(classes, rng, source_index: 2, target_semester: semesters[3])
 
 puts "创建特殊学员排除记录…"
-exclusion_campuse = campuses[0]
-exclusion_grade = grades_by[exclusion_campuse.id].first
-exclusion_pool = students_by[[ exclusion_campuse.id, exclusion_grade.id ]]
-current_exclusion_semester = current_semester_by[exclusion_campuse.id]
-previous_exclusion_semester = semesters_by[exclusion_campuse.id][1]
-future_exclusion_semester = semesters_by[exclusion_campuse.id][3]
+exclusion_grade = grades_by_level[7]
+exclusion_pool = students_by_grade[exclusion_grade.id]
+current_exclusion_semester = current_semester
+previous_exclusion_semester = semesters[1]
+future_exclusion_semester = semesters[3]
 
 create_exclusion = lambda do |semester:, student:, status:, requested_by:, reason:,
                              reviewed_by: nil, review_note: nil, revoked_by: nil, revoke_note: nil|
   StudentExclusion.create!(
-    campuse: exclusion_campuse, semester:, student:, status:, requested_by:, reason:,
+    campuse:, semester:, student:, status:, requested_by:, reason:,
     reviewed_by:, reviewed_at: reviewed_by ? Time.current : nil, review_note:,
     revoked_by:, revoked_at: revoked_by ? Time.current : nil, revoke_note:
   )
@@ -421,9 +385,13 @@ create_exclusion.call(
   requested_by: admin, reviewed_by: admin, review_note: "管理员发起，直接生效",
   reason: "<div><strong>长期请假</strong>：已与家长确认本学期不参与续报统计。</div><div>后续返校再恢复计入。</div>"
 )
+user7_managed_student_ids = KlassStudent.active.joins(:semester_klass)
+  .where(semester_klasses: { campuse:, semester: current_exclusion_semester, grade_id: exclusion_grade.id, genre: %w[TG JY] })
+  .pluck(:student_id).uniq
+pending_student = Student.where(id: user7_managed_student_ids).where.not(id: exclusion_pool[0].id).order(:id).first || exclusion_pool[1]
 create_exclusion.call(
-  semester: current_exclusion_semester, student: exclusion_pool[1], status: "pending",
-  requested_by: director,
+  semester: current_exclusion_semester, student: pending_student, status: "pending",
+  requested_by: user7,
   reason: "<div>内部子女，<em>暂不纳入</em>预留口径，等待管理员审批。</div>"
 )
 # 历史学期：同一学员跨学期排除记录，便于在学员详情查看各学期记录
@@ -434,7 +402,7 @@ create_exclusion.call(
 )
 create_exclusion.call(
   semester: previous_exclusion_semester, student: exclusion_pool[2], status: "rejected",
-  requested_by: director, reviewed_by: admin, review_note: "材料不足，请补充说明后重新提交",
+  requested_by: user7, reviewed_by: manager, review_note: "材料不足，请补充说明后重新提交",
   reason: "<div>情况说明不充分，申请驳回。</div>"
 )
 # 未来学期：已撤销的排除，演示撤销后恢复参与计算
@@ -457,53 +425,46 @@ communication_templates = [
   [ "phone", "沟通续报意向", "家长希望先看期末成绩再决定", "成绩出来后再次回访确认" ]
 ]
 
-campuses.each_with_index do |campuse, campus_index|
-  semester = current_semester_by[campuse.id]
-  previous_semester = semesters_by[campuse.id][1]
-  in_class_ids = KlassStudent.active.joins(:semester_klass)
-    .where(semester_klasses: { semester_id: semester.id, campuse_id: campuse.id }, status: "in")
-    .distinct.pluck(:student_id)
-  roster = Student.where(id: in_class_ids).order(:id).to_a
-  managers = campus_index.zero? ? [ admin, user1 ] : [ admin, user2 ]
-  director_grade_id = campus_index.zero? ? grades_by[campuse.id].first.id : nil
+in_class_ids = KlassStudent.active.joins(:semester_klass)
+  .where(semester_klasses: { semester_id: current_semester.id, campuse_id: campuse.id }, status: "in")
+  .distinct.pluck(:student_id)
+roster = Student.where(id: in_class_ids).order(:id).to_a
+student_managers = GradeDirectorAssignment.for_students(roster.map(&:id), campuse:, semester: current_semester)
 
-  roster.each_with_index do |student, index|
-    next if index % 4 == 3
+roster.each_with_index do |student, index|
+  next if index % 4 == 3
 
-    (1 + (index % 3)).times do |note_index|
-      channel, issue, feedback, plan = communication_templates[(index + note_index) % communication_templates.size]
-      days_ago = index % 3 == 2 ? rng.rand(40..90) : rng.rand(0..25)
-      happened_at = days_ago.days.ago.change(min: rng.rand(0..59))
-      author = if director_grade_id && student.grade_id == director_grade_id && note_index.zero?
-        director
-      else
-        managers[(index + note_index) % managers.size]
-      end
+  authors = [ admin, manager, student_managers[student.id] ].compact.uniq
 
-      CommunicationNote.create!(
-        student:, campuse:, author:, happened_at:, channel:,
-        student_issue: issue, parent_feedback: feedback, school_plan: plan,
-        score: ((index + note_index) % 5) + 1,
-        semester: days_ago > 30 ? previous_semester : semester,
-        guardian: student.guardians.order(:id).first
-      )
-    end
-  end
+  (1 + (index % 3)).times do |note_index|
+    channel, issue, feedback, plan = communication_templates[(index + note_index) % communication_templates.size]
+    days_ago = index % 3 == 2 ? rng.rand(40..90) : rng.rand(0..25)
+    happened_at = days_ago.days.ago.change(min: rng.rand(0..59))
+    author = authors[(index + note_index) % authors.size]
 
-  # 退课学员的历史记录：不在台账名单里，但能从学员列表的「沟通」抽屉进入时间线查看
-  leaver_ids = KlassStudent.active.joins(:semester_klass)
-    .where(semester_klasses: { semester_id: semester.id, campuse_id: campuse.id }, status: "out")
-    .distinct.pluck(:student_id)
-  Student.where(id: leaver_ids).order(:id).first(3).each_with_index do |student, index|
-    channel, issue, feedback, plan = communication_templates[(index + 2) % communication_templates.size]
     CommunicationNote.create!(
-      student:, campuse:, author: managers[index % managers.size],
-      happened_at: rng.rand(45..80).days.ago, channel:,
-      student_issue: "退课前沟通：#{issue}", parent_feedback: feedback, school_plan: plan,
-      score: ((index + 2) % 5) + 1, semester: previous_semester,
+      student:, campuse:, author:, happened_at:, channel:,
+      student_issue: issue, parent_feedback: feedback, school_plan: plan,
+      score: ((index + note_index) % 5) + 1,
+      semester: days_ago > 30 ? previous_exclusion_semester : current_semester,
       guardian: student.guardians.order(:id).first
     )
   end
+end
+
+# 退课学员的历史记录：不在台账名单里，但能从学员列表的「沟通」抽屉进入时间线查看
+leaver_ids = KlassStudent.active.joins(:semester_klass)
+  .where(semester_klasses: { semester_id: current_semester.id, campuse_id: campuse.id }, status: "out")
+  .distinct.pluck(:student_id)
+Student.where(id: leaver_ids).order(:id).first(3).each_with_index do |student, index|
+  channel, issue, feedback, plan = communication_templates[(index + 2) % communication_templates.size]
+  CommunicationNote.create!(
+    student:, campuse:, author: [ admin, manager ][index % 2],
+    happened_at: rng.rand(45..80).days.ago, channel:,
+    student_issue: "退课前沟通：#{issue}", parent_feedback: feedback, school_plan: plan,
+    score: ((index + 2) % 5) + 1, semester: previous_exclusion_semester,
+    guardian: student.guardians.order(:id).first
+  )
 end
 
 puts <<~SUMMARY
@@ -515,6 +476,7 @@ puts <<~SUMMARY
     预留 #{Reservation.count} 条（当前学期 #{current_count} 条、已生成 #{current_generated} 条；下学期 #{next_count} 条、已生成 #{next_generated} 条）
     特殊学员排除 #{StudentExclusion.count} 条（已通过 #{StudentExclusion.approved.count} 条 · 待审批 #{StudentExclusion.pending.count} 条）
     家校沟通记录 #{CommunicationNote.count} 条（近 30 天 #{CommunicationNote.where("happened_at >= ?", 30.days.ago).count} 条）
-  账号：admin、user1、user2、user3、director（密码 password）；pending 为未授权账号。
+  账号：admin（超级管理员）、manager（管理员）、user7/user8/user9（7/8/9 年级提高/精英班主任）、
+        user7s/user8s/user9s（7/8/9 年级创/兴/超班主任），密码均为 password。
   提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)} 的预留，在顶栏切换学期后可查看并生成班级；排除审核页可体验发起、审批与撤销；沟通台账可按「仅看近 30 天未沟通」筛出待回访学员。
 SUMMARY

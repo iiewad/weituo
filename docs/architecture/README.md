@@ -15,5 +15,4 @@
 | [mobile.md](mobile.md) | /m 手机端：布局资源、控制器复用、功能范围 |
 | [excel_and_misc.md](excel_and_misc.md) | Excel 导出/导入与 FlashDetails、推荐看板、操作指南角色过滤、UI 约定、Sentry、Mission Control Jobs |
 
-相关既有文档：`docs/user_guide.md`（面向用户）、`docs/system_test_guide.md`（权限矩阵与用例）、
-`docs/attendance_operations/README.md`（考勤操作 walkthrough）、`docs/mcp_usage.md`。
+相关既有文档：`docs/user_guide.md`（面向用户）、`docs/attendance_operations/README.md`（考勤操作 walkthrough）、`docs/mcp_usage.md`。

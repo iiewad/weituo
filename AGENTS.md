@@ -17,7 +17,6 @@ This file provides guidance to the AI agent when working with code in this repos
 - Dev server: `bin/dev` (Rails + Tailwind watcher via `Procfile.dev`; new styles will not appear without the watcher).
 - Full local checks: `bin/ci` (see `config/ci.rb`: rubocop, bundler-audit, importmap audit, brakeman, `bin/rails test`, test-env `db:seed:replant`).
 - Tests: `bin/rails test` (Minitest + `fixtures :all`). Single file: `bin/rails test test/models/semester_test.rb[:18]`. Authenticated controller tests use `sign_in_as(users(:one))` from `test/test_helpers/session_test_helper.rb`.
-- System test (AI): `docs/system_test_guide.md` holds the role/permission matrix, data baseline and per-module cases; `bin/rails ai_test:create_accounts` creates the `ai_*` accounts (password `password`) after `db:seed`.
 - Done bar: run the relevant test files (e.g. `bin/rails test test/models/reservation_test.rb`) and `bin/rubocop` before calling a change done; the full suite / `bin/ci` only when asked.
 - Lint: `bin/rubocop` — rubocop-rails-omakase defaults, no overrides. Security: `bin/bundler-audit`, `bin/importmap audit`, `bin/brakeman`.
 - Data preflight: `bin/rails data:integrity` (duplicate business keys / orphan rows) — run before adding unique indexes/FKs in production.
@@ -79,5 +78,5 @@ reporting_reservations / score_collection / mcp / mobile / excel_and_misc。
 - `node_modules/` is NOT gitignored — `node_modules/daisyui` is committed, so npm upgrades produce large diffs.
 - daisyUI is vendored in three places — keep all in sync when upgrading: tracked `node_modules/daisyui`; standalone bundles `app/assets/tailwind/daisyui.mjs` + `daisyui-theme.mjs` (loaded via `@plugin` in `app/assets/tailwind/application.css` because the Tailwind standalone CLI can't resolve npm packages); `vendor/javascript/daisyui.js` pinned by `config/importmap.rb` (not imported anywhere).
 - `app/assets/builds/*` and `public/assets` are gitignored — generated, never committed.
-- `db/seeds.rb` deletes ALL business data (including users/sessions) then seeds 2 fully-isolated demo campuses (4 semesters each, 3rd current; grades 7–9; subjects 数/英/物/化; `times` 16; 180 students). Demo logins `admin` / `user1`–`user3`, password `password`. Aborts in production. `bin/ci` runs `env RAILS_ENV=test bin/rails db:seed:replant`.
+- `db/seeds.rb` deletes ALL business data (users/sessions included) then seeds 1 campus (4 semesters, 3rd current; grades 7–9; 数/英/物/化; all 5 genres; 45 classes/semester; 258 students = 86/grade). Logins (password `password`): `admin`, `manager`, `user7`–`user9` (TG/JY), `user7s`–`user9s` (XZ/XQ/CC). Aborts in production. `bin/ci` runs `env RAILS_ENV=test bin/rails db:seed:replant`.
 - Work lands directly on `main` (no PR flow); pushing triggers deploy after CI — never push without an explicit request. Commit messages are short, often Chinese.
