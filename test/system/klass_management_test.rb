@@ -168,7 +168,7 @@ class KlassManagementTest < ApplicationSystemTestCase
     assert_not delete_button.disabled?, "已开课后应改用转出"
   end
 
-  test "管理员可以硬删除班级学员" do
+  test "超级管理员可以硬删除班级学员" do
     sign_in
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)
@@ -186,14 +186,14 @@ class KlassManagementTest < ApplicationSystemTestCase
     assert_nil KlassStudent.find_by(id: ks.id)
   end
 
-  test "管理员能看到硬删除入口" do
+  test "超级管理员能看到硬删除入口" do
     sign_in
     visit admin_semester_klass_path(semester_klasses(:sk_math_2))
 
     assert_selector "button[data-attendance-select-target='purgeButton']"
   end
 
-  test "授权年级内的经理也能看到硬删除入口" do
+  test "管理员看不到硬删除入口" do
     manager = User.create!(name: "硬删除经理#{SecureRandom.hex(4)}", password: "password")
     UserCampuse.create!(
       user: manager, campuse: campuses(:campuse_1), role: "manager",
@@ -203,18 +203,20 @@ class KlassManagementTest < ApplicationSystemTestCase
 
     visit admin_semester_klass_path(semester_klasses(:sk_math_2))
 
-    assert_selector "button[data-attendance-select-target='purgeButton']"
+    assert_no_selector "button[data-attendance-select-target='purgeButton']"
   end
 
-  test "不负责该班级的年级主任看不到硬删除入口" do
+  test "年级主任看不到硬删除入口" do
     director = User.create!(name: "系统测试主任#{SecureRandom.hex(4)}", password: "password")
     UserCampuse.create!(
       user: director, campuse: campuses(:campuse_1), role: "grade_director",
       grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
     )
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: director)
     sign_in(name: director.name)
 
-    visit admin_semester_klass_path(semester_klasses(:sk_math_2))
+    visit admin_semester_klass_path(sk)
 
     assert_no_selector "button[data-attendance-select-target='purgeButton']"
   end
@@ -335,7 +337,7 @@ class KlassManagementTest < ApplicationSystemTestCase
     assert_selector "select#through_seq option[selected]", text: "第 4 课"
   end
 
-  test "未开课的班级可以删除" do
+  test "超级管理员可以删除未开课的班级" do
     sign_in
     sk = semester_klasses(:sk_math_3)
     visit admin_semester_klass_path(sk)
@@ -345,6 +347,34 @@ class KlassManagementTest < ApplicationSystemTestCase
     assert_text "已删除班级 #{sk.name}"
     assert_current_path admin_semester_klasses_path
     assert_not SemesterKlass.exists?(sk.id)
+  end
+
+  test "管理员和年级主任看不到删除班级入口" do
+    manager = User.create!(name: "删除班级经理#{SecureRandom.hex(4)}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    sign_in(name: manager.name)
+
+    visit admin_semester_klass_path(semester_klasses(:sk_math_2))
+
+    assert_no_selector "button", text: "删除班级"
+  end
+
+  test "年级主任看不到删除班级入口" do
+    director = User.create!(name: "删除班级主任#{SecureRandom.hex(4)}", password: "password")
+    UserCampuse.create!(
+      user: director, campuse: campuses(:campuse_1), role: "grade_director",
+      grade_ids: [ grades(:grade_7).id ], genre_ids: [ "TG" ]
+    )
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(grade_director: director)
+    sign_in(name: director.name)
+
+    visit admin_semester_klass_path(sk)
+
+    assert_no_selector "button", text: "删除班级"
   end
 
   test "切换年级和教师会持续更新课次默认值" do

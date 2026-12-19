@@ -229,12 +229,12 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 删除班级：连同课次、报名与考勤记录一并删除
+  # 删除班级：连同课次、报名与考勤记录一并删除，仅超级管理员可执行
   def destroy
     @sk = campuse_writable_klasses.find(params[:id])
 
-    unless access.owns_klass?(@sk)
-      redirect_to admin_semester_klass_path(@sk), alert: "只能删除自己负责的班级"
+    unless access.admin?
+      redirect_to admin_semester_klass_path(@sk), alert: "只有超级管理员可以删除班级"
       return
     end
 

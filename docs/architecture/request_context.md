@@ -21,8 +21,8 @@
 
 - `AdminController#campuse_semester_klasses`：列表页默认范围（当前校区 + **当前学期** + 授权年级；
   年级主任共享其授权年级内的全部班级——`grade_director_id` 只是归属标签/审计值，不再限制可见性，
-  `visible_klasses` 是共享过滤器；例外是删除班级与硬删学员（`Admin::KlassStudentsController#purge_batch`），
-  年级主任只能对自己负责的班级操作（`AdminAccess#owns_klass?`，admin/manager 不受限））。
+  `visible_klasses` 是共享过滤器；删除班级（`Admin::SemesterKlassesController#destroy`）与硬删学员
+  （`Admin::KlassStudentsController#purge_batch`）仅超级管理员可执行（`AdminAccess#admin?`）。
 - `campuse_klasses`：同样的校区/年级过滤但跨全部学期，支撑按 id 直达的页面
   （班级详情、课次、考勤、进班），其他学期的班级可直接打开。
 - 变更类操作走 `campuse_writable_klasses`（同过滤，限制 `semester.seq <= Current.semester.seq`）：

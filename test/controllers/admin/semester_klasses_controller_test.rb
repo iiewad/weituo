@@ -3160,18 +3160,43 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "无权开设该班型", flash[:alert]
   end
 
-  test "grade director can delete their own class" do
+  test "manager cannot delete a class" do
+    manager = User.create!(name: "删除班级经理#{User.count}", password: "password")
+    UserCampuse.create!(
+      user: manager, campuse: campuses(:campuse_1), role: "manager",
+      grade_ids: [ grades(:grade_7).id ]
+    )
+    sign_in_as manager
+    sk = semester_klasses(:sk_math_2)
+
+    assert_no_difference -> { SemesterKlass.count } do
+      delete admin_semester_klass_path(sk)
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "只有超级管理员可以删除班级", flash[:alert]
+
+    get admin_semester_klass_path(sk)
+    assert_response :success
+    assert_select "button[data-turbo-confirm*='确定删除班级']", count: 0
+  end
+
+  test "grade director cannot delete their own class" do
     director = create_grade_director
     sk = semester_klasses(:sk_math_2)
     sk.update!(grade_director: director)
     sign_in_as director
 
-    assert_difference -> { SemesterKlass.count }, -1 do
+    assert_no_difference -> { SemesterKlass.count } do
       delete admin_semester_klass_path(sk)
     end
 
-    assert_redirected_to admin_semester_klasses_path
-    assert_match "已删除班级", flash[:notice]
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "只有超级管理员可以删除班级", flash[:alert]
+
+    get admin_semester_klass_path(sk)
+    assert_response :success
+    assert_select "button[data-turbo-confirm*='确定删除班级']", count: 0
   end
 
   test "grade director cannot delete another director's class" do
@@ -3185,11 +3210,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klass_path(peer_class)
-    assert_match "只能删除自己负责的班级", flash[:alert]
+    assert_match "只有超级管理员可以删除班级", flash[:alert]
 
     get admin_semester_klass_path(peer_class)
     assert_response :success
-    assert_select "span.btn-disabled[title='只能删除自己负责的班级']", text: "删除班级"
+    assert_select "button[data-turbo-confirm*='确定删除班级']", count: 0
   end
 
   test "grade director cannot delete an unassigned class" do
@@ -3202,7 +3227,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       delete admin_semester_klass_path(sk)
     end
 
-    assert_match "只能删除自己负责的班级", flash[:alert]
+    assert_match "只有超级管理员可以删除班级", flash[:alert]
   end
 
   test "update saves the default classroom and rejects a classroom from another campus" do

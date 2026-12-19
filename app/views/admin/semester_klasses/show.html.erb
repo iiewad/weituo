@@ -36,12 +36,10 @@
     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
     导出考勤
   <% end %>
-  <% if access.owns_klass?(@sk) %>
+  <% if access.admin? %>
     <%= button_to "删除班级", admin_semester_klass_path(@sk), method: :delete,
           class: "btn btn-sm btn-outline btn-error",
           data: { turbo_confirm: "确定删除班级「#{@sk.name}」吗？课次、学员报名和考勤记录会一并删除，且不可恢复。" } %>
-  <% else %>
-    <span class="btn btn-sm btn-outline btn-error btn-disabled" title="只能删除自己负责的班级">删除班级</span>
   <% end %>
 <% end %>
 
@@ -128,8 +126,8 @@
                       title="把所选学员从本学期预留统计中排除，不影响考勤与预留表"
                       disabled>排除预留统计</button>
             <% end %>
-            <% if access.owns_klass?(@sk) %>
-              <%# 管理员 / 经理 / 班级负责人的数据修正入口：连同考勤彻底删除报名，仅用于纠正错误报名 %>
+            <% if access.admin? %>
+              <%# 超级管理员专属的数据修正入口：连同考勤彻底删除报名，仅用于纠正错误报名 %>
               <button type="button" class="btn btn-sm btn-outline btn-error join-item whitespace-nowrap"
                       data-attendance-select-target="purgeButton" data-action="attendance-select#openPurge"
                       title="永久删除所选学员在本班的报名与考勤，不可恢复"
@@ -342,7 +340,7 @@
 <%= render "admin/semester_klasses/reserve_drawer" %>
 <%= render "admin/semester_klasses/remove_modal" %>
 <%= render "admin/semester_klasses/quit_modal" %>
-<%= render "admin/semester_klasses/purge_modal" if access.owns_klass?(@sk) %>
+<%= render "admin/semester_klasses/purge_modal" if access.admin? %>
 <%= render "admin/semester_klasses/exclusion_drawer" if exclusion_available %>
 <%= render "admin/semester_klasses/makeup_modal" %>
 <%= render "admin/semester_klasses/course_settings_modal" %>

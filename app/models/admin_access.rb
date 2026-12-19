@@ -145,7 +145,8 @@ class AdminAccess
     !grade_director? || allowed_genre_codes.include?(genre.to_s)
   end
 
-  # 年级主任只能删除自己负责的班级；管理员 / 经理不受归属限制
+  # 年级主任只能编辑 / 复制自己负责的班级；管理员 / 经理不受归属限制
+  # （删除班级与硬删学员仅超级管理员，不走这里）
   def owns_klass?(klass)
     return true unless grade_director?
 

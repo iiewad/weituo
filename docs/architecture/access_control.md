@@ -49,7 +49,7 @@
 - 存量回填：`bin/rails grade_director:backfill_ownership`（支持 DRY_RUN=1）从旧 `created_by_id`
   推导归属（仅当匹配在职主任）；学员不回写，管理人仍保持动态计算。
   注意：`grade_director_id` 现在只是归属标签/审计值，不再限制班级可见性（同年级共享），
-  NULL 归属不影响年级主任查看，只在删除班级/硬删学员等 `owns_klass?` 校验处起作用。
+  NULL 归属不影响年级主任查看，只在编辑 / 复制班级等 `owns_klass?` 校验处起作用（删除班级与硬删学员已改为仅超级管理员，不走 `owns_klass?`）。
 
 ## 审计日志
 

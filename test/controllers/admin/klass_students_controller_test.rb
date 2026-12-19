@@ -110,7 +110,7 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_nil klass_students(:ks_2).reload.archived_at
   end
 
-  test "purge_batch hard deletes the enrollment and its attendances for admins" do
+  test "purge_batch hard deletes the enrollment and its attendances for super admins" do
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)
     course = courses(:sk_2_course_1)
@@ -138,32 +138,33 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "已硬删除 1 名学员", flash[:notice]
   end
 
-  test "purge_batch is open to managers" do
+  test "purge_batch is denied for managers" do
     manager = create_grade7_manager
     sign_in_as manager
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)
 
-    assert_difference -> { KlassStudent.unscoped.count }, -1 do
+    assert_no_difference -> { KlassStudent.unscoped.count } do
       delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
     end
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "已硬删除 1 名学员", flash[:notice]
+    assert_match "只有超级管理员可以硬删除班级学员", flash[:alert]
   end
 
-  test "purge_batch lets a grade director delete students of a class they own" do
+  test "purge_batch is denied for a grade director who owns the class" do
     director = create_grade7_director
     sk = semester_klasses(:sk_math_2)
     sk.update!(grade_director: director)
     ks = klass_students(:ks_2)
     sign_in_as director
 
-    assert_difference -> { KlassStudent.unscoped.count }, -1 do
+    assert_no_difference -> { KlassStudent.unscoped.count } do
       delete purge_batch_admin_semester_klass_klass_students_path(sk), params: { ids: [ ks.id ] }
     end
 
-    assert_match "已硬删除 1 名学员", flash[:notice]
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "只有超级管理员可以硬删除班级学员", flash[:alert]
   end
 
   test "purge_batch is denied for a grade director who does not own the class" do
@@ -178,7 +179,7 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "只能硬删除自己负责的班级的学员", flash[:alert]
+    assert_match "只有超级管理员可以硬删除班级学员", flash[:alert]
   end
 
   test "quit_batch quits the selected students from the chosen course" do
