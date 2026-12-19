@@ -95,22 +95,34 @@ class AdminController < ApplicationController
       klass
     end
 
+    # 阶段4：更正通道班级守卫——当前学期照常；历史学期须处于有效临时解锁，
+    # 准备 / 未来学期不受解锁影响。删除学期/班级、硬删、批量删除等仍走运营通道。
+    def find_correction_klass!(klass_id, message: nil)
+      klass = campuse_klasses.find(klass_id)
+      SemesterWritePolicy.allow!(klass.semester, requirement: :correction, message: message, record: klass)
+      klass
+    end
+
     # 下学期准备白名单的班级编辑通道：当前学期照常，下学期（准备中）放行排课类修改
-    # （年级 / 科目 / 班型 / 阶段 / 课次数等仍由调用方按字段拒绝），历史与未来学期抛策略拒绝。
+    # （年级 / 科目 / 班型 / 阶段 / 课次数等仍由调用方按字段拒绝），历史与未来学期抛策略拒绝；
+    # 阶段4：历史学期处于有效临时解锁时同样放行（仍按排课字段口径，结构字段由调用方拒绝）。
     def find_prep_editable_klass!(klass_id)
       klass = campuse_klasses.find(klass_id)
       return klass if SemesterWritePolicy.operational?(klass.semester) || SemesterWritePolicy.preparing?(klass.semester)
+      return klass if SemesterWritePolicy.correctable?(klass.semester)
 
       SemesterWritePolicy.allow!(klass.semester, requirement: :operational, record: klass)
       klass
     end
 
     # 预分班名单增删通道：当前学期照常；下学期仅限未开课的班
-    # （回退保留数据的下学期班已有开课记录时，名单调整要等它重新成为当前学期）。
+    # （回退保留数据的下学期班已有开课记录时，名单调整要等它重新成为当前学期）；
+    # 阶段4：历史学期处于有效临时解锁时放行（更正名单本就针对已开课的历史班）。
     def find_roster_editable_klass!(klass_id)
       klass = campuse_klasses.find(klass_id)
       return klass if SemesterWritePolicy.operational?(klass.semester)
       return klass if SemesterWritePolicy.preparing?(klass.semester) && !klass.courses.where.not(start_date: nil).exists?
+      return klass if SemesterWritePolicy.correctable?(klass.semester)
 
       message = "下学期准备班的名单调整仅限未开课的班，该班级已有开课记录，请等该学期成为当前学期后操作。" if SemesterWritePolicy.preparing?(klass.semester)
       SemesterWritePolicy.allow!(klass.semester, requirement: :operational, message: message, record: klass)
@@ -119,6 +131,28 @@ class AdminController < ApplicationController
 
     def ensure_operational_semester!(semester, message: nil, record: nil)
       SemesterWritePolicy.allow!(semester, requirement: :operational, message: message, record: record)
+    end
+
+    # 阶段4：学期级更正守卫（考勤标注、成绩修正、沟通记录、排除审批等按学期定位的入口）
+    def ensure_correction_semester!(semester, message: nil, record: nil)
+      SemesterWritePolicy.allow!(semester, requirement: :correction, message: message, record: record)
+    end
+
+    # 阶段4：解锁期更正审计——仅历史学期（临时解锁有效期内）的写操作留痕；
+    # 当前学期的常规写不记。changes 取保存后的 previous_changes，时间戳字段略去。
+    def log_corrected_write(semester, action, record = nil, extra = {})
+      return unless SemesterWritePolicy.historical?(semester) && semester.correction_unlocked?
+
+      details = { action: action }.merge(extra)
+      if record
+        details[:object] = "#{record.class.name}##{record.id}"
+        changes = record.previous_changes.to_h.except("created_at", "updated_at", "last_login_at")
+        details[:changes] = changes if changes.any?
+      end
+      SemesterAuditLog.create!(
+        campuse: semester.campuse, actor: Current.user, event: "corrected_write",
+        to_semester: semester, reason: semester.unlock_reason, details: details
+      )
     end
 
     def ensure_preparable_semester!(semester, message: nil, record: nil)

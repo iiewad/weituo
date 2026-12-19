@@ -1,5 +1,7 @@
 class Semester < ApplicationRecord
   belongs_to :campuse
+  # 阶段4：临时解锁的操作人（超管），解锁撤销后置空
+  belongs_to :unlock_actor, class_name: "User", optional: true
 
   # 学期类型决定校历口径：春秋学期按周末（周六班/周日班），暑寒学期分一期 / 二期各自录入日期
   CALENDAR_TYPES = %w[weekend daily].freeze
@@ -15,6 +17,9 @@ class Semester < ApplicationRecord
   validate :calendar_type_change_without_entries, if: :calendar_type_changed?
 
   # 当前学期由 semesters.current 标记决定（每个校区唯一），不再根据日期推断
+  UNLOCK_TTL = 2.hours
+  UNLOCK_REASON_PRESETS = %w[考勤 成绩 名单 排除 其他].freeze
+
   def self.current(campuse_id)
     where(campuse_id: campuse_id, current: true).first
   end
@@ -76,6 +81,62 @@ class Semester < ApplicationRecord
 
   def preparable?
     operational? || preparing?
+  end
+
+  # 阶段4：超管临时解锁更正。有效性按 unlocked_at + TTL 实时判定，
+  # 项目没有队列后端，过期解锁在首次读取时惰性落定（写自动重锁审计并清空字段）。
+  def correction_unlocked?
+    return false unless historical? && unlocked_at.present?
+    return true if unlocked_at > UNLOCK_TTL.ago
+
+    settle_expired_unlock!
+    false
+  end
+
+  def unlock_expires_at
+    unlocked_at + UNLOCK_TTL if unlocked_at.present?
+  end
+
+  # 同学期同时仅一个有效解锁；返回 [ :ok | :rejected, message ]
+  def unlock_for_correction!(actor, reason)
+    return [ :rejected, "仅超级管理员可以临时解锁历史学期。" ] unless historical?
+    return [ :rejected, "请填写解锁更正的原因。" ] if reason.blank?
+    return [ :rejected, "该学期已处于临时解锁状态，请先重新锁定。" ] if correction_unlocked?
+
+    transaction do
+      update!(unlocked_at: Time.current, unlock_reason: reason, unlock_actor: actor)
+      SemesterAuditLog.create!(
+        campuse: campuse, actor: actor, event: "unlock", to_semester: self, reason: reason,
+        details: { expires_at: unlock_expires_at.iso8601, ttl_minutes: (UNLOCK_TTL / 1.minute).to_i }
+      )
+    end
+    [ :ok, "已临时解锁「#{name}」用于更正，#{(UNLOCK_TTL / 1.hour).round} 小时后自动重新锁定。" ]
+  end
+
+  # 手动「重新锁定」与到期自动落定共用；auto 时操作人取解锁人
+  def relock!(actor: nil, auto: false)
+    return [ :rejected, "该学期当前未处于临时解锁状态。" ] if unlocked_at.blank?
+
+    actor ||= unlock_actor
+    reason = auto ? "临时解锁到期，自动重新锁定" : "手动重新锁定"
+    transaction do
+      update!(unlocked_at: nil, unlock_reason: nil, unlock_actor_id: nil)
+      # 解锁人无记录时（历史数据）只清字段，不补写审计
+      if actor
+        SemesterAuditLog.create!(
+          campuse: campuse, actor: actor, event: "relock", to_semester: self,
+          reason: reason, details: { auto: auto }
+        )
+      end
+    end
+    [ :ok, auto ? "「#{name}」临时解锁已到期，自动重新锁定。" : "「#{name}」已重新锁定。" ]
+  end
+
+  def settle_expired_unlock!
+    return false if unlocked_at.blank? || unlocked_at > UNLOCK_TTL.ago
+
+    relock!(auto: true)
+    true
   end
 
   def business_data?

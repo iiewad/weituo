@@ -1,0 +1,22 @@
+<%# 阶段4：临时解锁常驻横幅——当前校区所有处于有效解锁的历史学期，全校区页面顶部常驻 %>
+<% if Current.campuse.present? %>
+  <% unlocked = Semester.where(campuse: Current.campuse).where.not(unlocked_at: nil).select(&:correction_unlocked?) %>
+  <% unlocked.each do |semester| %>
+    <% remaining_minutes = ((semester.unlock_expires_at - Time.current) / 60).floor %>
+    <div class="alert alert-warning mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm" data-semester-unlock-banner="<%= semester.id %>">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
+      <span>
+        「<%= semester.name %>」已临时解锁更正 · 原因：<%= semester.unlock_reason %> · 操作人：<%= semester.unlock_actor&.name || "未知" %> · 剩余 <%= remaining_minutes %> 分
+      </span>
+      <% if remaining_minutes <= 10 %>
+        <span class="badge badge-error badge-sm">即将到期</span>
+      <% end %>
+      <% if access.admin? %>
+        <%= button_to relock_admin_semester_path(semester), method: :delete, class: "btn btn-xs btn-error btn-outline" do %>
+          重新锁定
+        <% end %>
+      <% end %>
+      <span class="text-xs text-base-content/50">到期自动重新锁定，解锁期内的每条更正都会记入审计。</span>
+    </div>
+  <% end %>
+<% end %>

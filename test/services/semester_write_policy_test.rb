@@ -64,9 +64,29 @@ class SemesterWritePolicyTest < ActiveSupport::TestCase
     assert_equal SemesterWritePolicy.message_for(semesters(:semester_previous)), error.message
   end
 
+  test "correction allows current always, historical only while an unlock is valid" do
+    assert SemesterWritePolicy.allows?(semesters(:semester_current), :correction)
+    assert_not SemesterWritePolicy.allows?(semesters(:semester_previous), :correction)
+    assert_not SemesterWritePolicy.allows?(semesters(:semester_next), :correction)
+    assert_not SemesterWritePolicy.allows?(create_beyond_semester, :correction)
+
+    semesters(:semester_previous).update_columns(unlocked_at: Time.current, unlock_reason: "成绩", unlock_actor_id: users(:one).id)
+    assert SemesterWritePolicy.allows?(semesters(:semester_previous), :correction)
+
+    # 超过 2 小时窗口自动失效（惰性落定）
+    semesters(:semester_previous).update_columns(unlocked_at: (Semester::UNLOCK_TTL + 1.minute).ago)
+    assert_not SemesterWritePolicy.allows?(semesters(:semester_previous), :correction)
+    assert_nil semesters(:semester_previous).reload.unlocked_at
+  end
+
+  test "correction never unlocks preparing or future semesters" do
+    semesters(:semester_next).update_columns(unlocked_at: Time.current, unlock_actor_id: users(:one).id)
+    assert_not SemesterWritePolicy.allows?(semesters(:semester_next), :correction)
+  end
+
   test "messages name the semester state and the allowed scope" do
     assert_equal "", SemesterWritePolicy.message_for(semesters(:semester_current))
-    assert_equal "历史学期已锁定，如需更正请联系超级管理员",
+    assert_equal "该学期为历史学期，已锁定只读；如需更正请联系超级管理员临时解锁。",
       SemesterWritePolicy.message_for(semesters(:semester_previous))
     assert_equal "下学期尚处于准备阶段，仅支持校历、年级科目、开班/复制/预留与排课调整；开课、考勤与成绩请在设为当前学期后操作。",
       SemesterWritePolicy.message_for(semesters(:semester_next))

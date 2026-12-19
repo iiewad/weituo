@@ -96,6 +96,87 @@ class SemesterTest < ActiveSupport::TestCase
     assert_equal semester, Semester.current(campuses(:campuse_1).id)
   end
 
+  # 阶段4：超管临时解锁生命周期
+  test "unlock requires a historical semester and a reason" do
+    semester = semesters(:semester_current)
+    outcome, message = semester.unlock_for_correction!(users(:one), "成绩")
+    assert_equal :rejected, outcome
+    assert_equal "仅超级管理员可以临时解锁历史学期。", message
+
+    historical = semesters(:semester_previous)
+    outcome, message = historical.unlock_for_correction!(users(:one), " ")
+    assert_equal :rejected, outcome
+    assert_equal "请填写解锁更正的原因。", message
+    assert_nil historical.reload.unlocked_at
+  end
+
+  test "unlock sets window fields and writes an unlock audit entry" do
+    historical = semesters(:semester_previous)
+
+    outcome, message = historical.unlock_for_correction!(users(:one), "名单")
+    assert_equal :ok, outcome
+    assert_match "已临时解锁", message
+    historical.reload
+    assert historical.unlocked_at > 1.minute.ago
+    assert_equal "名单", historical.unlock_reason
+    assert_equal users(:one), historical.unlock_actor
+    assert_in_delta (Time.current + Semester::UNLOCK_TTL).to_i, historical.unlock_expires_at.to_i, 2
+
+    audit = SemesterAuditLog.recent.first
+    assert_equal "unlock", audit.event
+    assert_equal historical, audit.to_semester
+    assert_equal "名单", audit.reason
+    assert_equal (Semester::UNLOCK_TTL / 1.minute).to_i, audit.details["ttl_minutes"]
+  end
+
+  test "a valid unlock cannot be replaced before relocking" do
+    historical = semesters(:semester_previous)
+    historical.unlock_for_correction!(users(:one), "考勤")
+
+    outcome, message = historical.unlock_for_correction!(users(:one), "成绩")
+    assert_equal :rejected, outcome
+    assert_equal "该学期已处于临时解锁状态，请先重新锁定。", message
+    assert_equal "考勤", historical.reload.unlock_reason
+  end
+
+  test "manual relock clears fields and writes a relock audit entry" do
+    historical = semesters(:semester_previous)
+    historical.unlock_for_correction!(users(:one), "排除")
+
+    outcome, message = historical.relock!(actor: users(:one))
+    assert_equal :ok, outcome
+    assert_match "已重新锁定", message
+    historical.reload
+    assert_nil historical.unlocked_at
+    assert_nil historical.unlock_reason
+    assert_nil historical.unlock_actor_id
+
+    audit = SemesterAuditLog.recent.first
+    assert_equal "relock", audit.event
+    assert_not audit.details["auto"]
+  end
+
+  test "relock on an unlocked semester is rejected" do
+    outcome, message = semesters(:semester_previous).relock!(actor: users(:one))
+    assert_equal :rejected, outcome
+    assert_equal "该学期当前未处于临时解锁状态。", message
+  end
+
+  test "expired unlock settles as an automatic relock audit" do
+    historical = semesters(:semester_previous)
+    historical.unlock_for_correction!(users(:one), "成绩")
+    historical.update_columns(unlocked_at: (Semester::UNLOCK_TTL + 1.minute).ago)
+
+    assert_not historical.correction_unlocked?
+    historical.reload
+    assert_nil historical.unlocked_at
+
+    audit = SemesterAuditLog.recent.first
+    assert_equal "relock", audit.event
+    assert_equal true, audit.details["auto"]
+    assert_equal users(:one), audit.actor
+  end
+
   test "destroying a historical semester is rejected" do
     semester = semesters(:semester_previous)
 

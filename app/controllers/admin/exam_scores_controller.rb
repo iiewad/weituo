@@ -66,6 +66,10 @@ class Admin::ExamScoresController < AdminController
       return
     end
 
+    if result[:created].positive? || result[:updated].positive?
+      log_corrected_write(@exam.semester, "成绩批量导入", nil,
+        created: result[:created], updated: result[:updated])
+    end
     message = "导入完成：新增 #{result[:created]} 名、更新 #{result[:updated]} 名学员成绩"
     message += "，#{result[:skipped]} 行未导入" if result[:skipped].positive?
     ahoy.track "导入成绩", exam_id: @exam.id, created_count: result[:created],
@@ -108,6 +112,7 @@ class Admin::ExamScoresController < AdminController
     )
 
     if submission.save
+      log_corrected_write(@exam.semester, "成绩后台修正", submission.record, student_id: @student.id)
       if turbo_frame_request?
         # 抽屉里保存：只替换该学员所在行并提示，抽屉随整行替换一起关闭，不整页跳转
         @record = ExamRecord.includes(:exam_scores).find(submission.record.id)
@@ -156,8 +161,10 @@ class Admin::ExamScoresController < AdminController
       end
     end
 
+    # 当前学期照常；阶段4：历史学期处于有效临时解锁时可后台修正 / 导入成绩
+    # （平板录入不在此列，仍仅当前学期）
     def ensure_operational_exam_for_write!
-      return true if SemesterWritePolicy.operational?(@exam.semester)
+      return true if SemesterWritePolicy.correctable?(@exam.semester)
 
       redirect_to admin_exam_scores_path(@exam),
         alert: "只能修改当前学期考试的成绩，#{SemesterWritePolicy.message_for(@exam.semester, requirement: :operational)}"

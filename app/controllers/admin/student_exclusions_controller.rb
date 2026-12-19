@@ -101,6 +101,7 @@ class Admin::StudentExclusionsController < AdminController
     return unless operational_exclusion?(exclusion)
 
     if exclusion.approve!(reviewer: Current.user, note: params[:review_note])
+      log_corrected_write(exclusion.semester, "排除通过", exclusion)
       redirect_to index_back_path, notice: "已通过 #{exclusion.student.name} 的排除申请"
     else
       redirect_to index_back_path, alert: exclusion.errors.full_messages.join("；")
@@ -112,6 +113,7 @@ class Admin::StudentExclusionsController < AdminController
     return unless operational_exclusion?(exclusion)
 
     if exclusion.reject!(reviewer: Current.user, note: params[:review_note])
+      log_corrected_write(exclusion.semester, "排除驳回", exclusion)
       redirect_to index_back_path, notice: "已驳回 #{exclusion.student.name} 的排除申请"
     else
       redirect_to index_back_path, alert: exclusion.errors.full_messages.join("；")
@@ -123,6 +125,7 @@ class Admin::StudentExclusionsController < AdminController
     return unless operational_exclusion?(exclusion)
 
     if exclusion.revoke!(actor: Current.user, note: params[:revoke_note])
+      log_corrected_write(exclusion.semester, "排除撤销", exclusion)
       redirect_to index_back_path, notice: "已撤销 #{exclusion.student.name} 的排除，恢复参与统计"
     else
       redirect_to index_back_path, alert: exclusion.errors.full_messages.join("；")
@@ -161,8 +164,9 @@ class Admin::StudentExclusionsController < AdminController
       access.can?(:review_student_exclusion)
     end
 
+    # 当前学期照常；阶段4：历史学期处于有效临时解锁时可补审批 / 撤销
     def operational_exclusion?(exclusion)
-      return true if SemesterWritePolicy.operational?(exclusion.semester)
+      return true if SemesterWritePolicy.correctable?(exclusion.semester)
 
       redirect_to index_back_path,
         alert: "只能审批或撤销当前学期的排除申请，#{SemesterWritePolicy.message_for(exclusion.semester, requirement: :operational)}"

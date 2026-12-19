@@ -61,7 +61,7 @@ class Mobile::AttendancesControllerTest < ActionDispatch::IntegrationTest
     put mark_mobile_semester_klass_course_attendance_path(sk, course, attendance, status: "absent")
 
     assert_redirected_to mobile_root_path
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert_not_equal "absent", attendance.reload.status
   end
 

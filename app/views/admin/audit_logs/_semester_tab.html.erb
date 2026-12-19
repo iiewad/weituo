@@ -1,0 +1,99 @@
+<%# 阶段4：学期锁定与更正页签 %>
+<div class="wt-surface mb-4 p-3">
+  <%= form_with url: admin_audit_logs_path(tab: "semester"), method: :get, class: "flex flex-wrap items-end gap-2" do %>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/50">操作</span>
+      <%= select_tag :event,
+            options_for_select(@events.map { |value, label| [ label, value ] }, @event),
+            class: "select select-sm w-full max-w-40 rounded-field",
+            include_blank: "全部操作" %>
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/50">校区</span>
+      <%= select_tag :campuse_id,
+            options_for_select(@campuses.map { |campuse| [ campuse.name, campuse.id ] }, @campuse&.id),
+            class: "select select-sm w-full max-w-40 rounded-field",
+            include_blank: "全部校区" %>
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/50">操作人</span>
+      <%= select_tag :user_id,
+            options_for_select(@actors.map { |actor| [ actor.name, actor.id ] }, @actor&.id),
+            class: "select select-sm w-full max-w-44 rounded-field",
+            include_blank: "全部操作人" %>
+    </label>
+    <%= submit_tag "筛选", class: "btn btn-sm btn-primary" %>
+    <% if @event.present? || @campuse.present? || @actor.present? %>
+      <%= link_to "重置", admin_audit_logs_path(tab: "semester"), class: "btn btn-sm btn-ghost" %>
+    <% end %>
+  <% end %>
+</div>
+
+<div class="wt-surface overflow-x-auto" data-audit-semester-tab>
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th class="w-36">时间</th>
+        <th class="w-32">操作</th>
+        <th>学期</th>
+        <th>原因 / 摘要</th>
+        <th class="w-28">操作人</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @logs.each do |log| %>
+        <%
+          event_class = {
+            "switch" => "badge-primary",
+            "rollback" => "badge-warning",
+            "unlock" => "badge-info",
+            "relock" => "badge-ghost",
+            "corrected_write" => "badge-success"
+          }.fetch(log.event, "badge-ghost")
+          semester = log.to_semester || log.from_semester
+          details_text = log.details.to_h.map { |k, v| "#{k}: #{v.is_a?(Array) ? v.join("、") : v}" }.join(" · ")
+        %>
+        <tr>
+          <td class="whitespace-nowrap text-xs text-base-content/60"><%= log.created_at.strftime("%Y-%m-%d %H:%M") %></td>
+          <td><span class="badge badge-sm <%= event_class %>"><%= log.event_label %></span></td>
+          <td class="whitespace-nowrap text-xs">
+            <% if semester %>
+              <span class="font-medium"><%= semester.name %></span>
+              <span class="text-base-content/50">#<%= semester.seq %></span>
+              <% if log.from_semester && log.to_semester && log.from_semester_id != log.to_semester_id %>
+                <span class="text-base-content/50"><%= log.from_semester.name %> → <%= log.to_semester.name %></span>
+              <% end %>
+            <% else %>
+              <span class="text-base-content/40">—</span>
+            <% end %>
+          </td>
+          <td class="text-xs">
+            <% if log.reason.present? %><div><%= log.reason %></div><% end %>
+            <% if details_text.present? %><div class="text-base-content/50 break-all"><%= details_text %></div><% end %>
+          </td>
+          <td class="whitespace-nowrap text-xs text-base-content/60"><%= log.actor&.name || "系统" %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <% if @logs.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">暂无符合条件的审计记录</div>
+  <% end %>
+</div>
+
+<% page_params = { tab: "semester", event: @event, campuse_id: @campuse&.id, user_id: @actor&.id }.compact %>
+<% if @logs.total_pages > 1 %>
+  <div class="mt-4 flex items-center justify-center gap-2 text-sm">
+    <% if @logs.prev_page %>
+      <%= link_to "‹ 上一页", admin_audit_logs_path(page_params.merge(page: @logs.prev_page)), class: "btn btn-xs btn-ghost" %>
+    <% else %>
+      <span class="btn btn-xs btn-ghost cursor-not-allowed opacity-40">‹ 上一页</span>
+    <% end %>
+    <span class="text-xs text-base-content/60"><%= @logs.current_page %> / <%= @logs.total_pages %></span>
+    <% if @logs.next_page %>
+      <%= link_to "下一页 ›", admin_audit_logs_path(page_params.merge(page: @logs.next_page)), class: "btn btn-xs btn-ghost" %>
+    <% else %>
+      <span class="btn btn-xs btn-ghost cursor-not-allowed opacity-40">下一页 ›</span>
+    <% end %>
+  </div>
+<% end %>

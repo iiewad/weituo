@@ -73,6 +73,17 @@
   <span class="badge badge-ghost badge-sm">已开 <%= @courses.count(&:started?) %> 课</span>
   <% if klass_status == :historical %>
     <span class="badge badge-warning badge-sm" title="<%= SemesterWritePolicy.message_for(@sk.semester) %>">历史 · 已锁定</span>
+    <% if access.admin? %>
+      <% if @sk.semester.correction_unlocked? %>
+        <%= button_to relock_admin_semester_path(@sk.semester), method: :delete, class: "btn btn-xs btn-outline btn-error" do %>
+          重新锁定
+        <% end %>
+      <% else %>
+        <%= render "admin/shared/drawer", item: @sk.semester, drawer_id: "drawer-semester-unlock-#{@sk.semester_id}",
+              button_name: "临时解锁更正", button_class: "btn btn-xs btn-outline btn-warning",
+              drawer_width: "100", drawer_content: "admin/semester_unlocks/form" %>
+      <% end %>
+    <% end %>
   <% elsif klass_status == :future %>
     <span class="badge badge-warning badge-sm" title="<%= SemesterWritePolicy.message_for(@sk.semester) %>">未来 · 只读</span>
   <% elsif prep_klass %>

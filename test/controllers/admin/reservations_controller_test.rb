@@ -183,7 +183,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     patch toggle_paid_admin_reservation_path(historical)
     assert_redirected_to admin_reservations_path
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert_not historical.reload.paid
 
     assert_no_difference "Reservation.count" do

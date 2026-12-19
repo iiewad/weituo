@@ -8,6 +8,9 @@ class Admin::SemestersController < AdminController
     @next_semester = @current_semester&.related_next_semester
     # 回退入口仅超级管理员，且存在上一学期时可退
     @rollback_previous = access.admin? ? @current_semester&.related_previous_semester : nil
+    # 阶段4：历史行「更正 N 次」计数（解锁期写操作留痕条数）
+    @correction_counts = SemesterAuditLog.where(event: "corrected_write", to_semester_id: @semesters.select(:id))
+      .group(:to_semester_id).count
   end
 
   def create
@@ -60,7 +63,9 @@ class Admin::SemestersController < AdminController
   private
     def semester_update_denial(semester)
       submitted = semester_params
-      return "历史学期已锁定，如需更正请联系超级管理员" if semester.historical?
+      if semester.historical?
+        return semester.correction_unlocked? ? "临时解锁仅用于更正，不支持修改学期名称、序号或类型，也不支持删除学期、班级或学员。" : "该学期为历史学期，已锁定只读；如需更正请联系超级管理员临时解锁。"
+      end
 
       if submitted.key?(:seq) && submitted[:seq].present? && submitted[:seq].to_i != semester.seq
         return "学期序号创建后不可修改，如需调整顺序请删除重建（仅无业务数据的空学期可删）"

@@ -15,7 +15,7 @@
   <span class="text-base-content/30">·</span>
   <span>每个校区恰好一个「当前学期」，全站默认按它取数；需要看其它学期，请在班级管理、统计报表页内切换学期筛选。</span>
   <span class="text-base-content/30">·</span>
-  <span>序号早于当前学期的学期会锁定为历史学期（只读，如需更正联系超级管理员）；当前学期只能通过「切换到下学期」切到紧邻的下学期（含结学期检查），不可回退；退回仅限超级管理员，且只能退一步。</span>
+  <span>序号早于当前学期的学期会锁定为历史学期（只读，如需更正由超级管理员「临时解锁更正」，默认 2 小时后自动重新锁定并全程留痕）；当前学期只能通过「切换到下学期」切到紧邻的下学期（含结学期检查），不可回退；退回仅限超级管理员，且只能退一步。</span>
   <span class="text-base-content/30">·</span>
   <span>删除学期会连同其下班级、课次、考勤、预留、考试与成绩、年级科目、校历、特殊学员排除、沟通记录一并删除，学员的入学学期会被置空，不可恢复。</span>
 </div>
@@ -48,8 +48,14 @@
           <td>
             <% if semester.current? %>
               <span class="badge badge-primary badge-sm">当前学期</span>
+            <% elsif semester.historical? && semester.correction_unlocked? %>
+              <span class="badge badge-warning badge-sm" title="临时解锁用于更正，到期自动重新锁定">已临时解锁 · 剩余 <%= ((semester.unlock_expires_at - Time.current) / 60).floor %> 分</span>
             <% elsif semester.historical? %>
-              <span class="badge badge-ghost badge-sm" title="序号早于当前学期，已锁定">历史 · 已锁定</span>
+              <span class="badge badge-ghost badge-sm" title="<%= SemesterWritePolicy.message_for(semester) %>">历史 · 已锁定</span>
+              <% if (corrections = @correction_counts.fetch(semester.id, 0)).positive? %>
+                <%= link_to "更正 #{corrections} 次", admin_audit_logs_path(tab: "semester", event: "corrected_write"),
+                      class: "badge badge-soft badge-success badge-sm", title: "临时解锁期间的更正写操作次数，点击去审计日志查看" %>
+              <% end %>
             <% elsif @next_semester && semester.id == @next_semester.id %>
               <span class="mr-1 inline-flex items-center gap-1">
                 <span class="badge badge-info badge-sm" title="<%= SemesterWritePolicy.message_for(semester) %>">下学期 · 准备中</span>
@@ -65,6 +71,17 @@
           </td>
           <td>
             <div class="flex items-center justify-end gap-1">
+              <% if semester.historical? && access.admin? %>
+                <% if semester.correction_unlocked? %>
+                  <%= button_to relock_admin_semester_path(semester), method: :delete, class: "btn btn-xs btn-outline btn-error" do %>
+                    重新锁定
+                  <% end %>
+                <% else %>
+                  <%= render "admin/shared/drawer", item: semester, drawer_id: "drawer-semester-unlock-#{semester.id}",
+                        button_name: "临时解锁更正", button_class: "btn btn-xs btn-outline btn-warning",
+                        drawer_width: "100", drawer_content: "admin/semester_unlocks/form" %>
+                <% end %>
+              <% end %>
               <% if semester.current? && @rollback_previous %>
                 <%= link_to "退回上学期", admin_semester_switch_rollback_path, class: "btn btn-xs btn-ghost text-warning",
                       title: "仅超级管理员：把当前学期退回「#{@rollback_previous.name}」（退一步，必填原因）" %>

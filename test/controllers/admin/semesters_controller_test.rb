@@ -121,12 +121,12 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
 
     put admin_semester_path(previous), params: { semester: { name: "改写历史" } }
     assert_redirected_to admin_semesters_path
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert_equal "current previous", previous.reload.name
 
     put admin_semester_path(previous), params: { semester: { current: "1" } }
     assert_redirected_to admin_semesters_path
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert_not previous.reload.current
   end
 
@@ -134,7 +134,7 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     put admin_semester_path(semesters(:semester_previous)), params: { semester: { current: "1" } }
 
     assert_redirected_to admin_semesters_path
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert semesters(:semester_current).reload.current
     assert_not semesters(:semester_previous).reload.current
   end
@@ -182,6 +182,18 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=submit][value='设为当前']", count: 0
     assert_select "label[for='drawer-semester-#{semesters(:semester_previous).id}']", count: 0
     assert_select "a[href='#{admin_semester_calendar_path(semester_id: semesters(:semester_previous).id)}']", text: "校历"
+  end
+
+  # 阶段4：历史学期行「更正 N 次」
+  test "index shows correction count badge on a historical semester" do
+    semester = semesters(:semester_previous)
+    SemesterAuditLog.create!(campuse: campuses(:campuse_1), actor: users(:one),
+      event: "corrected_write", to_semester: semester, reason: "成绩", details: { action: "成绩后台修正" })
+    SemesterAuditLog.create!(campuse: campuses(:campuse_1), actor: users(:one),
+      event: "corrected_write", to_semester: semester, reason: "成绩", details: { action: "考勤状态修改" })
+
+    get admin_semesters_path
+    assert_match "更正 2 次", response.body
   end
 
   test "index marks the next semester as preparing with a switch entry" do

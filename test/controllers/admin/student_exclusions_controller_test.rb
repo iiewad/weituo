@@ -107,7 +107,7 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "pending", exclusion.reload.status
 
     patch reject_admin_student_exclusion_path(exclusion)
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert_equal "pending", exclusion.reload.status
 
     patch revoke_admin_student_exclusion_path(exclusion)

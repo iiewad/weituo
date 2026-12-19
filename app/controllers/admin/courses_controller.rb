@@ -126,6 +126,7 @@ class Admin::CoursesController < AdminController
       @course.reschedule!(date, cascade: cascade, interval_days: interval) if date
     end
 
+    log_corrected_write(@sk.semester, "课次设置更正", @course)
     ahoy.track "调整课次设置", klass_id: @sk.id, course_id: @course.id, seq: @course.seq,
       classroom_id: classroom&.id, time_slot_id: time_slot&.id,
       start_date: date&.iso8601, cascade: cascade, channel: analytics_channel

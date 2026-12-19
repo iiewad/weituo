@@ -1,5 +1,16 @@
 <% content_for :page_title, "审计日志" %>
-<% content_for :page_subtitle, "年级主任 / 管理员授权与班级归属变更记录 · 共 #{@logs.total_count} 条" %>
+<% content_for :page_subtitle, @tab == "semester" ? "学期切换 / 锁定 / 临时解锁更正记录" : "年级主任 / 管理员授权与班级归属变更记录" %>
+
+<div class="tabs tabs-boxed mb-4 w-fit bg-base-200/60">
+  <% Admin::AuditLogsController::TABS.each do |key, label| %>
+    <%= link_to label, admin_audit_logs_path(key == "semester" ? nil : { event: @event }),
+          class: "tab #{key == @tab ? "tab-active" : ""}" %>
+  <% end %>
+</div>
+
+<% if @tab == "semester" %>
+  <%= render "admin/audit_logs/semester_tab" %>
+<% else %>
 
 <div class="wt-surface mb-4 p-3">
   <%= form_with url: admin_audit_logs_path, method: :get, class: "flex flex-wrap items-end gap-2" do %>
@@ -98,4 +109,6 @@
       <span class="btn btn-xs btn-ghost cursor-not-allowed opacity-40">下一页 ›</span>
     <% end %>
   </div>
+<% end %>
+
 <% end %>

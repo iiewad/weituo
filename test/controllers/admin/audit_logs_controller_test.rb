@@ -72,4 +72,37 @@ class Admin::AuditLogsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "td", text: "其他学校主任", count: 0
   end
+  # 阶段4：学期锁定与更正页签
+  test "semester tab lists lock and correction audit entries" do
+    semester = semesters(:semester_previous)
+    semester.unlock_for_correction!(users(:one), "成绩")
+    semester.relock!(actor: users(:one))
+
+    get admin_audit_logs_path(tab: "semester")
+    assert_response :success
+    assert_select "[data-audit-semester-tab]", minimum: 1
+    assert_match "临时解锁", response.body
+    assert_match "重新锁定", response.body
+    assert_match "成绩", response.body
+  end
+
+  test "semester tab filters by event" do
+    semester = semesters(:semester_previous)
+    semester.unlock_for_correction!(users(:one), "考勤")
+
+    get admin_audit_logs_path(tab: "semester", event: "relock")
+    assert_response :success
+    assert_no_match "临时解锁</span>", response.body
+
+    get admin_audit_logs_path(tab: "semester", event: "unlock")
+    assert_match "考勤", response.body
+  end
+
+  test "semester tab hidden content defaults and manager access still allowed" do
+    get admin_audit_logs_path
+    assert_response :success
+    assert_select "a", text: "学期锁定与更正", minimum: 1
+    # 默认页签仍是年级主任变更
+    assert_select "td", text: users(:two).name, count: 0
+  end
 end

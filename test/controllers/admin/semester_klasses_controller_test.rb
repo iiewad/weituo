@@ -526,7 +526,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     patch update_field_admin_semester_klass_path(sk), params: { field: "seq", semester_klass: { seq: 9 } }
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert_equal 1, sk.reload.seq
   end
 
@@ -2705,7 +2705,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to admin_semester_klasses_path
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
   end
 
   test "create can open a class in the next semester from the current semester" do
@@ -2840,7 +2840,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
 
     assert_response :redirect
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
   end
 
   test "copy drawer opens for a historical source class" do

@@ -41,7 +41,7 @@ This file provides guidance to the AI agent when working with code in this repos
   仅紧邻下学期 + 结学期检查）与超级管理员回退变化。
   列表页范围 `campuse_semester_klasses`、跨学期 id 直达 `campuse_klasses`、
   运营写入 `campuse_writable_klasses`（仅当前学期）；写入按 `SemesterWritePolicy` 分级：
-  历史锁定只读（更正联系超管）/ 当前全量 / 下学期准备类（开班、复制（源可为当前或历史）、
+  历史锁定只读（超管可临时解锁更正 2h：考勤/成绩/名单/补课/排课字段/排除审批/沟通，删除与结构仍禁，全程审计）/ 当前全量 / 下学期准备类（开班、复制（源可为当前或历史）、
   预留、校历、年级科目、排课调整（教师/教室/时段/上课日/序号，结构字段拒绝）、
   未开课班的预分班名单增删、删空准备班）/ 更晚未来只读，
   违规抛 `SemesterWritePolicy::Denied` 转中文 alert（`handle_semester_write_denied`）

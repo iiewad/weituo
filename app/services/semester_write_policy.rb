@@ -58,10 +58,21 @@ class SemesterWritePolicy
       %i[current preparing].include?(status_for(semester))
     end
 
+    # 阶段4：更正通道——当前学期照常可写；历史学期仅在超管临时解锁有效期内放行，
+    # 且仅覆盖白名单的更正类写操作；准备 / 未来学期与解锁无关，一律不放行。
+    def correctable?(semester)
+      case status_for(semester)
+      when :current then true
+      when :historical then semester.correction_unlocked?
+      else false
+      end
+    end
+
     def allows?(semester, requirement = :operational)
       case requirement.to_sym
       when :operational then operational?(semester)
       when :preparation, :preparable then preparable?(semester)
+      when :correction then correctable?(semester)
       else false
       end
     end
@@ -75,7 +86,12 @@ class SemesterWritePolicy
     def message_for(semester, requirement: :operational)
       case status_for(semester)
       when :historical
-        "历史学期已锁定，如需更正请联系超级管理员"
+        # 解锁期内被拒绝说明该操作不在更正白名单（删除学期/班级/学员、改结构等）
+        if requirement.to_sym != :correction && semester.correction_unlocked?
+          "临时解锁仅用于更正，不支持删除学期、班级或学员。"
+        else
+          "该学期为历史学期，已锁定只读；如需更正请联系超级管理员临时解锁。"
+        end
       when :preparing
         if requirement.to_sym == :preparation
           "下学期仅支持准备类操作（校历、年级科目、开班/复制/预留、排课调整与预分班名单），不能执行该操作"

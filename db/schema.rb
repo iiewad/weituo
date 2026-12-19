@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_140145) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_160000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -471,8 +471,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_140145) do
     t.bigint "campuse_id", null: false
     t.string "calendar_type", default: "weekend", null: false
     t.virtual "current_campuse_id", type: :bigint, as: "if((`current` = 1),`campuse_id`,NULL)", stored: true
+    t.datetime "unlocked_at"
+    t.string "unlock_reason"
+    t.bigint "unlock_actor_id"
     t.index ["campuse_id", "seq"], name: "index_semesters_on_campuse_id_and_seq", unique: true
     t.index ["current_campuse_id"], name: "index_semesters_one_current_per_campuse", unique: true
+    t.index ["unlock_actor_id"], name: "index_semesters_on_unlock_actor_id"
   end
 
   create_table "sessions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -684,6 +688,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_140145) do
   add_foreign_key "semester_klasses", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "semester_klasses", "users", column: "grade_director_id", on_delete: :nullify
   add_foreign_key "semesters", "campuses"
+  add_foreign_key "semesters", "users", column: "unlock_actor_id"
   add_foreign_key "sessions", "users"
   add_foreign_key "student_exclusions", "campuses"
   add_foreign_key "student_exclusions", "semesters"

@@ -384,7 +384,7 @@ class Admin::KlassStudentsControllerTest < ActionDispatch::IntegrationTest
     delete admin_semester_klass_klass_student_path(sk, ks)
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert_nil ks.reload.archived_at
   end
 

@@ -56,7 +56,7 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     patch activate_admin_exam_path(exams(:exam_previous))
 
     assert_redirected_to admin_exams_path
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
     assert exams(:exam_current).reload.current?
   end
 

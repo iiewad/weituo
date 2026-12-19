@@ -424,6 +424,6 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
       params: { classroom_id: classrooms(:one).id }
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "历史学期已锁定", flash[:alert]
+    assert_match "已锁定只读", flash[:alert]
   end
 end

@@ -1,0 +1,31 @@
+<%# 阶段4：历史学期临时解锁更正表单（抽屉内容）。item = Semester %>
+<div class="mx-auto max-w-160">
+  <h3 class="text-lg font-semibold">临时解锁「<%= item.name %>」用于更正</h3>
+  <p class="mt-1 text-sm text-base-content/60">仅超级管理员可以临时解锁历史学期。解锁默认 <%= (Semester::UNLOCK_TTL / 1.hour).round %> 小时后自动重新锁定。</p>
+  <p class="mt-1 text-sm text-base-content/60">临时解锁仅用于更正，不支持删除学期、班级或学员。</p>
+
+  <%= form_with url: unlock_admin_semester_path(item), method: :post, class: "mt-4 flex flex-col gap-4" do |form| %>
+    <div>
+      <label class="label text-sm font-medium"><span class="label-text">更正原因（必填）</span></label>
+      <div class="flex flex-wrap gap-2">
+        <% Semester::UNLOCK_REASON_PRESETS.each do |preset| %>
+          <label class="cursor-pointer">
+            <input type="radio" name="reason_preset" value="<%= preset %>" class="peer sr-only" />
+            <span class="badge badge-outline badge-sm py-3 peer-checked:badge-primary peer-checked:border-primary"><%= preset %></span>
+          </label>
+        <% end %>
+      </div>
+    </div>
+    <div>
+      <label class="label text-sm font-medium" for="unlock_reason_<%= item.id %>"><span class="label-text">原因说明</span></label>
+      <textarea name="reason" id="unlock_reason_<%= item.id %>" rows="3" required
+                class="textarea textarea-bordered w-full" placeholder="请填写解锁更正的原因。"
+                data-unlock-reason-target="detail"></textarea>
+    </div>
+    <div class="flex justify-end gap-2">
+      <label for="drawer-semester-unlock-<%= item.id %>" class="btn btn-sm btn-ghost">取消</label>
+      <%= form.submit "临时解锁", class: "btn btn-sm btn-warning",
+            data: { turbo_confirm: "确认临时解锁「#{item.name}」#{(Semester::UNLOCK_TTL / 1.hour).round} 小时？期间该学期的考勤、成绩等可更正并全程留痕。" } %>
+    </div>
+  <% end %>
+</div>

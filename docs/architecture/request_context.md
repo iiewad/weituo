@@ -31,7 +31,14 @@
   状态由 seq 与校区 `effective_current` 实时推导，不依赖 `Current`，也不落库）：
   - `current`（当前学期）：唯一可执行运营类写入（开班、开课、考勤、成绩、删除班级等）。
   - `historical`（seq < 当前）：锁定为历史学期，一律只读；班级删除、校区/学期删除均被拒
-    （文案「历史学期已锁定，如需更正请联系超级管理员」）。
+    （文案「该学期为历史学期，已锁定只读；如需更正请联系超级管理员临时解锁。」）。
+    阶段 4 的**更正通道**（requirement `:correction`）例外：超级管理员临时解锁有效期内
+    （`semesters.unlocked_at` + `Semester::UNLOCK_TTL` 2 小时，到期在首次读取时惰性落定并写
+    自动 relock 审计）放行白名单更正写——考勤、成绩后台修正/导入、名单增删/退课/转出、补课、
+    班级排课字段与课次设置、排除审批、沟通记录；删除学期/班级、硬删、批量删除、改学期
+    seq/current/类型、改班级结构字段、历史考试设当前、平板写入仍拒绝
+    （解锁期被拒文案「临时解锁仅用于更正，不支持删除学期、班级或学员。」）。
+    解锁期内每条更正规格化写入 `SemesterAuditLog`（event `corrected_write`，含对象/动作/关键前后值）。
   - `preparing`（当前学期的 `related_next_semester`）：准备类白名单可写——开班、复制入下学期
     （来源可为当前或历史学期）、预留、校历、年级科目配置，加上阶段 3 的**班级排课调整**
     （编辑/批量编辑的教师、默认教室、时段、上课日、序号；年级/科目/班型/阶段/课次数拒绝）
@@ -44,8 +51,12 @@
   `SemesterWritePolicy::Denied`，由 `handle_semester_write_denied` 转成中文 alert 重定向
   （不再 404，也不回落到当前学期）；按 id 直达入口用 `find_operational_klass!` /
   `ensure_operational_semester!` / `ensure_preparable_semester!` 守护，准备白名单另有两个通道：
-  `find_prep_editable_klass!`（排课类编辑与课次设置，下学期放行）与
-  `find_roster_editable_klass!`（名单增删，下学期仅限未开课的班，已开课时给专属文案）。
+  `find_prep_editable_klass!`（排课类编辑与课次设置，下学期与解锁后的历史学期放行）与
+  `find_roster_editable_klass!`（名单增删，下学期仅限未开课的班，已开课时给专属文案；
+  解锁后的历史学期不限开课状态）；更正通道另有 `find_correction_klass!` /
+  `ensure_correction_semester!` 与统一审计入口 `log_corrected_write`。
+  解锁/重锁走 `Admin::SemesterUnlocksController`（仅超管，`unlock_for_correction!` /
+  `relock!` 在 `Semester` 模型上，审计 event `unlock` / `relock`）。
 - 例外：开班（`SemesterKlassesController#create` 与开班抽屉）与复制入班放行 `preparing` 学期；
   班级详情预留抽屉（`reserve` 的 `join` / `create` 分支）同样按准备类口径放行下学期。
   复制来源不再限当前学期：`copy` 抽屉 / `copy_create` / 复制视图允许 `current` 与 `historical`

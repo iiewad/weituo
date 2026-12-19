@@ -164,13 +164,13 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    # 下学期（准备中）只开放排课与名单准备：年级 / 科目 / 班型 / 阶段 / 课次数改动明确拒绝，不静默忽略
-    if SemesterWritePolicy.preparing?(@sk.semester)
+    # 下学期（准备中）与历史临时解锁只开放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数改动明确拒绝，不静默忽略
+    if SemesterWritePolicy.preparing?(@sk.semester) || historical_correction?(@sk)
       if prep_locked_field_change?(@sk)
-        redirect_to admin_semester_klass_path(@sk), alert: "下学期班级当前仅支持排课与名单准备。"
+        redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
         return
       end
-      if prep_roster_change? && @sk.courses.where.not(start_date: nil).exists?
+      if SemesterWritePolicy.preparing?(@sk.semester) && prep_roster_change? && @sk.courses.where.not(start_date: nil).exists?
         redirect_to admin_semester_klass_path(@sk), alert: "该班级已有开课记录，名单调整需等该学期成为当前学期后进行。"
         return
       end
@@ -187,8 +187,8 @@ class Admin::SemesterKlassesController < AdminController
       redirect_to admin_semester_klasses_path, alert: subject_error
       return
     end
-    if SemesterWritePolicy.preparing?(@sk.semester) && subject.id != @sk.subject_id
-      redirect_to admin_semester_klass_path(@sk), alert: "下学期班级当前仅支持排课与名单准备。"
+    if (SemesterWritePolicy.preparing?(@sk.semester) || historical_correction?(@sk)) && subject.id != @sk.subject_id
+      redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
       return
     end
     attrs = semester_klass_params.except(:teacher_id, :subject_id).merge(teacher_id: teacher&.id, subject_id: subject.id)
@@ -210,6 +210,7 @@ class Admin::SemesterKlassesController < AdminController
     attrs[:grade_director] = owner
 
     if @sk.update(attrs)
+      log_corrected_write(@sk.semester, "班级信息更正", @sk)
       added, created, skipped, grade_mismatch, same_subject_names, conflict_labels = apply_students(@sk)
       message = klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
       redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
@@ -240,6 +241,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     if @sk.update(field.to_sym => value)
+      log_corrected_write(@sk.semester, "班级排课字段更正", @sk, field: field)
       # 冲突照常保存，只给红色告警（与 CopyService 冲突可覆盖口径一致）
       set_batch_edit_context
       conflicts = @klass_conflicts.fetch(@sk.id, [])
@@ -272,7 +274,8 @@ class Admin::SemesterKlassesController < AdminController
       end
     else
       if SemesterWritePolicy.historical?(@sk.semester)
-        redirect_to admin_semester_klass_path(@sk), alert: "历史学期已锁定，不能删除。"
+        redirect_to admin_semester_klass_path(@sk),
+          alert: @sk.semester.correction_unlocked? ? "临时解锁仅用于更正，不支持删除学期、班级或学员。" : "历史学期已锁定，不能删除。"
         return
       end
       SemesterWritePolicy.allow!(@sk.semester, requirement: :operational, record: @sk)
@@ -487,9 +490,10 @@ class Admin::SemesterKlassesController < AdminController
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
         .find(params[:id])
-      # 编辑抽屉：当前学期照常，下学期（准备中）开放排课与名单准备，历史 / 未来学期策略拒绝；
+      # 编辑抽屉：当前学期照常，下学期（准备中）开放排课与名单准备，
+      # 历史学期仅在有效临时解锁（更正）时开放，未来学期策略拒绝；
       # 复制抽屉的来源学期（当前 / 历史均可）由下方 copy 分支单独控制
-      if @drawer_kind == "edit" && !SemesterWritePolicy.preparable?(@sk.semester)
+      if @drawer_kind == "edit" && !SemesterWritePolicy.preparable?(@sk.semester) && !historical_correction?(@sk)
         SemesterWritePolicy.allow!(@sk.semester, requirement: :operational, record: @sk)
       end
       # 编辑抽屉同样只对负责人开放
@@ -1133,6 +1137,19 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   # 下学期准备态禁改的班级结构字段：提交了新值且与现值不同才算改动（禁用控件不提交，留空走现值）
+  # 阶段4：历史学期处于有效临时解锁（班级信息更正通道）
+  def historical_correction?(sk)
+    SemesterWritePolicy.historical?(sk.semester) && sk.semester.correction_unlocked?
+  end
+
+  def klass_field_lock_message(sk)
+    if SemesterWritePolicy.preparing?(sk.semester)
+      "下学期班级当前仅支持排课与名单准备。"
+    else
+      "临时解锁期间班级仅支持排课字段更正，年级、科目、班型、阶段与课次数不可修改。"
+    end
+  end
+
   def prep_locked_field_change?(sk)
     submitted = semester_klass_params
     %i[genre subject_id grade_id phase times].any? do |field|

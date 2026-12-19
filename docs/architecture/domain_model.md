@@ -16,6 +16,10 @@
   先清其余再写自身，`after_save` / `after_destroy` 兜底保证有学期时有 current（最小 `seq` 接替）。
   当前标记只能经 `SemesterSwitchService.switch!`（紧邻下学期 + 结学期检查）或
   `rollback!`（仅超级管理员，退一步）改动，学期管理表单不再直接提交 `current`；操作写 `SemesterAuditLog`。
+- 阶段 4 临时解锁更正：`unlocked_at` / `unlock_reason` / `unlock_actor_id` 记录历史学期的有效解锁
+  （`Semester#correction_unlocked?` 按 `UNLOCK_TTL`（2 小时）实时判定，无队列后端，到期在首次
+  读取时 `settle_expired_unlock!` 惰性落定并写自动 relock 审计）；解锁 / 重锁 / 解锁期更正写
+  均以 `unlock` / `relock` / `corrected_write` 事件写 `SemesterAuditLog`。
 - 读取场景（请求上下文、MCP、校历、管理人默认学期等）统一走 `Semester.effective_current(campuse_id)`：
   优先 current 标记，脏数据无标记时回落到最小 `seq` 学期（`Semester.current` 仍只查标记）。
 - 学期管理页禁止删除当前学期（需先切换到下学期）与历史学期（`Semester#ensure_destroyable`，
