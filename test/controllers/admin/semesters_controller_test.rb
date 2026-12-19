@@ -184,6 +184,17 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_calendar_path(semester_id: semesters(:semester_previous).id)}']", text: "校历"
   end
 
+  test "index 集成升年级与校历入口，侧边栏不再单列这两项" do
+    get admin_semesters_path
+    assert_response :success
+    assert_select "a[href='#{admin_grade_promotion_path}']", text: "升年级"
+    assert_select "a[href='#{admin_semester_calendar_path(semester_id: semesters(:semester_current).id)}']", text: "校历"
+
+    assert_select "a.wt-side-link[href='#{admin_grade_promotion_path}']", count: 0
+    assert_select "a.wt-side-link[href='#{admin_semester_calendar_path}']", count: 0
+    assert_select "a.wt-side-link[href='#{admin_semesters_path}']", count: 1
+  end
+
   # 阶段4：历史学期行「解锁 X 次 · 更正 N 条」
   test "index shows correction count badge on a historical semester" do
     semester = semesters(:semester_previous)

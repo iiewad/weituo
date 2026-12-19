@@ -27,9 +27,9 @@
       <tr>
         <th class="w-12">#</th>
         <th>学期名称</th>
-        <th class="w-36">类型</th>
+        <th>类型</th>
         <th class="w-20">序号</th>
-        <th class="w-28">状态</th>
+        <th>状态</th>
         <th class="w-24">班级数</th>
         <th class="text-right">操作</th>
       </tr>
@@ -42,40 +42,42 @@
           <td class="font-medium">
             <%= semester.name %>
           </td>
-          <td>
+          <td class="whitespace-nowrap">
             <span class="badge badge-soft badge-ghost badge-sm"><%= Semester::CALENDAR_TYPE_LABELS[semester.calendar_type] %></span>
           </td>
           <td class="text-base-content/70"><%= semester.seq %></td>
-          <td>
+          <td class="whitespace-nowrap">
             <% if semester.current? %>
               <span class="badge badge-primary badge-sm">当前学期</span>
             <% elsif semester.historical? && semester.correction_unlocked? %>
               <span class="badge badge-warning badge-sm" title="临时解锁用于更正，到期自动重新锁定">已临时解锁 · 剩余 <%= ((semester.unlock_expires_at - Time.current) / 60).floor %> 分</span>
             <% elsif semester.historical? %>
-              <span class="badge badge-ghost badge-sm" title="<%= SemesterWritePolicy.message_for(semester) %>">历史 · 已锁定</span>
-              <%
-                corrections = @correction_counts.fetch(semester.id, 0)
-                unlocks = @unlock_counts.fetch(semester.id, 0)
-              %>
-              <% if corrections.positive? || unlocks.positive? %>
-                <% badge_text = [ ("解锁 #{unlocks} 次" if unlocks.positive?), ("更正 #{corrections} 条" if corrections.positive?) ].compact.join(" · ") %>
-                <%= link_to badge_text, admin_audit_logs_path(tab: "semester", event: "corrected_write"),
-                      class: "badge badge-soft badge-success badge-sm", title: "临时解锁轮数与解锁期更正写操作条数，点击去审计日志查看" %>
-              <% end %>
+              <div class="flex flex-wrap items-center gap-1">
+                <span class="badge badge-ghost badge-sm" title="<%= SemesterWritePolicy.message_for(semester) %>">历史 · 已锁定</span>
+                <%
+                  corrections = @correction_counts.fetch(semester.id, 0)
+                  unlocks = @unlock_counts.fetch(semester.id, 0)
+                %>
+                <% if corrections.positive? || unlocks.positive? %>
+                  <% badge_text = [ ("解锁 #{unlocks} 次" if unlocks.positive?), ("更正 #{corrections} 条" if corrections.positive?) ].compact.join(" · ") %>
+                  <%= link_to badge_text, admin_audit_logs_path(tab: "semester", event: "corrected_write"),
+                        class: "badge badge-soft badge-success badge-sm", title: "临时解锁轮数与解锁期更正写操作条数，点击去审计日志查看" %>
+                <% end %>
+              </div>
             <% elsif @next_semester && semester.id == @next_semester.id %>
-              <span class="mr-1 inline-flex items-center gap-1">
+              <div class="flex items-center gap-1">
                 <span class="badge badge-info badge-sm" title="<%= SemesterWritePolicy.message_for(semester) %>">下学期 · 准备中</span>
                 <%= link_to "切换到下学期", admin_semester_switch_path(semester_id: semester.id),
-                      class: "btn btn-xs btn-ghost text-primary" %>
-              </span>
+                      class: "btn btn-xs btn-ghost text-primary shrink-0" %>
+              </div>
             <% else %>
               <span class="text-xs text-base-content/40" title="<%= SemesterWritePolicy.message_for(semester) %>">未来 · 只读</span>
             <% end %>
           </td>
-          <td>
+          <td class="whitespace-nowrap">
             <span class="badge badge-ghost badge-sm"><%= klass_count %> 个</span>
           </td>
-          <td>
+          <td class="whitespace-nowrap">
             <div class="flex items-center justify-end gap-1">
               <% if semester.historical? && access.admin? %>
                 <% if semester.correction_unlocked? %>

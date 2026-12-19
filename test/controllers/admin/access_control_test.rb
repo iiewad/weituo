@@ -23,8 +23,12 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    [ "教师管理", "学期管理", "校历", "日校管理", "用户管理" ].each do |title|
+    [ "教师管理", "学期管理", "日校管理", "用户管理" ].each do |title|
       assert_select "a[title='#{title}']"
+    end
+    # 升年级 / 校历已并入「学期管理」页内入口，不再单列侧边栏菜单
+    [ "升年级", "校历" ].each do |title|
+      assert_select "a.wt-side-link[title='#{title}']", count: 0
     end
     [ "学校管理", "审计日志" ].each do |title|
       assert_select "a[title='#{title}']", count: 0
