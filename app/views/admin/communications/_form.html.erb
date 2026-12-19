@@ -3,6 +3,7 @@
 <% url = local_assigns.fetch(:url) %>
 <% submit_label = local_assigns.fetch(:submit_label, "保存记录") %>
 <% cancel_path = local_assigns[:cancel_path] %>
+<% cancel_action = local_assigns[:cancel_action] %>
 <% exam_records = local_assigns.fetch(:exam_records, []) %>
 <% source = local_assigns[:source] %>
 <% form_frame = local_assigns.fetch(:form_frame, "_top") %>
@@ -67,6 +68,8 @@
     <%= f.submit submit_label, class: "btn btn-sm btn-primary" %>
     <% if cancel_path %>
       <%= link_to "取消", cancel_path, class: "btn btn-sm btn-ghost", data: { turbo_frame: "_top" } %>
+    <% elsif cancel_action %>
+      <button type="button" class="btn btn-sm btn-ghost" data-action="<%= cancel_action %>">取消</button>
     <% end %>
   </div>
 <% end %>

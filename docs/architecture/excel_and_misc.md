@@ -21,6 +21,9 @@
   两个接口都沿用 `editable_students` 范围，越权 404；编辑抽屉可携带 `from=follow_up`，表单保存后跳回跟进页并保留筛选；
   新建/导入成功后统一跳到跟进页；`StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势
   （`exam_history.html.erb` 用内联 SVG 画折线），班级历史展示在 `_klass_history.html.erb`。
+  沟通区块的新建登记通过页面级 modal（`admin/shared/_communication_modal` + `communication_modal_controller.js`）抽离：
+  区块内「登记沟通」按钮触发按需加载 `Admin::CommunicationsController#new` 的表单，表单以 `data-turbo-frame` 指向
+  `student-communication-frame-*`，保存后只刷新沟通区块并关闭弹窗；表单不再嵌在详情抽屉或成绩沟通抽屉内。
 
 ## 老带新推荐（StudentReferral）
 

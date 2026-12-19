@@ -241,6 +241,16 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{student.id} label.drawer-button", text: "详情"
   end
 
+  test "index renders the shared communication registration modal outside the detail drawer" do
+    student = students(:student_7_1)
+
+    get admin_students_path
+
+    assert_response :success
+    assert_select "dialog#communication-modal turbo-frame#communication-modal-frame"
+    assert_select "tr#student-row-#{student.id} textarea[name='communication_note[student_issue]']", count: 0
+  end
+
   test "index keeps filters in pagination links" do
     get admin_students_path(q: { name_cont: "7_学生1" }, filter: "in_class", page: 1)
 
@@ -580,7 +590,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "communication history drawer lists the student's notes" do
+  test "communication history drawer lists the student's notes and opens the registration modal" do
     student = students(:student_7_1)
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
@@ -597,33 +607,35 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes text, "共 1 条"
     assert_select "a[href='#{admin_communication_timeline_path(student)}']"
     assert_select "form[action='#{admin_communication_path(CommunicationNote.last)}']", count: 0
-    assert_select "form[action='#{admin_communications_path}'] textarea[name='communication_note[student_issue]']"
-    assert_select "details summary", text: /登记沟通/
+    assert_select "form[action='#{admin_communications_path}']", count: 0
+    assert_select "textarea[name='communication_note[student_issue]']", count: 0
+    assert_select "details", count: 0
+    assert_select "button[data-controller='communication-modal-trigger'][data-communication-modal-trigger-url-value='#{new_admin_communication_path(student_id: student.id)}']", text: "登记沟通"
     assert_select "ul.timeline li#note-#{CommunicationNote.last.id}"
-    assert_select "select[name='communication_note[exam_record_id]'] option[selected]", count: 0
     assert_select "a", text: "编辑 / 删除记录"
   end
 
-  test "embedded communication section omits the student header and keeps the embedded marker" do
+  test "embedded communication section omits the student header and points the modal at embedded mode" do
     student = students(:student_7_1)
 
     get communication_history_admin_student_path(student, embedded: 1)
 
     assert_response :success
     assert_select "turbo-frame#student-communication-frame-#{student.id}"
-    assert_select "input[name='embedded'][value='1']"
+    assert_select "form[action='#{admin_communications_path}']", count: 0
+    assert_select "button[data-controller='communication-modal-trigger'][data-communication-modal-trigger-url-value='#{new_admin_communication_path(student_id: student.id, embedded: "1")}']"
     assert_select "h3", text: "沟通记录"
     assert_not_includes Nokogiri::HTML(response.body).text, "最近评价"
   end
 
-  test "communication drawer preselects the exam record passed from the scores page" do
+  test "communication drawer passes the exam record from the scores page to the registration modal" do
     student = students(:student_7_1)
     record = exam_records(:record_1)
 
     get communication_history_admin_student_path(student, exam_record_id: record.id)
 
     assert_response :success
-    assert_select "select[name='communication_note[exam_record_id]'] option[selected][value='#{record.id}']"
+    assert_select "button[data-controller='communication-modal-trigger'][data-communication-modal-trigger-url-value='#{new_admin_communication_path(student_id: student.id, exam_record_id: record.id)}']"
   end
 
   test "grade directors cannot open communication history for students outside their grades" do

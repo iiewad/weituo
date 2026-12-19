@@ -195,3 +195,5 @@
       collection: @students,
       page_url: ->(page) { admin_exam_scores_path(@exam, filter_params.merge(page: page)) },
       aria_label: "成绩分页" %>
+
+<%= render "admin/shared/communication_modal" if access.can?(:edit_exam_scores) %>

@@ -97,6 +97,7 @@ class StudentsTest < ApplicationSystemTestCase
       assert_text "监护人"
       assert_text guardians(:g_1).phone
       assert_no_selector "input[name='student[name]']"
+      assert_no_selector "textarea[name='communication_note[student_issue]']"
       assert_text "最近沟通"
       assert_text "本学期在班"
       assert_text "班级信息"
@@ -142,7 +143,19 @@ class StudentsTest < ApplicationSystemTestCase
       assert_text "电话回访"
       assert_no_button "删除"
       assert_link "编辑 / 删除记录"
-      assert_selector "form input[name='embedded'][value='1']", visible: :all
+      assert_no_selector "textarea[name='communication_note[student_issue]']"
+      click_button "登记沟通"
     end
+
+    within("dialog#communication-modal") do
+      assert_selector "textarea[name='communication_note[student_issue]']"
+      assert_selector "input[name='embedded'][value='1']", visible: :all
+      fill_in "学生存在的问题", with: "弹窗登记沟通"
+      click_button "登记沟通"
+    end
+
+    assert_no_selector "dialog#communication-modal[open]"
+    within(drawer) { assert_text "弹窗登记沟通" }
+    assert CommunicationNote.exists?(student: student, student_issue: "弹窗登记沟通")
   end
 end

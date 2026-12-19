@@ -49,6 +49,14 @@ module CommunicationsHelper
     number_with_precision(value, precision: 2, strip_insignificant_zeros: true)
   end
 
+  # 登记沟通弹窗按需加载表单的地址（保留嵌入模式与成绩预选）
+  def communication_form_url(student, embedded: false, exam_record_id: nil)
+    query = { student_id: student.id }
+    query[:embedded] = "1" if embedded
+    query[:exam_record_id] = exam_record_id if exam_record_id.present?
+    new_admin_communication_path(query)
+  end
+
   def communication_exam_record_option(record)
     parts = [ record.exam&.name, record.exam&.semester&.name ]
     parts << (record.total_score.present? ? "总分 #{communication_exam_score_text(record.total_score)}" : "未录总分")

@@ -22,6 +22,7 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
     assert_select "div[data-drawer-lazy-src-value='#{communication_history_admin_student_path(students(:student_7_1), exam_record_id: exam_records(:record_1).id)}']"
     assert_select "label.drawer-button", text: "沟通"
+    assert_select "dialog#communication-modal turbo-frame#communication-modal-frame"
   end
 
   test "name search submits automatically without a query button" do

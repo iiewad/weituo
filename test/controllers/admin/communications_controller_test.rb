@@ -111,6 +111,39 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_match "178.5", response.body
   end
 
+  test "new renders the registration form for the modal" do
+    get new_admin_communication_path, params: { student_id: @student.id, embedded: "1" }
+
+    assert_response :success
+    assert_select "turbo-frame#communication-modal-frame"
+    assert_select "form[action='#{admin_communications_path}'][data-turbo-frame='student-communication-frame-#{@student.id}']"
+    assert_select "input[name='communication_note[student_id]'][value='#{@student.id}']"
+    assert_select "input[name='from'][value='drawer']"
+    assert_select "input[name='embedded'][value='1']"
+    assert_select "textarea[name='communication_note[student_issue]']"
+    assert_select "button[data-action='communication-modal#close']", text: "取消"
+    assert_select "select[name='communication_note[guardian_id]'] option", text: guardians(:g_1).name
+  end
+
+  test "new preselects the exam record and omits the embedded marker outside the detail drawer" do
+    record = exam_records(:record_1)
+
+    get new_admin_communication_path, params: { student_id: @student.id, exam_record_id: record.id }
+
+    assert_response :success
+    assert_select "select[name='communication_note[exam_record_id]'] option[selected][value='#{record.id}']"
+    assert_select "input[name='embedded']", count: 0
+  end
+
+  test "new rejects students outside authorized grades" do
+    director = create_director(grade_ids: [ grades(:grade_7).id ])
+    sign_in_as director
+
+    get new_admin_communication_path, params: { student_id: students(:student_8_1).id }
+
+    assert_response :not_found
+  end
+
   test "create adds a note and redirects to timeline" do
     assert_difference "CommunicationNote.count", 1 do
       post admin_communications_path, params: {

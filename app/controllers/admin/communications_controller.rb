@@ -41,6 +41,18 @@ class Admin::CommunicationsController < AdminController
     )
   end
 
+  # 登记沟通弹窗的表单按需加载：不嵌在学员详情 / 成绩沟通抽屉里。
+  def new
+    @student = visible_students.includes(:grade).find(params[:student_id])
+    @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
+    @note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id]) if params[:exam_record_id].present?
+    @embedded = params[:embedded] == "1"
+    load_guardians(@student)
+    load_exam_records(@student)
+
+    render layout: false
+  end
+
   def create
     @student = visible_students.find(params[:communication_note][:student_id])
     @note = CommunicationNote.new(note_params)

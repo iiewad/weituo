@@ -1,0 +1,10 @@
+<turbo-frame id="communication-modal-frame" class="block">
+  <p class="mb-3 rounded-box bg-base-200/60 px-3 py-2 text-xs text-base-content/60">
+    学员：<span class="font-medium text-base-content"><%= [ @student.identity_label, @student.grade&.name ].compact.join(" · ") %></span>
+  </p>
+  <%= render "admin/communications/form",
+        note: @note, guardians: @guardians, exam_records: @exam_records,
+        url: admin_communications_path, submit_label: "登记沟通",
+        source: "drawer", form_frame: student_communication_frame_id(@student),
+        embedded: @embedded, cancel_action: "communication-modal#close" %>
+</turbo-frame>

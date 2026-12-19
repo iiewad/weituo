@@ -289,6 +289,13 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_7_2).id}", count: 0
   end
 
+  test "index renders the shared communication registration modal" do
+    get admin_student_follow_ups_path
+
+    assert_response :success
+    assert_select "dialog#communication-modal turbo-frame#communication-modal-frame"
+  end
+
   test "index opts out of Turbo cache" do
     get admin_student_follow_ups_path
 

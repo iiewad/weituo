@@ -78,10 +78,6 @@ class Admin::StudentsController < AdminController
     @notes = @student.communication_notes.recent.includes(
       :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
     )
-    @note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
-    @note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id]) if params[:exam_record_id].present?
-    @guardians = @student.guardians.order(:id)
-    @exam_records = communication_exam_records(@student)
     @drawer_frame_id = helpers.student_communication_frame_id(@student)
 
     render layout: false
@@ -316,12 +312,6 @@ class Admin::StudentsController < AdminController
         .where(klass_students: { id: klass_students_in_current_semester.select(:id) })
         .where(status: statuses)
         .select("klass_students.student_id")
-    end
-
-    # 学员姓名与「沟通」按钮按最近一次沟通的评价显示颜色：最新一次不是预警（含未评分的历史记录）即不再标色
-    def communication_exam_records(student)
-      student.exam_records.includes(exam: :semester).joins(:exam)
-        .order("exams.created_at DESC, exam_records.id DESC")
     end
 
     # 只能操作授权年级内的学员；年级主任与管理员共用该范围
