@@ -154,6 +154,9 @@ class SemesterTest < ActiveSupport::TestCase
     audit = SemesterAuditLog.recent.first
     assert_equal "relock", audit.event
     assert_not audit.details["auto"]
+    # Jade：手动重锁也记到期时间与落定时间
+    assert audit.details["expires_at"].present?
+    assert audit.details["settled_at"].present?
   end
 
   test "relock on an unlocked semester is rejected" do
@@ -175,6 +178,8 @@ class SemesterTest < ActiveSupport::TestCase
     assert_equal "relock", audit.event
     assert_equal true, audit.details["auto"]
     assert_equal users(:one), audit.actor
+    # Jade：审计同时记到期时间与落定时间
+    assert_operator Time.parse(audit.details["expires_at"]), :<, Time.parse(audit.details["settled_at"])
   end
 
   test "destroying a historical semester is rejected" do

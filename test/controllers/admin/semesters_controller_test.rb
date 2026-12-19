@@ -184,16 +184,28 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{admin_semester_calendar_path(semester_id: semesters(:semester_previous).id)}']", text: "校历"
   end
 
-  # 阶段4：历史学期行「更正 N 次」
+  # 阶段4：历史学期行「解锁 X 次 · 更正 N 条」
   test "index shows correction count badge on a historical semester" do
     semester = semesters(:semester_previous)
+    SemesterAuditLog.create!(campuse: campuses(:campuse_1), actor: users(:one),
+      event: "unlock", to_semester: semester, reason: "成绩", details: {})
     SemesterAuditLog.create!(campuse: campuses(:campuse_1), actor: users(:one),
       event: "corrected_write", to_semester: semester, reason: "成绩", details: { action: "成绩后台修正" })
     SemesterAuditLog.create!(campuse: campuses(:campuse_1), actor: users(:one),
       event: "corrected_write", to_semester: semester, reason: "成绩", details: { action: "考勤状态修改" })
 
     get admin_semesters_path
-    assert_match "更正 2 次", response.body
+    assert_match "解锁 1 次 · 更正 2 条", response.body
+  end
+
+  test "index badge shows correction count alone when unlock events are missing" do
+    semester = semesters(:semester_previous)
+    SemesterAuditLog.create!(campuse: campuses(:campuse_1), actor: users(:one),
+      event: "corrected_write", to_semester: semester, reason: "成绩", details: { action: "成绩后台修正" })
+
+    get admin_semesters_path
+    assert_match "更正 1 条", response.body
+    assert_no_match "解锁 0 次", response.body
   end
 
   test "index marks the next semester as preparing with a switch entry" do

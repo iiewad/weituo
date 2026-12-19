@@ -52,9 +52,14 @@
               <span class="badge badge-warning badge-sm" title="临时解锁用于更正，到期自动重新锁定">已临时解锁 · 剩余 <%= ((semester.unlock_expires_at - Time.current) / 60).floor %> 分</span>
             <% elsif semester.historical? %>
               <span class="badge badge-ghost badge-sm" title="<%= SemesterWritePolicy.message_for(semester) %>">历史 · 已锁定</span>
-              <% if (corrections = @correction_counts.fetch(semester.id, 0)).positive? %>
-                <%= link_to "更正 #{corrections} 次", admin_audit_logs_path(tab: "semester", event: "corrected_write"),
-                      class: "badge badge-soft badge-success badge-sm", title: "临时解锁期间的更正写操作次数，点击去审计日志查看" %>
+              <%
+                corrections = @correction_counts.fetch(semester.id, 0)
+                unlocks = @unlock_counts.fetch(semester.id, 0)
+              %>
+              <% if corrections.positive? || unlocks.positive? %>
+                <% badge_text = [ ("解锁 #{unlocks} 次" if unlocks.positive?), ("更正 #{corrections} 条" if corrections.positive?) ].compact.join(" · ") %>
+                <%= link_to badge_text, admin_audit_logs_path(tab: "semester", event: "corrected_write"),
+                      class: "badge badge-soft badge-success badge-sm", title: "临时解锁轮数与解锁期更正写操作条数，点击去审计日志查看" %>
               <% end %>
             <% elsif @next_semester && semester.id == @next_semester.id %>
               <span class="mr-1 inline-flex items-center gap-1">

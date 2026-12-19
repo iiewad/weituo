@@ -8,8 +8,10 @@ class Admin::SemestersController < AdminController
     @next_semester = @current_semester&.related_next_semester
     # 回退入口仅超级管理员，且存在上一学期时可退
     @rollback_previous = access.admin? ? @current_semester&.related_previous_semester : nil
-    # 阶段4：历史行「更正 N 次」计数（解锁期写操作留痕条数）
+    # 阶段4：历史行「解锁 X 次 · 更正 N 条」（解锁事件轮数 + 解锁期写操作留痕条数）
     @correction_counts = SemesterAuditLog.where(event: "corrected_write", to_semester_id: @semesters.select(:id))
+      .group(:to_semester_id).count
+    @unlock_counts = SemesterAuditLog.where(event: "unlock", to_semester_id: @semesters.select(:id))
       .group(:to_semester_id).count
   end
 

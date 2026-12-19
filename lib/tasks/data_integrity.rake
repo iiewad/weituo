@@ -73,6 +73,23 @@ namespace :data do
       puts "  ✗ 缺失：学期缺少当前标记（#{missing_current_rows.size} 个校区有学期但没有当前学期，最多显示 20 个）"
     end
 
+    # 只读提示（不计失败）：指向历史学期的遗留 pending 预留，owner 拍板保留只读、不自动订正
+    legacy_rows = connection.select_all(
+      "SELECT s.name AS semester_name, c.name AS campuse_name, COUNT(*) AS pending_count " \
+      "FROM reservations r " \
+      "JOIN semesters s ON s.id = r.semester_id " \
+      "JOIN campuses c ON c.id = s.campuse_id " \
+      "JOIN semesters cur ON cur.campuse_id = s.campuse_id AND cur.current = 1 " \
+      "WHERE r.semester_klass_id IS NULL AND s.seq < cur.seq " \
+      "GROUP BY s.id, s.name, c.name ORDER BY pending_count DESC, s.seq LIMIT 20"
+    ).to_a
+    if legacy_rows.any?
+      puts "  ⚠ 提示：历史学期遗留待分班预留（保留只读，不自动订正，请超管知悉）："
+      legacy_rows.each do |row|
+        puts "      #{row['campuse_name']} · 「#{row['semester_name']}」 #{row['pending_count']} 条"
+      end
+    end
+
     if failures.any?
       puts "检查失败：#{failures.uniq.join('、')}"
       exit 1

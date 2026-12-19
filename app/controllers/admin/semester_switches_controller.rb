@@ -57,7 +57,8 @@ class Admin::SemesterSwitchesController < AdminController
     kind, summary = SemesterSwitchService.rollback!(campuse:, actor: Current.user, reason:)
     if kind == :ok
       redirect_to admin_semesters_path,
-        notice: "已退回当前学期「#{summary.target.name}」；「#{summary.old.name}」及其数据已保留，作为下学期重新准备"
+        notice: "已退回当前学期「#{summary.target.name}」；「#{summary.old.name}」及其数据已保留，作为下学期重新准备；" \
+                "原当前学期的年级当前考试需在「成绩管理」重新设置（回退不自动恢复）"
     else
       redirect_to admin_semesters_path, alert: "退回失败：目标学期无效，请刷新后重试"
     end

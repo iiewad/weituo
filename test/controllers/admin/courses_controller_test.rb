@@ -412,7 +412,8 @@ class Admin::CoursesControllerTest < ActionDispatch::IntegrationTest
       params: { classroom_id: classrooms(:two).id }
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "下学期准备阶段不能调整已开课课次", flash[:alert]
+    # 阶段3补丁：类级执行记录锁先于课次级判定生效（已开课课次即锁全班准备通道）
+    assert_match "已有开课、考勤或成绩记录", flash[:alert]
     assert_nil course.reload.classroom_id
   end
 

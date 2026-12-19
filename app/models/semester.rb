@@ -119,13 +119,15 @@ class Semester < ApplicationRecord
 
     actor ||= unlock_actor
     reason = auto ? "临时解锁到期，自动重新锁定" : "手动重新锁定"
+    expires_at = unlock_expires_at
     transaction do
       update!(unlocked_at: nil, unlock_reason: nil, unlock_actor_id: nil)
       # 解锁人无记录时（历史数据）只清字段，不补写审计
       if actor
         SemesterAuditLog.create!(
           campuse: campuse, actor: actor, event: "relock", to_semester: self,
-          reason: reason, details: { auto: auto }
+          reason: reason,
+          details: { auto: auto, expires_at: expires_at&.iso8601, settled_at: Time.current.iso8601 }
         )
       end
     end

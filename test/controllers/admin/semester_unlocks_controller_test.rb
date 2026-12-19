@@ -34,6 +34,29 @@ class Admin::SemesterUnlocksControllerTest < ActionDispatch::IntegrationTest
     assert_nil semester.reload.unlocked_at
   end
 
+  # 表单不再静态 required：快捷项单独成原因即可提交（服务端仍拦全空与「其他」缺说明）
+  test "preset alone without detail unlocks with the preset as the reason" do
+    semester = semesters(:semester_previous)
+
+    assert_difference -> { SemesterAuditLog.where(event: "unlock").count }, 1 do
+      post unlock_admin_semester_path(semester), params: { reason_preset: "考勤", reason: "  " }
+    end
+
+    assert_redirected_to admin_semesters_path
+    assert_equal "考勤", semester.reload.unlock_reason
+    assert_equal "考勤", SemesterAuditLog.recent.first.reason
+  end
+
+  test "blank preset and blank detail are refused" do
+    semester = semesters(:semester_previous)
+
+    assert_no_difference -> { SemesterAuditLog.count } do
+      post unlock_admin_semester_path(semester), params: { reason_preset: "", reason: "" }
+    end
+
+    assert_match "请填写解锁更正的原因。", flash[:alert]
+  end
+
   test "unlock refuses non-historical semesters" do
     [ semesters(:semester_current), semesters(:semester_next) ].each do |semester|
       post unlock_admin_semester_path(semester), params: { reason: "误操作" }

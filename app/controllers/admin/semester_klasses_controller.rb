@@ -271,6 +271,10 @@ class Admin::SemesterKlassesController < AdminController
         redirect_to admin_semester_klass_path(@sk),
           alert: "该班级已有学员或已开课，不能删除；请先移出预分班学员。"
         return
+      elsif @sk.execution_recorded?
+        redirect_to admin_semester_klass_path(@sk),
+          alert: "该班级已有考勤或成绩记录，不能删除；请等该学期成为当前学期后由超级管理员处理。"
+        return
       end
     else
       if SemesterWritePolicy.historical?(@sk.semester)
@@ -491,10 +495,15 @@ class Admin::SemesterKlassesController < AdminController
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
         .find(params[:id])
       # 编辑抽屉：当前学期照常，下学期（准备中）开放排课与名单准备，
+      # 下学期班已有执行记录时按执行数据只读，不开编辑抽屉；
       # 历史学期仅在有效临时解锁（更正）时开放，未来学期策略拒绝；
       # 复制抽屉的来源学期（当前 / 历史均可）由下方 copy 分支单独控制
       if @drawer_kind == "edit" && !SemesterWritePolicy.preparable?(@sk.semester) && !historical_correction?(@sk)
         SemesterWritePolicy.allow!(@sk.semester, requirement: :operational, record: @sk)
+      elsif @drawer_kind == "edit" && SemesterWritePolicy.preparing?(@sk.semester) && @sk.execution_recorded?
+        redirect_to admin_semester_klass_path(@sk),
+          alert: "该班级已有开课、考勤或成绩记录，下学期准备通道仅支持尚无执行记录的班级；请等该学期成为当前学期后操作。"
+        return
       end
       # 编辑抽屉同样只对负责人开放
       if @drawer_kind == "edit" && !access.owns_klass?(@sk)

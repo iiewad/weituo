@@ -105,26 +105,33 @@ class AdminController < ApplicationController
 
     # 下学期准备白名单的班级编辑通道：当前学期照常，下学期（准备中）放行排课类修改
     # （年级 / 科目 / 班型 / 阶段 / 课次数等仍由调用方按字段拒绝），历史与未来学期抛策略拒绝；
+    # 准备中班级已有开课 / 考勤 / 成绩等执行记录时按执行数据只读（回退保留数据防借准备态改动）；
     # 阶段4：历史学期处于有效临时解锁时同样放行（仍按排课字段口径，结构字段由调用方拒绝）。
     def find_prep_editable_klass!(klass_id)
       klass = campuse_klasses.find(klass_id)
-      return klass if SemesterWritePolicy.operational?(klass.semester) || SemesterWritePolicy.preparing?(klass.semester)
+      return klass if SemesterWritePolicy.operational?(klass.semester)
+      if SemesterWritePolicy.preparing?(klass.semester)
+        return klass unless klass.execution_recorded?
+
+        message = "该班级已有开课、考勤或成绩记录，下学期准备通道仅支持尚无执行记录的班级；请等该学期成为当前学期后操作。"
+        SemesterWritePolicy.allow!(klass.semester, requirement: :operational, message: message, record: klass)
+      end
       return klass if SemesterWritePolicy.correctable?(klass.semester)
 
       SemesterWritePolicy.allow!(klass.semester, requirement: :operational, record: klass)
       klass
     end
 
-    # 预分班名单增删通道：当前学期照常；下学期仅限未开课的班
-    # （回退保留数据的下学期班已有开课记录时，名单调整要等它重新成为当前学期）；
+    # 预分班名单增删通道：当前学期照常；下学期仅限尚无执行记录的班
+    # （回退保留数据的下学期班已有开课 / 考勤 / 成绩时，名单调整要等它重新成为当前学期）；
     # 阶段4：历史学期处于有效临时解锁时放行（更正名单本就针对已开课的历史班）。
     def find_roster_editable_klass!(klass_id)
       klass = campuse_klasses.find(klass_id)
       return klass if SemesterWritePolicy.operational?(klass.semester)
-      return klass if SemesterWritePolicy.preparing?(klass.semester) && !klass.courses.where.not(start_date: nil).exists?
+      return klass if SemesterWritePolicy.preparing?(klass.semester) && !klass.execution_recorded?
       return klass if SemesterWritePolicy.correctable?(klass.semester)
 
-      message = "下学期准备班的名单调整仅限未开课的班，该班级已有开课记录，请等该学期成为当前学期后操作。" if SemesterWritePolicy.preparing?(klass.semester)
+      message = "下学期准备班的名单调整仅限未开课的班，该班级已有开课、考勤或成绩记录，请等该学期成为当前学期后操作。" if SemesterWritePolicy.preparing?(klass.semester)
       SemesterWritePolicy.allow!(klass.semester, requirement: :operational, message: message, record: klass)
       klass
     end

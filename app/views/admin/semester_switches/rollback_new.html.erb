@@ -26,6 +26,7 @@
         <li>「<%= current_semester.name %>」退回为下学期，其下全部业务数据保留、不会删除。</li>
         <li>「<%= @info[:previous].name %>」重新成为当前学期，恢复全部写操作。</li>
         <li>只退一步：如需连续回退，请逐级进行并再次填写原因。</li>
+        <li>回退不会自动恢复年级当前考试：原当前学期的考试请在「成绩管理」重新设置。</li>
         <li>本操作与原因会写入审计日志。</li>
       </ul>
     </div>
@@ -43,6 +44,9 @@
             </div>
           <% end %>
         </div>
+        <% if data_counts[:attendances].to_i.positive? || data_counts[:records].to_i.positive? %>
+          <p class="mt-3 text-xs text-warning">下学期已有 <%= data_counts[:attendances].to_i %> 条考勤、<%= data_counts[:records].to_i %> 条成绩，回退后仍只读，更正需超管解锁。</p>
+        <% end %>
       </div>
     <% end %>
 

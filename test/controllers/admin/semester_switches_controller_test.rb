@@ -120,6 +120,31 @@ class Admin::SemesterSwitchesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "误切换回退", log.reason
   end
 
+  # Jade 回退文案：确认页带执行数据数量与只读提示、成绩管理重设提示；成功提示同带考试句
+  test "rollback confirm and success copy cover execution data and exam reset" do
+    prepare_next
+    report = SemesterSwitchService.check(@campuse, @next)
+    post admin_semester_switch_commit_path, params: { semester_id: @next.id,
+          acknowledged: report.confirmations.map(&:key) }
+
+    sk = SemesterKlass.create!(campuse: @campuse, semester: @next, grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "TG", seq: 11, times: 1)
+    sk.create_courses
+    ks = KlassStudent.create!(semester_klass: sk, student: students(:student_7_1), status: "in")
+    Attendance.create!(course: sk.courses.first, klass_student: ks, status: "normal")
+    exam = Exam.create!(campuse: @campuse, semester: @next, name: "回退前考试", grade_ids: [ 7 ])
+    ExamRecord.create!(exam: exam, student: students(:student_7_1), grade: grades(:grade_7))
+
+    get admin_semester_switch_rollback_path
+    assert_response :success
+    assert_select "p", text: /已有 1 条考勤、1 条成绩，回退后仍只读，更正需超管解锁/
+    assert_select "li", text: /成绩管理/
+
+    post admin_semester_switch_rollback_commit_path, params: { reason: "误切换回退", confirm_data: "1" }
+    assert_redirected_to admin_semesters_path
+    assert_match "「成绩管理」重新设置", flash[:notice]
+  end
+
   test "rollback with leftover data needs explicit data confirmation" do
     prepare_next
     report = SemesterSwitchService.check(@campuse, @next)

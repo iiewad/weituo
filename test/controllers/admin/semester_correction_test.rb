@@ -164,6 +164,10 @@ class Admin::SemesterCorrectionTest < ActionDispatch::IntegrationTest
     assert_match "已锁定只读", flash[:alert]
     assert_not_equal "absent", attendance.reload.status
     # 到期落定的自动重锁已记账，但没有更正写
-    assert_equal "relock", SemesterAuditLog.recent.first.event
+    audit = SemesterAuditLog.recent.first
+    assert_equal "relock", audit.event
+    assert_equal true, audit.details["auto"]
+    assert audit.details["expires_at"].present?
+    assert audit.details["settled_at"].present?
   end
 end

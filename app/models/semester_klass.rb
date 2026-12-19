@@ -108,6 +108,18 @@ class SemesterKlass < ApplicationRecord
     !courses.exists?(start_date: nil)
   end
 
+  # 执行记录判定：已开课课次、考勤（含补课）或本班学员在本学期的成绩任一存在。
+  # 准备通道（下学期）只放行尚无执行记录的班，防止借准备态改动已发生的教学记录。
+  def execution_recorded?
+    courses.where.not(start_date: nil).exists? ||
+      Attendance.where(course_id: courses.select(:id)).exists? ||
+      MakeupAttendance.where(semester_klass_id: id).exists? ||
+      ExamRecord.joins(:exam)
+        .where(exams: { semester_id: semester_id })
+        .where(student_id: KlassStudent.where(semester_klass_id: id).select(:student_id))
+        .exists?
+  end
+
   # 校历口径：按天学期（暑寒）按班级期段取一期 / 二期日期，周末学期按班级绑定的周六/周日班
   def calendar_day_type
     semester.daily? ? "phase#{phase}" : day_type

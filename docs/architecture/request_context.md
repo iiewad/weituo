@@ -42,8 +42,10 @@
   - `preparing`（当前学期的 `related_next_semester`）：准备类白名单可写——开班、复制入下学期
     （来源可为当前或历史学期）、预留、校历、年级科目配置，加上阶段 3 的**班级排课调整**
     （编辑/批量编辑的教师、默认教室、时段、上课日、序号；年级/科目/班型/阶段/课次数拒绝）
-    与**预分班名单增删**（仅未开课的班：加入/移出/恢复，退课/转出/硬删除仍运营限定）；
-    「无学员且未开课」的准备班可由负责人删除。执行类写入（开课、考勤、成绩等）拒绝，
+    与**预分班名单增删**；准备通道只放行**尚无执行记录的班**（`SemesterKlass#execution_recorded?`：
+    已开课课次、考勤/补课或本班学员本学期成绩任一存在即视为已执行——回退保留数据的下学期班据此
+    只读，防借准备态改动教学记录）；加入/移出/恢复仅限无执行记录的班，退课/转出/硬删除仍运营限定；
+    「无学员且未开课、无考勤成绩」的准备班可由负责人删除。执行类写入（开课、考勤、成绩等）拒绝，
     文案按需求区分：运营类「下学期尚处于准备阶段…请在设为当前学期后操作」、
     准备类「下学期仅支持准备类操作（…排课调整与预分班名单），不能执行该操作」。
   - `future`（更晚的学期）：只读（「该学期为更晚的未来学期，暂不可操作；请先启用紧邻的下学期」）。
@@ -51,8 +53,8 @@
   `SemesterWritePolicy::Denied`，由 `handle_semester_write_denied` 转成中文 alert 重定向
   （不再 404，也不回落到当前学期）；按 id 直达入口用 `find_operational_klass!` /
   `ensure_operational_semester!` / `ensure_preparable_semester!` 守护，准备白名单另有两个通道：
-  `find_prep_editable_klass!`（排课类编辑与课次设置，下学期与解锁后的历史学期放行）与
-  `find_roster_editable_klass!`（名单增删，下学期仅限未开课的班，已开课时给专属文案；
+  `find_prep_editable_klass!`（排课类编辑与课次设置，下学期仅限无执行记录的班，解锁后的历史学期放行）与
+  `find_roster_editable_klass!`（名单增删，下学期仅限无执行记录的班，命中执行记录时给专属文案；
   解锁后的历史学期不限开课状态）；更正通道另有 `find_correction_klass!` /
   `ensure_correction_semester!` 与统一审计入口 `log_corrected_write`。
   解锁/重锁走 `Admin::SemesterUnlocksController`（仅超管，`unlock_for_correction!` /
