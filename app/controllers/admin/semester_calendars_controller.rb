@@ -3,7 +3,7 @@ class Admin::SemesterCalendarsController < AdminController
 
   def show
     @semesters = Current.campuse.semesters.order(:seq)
-    @semester = @semesters.find_by(id: params[:semester_id]) || Current.semester || @semesters.last
+    @semester = @semesters.find_by(id: params[:semester_id]) || Current.semester || @semesters.first
     return if @semester.blank?
 
     @row_count = row_count_for(@semester)

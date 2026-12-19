@@ -11,6 +11,15 @@ class Admin::SemesterCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='entries[2][sunday_date]'][value='2026-09-20']"
   end
 
+  test "falls back to the smallest seq semester when none is marked current" do
+    Semester.update_all(current: false)
+
+    get admin_semester_calendar_path
+
+    assert_response :success
+    assert_select "select#semester_calendar_semester_id option[selected][value='#{semesters(:semester_previous).id}']"
+  end
+
   test "manager saves saturday, sunday exception and notes" do
     semester = semesters(:semester_current)
 

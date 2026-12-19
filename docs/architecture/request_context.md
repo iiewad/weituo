@@ -6,7 +6,8 @@
 
 - `AdminController#set_current_context` 填充 `Current.campuse`、`Current.school`、`Current.semester`
   （ActiveSupport::CurrentAttributes）。
-- 校区来自 session；学期永远取校区的 `semesters.current` 标记（无标记时回落到最大 `seq` 的学期），
+- 校区来自 session；学期永远取校区的 `semesters.current` 标记（无标记时由 `Semester.effective_current`
+  回落到最小 `seq` 的学期，与模型回调一致；数据库唯一索引保证每校区至多一个 current），
   因此只随 学期管理 的「设为当前」变化——没有 session 学期，也没有导航栏/手机端学期切换器
   （导航栏 chip 只展示；`/m` 只保留校区切换）。
 - 只有校区切换走 `Admin::CampusesController#switch_thread_campuse`。

@@ -12,13 +12,31 @@ class SemesterTest < ActiveSupport::TestCase
     assert_empty Semester.history(campuses(:campuse_1).id).to_a
   end
 
+  test "effective_current falls back to the smallest seq when no semester is flagged" do
+    Semester.update_all(current: false)
+
+    assert_nil Semester.current(campuses(:campuse_1).id)
+    assert_equal semesters(:semester_previous), Semester.effective_current(campuses(:campuse_1).id)
+  end
+
+  test "database rejects more than one current semester in the same campuse" do
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      semesters(:semester_next).update_columns(current: true)
+    end
+  end
+
+  test "seq must be a positive integer" do
+    semester = Semester.new(campuse: campuses(:campuse_1), name: "非法序号", seq: 0)
+
+    assert_not semester.valid?
+    assert semester.errors[:seq].any?
+  end
+
   test "history" do
-    history_semester = Semester.create!(
-      name: "临时",
-      campuse_id: campuses(:campuse_1).id,
-      seq: semesters(:semester_previous).seq - 1
-    )
-    assert_equal [ semesters(:semester_previous), history_semester ], Semester.history(campuses(:campuse_1).id)
+    Semester.create!(campuse_id: campuses(:campuse_1).id, name: "临时", seq: 4, current: true)
+
+    assert_equal [ semesters(:semester_next), semesters(:semester_current), semesters(:semester_previous) ],
+      Semester.history(campuses(:campuse_1).id)
   end
 
   test "related_previous_semester" do

@@ -81,11 +81,39 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_match "已删除", flash[:notice]
   end
 
-  test "destroying the current semester falls back to the smallest seq" do
-    delete admin_semester_path(semesters(:semester_current))
+  test "destroying a semester with communication notes cascades the notes" do
+    semester = semesters(:semester_next)
+    note = CommunicationNote.create!(
+      student: students(:student_7_1), campuse: campuses(:campuse_1), semester: semester,
+      author: users(:one), happened_at: 1.day.ago, channel: "phone",
+      student_issue: "待删除", parent_feedback: "", school_plan: "", score: 3
+    )
+
+    assert_difference -> { CommunicationNote.count }, -1 do
+      delete admin_semester_path(semester)
+    end
 
     assert_redirected_to admin_semesters_path
-    assert_equal semesters(:semester_previous), campuses(:campuse_1).reload.current_semester
+    assert_match "已删除", flash[:notice]
+    assert_not CommunicationNote.exists?(note.id)
+  end
+
+  test "destroying the current semester is rejected" do
+    assert_no_difference -> { Semester.count } do
+      delete admin_semester_path(semesters(:semester_current))
+    end
+
+    assert_redirected_to admin_semesters_path
+    assert_match "当前学期不能直接删除", flash[:alert]
+    assert semesters(:semester_current).reload.current
+  end
+
+  test "current semester row has no delete button" do
+    get admin_semesters_path
+
+    assert_response :success
+    assert_select "tbody tr:nth-child(2) input[name='_method'][value='delete']", count: 0
+    assert_select "tbody tr:nth-child(3) input[name='_method'][value='delete']", count: 1
   end
 
   test "cannot manage a semester from another campuse" do

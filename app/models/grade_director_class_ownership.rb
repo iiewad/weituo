@@ -25,7 +25,7 @@ class GradeDirectorClassOwnership
       grants = UserCampuse.student_managers.where(user_id: user.id)
       grants = grants.where(school_id: school.id) if school
       grants.sum do |grant|
-        semester = Semester.current(grant.campuse_id)
+        semester = Semester.effective_current(grant.campuse_id)
         grade_ids = Array(grant.grade_ids).map(&:to_i)
         genre_ids = Array(grant.genre_ids).map(&:to_s)
         next 0 if semester.nil? || grade_ids.empty? || genre_ids.empty?

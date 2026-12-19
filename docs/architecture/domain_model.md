@@ -11,8 +11,13 @@
 
 ### Semester
 
-- `current` 是 `semesters.current` 上的**校区级标记**，由 `Semester` 的 `after_save` / `after_destroy`
-  回调保证每校区恰好一个：设为当前会清掉同校区其余学期；没有任何 current 时由最小 `seq` 的学期接替。
+- `current` 是 `semesters.current` 上的**校区级标记**：数据库用 STORED 生成列 `current_campuse_id`
+  （仅 current 行非 NULL）上的唯一索引保证每校区至多一个 current；设为当前时在 `before_save` 里锁校区行
+  先清其余再写自身，`after_save` / `after_destroy` 兜底保证有学期时有 current（最小 `seq` 接替）。
+- 读取场景（请求上下文、MCP、校历、管理人默认学期等）统一走 `Semester.effective_current(campuse_id)`：
+  优先 current 标记，脏数据无标记时回落到最小 `seq` 学期（`Semester.current` 仍只查标记）。
+- 学期管理页禁止删除当前学期（需先把其他学期设为当前）；非当前学期删除会级联删除班级/课次/考勤、
+  校历、年级科目、考试与成绩、预留、特殊学员排除、沟通记录，并把 `students.in_semester_id` 置空。
 - `history` 与 `related_next_semester` / `related_previous_semester` / `related_history_semesters` 都按 `seq` 排序。
 
 ### SemesterKlass（班级）
@@ -77,15 +82,16 @@
 
 ## 学期管理与年级科目矩阵
 
-- 学期管理是独立页面，走顶层 `/admin/semesters`（index/create/update/destroy + member
-  `switch_thread_semester`；`Admin::SemestersController`，`require_admin` 仅校区管理员，仿日校管理）；
-  school 嵌套的 semesters 路由已删除，school 嵌套只剩 `campuses`。
-- 删除学期级联删除其班级/课次/考勤、`GradeSubject` 配置与 reservations（`dependent: :destroy`），
-  并把 `students.in_semester_id` 置空；页面有不可恢复删除确认。
+- 学期管理是独立页面，走顶层 `/admin/semesters`（index/create/update/destroy；`Admin::SemestersController`，
+  `manage_semesters` 权限，admin 与 manager 均可管理）；school 嵌套的 semesters 路由已删除，
+  school 嵌套只剩 `campuses`。当前学期不能直接删除，需先在列表里把其他学期设为当前。
+- 删除非当前学期会级联删除其班级/课次/考勤、校历、`GradeSubject`、考试与成绩、reservations、特殊学员排除与
+  沟通记录（`dependent: :destroy`），并把 `students.in_semester_id` 置空；页面有不可恢复删除确认。
 - `Admin::SchoolsController`（学校管理）只维护学校名与校区——表单已无学期块（`semesters` stimulus 控制器已删）。
 - Bootstrap 模式（系统内还没有任何校区）：任何登录用户都被导向学校管理创建第一个校区（自动授 `admin`），
   之后去学期管理建学期。
-- `Admin::GradeSubjectsController#index` 渲染 `Current.campuse` + `Current.semester` 的年级×科目矩阵；
+- `Admin::GradeSubjectsController#index` 渲染 `Current.campuse` + 所选学期（`params[:semester_id]`，
+  缺省 `Current.semester`）的年级×科目矩阵；
   `GradeSubject` 带 `campuse_id`、`semester_id`、`times`，校验 grade/subject/semester 同属一个校区。
   `sync` 对当前校区+学期增量建/删组合并更新 `times`（默认班级课次数），已有班级的组合不允许停用。
   班级表单经 `klass_times_controller.js` 用该设置自动填课次。

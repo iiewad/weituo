@@ -135,8 +135,7 @@ class AdminController < ApplicationController
       session[:current_school_id] = campuse.school_id
 
       # 当前学期只认学期管理里的「当前学期」标记（semesters.current），不再支持会话内切换
-      semesters = campuse.semesters
-      Current.semester = Semester.current(campuse.id) || semesters.order(:seq).last
+      Current.semester = Semester.effective_current(campuse.id)
     end
 
     # 新建校区在创建学期之前没有 Current.semester，依赖学期的页面统一引导去「学期管理」，

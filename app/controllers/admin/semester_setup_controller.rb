@@ -40,7 +40,7 @@ class Admin::SemesterSetupController < AdminController
         @new_semester = Semester.new(
           campuse: Current.campuse,
           seq: Current.campuse.semesters.maximum(:seq).to_i + 1,
-          current: Semester.current(Current.campuse.id).nil?
+          current: Semester.effective_current(Current.campuse.id).nil?
         )
         return
       end

@@ -26,12 +26,20 @@ class Admin::SemestersController < AdminController
     end
   end
 
-  # 学期删除会级联删除其下班级、课次、考勤与预留记录，不可恢复；确认提示在视图里
+  # 学期删除会级联删除其下班级、课次、考勤、预留、考试与成绩、年级科目、校历、排除与沟通记录，不可恢复；
+  # 当前学期需先切换，确认提示在视图里
   def destroy
     semester = Current.campuse.semesters.find(params[:id])
+    if semester.current?
+      redirect_to admin_semesters_path, alert: "当前学期不能直接删除，请先将其他学期设为当前学期"
+      return
+    end
 
-    semester.destroy
-    redirect_to admin_semesters_path, notice: "学期「#{semester.name}」已删除"
+    if semester.destroy
+      redirect_to admin_semesters_path, notice: "学期「#{semester.name}」已删除"
+    else
+      redirect_to admin_semesters_path, alert: "学期删除失败，#{semester.errors.full_messages.join("；")}"
+    end
   end
 
   private

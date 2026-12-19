@@ -9,6 +9,7 @@ class Semester < ApplicationRecord
   }.freeze
 
   validates :name, :seq, presence: true
+  validates :seq, numericality: { only_integer: true, greater_than: 0 }, allow_blank: true
   validates :seq, uniqueness: { scope: :campuse_id }
   validates :calendar_type, inclusion: { in: CALENDAR_TYPES }
   validate :calendar_type_change_without_entries, if: :calendar_type_changed?
@@ -16,6 +17,11 @@ class Semester < ApplicationRecord
   # 当前学期由 semesters.current 标记决定（每个校区唯一），不再根据日期推断
   def self.current(campuse_id)
     where(campuse_id: campuse_id, current: true).first
+  end
+
+  # 请求上下文等读取场景的兜底：没有 current 标记时取序号最小的学期，与回调口径一致
+  def self.effective_current(campuse_id)
+    current(campuse_id) || where(campuse_id: campuse_id).order(:seq).first
   end
 
   def self.history(campuse_id)
@@ -36,11 +42,14 @@ class Semester < ApplicationRecord
   has_many :reservations, dependent: :destroy
   # 特殊学员排除按学期生效；学期删除时一并删除，否则外键会拦住学期删除
   has_many :student_exclusions, dependent: :destroy
+  # 沟通台账按学期归属；学期删除时一并删除，否则外键会拦住学期删除
+  has_many :communication_notes, dependent: :destroy
   # 学员的入学学期；学期删除时置空，不删学员
   has_many :students, class_name: "Student", foreign_key: :in_semester_id, dependent: :nullify, inverse_of: :in_semester
 
-  after_save :apply_current_flag
-  after_destroy :restore_current_flag
+  before_save :clear_other_current_semesters, if: :marking_current?
+  after_save :ensure_current_semester, unless: :current?
+  after_destroy :ensure_current_semester
 
   def self.ransackable_attributes(auth_object = nil)
     [ "id", "name", "seq" ]
@@ -101,18 +110,26 @@ class Semester < ApplicationRecord
 
       errors.add(:calendar_type, "该学期已有校历记录，请先清空校历再切换学期类型")
     end
-    # 每个校区恰好一个当前学期：标记 current 时取消同级其它学期；没有 current 时回落到序号最小的学期
-    def apply_current_flag
-      if current
-        campuse.semesters.where.not(id: id).update_all(current: false)
-      elsif !campuse.semesters.where(current: true).exists?
-        campuse.semesters.order(:seq).first&.update_column(:current, true)
+    # 每个校区恰好一个当前学期：标记 current 前先取消同级其它学期（先清后设，满足唯一索引）
+    def marking_current?
+      current? && (new_record? || will_save_change_to_current?)
+    end
+
+    def clear_other_current_semesters
+      campuse.with_lock do
+        scope = campuse.semesters
+        scope = scope.where.not(id: id) if persisted?
+        scope.update_all(current: false)
       end
     end
 
-    def restore_current_flag
+    def ensure_current_semester
       return if campuse.semesters.where(current: true).exists?
 
-      campuse.semesters.order(:seq).first&.update_column(:current, true)
+      campuse.with_lock do
+        next if campuse.semesters.where(current: true).exists?
+
+        campuse.semesters.order(:seq).first&.update_column(:current, true)
+      end
     end
 end

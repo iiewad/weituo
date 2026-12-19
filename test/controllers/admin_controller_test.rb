@@ -8,6 +8,7 @@ class AdminControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
+    assert_select "h1 + p", text: /\A#{Regexp.escape(semesters(:semester_previous).name)} ·/
   end
 
   test "admin pages require authentication" do

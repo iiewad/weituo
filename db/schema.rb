@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_110000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -453,7 +453,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.boolean "current", default: false, null: false
     t.bigint "campuse_id", null: false
     t.string "calendar_type", default: "weekend", null: false
+    t.virtual "current_campuse_id", type: :bigint, as: "if((`current` = 1),`campuse_id`,NULL)", stored: true
     t.index ["campuse_id", "seq"], name: "index_semesters_on_campuse_id_and_seq", unique: true
+    t.index ["current_campuse_id"], name: "index_semesters_one_current_per_campuse", unique: true
   end
 
   create_table "sessions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
