@@ -174,6 +174,11 @@ Rails.application.routes.draw do
     resource :account, only: [ :edit, :update ], controller: "accounts"
     resources :mcp_tokens, only: [ :create, :destroy ]
     resources :semesters, only: [ :index, :create, :update, :destroy ]
+    # 当前学期切换：结学期检查确认页 + 切换；回退仅超级管理员
+    get "semester_switch", to: "semester_switches#new", as: :semester_switch
+    post "semester_switch", to: "semester_switches#create", as: :semester_switch_commit
+    get "semester_switch/rollback", to: "semester_switches#rollback_new", as: :semester_switch_rollback
+    post "semester_switch/rollback", to: "semester_switches#rollback", as: :semester_switch_rollback_commit
     # 校历：每个学期一张上课日期表，?semester_id= 切换；可提前维护未来学期
     resource :semester_calendar, only: [ :show, :update ]
     get "semester_setup", to: "semester_setup#show", as: :semester_setup

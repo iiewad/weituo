@@ -10,6 +10,9 @@ class Admin::SemesterSetupController < AdminController
 
   def create_semester
     semester = Current.campuse.semesters.new(semester_params)
+    # 阶段 2：新建学期不抢占当前标记（首个学期由模型回调自动成为当前）；切换只走「切换到下学期」
+    semester.current = false if Semester.effective_current(Current.campuse.id)
+
     if semester.save
       redirect_to admin_semester_setup_path(step: "grade_subjects", semester_id: semester.id),
                   notice: "学期已添加，接下来开设年级科目"

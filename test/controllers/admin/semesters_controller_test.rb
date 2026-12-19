@@ -59,12 +59,13 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "改名学期", semesters(:semester_next).reload.name
   end
 
-  test "update can flag the current semester and unsets the previous flag" do
+  test "update refuses toggling the current flag; switching goes through the check flow" do
     put admin_semester_path(semesters(:semester_next)), params: { semester: { current: "1" } }
 
     assert_redirected_to admin_semesters_path
-    assert semesters(:semester_next).reload.current
-    assert_not semesters(:semester_current).reload.current
+    assert_match "切换到下学期", flash[:alert]
+    assert_not semesters(:semester_next).reload.current
+    assert semesters(:semester_current).reload.current
   end
 
   test "destroy refuses a semester that still has classes" do
@@ -138,17 +139,17 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
     assert_not semesters(:semester_previous).reload.current
   end
 
-  test "update refuses switching the current flag backwards without a flag" do
+  test "update refuses switching the current flag in any direction without the check flow" do
     semesters(:semester_current).update_columns(current: false)
 
     put admin_semester_path(semesters(:semester_previous)), params: { semester: { current: "1" } }
     assert_redirected_to admin_semesters_path
-    assert_match "只能向后切换", flash[:alert]
+    assert_match "切换当前学期请通过", flash[:alert]
 
     put admin_semester_path(semesters(:semester_next)), params: { semester: { current: "1" } }
     assert_redirected_to admin_semesters_path
-    assert_match "学期已更新", flash[:notice]
-    assert semesters(:semester_next).reload.current
+    assert_match "切换当前学期请通过", flash[:alert]
+    assert_not semesters(:semester_next).reload.current
   end
 
   test "update refuses clearing the current semester flag" do
@@ -222,7 +223,15 @@ class Admin::SemestersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "setting the current semester changes the default semester of class list" do
-    put admin_semester_path(semesters(:semester_next)), params: { semester: { current: "1" } }
+    campuses(:campuse_1).grade_subjects.create!(semester: semesters(:semester_next),
+      grade: grades(:grade_7), subject: subjects(:math), times: 16)
+    SemesterCalendarEntry.create!(semester: semesters(:semester_next), day_type: "saturday", date: Date.new(2027, 3, 6), seq: 1)
+    SemesterCalendarEntry.create!(semester: semesters(:semester_next), day_type: "sunday", date: Date.new(2027, 3, 7), seq: 1)
+    report = SemesterSwitchService.check(campuses(:campuse_1), semesters(:semester_next))
+    post admin_semester_switch_commit_path, params: { semester_id: semesters(:semester_next).id,
+          acknowledged: report.confirmations.map(&:key) }
+    assert_redirected_to admin_semesters_path
+    assert semesters(:semester_next).reload.current?
 
     get admin_semester_klasses_path
 

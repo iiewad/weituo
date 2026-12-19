@@ -1,0 +1,68 @@
+<% content_for :page_title, "退回当前学期" %>
+<% content_for :page_subtitle, "#{Current.school&.name} · #{Current.campuse&.name} · 仅超级管理员" %>
+<% content_for :breadcrumb do %>
+  <span>系统设置</span>
+  <span>/</span>
+  <%= link_to "学期管理", admin_semesters_path %>
+  <span>/</span>
+  <span>退回当前学期</span>
+<% end %>
+
+<div class="mx-auto max-w-2xl space-y-4">
+  <% if @info[:previous].nil? %>
+    <div class="wt-surface p-4 text-sm">
+      <p class="font-semibold">当前学期已是该校区最早的学期，无法退回。</p>
+      <p class="mt-2"><%= link_to "返回学期管理", admin_semesters_path, class: "link link-primary" %></p>
+    </div>
+  <% else %>
+    <%
+      current_semester = @info[:current]
+      data_counts = @info[:data_counts]
+      has_data = data_counts.values.any? { |count| count.to_i.positive? }
+    %>
+    <div class="wt-surface border-warning/40 bg-warning/5 p-4 text-sm">
+      <h3 class="font-semibold text-warning">回退不是撤销切换</h3>
+      <ul class="mt-2 list-disc space-y-1 pl-5 text-base-content/70">
+        <li>「<%= current_semester.name %>」退回为下学期，其下全部业务数据保留、不会删除。</li>
+        <li>「<%= @info[:previous].name %>」重新成为当前学期，恢复全部写操作。</li>
+        <li>只退一步：如需连续回退，请逐级进行并再次填写原因。</li>
+        <li>本操作与原因会写入审计日志。</li>
+      </ul>
+    </div>
+
+    <% if has_data %>
+      <div class="wt-surface p-4">
+        <h3 class="text-sm font-semibold">「<%= current_semester.name %>」内已产生的数据（退回后保留）</h3>
+        <div class="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+          <% { "班级" => data_counts[:klasses], "已开课次" => data_counts[:started_courses], "考勤记录" => data_counts[:attendances],
+               "考试" => data_counts[:exams], "成绩记录" => data_counts[:records], "待处理预留" => data_counts[:pending_reservations],
+               "排除申请" => data_counts[:exclusions], "沟通记录" => data_counts[:notes] }.each do |label, value| %>
+            <div>
+              <p class="text-xs text-base-content/50"><%= label %></p>
+              <p class="font-semibold <%= "text-warning" if value.to_i.positive? %>"><%= value || 0 %> <span class="text-xs font-normal text-base-content/50">条</span></p>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+
+    <%= form_tag admin_semester_switch_rollback_commit_path, class: "wt-surface space-y-4 p-4" do %>
+      <div>
+        <label class="mb-1 block text-xs font-medium text-base-content/60" for="rollback_reason">退回原因（必填，写入审计）</label>
+        <%= text_area_tag :reason, nil, id: "rollback_reason", class: "textarea textarea-sm w-full", required: true,
+              placeholder: "例如：误把暑寒学期切为当前，回退到春秋学期继续收尾" %>
+      </div>
+      <% if has_data %>
+        <label class="flex cursor-pointer items-start gap-2 text-sm">
+          <%= check_box_tag :confirm_data, "1", false, class: "checkbox checkbox-sm mt-0.5" %>
+          <span>我确认「<%= current_semester.name %>」已有的业务数据将保留为下学期数据，不要求系统删除</span>
+        </label>
+      <% end %>
+      <div class="flex items-center gap-3">
+        <%= submit_tag "退回当前学期", class: "btn btn-error",
+              data: { turbo_confirm: "确定退回「#{current_semester.name}」，把「#{@info[:previous].name}」重新设为当前学期吗？" } %>
+        <%= link_to "取消", admin_semesters_path, class: "btn btn-ghost btn-sm" %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

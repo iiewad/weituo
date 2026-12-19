@@ -29,11 +29,7 @@
               {}, class: "select select-sm w-full" %>
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">春秋学期按周末排课（周六班 / 周日班）；暑寒学期校历分一期 / 二期分别录入日期。已有校历记录时不能切换。</p>
       </div>
-      <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content/70">
-        <%= form.check_box :current, class: "checkbox checkbox-sm checkbox-primary" %>
-        设为当前学期
-        <span class="text-base-content/40">（每个校区只有一个当前学期；只能向后切换，当前学期不能通过取消勾选回退）</span>
-      </label>
+      <p class="mt-1 text-[11px] leading-tight text-base-content/40">当前学期的切换请回学期列表使用「切换到下学期」（含结学期检查）；此表单不改变当前学期标记。</p>
     </div>
   </div>
 

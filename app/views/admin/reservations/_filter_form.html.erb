@@ -4,6 +4,7 @@
   <%# 从班级页跳转时带上源班级筛选；保留隐藏字段，改其它筛选条件时不丢失 %>
   <%= hidden_field_tag "q[source_semester_klass_id_eq]", @source_klass_id if @source_klass_id.present? %>
   <%= hidden_field_tag :status, params[:status] if params[:status].present? %>
+  <%= hidden_field_tag :view, params[:view] if params[:view].present? %>
 
   <fieldset class="min-w-0">
     <legend class="text-xs font-medium tracking-wide text-base-content/50">学员姓名</legend>

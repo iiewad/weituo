@@ -12,11 +12,13 @@
 ### Semester
 
 - `current` 是 `semesters.current` 上的**校区级标记**：数据库用 STORED 生成列 `current_campuse_id`
-  （仅 current 行非 NULL）上的唯一索引保证每校区至多一个 current；设为当前时在 `before_save` 里锁校区行
+  （仅 current 行非 NULL）上的唯一索引保证每校区至多一个 current；切换 / 回退当前学期在 `before_save` 里锁校区行
   先清其余再写自身，`after_save` / `after_destroy` 兜底保证有学期时有 current（最小 `seq` 接替）。
+  当前标记只能经 `SemesterSwitchService.switch!`（紧邻下学期 + 结学期检查）或
+  `rollback!`（仅超级管理员，退一步）改动，学期管理表单不再直接提交 `current`；操作写 `SemesterAuditLog`。
 - 读取场景（请求上下文、MCP、校历、管理人默认学期等）统一走 `Semester.effective_current(campuse_id)`：
   优先 current 标记，脏数据无标记时回落到最小 `seq` 学期（`Semester.current` 仍只查标记）。
-- 学期管理页禁止删除当前学期（需先把其他学期设为当前）；非当前学期删除会级联删除班级/课次/考勤、
+- 学期管理页禁止删除当前学期（需先切换到下一学期）；非当前学期删除会级联删除班级/课次/考勤、
   校历、年级科目、考试与成绩、预留、特殊学员排除、沟通记录，并把 `students.in_semester_id` 置空。
 - `history` 与 `related_next_semester` / `related_previous_semester` / `related_history_semesters` 都按 `seq` 排序。
 
@@ -84,7 +86,8 @@
 
 - 学期管理是独立页面，走顶层 `/admin/semesters`（index/create/update/destroy；`Admin::SemestersController`，
   `manage_semesters` 权限，admin 与 manager 均可管理）；school 嵌套的 semesters 路由已删除，
-  school 嵌套只剩 `campuses`。当前学期不能直接删除，需先在列表里把其他学期设为当前。
+  school 嵌套只剩 `campuses`。当前学期不能直接删除，需先通过「切换到下学期」推进；
+  切换与回退走 `/admin/semester_switch`（`Admin::SemesterSwitchesController`）。
 - 删除非当前学期会级联删除其班级/课次/考勤、校历、`GradeSubject`、考试与成绩、reservations、特殊学员排除与
   沟通记录（`dependent: :destroy`），并把 `students.in_semester_id` 置空；页面有不可恢复删除确认。
 - `Admin::SchoolsController`（学校管理）只维护学校名与校区——表单已无学期块（`semesters` stimulus 控制器已删）。

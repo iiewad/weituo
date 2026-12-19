@@ -4,10 +4,19 @@ class Admin::SemestersController < AdminController
   def index
     @semesters = Current.campuse.semesters.order(:seq)
     @klass_counts = SemesterKlass.where(semester_id: @semesters.select(:id)).group(:semester_id).count
+    @current_semester = Semester.effective_current(Current.campuse.id)
+    @next_semester = @current_semester&.related_next_semester
+    # 回退入口仅超级管理员，且存在上一学期时可退
+    @rollback_previous = access.admin? ? @current_semester&.related_previous_semester : nil
   end
 
   def create
     semester = Current.campuse.semesters.new(semester_params)
+    # 阶段 2：新建学期不允许直接抢占当前标记（首个空学期由模型回调自动成为当前）
+    if truthy_param?(semester_params[:current]) && Current.campuse.semesters.exists?
+      redirect_to admin_semesters_path, alert: "新添加的学期不会成为当前学期；切换请从学期列表的「切换到下学期」完成"
+      return
+    end
 
     if semester.save
       redirect_to admin_semesters_path, notice: "学期已添加"
@@ -18,7 +27,7 @@ class Admin::SemestersController < AdminController
 
   def update
     semester = Current.campuse.semesters.find(params[:id])
-    # 阶段 1 收紧：seq 创建后不可改；历史学期整体只读；设为当前只能向后切；学期类型仅当前/下学期可调
+    # 阶段 2 收紧：seq 创建后不可改；历史学期整体只读；当前学期切换一律走切换服务；学期类型仅当前/下学期可调
     denial = semester_update_denial(semester)
     if denial
       redirect_to admin_semesters_path, alert: denial
@@ -58,13 +67,10 @@ class Admin::SemestersController < AdminController
       end
 
       if submitted.key?(:current)
-        if truthy_param?(submitted[:current])
-          current = Semester.effective_current(semester.campuse_id)
-          if current && !semester.current? && semester.seq <= current.seq
-            return "「设为当前」只能向后切换：晚于当前学期「#{current.name}」的学期才能成为新的当前学期"
-          end
-        elsif semester.current?
-          return "不能取消当前学期标记，请直接切换到更晚的学期"
+        if truthy_param?(submitted[:current]) && !semester.current?
+          return "切换当前学期请通过学期列表的「切换到下学期」完成（含结学期检查，仅可切换到紧邻的下学期）"
+        elsif !truthy_param?(submitted[:current]) && semester.current?
+          return "不能取消当前学期标记，如需回退请联系超级管理员使用「退回当前学期」"
         end
       end
 

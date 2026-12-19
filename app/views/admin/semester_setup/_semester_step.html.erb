@@ -19,10 +19,13 @@
             {}, class: "select select-sm w-full" %>
       <p class="mt-1 text-[11px] leading-tight text-base-content/40">春秋学期按周末排课（周六班 / 周日班）；暑寒学期校历分一期 / 二期分别录入日期。</p>
     </div>
-    <label class="flex cursor-pointer items-start gap-2 text-xs text-base-content/70">
-      <%= form.check_box :current, class: "checkbox checkbox-sm checkbox-primary mt-0.5" %>
-      <span>设为当前学期<span class="block text-base-content/40">每个校区只有一个当前学期；不勾选也可以继续准备该学期。</span></span>
-    </label>
+    <p class="text-[11px] leading-tight text-base-content/40">新学期的当前学期标记由系统维护：校区还没有任何学期时自动成为当前学期；之后请到「学期管理」通过「切换到下学期」推进。</p>
+    <% if Semester.effective_current(Current.campuse.id).nil? %>
+      <label class="flex cursor-pointer items-start gap-2 text-xs text-base-content/70">
+        <%= form.check_box :current, class: "checkbox checkbox-sm checkbox-primary mt-0.5" %>
+        <span>设为当前学期<span class="block text-base-content/40">该校区还没有当前学期；勾选后此学期即全站默认学期。</span></span>
+      </label>
+    <% end %>
     <div class="flex justify-end pt-1">
       <%= form.submit "创建并继续", class: "btn btn-primary" %>
     </div>

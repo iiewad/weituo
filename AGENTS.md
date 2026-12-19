@@ -37,7 +37,8 @@ This file provides guidance to the AI agent when working with code in this repos
   `AdminAccess`（`app/models/admin_access.rb`）是请求级权限对象（`AdminController#access`），
   拥有 `can?` 与共享 scope。年级主任槽位唯一、归属同步与审计管线 → `docs/architecture/access_control.md`。
 - 请求上下文：`Current.campuse` / `Current.school` / `Current.semester` 由
-  `AdminController#set_current_context` 填充；学期只随 学期管理 的「设为当前」变化。
+  `AdminController#set_current_context` 填充；学期只随「切换到下学期」（`SemesterSwitchService`，
+  仅紧邻下学期 + 结学期检查）与超级管理员回退变化。
   列表页范围 `campuse_semester_klasses`、跨学期 id 直达 `campuse_klasses`、
   运营写入 `campuse_writable_klasses`（仅当前学期）；写入按 `SemesterWritePolicy` 分级：
   历史只读 / 当前全量 / 下学期仅准备类（开班、复制、预留、校历、年级科目）/ 更晚未来只读，

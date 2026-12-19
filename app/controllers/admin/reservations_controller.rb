@@ -1,12 +1,19 @@
 class Admin::ReservationsController < AdminController
   before_action -> { require_capability!(:view_reservations, message: "无权限访问该页面") }
 
-  # 预留表：固定列出目标学期为下学期（当前学期续下学期）的预留，可按学员姓名 / 年级 / 科目 / 班型 / 教师 / 状态筛选
+  # 预留表：默认列出目标学期为下学期（当前学期续下学期）的预留；
+  # view=carryover 时列出目标为当前学期的待分班预留（学期切换后带过来的待处理项）
   def index
     # 预留表固定展示「当前学期续下学期」的预留，不再提供目标学期筛选
     @source_semester = Current.semester
-    @semester = @source_semester&.related_next_semester
-    @semester_label = "#{@source_semester.name}续#{@semester.name}" if @source_semester && @semester
+    @view = params[:view] == "carryover" ? "carryover" : "next"
+    @carryover_count = @source_semester ? Reservation.pending.where(semester_id: @source_semester.id).count : 0
+    @semester = @view == "carryover" ? @source_semester : @source_semester&.related_next_semester
+    @semester_label = if @view == "carryover" && @source_semester
+      "#{@source_semester.name} · 当前学期待处理"
+    elsif @source_semester && @semester
+      "#{@source_semester.name}续#{@semester.name}"
+    end
     @grades = Current.campuse.grades.order(:level)
     @subjects = Current.campuse.subjects.order(:id)
     @teachers = Current.campuse.teachers.includes(:subject).order(:name)
@@ -275,7 +282,7 @@ class Admin::ReservationsController < AdminController
     end
 
     def index_params
-      { q: params[:q]&.to_unsafe_h, status: params[:status] }.compact
+      { q: params[:q]&.to_unsafe_h, status: params[:status], view: params[:view] }.compact
     end
 
     # 粘贴的名单：每行一个姓名，从 Excel 复制多列时取第一列，也接受逗号 / 顿号 / 分号分隔；

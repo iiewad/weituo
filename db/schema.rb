@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_140145) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -405,6 +405,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_110000) do
     t.string "name", null: false
   end
 
+  create_table "semester_audit_logs", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.bigint "actor_id", null: false
+    t.string "event", null: false
+    t.bigint "from_semester_id"
+    t.bigint "to_semester_id"
+    t.text "reason"
+    t.json "details"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_id"], name: "index_semester_audit_logs_on_actor_id"
+    t.index ["campuse_id", "created_at"], name: "index_semester_audit_logs_on_campuse_id_and_created_at"
+    t.index ["campuse_id"], name: "index_semester_audit_logs_on_campuse_id"
+    t.index ["from_semester_id"], name: "index_semester_audit_logs_on_from_semester_id"
+    t.index ["to_semester_id"], name: "index_semester_audit_logs_on_to_semester_id"
+  end
+
   create_table "semester_calendar_entries", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "semester_id", null: false
     t.integer "seq", null: false
@@ -651,6 +668,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_110000) do
   add_foreign_key "reservations", "students"
   add_foreign_key "reservations", "subjects"
   add_foreign_key "reservations", "teachers"
+  add_foreign_key "semester_audit_logs", "campuses"
+  add_foreign_key "semester_audit_logs", "semesters", column: "from_semester_id"
+  add_foreign_key "semester_audit_logs", "semesters", column: "to_semester_id"
+  add_foreign_key "semester_audit_logs", "users", column: "actor_id"
   add_foreign_key "semester_calendar_entries", "semesters"
   add_foreign_key "semester_klasses", "campuses"
   add_foreign_key "semester_klasses", "classrooms"

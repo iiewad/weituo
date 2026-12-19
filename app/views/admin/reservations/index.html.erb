@@ -12,10 +12,23 @@
         [ "已进班", "generated", @status_counts[:generated] ]
       ]
     %>
+    <% if @view == "next" && @carryover_count.positive? %>
+      <div class="mb-4 flex flex-wrap items-center gap-2 rounded-box border border-warning/40 bg-warning/5 px-4 py-3 text-sm">
+        <span class="badge badge-warning badge-sm">待处理</span>
+        <span>当前学期「<%= @source_semester.name %>」还有 <b><%= @carryover_count %></b> 条待分班预留（由切换前的下学期登记带入），请尽快生成班级或安排入班。</span>
+        <%= link_to "查看当前学期待处理", admin_reservations_path(view: "carryover", status: "pending"), class: "btn btn-xs btn-outline btn-warning ml-auto" %>
+      </div>
+    <% end %>
+    <% if @view == "carryover" %>
+      <div class="mb-4 flex items-center gap-2 text-sm">
+        <span class="text-base-content/60">正在查看「当前学期待处理」的预留。</span>
+        <%= link_to "返回续班视图", admin_reservations_path, class: "btn btn-xs btn-outline" %>
+      </div>
+    <% end %>
     <div class="mb-4 grid gap-3 sm:grid-cols-3">
       <% status_cards.each do |label, value, count| %>
         <% active = @status == value %>
-        <%= link_to admin_reservations_path(status: value, q: params[:q]&.to_unsafe_h),
+        <%= link_to admin_reservations_path(view: (@view == "carryover" ? "carryover" : nil), status: value, q: params[:q]&.to_unsafe_h),
               class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }",
               data: { status_card: value } do %>
           <p class="text-xs text-base-content/50"><%= label %></p>
@@ -179,7 +192,7 @@
 
     <%= render "admin/shared/pagination",
           collection: @reservations,
-          page_url: ->(page) { admin_reservations_path(q: params[:q]&.to_unsafe_h, status: params[:status], page: page) },
+          page_url: ->(page) { admin_reservations_path(q: params[:q]&.to_unsafe_h, status: params[:status], view: params[:view], page: page) },
           aria_label: "预留分页" %>
 
     <% if @batch_groups.any? %>

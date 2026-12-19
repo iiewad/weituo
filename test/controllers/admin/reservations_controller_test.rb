@@ -16,6 +16,26 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
+  test "index surfaces and lists current-semester pending reservations after a switch" do
+    Reservation.create!(student: @student, semester: semesters(:semester_current),
+      subject: subjects(:math), grade: grades(:grade_7), genre: "TG")
+    reserve(@other, genre: "TG") # 下学期预留仍在主视图
+
+    get admin_reservations_path
+
+    assert_response :success
+    assert_select "*", text: /还有 1 条待分班预留/
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "td", text: /#{@other.identity_label}/
+
+    get admin_reservations_path(view: "carryover", status: "pending")
+
+    assert_response :success
+    assert_select "*", text: /当前学期待处理/
+    assert_select "tbody tr[data-reservation-row]", count: 1
+    assert_select "td", text: /#{@student.identity_label}/
+  end
+
   test "index lists reservations targeting the selected semester" do
     reserve(@student, genre: "JY")
     reserve(@other, genre: "TG", source: semester_klasses(:sk_math_1))

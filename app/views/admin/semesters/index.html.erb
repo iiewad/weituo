@@ -15,7 +15,7 @@
   <span class="text-base-content/30">·</span>
   <span>每个校区恰好一个「当前学期」，全站默认按它取数；需要看其它学期，请在班级管理、统计报表页内切换学期筛选。</span>
   <span class="text-base-content/30">·</span>
-  <span>序号早于当前学期的历史学期会自动归档锁定（只读）；当前学期不能直接删除，「设为当前」只能向后切换到更晚的学期。</span>
+  <span>序号早于当前学期的历史学期会自动归档锁定（只读）；当前学期只能通过「切换到下学期」切到紧邻的下学期（含结学期检查），不可回退；退回仅限超级管理员，且只能退一步。</span>
   <span class="text-base-content/30">·</span>
   <span>删除学期会连同其下班级、课次、考勤、预留、考试与成绩、年级科目、校历、特殊学员排除、沟通记录一并删除，学员的入学学期会被置空，不可恢复。</span>
 </div>
@@ -50,9 +50,11 @@
               <span class="badge badge-primary badge-sm">当前学期</span>
             <% elsif semester.historical? %>
               <span class="badge badge-ghost badge-sm" title="序号早于当前学期，已自动归档锁定">已归档 · 锁定</span>
-            <% else %>
-              <%= button_to "设为当前", admin_semester_path(semester, semester: { current: "1" }), method: :put,
+            <% elsif @next_semester && semester.id == @next_semester.id %>
+              <%= link_to "切换到下学期", admin_semester_switch_path(semester_id: semester.id),
                     class: "btn btn-xs btn-ghost text-primary" %>
+            <% else %>
+              <span class="text-xs text-base-content/40" title="只有紧邻的下学期可以切换为当前学期">未来 · 只读</span>
             <% end %>
           </td>
           <td>
@@ -60,6 +62,10 @@
           </td>
           <td>
             <div class="flex items-center justify-end gap-1">
+              <% if semester.current? && @rollback_previous %>
+                <%= link_to "退回上学期", admin_semester_switch_rollback_path, class: "btn btn-xs btn-ghost text-warning",
+                      title: "仅超级管理员：把当前学期退回「#{@rollback_previous.name}」（退一步，必填原因）" %>
+              <% end %>
               <%= link_to "校历", admin_semester_calendar_path(semester_id: semester.id),
                     class: "btn btn-xs btn-ghost" %>
               <%= link_to "年级科目", admin_grade_subjects_path(semester_id: semester.id),
