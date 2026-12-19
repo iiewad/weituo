@@ -6,7 +6,7 @@
   <%= hidden_field_tag :from, local_assigns[:from] if local_assigns[:from].present? %>
   <div class="wt-surface space-y-3 p-4">
     <% if local_assigns.fetch(:show_title, true) %>
-      <h3 class="text-sm font-semibold"><%= item.new_record? ? "添加学员" : "学员档案 · #{item.name}" %></h3>
+      <h3 class="text-sm font-semibold"><%= item.new_record? ? "添加学员" : "编辑学员 · #{item.name}" %></h3>
     <% end %>
 
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -162,11 +162,5 @@
 
   <div class="mt-3 flex justify-end">
     <%= f.submit "保存", class: "btn btn-sm btn-primary" %>
-  </div>
-<% end %>
-
-<% if local_assigns.key?(:exclusions) %>
-  <div class="mt-4">
-    <%= render "admin/students/detail", item: item, exclusions: local_assigns[:exclusions] || [], embedded: true %>
   </div>
 <% end %>

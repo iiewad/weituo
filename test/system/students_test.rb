@@ -51,8 +51,8 @@ class StudentsTest < ApplicationSystemTestCase
     visit admin_students_path
 
     student = students(:student_7_1)
-    within("#student-row-#{student.id}") { find("label.btn", text: "详情").click }
-    drawer = find("#drawer-student-#{student.id}", visible: :all).ancestor(".drawer-end")
+    within("#student-row-#{student.id}") { find("label.btn", text: "编辑").click }
+    drawer = find("#drawer-student-edit-#{student.id}", visible: :all).ancestor(".drawer-end")
 
     within(drawer) do
       fill_in "重名序号", with: "6"
@@ -95,7 +95,8 @@ class StudentsTest < ApplicationSystemTestCase
     within(drawer) do
       assert_text "学员信息"
       assert_text "监护人"
-      assert_selector "input[value='#{guardians(:g_1).phone}']"
+      assert_text guardians(:g_1).phone
+      assert_no_selector "input[name='student[name]']"
       assert_text "最近沟通"
       assert_text "本学期在班"
       assert_text "班级信息"

@@ -118,6 +118,7 @@ Rails.application.routes.draw do
     resources :students, only: [ :index, :create, :update, :destroy ] do
       member do
         get :drawer
+        get :edit
         get :klass_history
         get :exam_history
         get :communication_history

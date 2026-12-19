@@ -93,11 +93,7 @@ class Admin::StudentsController < AdminController
     @student = editable_student_scope
       .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
       .find(params[:id])
-    @grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
-    @day_schools = DaySchool.where(campuse_id: Current.campuse.id).order(:name)
-    @semesters = Current.campuse.semesters.order(seq: :desc)
     @drawer_frame_id = helpers.student_drawer_frame_id(@student)
-    @from = params[:from] == "follow_up" ? "follow_up" : nil
 
     @exclusions = StudentExclusion
       .where(campuse_id: Current.campuse.id, student_id: @student.id)
@@ -106,6 +102,20 @@ class Admin::StudentsController < AdminController
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
 
     load_drawer_overview
+    render layout: false
+  end
+
+  # 学员编辑抽屉：档案编辑表单从详情抽屉拆出，按需加载。
+  def edit
+    @student = editable_student_scope
+      .includes(:grade, :day_school, :guardians, :received_referral, :referrer)
+      .find(params[:id])
+    @grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
+    @day_schools = DaySchool.where(campuse_id: Current.campuse.id).order(:name)
+    @semesters = Current.campuse.semesters.order(seq: :desc)
+    @drawer_frame_id = helpers.student_edit_frame_id(@student)
+    @from = params[:from] == "follow_up" ? "follow_up" : nil
+
     render layout: false
   end
 

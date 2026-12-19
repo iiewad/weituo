@@ -95,11 +95,7 @@
             <span class="text-xs text-base-content/40">已删除学员仅可查看档案</span>
           <% end %>
         </div>
-        <% if @student.deleted? %>
-          <%= render "admin/students/detail", item: @student, exclusions: @exclusions, compact: true %>
-        <% else %>
-          <%= render "admin/students/form", item: @student, exclusions: @exclusions, show_title: false, from: @from %>
-        <% end %>
+        <%= render "admin/students/detail", item: @student, exclusions: @exclusions %>
       </section>
 
       <section id="student-section-klasses" class="scroll-mt-44">

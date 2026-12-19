@@ -14,12 +14,13 @@
 - 控制器把每条失败（行、姓名、原因）列进 flash：明细列表由 `FlashDetails`（plain Ruby in app/models）
   存进 `Rails.cache`，flash 只带 `details_token`——cookie session 在 ~4KB 就会溢出；
   `admin/shared/_alert` 把它渲染成可滚动列表。
-- 「在班学员管理」与「未入班学员跟进」共用同一个「详情」抽屉（`Admin::StudentsController#drawer`）：外壳含身份条、概览、锚点与「学员信息」
-  档案/排除记录，内部用三个嵌套 turbo-frame 并行懒加载 `klass_history`、`exam_history`、`communication_history`
-  （传 `embedded=1` 去掉重复学员头；成绩收集页的沟通抽屉仍用独立模式），接口沿用 `editable_students` 范围，越权 404；
-  抽屉可携带 `from=follow_up`，表单保存后跳回跟进页并保留筛选；新建/导入成功后统一跳到跟进页；
-  `StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势（`exam_history.html.erb` 用内联 SVG 画折线），
-  班级历史展示在 `_klass_history.html.erb`。
+- 「在班学员管理」与「未入班学员跟进」共用同一个只读「详情」抽屉（`Admin::StudentsController#drawer`）：外壳含身份条、概览、
+  锚点与只读「学员信息」档案/排除记录，内部用三个嵌套 turbo-frame 并行懒加载 `klass_history`、`exam_history`、
+  `communication_history`（传 `embedded=1` 去掉重复学员头；成绩收集页的沟通抽屉仍用独立模式）；
+  学员编辑表单拆为独立按需加载的「编辑」抽屉（`Admin::StudentsController#edit` / `edit.html.erb`，列表行仅未删除学员暴露入口），
+  两个接口都沿用 `editable_students` 范围，越权 404；编辑抽屉可携带 `from=follow_up`，表单保存后跳回跟进页并保留筛选；
+  新建/导入成功后统一跳到跟进页；`StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势
+  （`exam_history.html.erb` 用内联 SVG 画折线），班级历史展示在 `_klass_history.html.erb`。
 
 ## 老带新推荐（StudentReferral）
 

@@ -122,8 +122,15 @@
                     button_name: "详情",
                     button_class: "btn btn-xs btn-ghost",
                     drawer_width: "260",
-                    drawer_src: drawer_admin_student_path(student, from: "follow_up"),
+                    drawer_src: drawer_admin_student_path(student),
                     drawer_frame_id: student_drawer_frame_id(student) %>
+              <%= render "admin/shared/drawer", item: student,
+                    drawer_id: student_edit_drawer_id(student),
+                    button_name: "编辑",
+                    button_class: "btn btn-xs btn-ghost",
+                    drawer_width: "260",
+                    drawer_src: edit_admin_student_path(student, from: "follow_up"),
+                    drawer_frame_id: student_edit_frame_id(student) %>
               <% if can_delete_students %>
                 <%= button_to "删除", admin_student_path(student), method: :delete,
                       params: list_state.merge(from: "follow_up"),

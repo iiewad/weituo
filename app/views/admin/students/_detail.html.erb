@@ -1,92 +1,45 @@
 <%
-  gender = { "male" => "男", "female" => "女" }[item.gender] || item.gender
   exclusions = local_assigns[:exclusions] || []
-  compact = local_assigns[:compact]
+  profile_fields = [
+    [ "电话", item.phone ],
+    [ "生日", item.birthday&.strftime("%Y-%m-%d") ],
+    [ "推荐人", item.referrer ? [ item.referrer.name, item.referrer.grade&.name ].compact.join(" · ") : nil ],
+    [ "家庭住址", item.address ],
+    [ "备注", item.remark ]
+  ].select { |_label, value| value.present? }
 %>
 
 <div class="space-y-4">
-  <% unless local_assigns[:embedded] %>
   <div class="wt-surface p-4">
-    <% unless compact %>
-    <div class="flex items-center gap-3">
-      <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-semibold text-primary"><%= item.name.to_s.first %></span>
-      <div class="min-w-0">
-        <p class="truncate text-base font-semibold"><%= item.name %></p>
-        <div class="mt-1 flex flex-wrap items-center gap-1">
-          <span class="badge badge-outline badge-primary badge-sm"><%= item.grade&.name || "未设置年级" %></span>
-          <% if gender.present? %><span class="badge badge-ghost badge-sm"><%= gender %></span><% end %>
-          <span class="badge badge-ghost badge-sm">入学 <%= item.in_semester&.name || "—" %></span>
-        </div>
-      </div>
-    </div>
-    <% end %>
-
-    <dl class="<%= "mt-4 " unless compact %>grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-      <div>
-        <dt class="text-base-content/50">生日</dt>
-        <dd class="mt-0.5 font-medium"><%= item.birthday&.strftime("%Y-%m-%d") || "—" %></dd>
-      </div>
-      <div>
-        <dt class="text-base-content/50">电话</dt>
-        <dd class="mt-0.5 font-medium"><%= item.phone.presence || "—" %></dd>
-      </div>
-      <div>
-        <dt class="text-base-content/50">日校</dt>
-        <dd class="mt-0.5 font-medium"><%= item.day_school&.name || "—" %></dd>
-      </div>
-      <div>
-        <dt class="text-base-content/50">日校班级</dt>
-        <dd class="mt-0.5 font-medium"><%= item.day_school_class_name.presence || "—" %></dd>
-      </div>
-      <div>
-        <dt class="text-base-content/50">学员分层</dt>
-        <dd class="mt-0.5 font-medium"><%= item.layer.presence || "—" %></dd>
-      </div>
-      <% if item.name_seq.to_i > 1 %>
-        <div>
-          <dt class="text-base-content/50">重名序号</dt>
-          <dd class="mt-0.5 font-medium"><%= item.name_seq %></dd>
-        </div>
-      <% end %>
-      <div class="col-span-2">
-        <dt class="text-base-content/50">推荐人</dt>
-        <dd class="mt-0.5 font-medium">
-          <%= item.referrer ? [ item.referrer.name, item.referrer.grade&.name ].compact.join(" · ") : "—" %>
-        </dd>
-      </div>
-      <div class="col-span-2">
-        <dt class="text-base-content/50">家庭住址</dt>
-        <dd class="mt-0.5 font-medium"><%= item.address.presence || "—" %></dd>
-      </div>
-      <div class="col-span-2">
-        <dt class="text-base-content/50">备注</dt>
-        <dd class="mt-0.5 whitespace-pre-line font-medium"><%= item.remark.presence || "—" %></dd>
-      </div>
-    </dl>
-  </div>
-
-  <div class="wt-surface p-4">
-    <div class="flex items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold">监护人</h3>
-      <span class="text-xs text-base-content/50">共 <%= item.guardians.size %> 人</span>
-    </div>
-    <% if item.guardians.any? %>
-      <ul class="mt-2 space-y-1.5">
-        <% item.guardians.each do |guardian| %>
-          <li class="flex items-center justify-between gap-2 rounded-box bg-base-200/60 px-3 py-2 text-xs">
-            <span>
-              <span class="font-medium"><%= guardian.name.presence || "未填写姓名" %></span>
-              <span class="ml-1 text-base-content/50"><%= [ guardian.relationship, guardian.occupation ].compact_blank.join(" · ") %></span>
-            </span>
-            <span class="text-base-content/60"><%= guardian.phone %></span>
-          </li>
+    <% if profile_fields.any? %>
+      <dl class="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
+        <% profile_fields.each do |label, value| %>
+          <div class="flex min-w-0 items-baseline gap-1.5 <%= "w-full" if label.in?([ "家庭住址", "备注" ]) %>">
+            <dt class="shrink-0 text-base-content/50"><%= label %></dt>
+            <dd class="min-w-0 font-medium <%= "whitespace-pre-line" if label == "备注" %>"><%= value %></dd>
+          </div>
         <% end %>
-      </ul>
+      </dl>
     <% else %>
-      <p class="mt-2 text-xs text-base-content/40">未登记监护人</p>
+      <p class="text-xs text-base-content/40">暂无补充档案信息</p>
     <% end %>
+
+    <div class="<%= "mt-3 border-t border-base-200 pt-3" if profile_fields.any? %> flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span class="text-base-content/50">监护人</span>
+      <% if item.guardians.any? %>
+        <% item.guardians.each do |guardian| %>
+          <span class="inline-flex items-center gap-1 rounded-box bg-base-200/60 px-2 py-0.5">
+            <span class="font-medium"><%= guardian.name.presence || "未填写姓名" %></span>
+            <% guardian_meta = [ guardian.relationship, guardian.occupation ].compact_blank.join(" · ") %>
+            <% if guardian_meta.present? %><span class="text-base-content/40"><%= guardian_meta %></span><% end %>
+            <span class="text-base-content/60"><%= guardian.phone %></span>
+          </span>
+        <% end %>
+      <% else %>
+        <span class="text-base-content/40">未登记监护人</span>
+      <% end %>
+    </div>
   </div>
-  <% end %>
 
   <div class="wt-surface p-4">
     <div class="flex items-center justify-between gap-2">

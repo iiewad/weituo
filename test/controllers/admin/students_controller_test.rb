@@ -214,16 +214,31 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "span[style*='#991b1b']", text: student.name, count: 0
   end
 
-  test "student rows expose a single detail drawer" do
+  test "student rows expose detail and edit drawers" do
     student = students(:student_7_1)
 
     get admin_students_path
 
     assert_response :success
     assert_select "tr#student-row-#{student.id} input#drawer-student-#{student.id}"
+    assert_select "tr#student-row-#{student.id} input#drawer-student-edit-#{student.id}"
+    assert_select "tr#student-row-#{student.id} label.drawer-button", count: 2
+    assert_select "tr#student-row-#{student.id} label.drawer-button", text: "详情"
+    assert_select "tr#student-row-#{student.id} label.drawer-button", text: "编辑"
+    assert_select "tr#student-row-#{student.id} div[data-drawer-lazy-src-value='#{drawer_admin_student_path(student)}']"
+    assert_select "tr#student-row-#{student.id} div[data-drawer-lazy-src-value='#{edit_admin_student_path(student)}']"
+  end
+
+  test "deleted student rows do not expose an edit drawer" do
+    student = students(:student_7_1)
+    student.soft_delete!
+
+    get admin_students_path(filter: "deleted")
+
+    assert_response :success
+    assert_select "tr#student-row-#{student.id} input#drawer-student-edit-#{student.id}", count: 0
     assert_select "tr#student-row-#{student.id} label.drawer-button", count: 1
     assert_select "tr#student-row-#{student.id} label.drawer-button", text: "详情"
-    assert_select "tr#student-row-#{student.id} div[data-drawer-lazy-src-value='#{drawer_admin_student_path(student)}']"
   end
 
   test "index keeps filters in pagination links" do
@@ -453,6 +468,10 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes drawer.text, "本学期在班"
     assert_not_includes drawer.text, "班级信息"
     assert_includes drawer.to_html, "9_学生1"
+    assert_includes drawer.text, student.phone
+    assert_select "dt", text: "日校班级", count: 0
+    assert_nil drawer.at_css("form input[name='student[name]']")
+    assert_nil drawer.at_css("input[name='student[address]']")
     assert_select "a[href='#student-section-profile'][data-turbo='false']", text: "学员信息"
     assert_select "a[href='#student-section-klasses'][data-turbo='false']", text: /班级 \d+/
     assert_select "a[href='#student-section-exams'][data-turbo='false']", text: /成绩 \d+/
@@ -1173,8 +1192,9 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='/admin/students'][method='post'] input[name='student[name_seq]']", count: 0
 
     student = students(:student_7_1)
-    get drawer_admin_student_path(student)
+    get edit_admin_student_path(student)
     assert_response :success
+    assert_select "turbo-frame#student-edit-frame-#{student.id}"
     assert_select "form input[type='number'][name='student[name_seq]'][value='#{student.name_seq}']"
   end
 
@@ -1197,7 +1217,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "医生", guardian.occupation
   end
 
-  test "detail drawer shows the address and guardian occupation" do
+  test "detail drawer shows the address and guardian occupation while edit drawer keeps inputs" do
     student = students(:student_7_1)
     student.update!(address: "幸福路 1 号")
     student.guardians.create!(phone: "13900000000", relationship: "母亲", occupation: "医生")
@@ -1206,9 +1226,18 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     drawer = Nokogiri::HTML(response.body)
-    assert_equal "幸福路 1 号", drawer.at_css("input[name='student[address]']")["value"]
+    assert_includes drawer.text, "幸福路 1 号"
     assert_includes drawer.to_html, "母亲"
     assert_includes drawer.to_html, "医生"
+    assert_nil drawer.at_css("input[name='student[address]']")
+
+    get edit_admin_student_path(student)
+
+    assert_response :success
+    edit_drawer = Nokogiri::HTML(response.body)
+    assert_equal "幸福路 1 号", edit_drawer.at_css("input[name='student[address]']")["value"]
+    assert_includes edit_drawer.to_html, "母亲"
+    assert_includes edit_drawer.to_html, "医生"
   end
 
   test "import rolls back the whole batch and reports the failure" do
@@ -1359,6 +1388,15 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "grade director cannot open the edit drawer for a student outside their grades" do
+    director = create_grade_director
+    sign_in_as director
+
+    get edit_admin_student_path(students(:student_8_1))
+
+    assert_response :not_found
+  end
+
   test "drawer renders the detail partial for a deleted student" do
     student = students(:student_7_1)
     student.soft_delete!
@@ -1435,19 +1473,20 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert student.reload.deleted?
   end
 
-  test "drawer opened from follow up keeps the from parameter in the edit form" do
+  test "edit drawer opened from follow up keeps the from parameter in the edit form" do
     student = students(:student_7_2)
 
-    get drawer_admin_student_path(student, from: "follow_up")
+    get edit_admin_student_path(student, from: "follow_up")
 
     assert_response :success
+    assert_select "turbo-frame#student-edit-frame-#{student.id}"
     assert_select "form input[type='hidden'][name='from'][value='follow_up']"
   end
 
-  test "drawer opened from the in-class list has no follow up marker" do
+  test "edit drawer opened from the in-class list has no follow up marker" do
     student = students(:student_7_1)
 
-    get drawer_admin_student_path(student)
+    get edit_admin_student_path(student)
 
     assert_response :success
     assert_select "form input[type='hidden'][name='from']", count: 0

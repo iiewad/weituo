@@ -7,6 +7,14 @@ module Admin::StudentsHelper
     "student-drawer-frame-#{student.id}"
   end
 
+  def student_edit_drawer_id(student)
+    "drawer-student-edit-#{student.id}"
+  end
+
+  def student_edit_frame_id(student)
+    "student-edit-frame-#{student.id}"
+  end
+
   def student_klass_history_frame_id(student)
     "student-klass-history-frame-#{student.id}"
   end
