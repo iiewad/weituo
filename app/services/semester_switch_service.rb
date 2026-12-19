@@ -236,6 +236,15 @@ class SemesterSwitchService
         mismatch = KlassStudent.active.joins(:semester_klass, :student)
           .where(semester_klasses: { semester_id: target.id }, status: "in")
           .where("students.grade_id <> semester_klasses.grade_id").count
+        # 阶段 5：年度升年级批次未执行时强警告（不阻断），附「去执行升年级」入口
+        pending_gap = Reservation.pending.where(semester_id: target.id)
+          .joins(:student).where("students.grade_id <> reservations.grade_id").count
+        if (mismatch + pending_gap).positive? && !GradePromotion.executed_for?(target.campuse)
+          checks << Check.new(key: "promotion_not_run", level: :confirm,
+            label: "本学年升年级批次尚未执行",
+            detail: "还有学员尚未完成本学年升年级，下学期高年级班级与预留将无法入班，请先执行升年级。",
+            href: Rails.application.routes.url_helpers.admin_grade_promotion_path)
+        end
         if mismatch.positive?
           checks << Check.new(key: "grade_mismatch", level: :confirm,
             label: "新学期 #{mismatch} 名在班学员年级与班级不符", detail: "升年级后请核对名单")
@@ -279,7 +288,7 @@ class SemesterSwitchService
           .joins(:student).where("students.grade_id <> reservations.grade_id").count
         if not_promoted.positive?
           checks << Check.new(key: "not_promoted", level: :notice,
-            label: "#{not_promoted} 条待分班预留按旧年级登记", detail: "7 月 1 日升年级后请在学员档案核对年级")
+            label: "#{not_promoted} 条待分班预留按旧年级登记", detail: "请在「升年级」页执行本学年批次后核对学员年级；个别调整编辑学员年级")
         end
         if stranded.positive?
           checks << Check.new(key: "old_pending_reservations", level: :notice,

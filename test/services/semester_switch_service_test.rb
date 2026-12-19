@@ -127,6 +127,31 @@ class SemesterSwitchServiceTest < ActiveSupport::TestCase
     assert_equal [ :invalid, nil ], SemesterSwitchService.rollback!(campuse: @campuse, actor: @actor, reason: "无处可退")
   end
 
+  test "阶段5：本学年升年级批次未执行且下学期年级不符时强警告并带去执行入口" do
+    prepare_target
+    Reservation.create!(student: students(:student_7_1), semester: @next,
+      subject: subjects(:math), grade: grades(:grade_8), genre: "TG") # 预留指向高一年级，学员未升
+
+    report = SemesterSwitchService.check(@campuse, @next)
+    check = report.confirmations.find { |c| c.key == "promotion_not_run" }
+    assert check, "expected promotion_not_run confirm, got #{report.confirmations.map(&:key)}"
+    assert_equal "还有学员尚未完成本学年升年级，下学期高年级班级与预留将无法入班，请先执行升年级。", check.detail
+    assert_match "/admin/grade_promotion", check.href
+    # 不阻断：只是需确认项
+    assert_empty report.blockers.reject { |c| c.key == "missing_ack" }
+
+    # 待分班未升级仍为仅提示，且文案不再声称 7 月 1 日自动升年级
+    notice = report.notices.find { |c| c.key == "not_promoted" }
+    assert notice
+    assert_not_includes notice.detail, "7 月 1 日"
+    assert_includes notice.detail, "升年级"
+
+    GradePromotion.run!(campuse: @campuse, actor: @actor)
+    after = SemesterSwitchService.check(@campuse, @next)
+    assert_nil after.confirmations.find { |c| c.key == "promotion_not_run" }
+    assert_nil after.notices.find { |c| c.key == "not_promoted" }
+  end
+
   private
     def prepare_target
       GradeSubject.create!(campuse: @campuse, semester: @next, grade: grades(:grade_7),

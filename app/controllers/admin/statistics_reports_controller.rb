@@ -172,6 +172,13 @@ class Admin::StatisticsReportsController < AdminController
         .includes(:semester, :requested_by, :reviewed_by, :rich_text_reason, student: :grade)
         .order(reviewed_at: :desc, id: :desc)
         .to_a
+      # 阶段 5 历史口径：排除名单里的年级取该学员在对应学期所在班级的年级快照，不用学员当前年级
+      @excluded_semester_grades = SemesterKlass.joins(:klass_students, :grade)
+        .where(semester_id: @excluded_students.filter_map(&:semester_id).uniq,
+               klass_students: { student_id: @excluded_students.filter_map(&:student_id).uniq })
+        .distinct
+        .pluck("klass_students.student_id", "semester_klasses.semester_id", "grades.name")
+        .to_h { |(student_id, semester_id, name)| [ [ student_id, semester_id ], name ] }
     end
 
     # 视图、tab 链接、导出与 ransack 都只读这份收敛后的筛选参数

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_160000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_180000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -284,6 +284,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_160000) do
     t.index ["actor_id"], name: "index_grade_director_sync_runs_on_actor_id"
     t.index ["status", "created_at"], name: "index_grade_director_sync_runs_on_status_and_created_at"
     t.index ["user_id"], name: "index_grade_director_sync_runs_on_user_id"
+  end
+
+  create_table "grade_promotions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.date "academic_year", null: false
+    t.bigint "actor_id"
+    t.bigint "target_semester_id"
+    t.datetime "executed_at"
+    t.integer "promoted_count", default: 0, null: false
+    t.integer "held_count", default: 0, null: false
+    t.integer "unchanged_count", default: 0, null: false
+    t.integer "affected_reservations", default: 0, null: false
+    t.json "details"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_id"], name: "index_grade_promotions_on_actor_id"
+    t.index ["campuse_id", "academic_year"], name: "index_grade_promotions_on_campuse_id_and_academic_year", unique: true
+    t.index ["campuse_id"], name: "index_grade_promotions_on_campuse_id"
+    t.index ["target_semester_id"], name: "index_grade_promotions_on_target_semester_id"
   end
 
   create_table "grade_subjects", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -646,6 +665,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_160000) do
   add_foreign_key "grade_director_scopes", "user_campuses", on_delete: :cascade
   add_foreign_key "grade_director_sync_runs", "users"
   add_foreign_key "grade_director_sync_runs", "users", column: "actor_id", on_delete: :nullify
+  add_foreign_key "grade_promotions", "campuses"
+  add_foreign_key "grade_promotions", "semesters", column: "target_semester_id"
+  add_foreign_key "grade_promotions", "users", column: "actor_id"
   add_foreign_key "grade_subjects", "campuses"
   add_foreign_key "grade_subjects", "grades"
   add_foreign_key "grade_subjects", "semesters"

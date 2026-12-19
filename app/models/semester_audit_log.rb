@@ -6,7 +6,8 @@ class SemesterAuditLog < ApplicationRecord
     "rollback" => "回退当前学期",
     "unlock" => "临时解锁",
     "relock" => "重新锁定",
-    "corrected_write" => "解锁期更正"
+    "corrected_write" => "解锁期更正",
+    "grade_promotion" => "年度升年级执行"
   }.freeze
 
   belongs_to :campuse

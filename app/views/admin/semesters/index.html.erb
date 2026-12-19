@@ -6,6 +6,7 @@
   <span>学期管理</span>
 <% end %>
 <% content_for :page_actions do %>
+  <%= link_to "升年级", admin_grade_promotion_path, class: "btn btn-outline btn-sm", title: "年度升年级批次：预览 + 确认执行（每学年一次）" %>
   <%= link_to "学期准备", admin_semester_setup_path, class: "btn btn-outline btn-sm" %>
 <% end %>
 

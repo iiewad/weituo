@@ -24,9 +24,12 @@
   - 直接进班（`join` / `create`）与批量进班一样在 `reservations` 表留存记录：成功入班的预留回写
     `semester_klass_id`，在预留表「已进班」分组（内部状态 `generated`）展示；未入班的保留待分班 `pending`。
   - 入班时的时段冲突、同学期同科目重复加入与预留表批量进班同口径（一并加入并提醒）；写入失败事务回滚。
-- 年级升级自动化：`StudentGradePromotionJob` 每年 7 月 1 日 00:00（北京时间，`config/recurring.yml`）
-  把每个校区全部在册学员升一级（最高/无映射年级与已删学员原地不动）；
-  手动批量升年级的端点与 UI 已删除。
+- 年度升年级批次（阶段 5）：`GradePromotion` 模型 + `Admin::GradePromotionsController`（`/admin/grade_promotion`，
+  能力 `manage_semesters`）。7 月 1 日起 admin/manager「预览 → 确认执行」：按年级 +1 映射升级在册学员
+  （最高/无映射年级原地不动、可勾选留级），执行写 `grade_promotions` 批次（campuse × 学年唯一，学年幂等）
+  与 `SemesterAuditLog` `grade_promotion` 事件；recurring 里的 `StudentGradePromotionJob` 调度已移除，
+  Job 仅作兼容保留、不再改动数据。结学期检查在批次未执行且下学期班级/预留存在年级不符时给出
+  `promotion_not_run` 需确认项（不阻断）并链接升年级页。
 - `Admin::ReservationsController#index` 把面向下学期的每条预留按「一人一行」列出
   （ransack 筛选：学员姓名、源班级、目标 年级/科目/班型/教师 的 `_in` 谓词，外加 `status` 参数
   pending / generated / all，其中 generated 在页面标记为「已进班」）。
@@ -36,7 +39,7 @@
   回写 `reservations.semester_klass` 并回填 `teacher`。
 - **学员年级与班级年级一致才可进班**：`Student#join_klass` 没有年级不匹配的逃生口（旧
   `allow_grade_mismatch` kwarg 已删），generate / batch_enroll 只进已升到目标年级的学员
-  （升级靠 7 月 1 日 job，或在此之前对单个学员手动改年级）；未升级的预留被跳过、保持 pending，
+  （升级走「升年级」页的年度批次，或对单个学员手动改年级）；未升级的预留被跳过、保持 pending，
   整组无人升级则不建空班——提示会告知先升级。
 - 统一口径：预留 = 统计学期在班、且下一学期同科目班上课达到 `campuses.reserve_min_attendances` 的学员，
   按人去重；下一学期未报/未达标不计入预留。班级页头有「预留设置 · 最少上课」按校区查看/调整该值

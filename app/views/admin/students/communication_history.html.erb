@@ -25,7 +25,7 @@
               <div class="min-w-0">
                 <p class="truncate text-lg font-semibold"><%= @student.name %></p>
                 <p class="mt-0.5 text-xs text-base-content/60">
-                  <%= [ @student.grade&.name, @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
+                  <%= [ ("当前年级 · #{@student.grade.name}" if @student.grade), @student.day_school&.name, @student.day_school_class_name ].compact.join(" · ") %>
                 </p>
               </div>
             </div>

@@ -48,7 +48,8 @@
             "rollback" => "badge-warning",
             "unlock" => "badge-info",
             "relock" => "badge-ghost",
-            "corrected_write" => "badge-success"
+            "corrected_write" => "badge-success",
+            "grade_promotion" => "badge-info"
           }.fetch(log.event, "badge-ghost")
           semester = log.to_semester || log.from_semester
           details_text = log.details.to_h.map { |k, v| "#{k}: #{v.is_a?(Array) ? v.join("、") : v}" }.join(" · ")

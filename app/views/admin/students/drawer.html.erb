@@ -22,7 +22,7 @@
               <p class="truncate text-lg font-semibold <%= "text-base-content/50" if @student.deleted? %>">
                 <%= @student.name %>
               </p>
-              <span class="badge badge-outline badge-primary badge-sm"><%= @student.grade&.name || "未设置年级" %></span>
+              <span class="badge badge-outline badge-primary badge-sm" title="学员当前年级；各学期所在班级年级见下方班级记录">当前年级 · <%= @student.grade&.name || "未设置年级" %></span>
               <% if gender.present? %><span class="badge badge-ghost badge-sm"><%= gender %></span><% end %>
               <% if @student.layer.present? %><span class="badge badge-ghost badge-sm"><%= @student.layer %></span><% end %>
               <% if @student.name_seq.to_i > 1 %>

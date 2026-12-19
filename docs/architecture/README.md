@@ -8,7 +8,7 @@
 | [access_control.md](access_control.md) | UserCampuse 授权、AdminAccess、年级主任槽位/归属同步管线（SyncRun、审计日志）、权限预览、账号与存档 |
 | [request_context.md](request_context.md) | Current 上下文、semester 守卫、campuse_semester_klasses / campuse_klasses / campuse_writable_klasses、页面级学期筛选、视图耦合 |
 | [attendance.md](attendance.md) | Attendance 状态机、转班/退课/移出/撤销、考勤矩阵性能约束（共享浮层卡片）、跨班补课 MakeupAttendance |
-| [reporting_reservations.md](reporting_reservations.md) | StatementReport、Reservation 与生班、自动升年级、预留口径、统计报表页签与导出口径、GradeReport、特殊学员排除 |
+| [reporting_reservations.md](reporting_reservations.md) | StatementReport、Reservation 与生班、年度升年级批次（GradePromotion）、预留口径、统计报表页签与导出口径、GradeReport、特殊学员排除 |
 | [semester_scheduling.md](semester_scheduling.md) | 复制班级 / 冲突检查 / 预留入班共享服务（`SemesterScheduling::`）：预留率口径（仅展示，无阈值门槛）、CopyService、ConflictChecker、PlacementService 类方法 |
 | [score_collection.md](score_collection.md) | 成绩收集：平板口令、按年级当前考试、收集配置（满分/折算）、lock_token 提交、后台考试与成绩管理、导入导出 |
 | [mcp.md](mcp.md) | MCP Token 与 POST /mcp 的 38 个只读工具、导出签名链接、mcp_calls 审计 |

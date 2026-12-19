@@ -367,7 +367,7 @@ class Admin::ReservationsController < AdminController
       end
 
       if klasses.empty?
-        redirect_to back, alert: "所选学员尚未升级到目标年级（每年 7 月 1 日自动升年级），请先将学员升到目标年级后再生成班级"
+        redirect_to back, alert: "所选学员尚未升级到目标年级（本学年升年级请在「升年级」页预览并确认执行），请先将学员升到目标年级后再生成班级"
         return
       end
 

@@ -111,7 +111,7 @@
   `Subject.ordered` = `ORDER BY position, code, name`，驱动平板录入页 / 修正表单 / 成绩列表与导入模板科目列 /
   成绩历史（`StudentExamHistory`）/ Excel 导出。
 - 其他按校区校验：学员导入按**当前校区**字典匹配入学学期与年级 `level`（`Student#update_grade` 与
-  `StudentGradePromotionJob` 同理）、教师科目须在该校区开设、班级学期必须属于同一校区。
+  `GradePromotion` 年度批次同理）、教师科目须在该校区开设、班级学期必须属于同一校区。
 
 ## 日校
 

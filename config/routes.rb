@@ -188,6 +188,9 @@ Rails.application.routes.draw do
     # 校历：每个学期一张上课日期表，?semester_id= 切换；可提前维护未来学期
     resource :semester_calendar, only: [ :show, :update ]
     get "semester_setup", to: "semester_setup#show", as: :semester_setup
+    resource :grade_promotion, only: [ :show ] do
+      post :execute
+    end
     post "semester_setup/create_semester", to: "semester_setup#create_semester", as: :semester_setup_create_semester
     put "semester_setup/sync", to: "semester_setup#sync", as: :semester_setup_sync
     resources :schools, only: [ :index, :update ] do

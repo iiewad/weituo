@@ -3,6 +3,9 @@
 <%
   # 有预设满分时科目按「分数 / 满分」并排；没有预设时满分是 100/120/150 单选，需要更多横向空间
   preset_configured = exam.full_scores_configured?
+  # 阶段 5：历史口径——修正成绩头部年级取成绩单快照（score_grade_id），不跟随学员当前年级漂移
+  snapshot_grade_name = score_grade_id.present? ? Grade.where(id: score_grade_id).pluck(:name).first : nil
+  display_grade_name = snapshot_grade_name || student.grade&.name
 %>
 <div class="mx-auto max-w-3xl space-y-3" data-controller="exam-score-form">
   <header class="rounded-box border border-base-200 bg-base-100 p-4">
@@ -14,7 +17,7 @@
                 data-exam-score-form-target="badge"><%= entered_count.positive? ? "已录" : "未录" %></span>
         </div>
         <p class="mt-1 text-xs text-base-content/60">
-          <%= [ student.grade&.name, student.day_school&.name, student.day_school_class_name ].compact.join(" · ") %>
+          <%= [ display_grade_name, student.day_school&.name, student.day_school_class_name ].compact.join(" · ") %>
         </p>
       </div>
       <div class="shrink-0 text-right">

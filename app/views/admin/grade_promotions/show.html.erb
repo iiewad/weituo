@@ -1,0 +1,147 @@
+<% content_for :page_title, "升年级" %>
+<% content_for :page_subtitle, "#{Current.school&.name} · #{@campuse.name} · #{@year_label}（每学年 7 月 1 日起执行一次）" %>
+<% content_for :breadcrumb do %>
+  <span>系统设置</span>
+  <span>/</span>
+  <span>升年级</span>
+<% end %>
+
+<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-base-content/60">
+  <span class="badge badge-soft badge-primary badge-sm">说明</span>
+  <span>升年级不跟随学期切换、也不再于 7 月 1 日自动执行：由管理员 / 校区管理员在本页「预览 → 确认执行」。</span>
+  <span class="text-base-content/30">·</span>
+  <span>执行后学员升入映射的高一年级，最高年级或无映射的学员保持不变；可勾选本次留级的学员。</span>
+  <span class="text-base-content/30">·</span>
+  <span>本操作写审计日志，同一学年只能执行一次；执行后个别调整请编辑学员年级。</span>
+</div>
+
+<% if @batch&.executed? %>
+  <div class="wt-surface p-5">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="badge badge-success badge-sm">已完成本学年升年级（<%= @batch.promoted_count %> 人）</span>
+      <span class="text-xs text-base-content/50">
+        <%= @batch.executed_at&.strftime("%Y-%m-%d %H:%M") %> · 操作人 <%= @batch.actor&.name || "系统" %>
+      </span>
+      <%= link_to "查看审计", admin_audit_logs_path(tab: "semester", event: "grade_promotion"),
+            class: "btn btn-xs btn-ghost text-primary" %>
+    </div>
+    <p class="mt-2 text-xs text-base-content/50">同一学年不可重复执行；个别调整请编辑学员年级。</p>
+
+    <% rows = (@batch.details || {}).slice("grades", "held", "target_semester", "affected_pending") %>
+    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+      <div>
+        <h3 class="text-sm font-semibold">年级映射执行</h3>
+        <table class="table table-sm mt-2">
+          <thead><tr><th>原年级</th><th>升入</th><th class="w-20 text-right">人数</th></tr></thead>
+          <tbody>
+            <% Array(rows["grades"]).each do |g| %>
+              <tr>
+                <td><%= g["grade"] %></td>
+                <td><%= g["next"] %></td>
+                <td class="text-right tabular-nums"><%= g["count"] %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+        <p class="mt-1 text-xs text-base-content/50">保持不变（最高年级/无映射）：<%= @batch.unchanged_count %> 名</p>
+      </div>
+      <div>
+        <h3 class="text-sm font-semibold">本次留级（<%= @batch.held_count %> 名）</h3>
+        <% if Array(rows["held"]).any? %>
+          <ul class="mt-2 space-y-1 text-xs">
+            <% Array(rows["held"]).each do |h| %>
+              <li><%= h["name"] %> <span class="text-base-content/50">（留在 <%= h["grade"] %>）</span></li>
+            <% end %>
+          </ul>
+        <% else %>
+          <p class="mt-2 text-xs text-base-content/40">无</p>
+        <% end %>
+        <h3 class="mt-4 text-sm font-semibold">受影响的下学期预留 / 预分班</h3>
+        <p class="mt-1 text-xs text-base-content/50">
+          <% if rows["target_semester"] %>
+            「<%= rows["target_semester"] %>」共 <%= @batch.affected_reservations %> 条
+            （其中待分班 <%= rows["affected_pending"].to_i %> 条）
+          <% else %>
+            执行时尚未创建下学期，无预留 / 预分班受影响
+          <% end %>
+        </p>
+      </div>
+    </div>
+  </div>
+<% else %>
+  <%= form_with url: execute_admin_grade_promotion_path, method: :post, id: "grade-promotion-form" do %>
+    <div class="wt-surface overflow-x-auto">
+      <table class="table table-sm">
+        <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+          <tr>
+            <th>年级</th>
+            <th class="w-24">在读人数</th>
+            <th>目标映射</th>
+            <th class="min-w-72">勾选本次留级学员</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @preview.rows.each do |row| %>
+            <tr class="align-top">
+              <td class="font-medium"><%= row.grade.name %></td>
+              <td class="tabular-nums"><%= row.students.size %></td>
+              <td>
+                <% if row.promotable %>
+                  <span class="badge badge-soft badge-primary badge-sm">→ <%= row.next_grade.name %></span>
+                <% else %>
+                  <span class="badge badge-ghost badge-sm" title="没有高一年级的映射，执行时保持不变">不动（最高年级/无映射）</span>
+                <% end %>
+              </td>
+              <td>
+                <% if row.promotable && row.students.any? %>
+                  <div class="flex flex-wrap gap-x-3 gap-y-1">
+                    <% row.students.each do |student| %>
+                      <label class="flex items-center gap-1 text-xs">
+                        <%= check_box_tag "held_student_ids[]", student.id, row.held_ids.include?(student.id),
+                              class: "checkbox checkbox-xs" %>
+                        <span><%= student.name %></span>
+                      </label>
+                    <% end %>
+                  </div>
+                <% else %>
+                  <span class="text-xs text-base-content/40">—</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+      <% if @preview.rows.empty? %>
+        <div class="p-10 text-center text-sm text-base-content/50">当前校区还没有年级，请先在「年级」中维护。</div>
+      <% end %>
+    </div>
+
+    <div class="mt-4 wt-surface p-4">
+      <p class="text-sm">
+        执行后 <span class="font-semibold tabular-nums"><%= @preview.promoted_total %></span> 名学员升入高一年级，
+        <span class="font-semibold tabular-nums"><%= @preview.unchanged_total %></span> 名保持不变（最高年级/无映射）；
+        已选 <span class="font-semibold tabular-nums"><%= @preview.held_total %></span> 名本次留级；
+        影响下学期
+        <% if @preview.target_semester %>
+          <span class="font-semibold tabular-nums"><%= @preview.affected_reservations %></span> 条预留/预分班
+          <span class="text-xs text-base-content/50">（「<%= @preview.target_semester.name %>」，其中待分班 <%= @preview.affected_pending %> 条）</span>
+        <% else %>
+          <span class="font-semibold tabular-nums">0</span> 条预留/预分班
+          <span class="text-xs text-base-content/50">（尚未创建下学期，无预留名单受影响）</span>
+        <% end %>
+        。本操作写审计，本学年不可重复执行。
+      </p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <%= submit_tag "按勾选更新预览", class: "btn btn-outline btn-sm",
+              formaction: admin_grade_promotion_path, formmethod: :get %>
+        <% if @preview.promoted_total.positive? %>
+          <%= submit_tag "确认执行升年级", class: "btn btn-primary btn-sm",
+                data: { turbo_confirm: "执行后 #{@preview.promoted_total} 名学员升入高一年级，#{@preview.unchanged_total} 名保持不变（最高年级/无映射）；已选 #{@preview.held_total} 名本次留级；影响下学期 #{@preview.affected_reservations} 条预留/预分班。本操作写审计，本学年不可重复执行。确定执行？" } %>
+        <% else %>
+          <span class="text-xs text-base-content/50">当前没有可升入高一年级的学员（均已是最高年级/无映射，或全部勾选留级），无需执行。</span>
+        <% end %>
+        <%= link_to "返回学期管理", admin_semesters_path, class: "btn btn-ghost btn-sm" %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

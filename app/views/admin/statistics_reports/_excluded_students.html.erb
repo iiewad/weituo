@@ -12,7 +12,10 @@
           <span class="text-sm font-medium"><%= student.identity_label %></span>
           <div class="flex items-center gap-1">
             <span class="badge badge-ghost badge-xs"><%= exclusion.semester&.name || "—" %></span>
-            <span class="badge badge-warning badge-xs"><%= student.grade&.name || "—" %></span>
+            <span class="badge badge-warning badge-xs" title="按排除学期的班级年级展示">
+              <% klass_grade = @excluded_semester_grades[[ student.id, exclusion.semester_id ]] %>
+              <%= klass_grade || (exclusion.semester_id == Current.semester&.id ? student.grade&.name : nil) || "未入班" %>
+            </span>
             <% if student.deleted? %>
               <span class="badge badge-error badge-xs">已删除</span>
             <% end %>

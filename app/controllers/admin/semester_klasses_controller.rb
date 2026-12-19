@@ -686,7 +686,7 @@ class Admin::SemesterKlassesController < AdminController
 
     if students.none? { |student| student.grade_id == grade.id }
       redirect_to admin_semester_klass_path(@sk),
-        alert: "所选学员尚未升级到目标年级（每年 7 月 1 日自动升年级），请先将学员升到目标年级后再开设班级"
+        alert: "所选学员尚未升级到目标年级（本学年升年级请在「升年级」页预览并确认执行），请先将学员升到目标年级后再开设班级"
       return
     end
 
@@ -718,7 +718,7 @@ class Admin::SemesterKlassesController < AdminController
 
     if grade_unavailable
       redirect_to admin_semester_klass_path(@sk),
-        alert: "所选学员尚未升级到目标年级（每年 7 月 1 日自动升年级），请先将学员升到目标年级后再开设班级"
+        alert: "所选学员尚未升级到目标年级（本学年升年级请在「升年级」页预览并确认执行），请先将学员升到目标年级后再开设班级"
       return
     end
     if klass.nil?
