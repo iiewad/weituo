@@ -18,10 +18,10 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_match students(:student_7_1).name, response.body
     # 行带稳定 id，保存成绩后由 Turbo Stream 就地替换
     assert_select "tr#exam_score_row_#{students(:student_7_1).id}"
-    # 「修正」与「沟通」都是按需加载的抽屉
+    # 「修正」按需加载抽屉；「沟通」直接打开超大沟通登记抽屉并预选当次考试成绩
     assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
-    assert_select "div[data-drawer-lazy-src-value='#{communication_history_admin_student_path(students(:student_7_1), exam_record_id: exam_records(:record_1).id)}']"
-    assert_select "label.drawer-button", text: "沟通"
+    assert_select "tr#exam_score_row_#{students(:student_7_1).id} button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{admin_communication_timeline_path(students(:student_7_1), embedded: 1, exam_record_id: exam_records(:record_1).id)}']", text: "沟通"
+    assert_select "label.drawer-button", text: "沟通", count: 0
     assert_select "div[data-controller='communication-drawer'] input#communication-workspace-toggle.drawer-toggle"
     assert_select "div[data-controller='communication-drawer'] turbo-frame#communication-workspace-frame"
     assert_select "dialog#communication-modal", count: 0

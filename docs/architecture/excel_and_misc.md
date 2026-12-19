@@ -16,7 +16,7 @@
   `admin/shared/_alert` 把它渲染成可滚动列表。
 - 「在班学员管理」与「未入班学员跟进」共用同一个只读「详情」抽屉（`Admin::StudentsController#drawer`）：外壳含身份条、概览、
   锚点与只读「学员信息」档案/排除记录，内部用三个嵌套 turbo-frame 并行懒加载 `klass_history`、`exam_history`、
-  `communication_history`（传 `embedded=1` 去掉重复学员头；成绩收集页的沟通抽屉仍用独立模式）；
+  `communication_history`（传 `embedded=1` 去掉重复学员头）；
   学员编辑表单拆为独立按需加载的「编辑」抽屉（`Admin::StudentsController#edit` / `edit.html.erb`，列表行仅未删除学员暴露入口），
   两个接口都沿用 `editable_students` 范围，越权 404；编辑抽屉可携带 `from=follow_up`，表单保存后跳回跟进页并保留筛选；
   新建/导入成功后统一跳到跟进页；`StudentExamHistory` 汇总最近 12 场考试的总分趋势与单科走势
@@ -24,7 +24,7 @@
   桌面端沟通登记统一到 `/admin/communications/:student_id` 工作台（`Admin::CommunicationsController#timeline`），
   并以页面级超大右侧 drawer 呈现：`admin/shared/_communication_drawer`（`data-controller="communication-drawer"` +
   `turbo-frame#communication-workspace-frame`，宽 `min(94vw, 1680px)`，`drawer-side z-[60]` 盖过普通详情抽屉）
-  挂在在班学员页、未入班跟进页、成绩收集页与沟通台账页；各入口（含在班学员列表操作列「登记沟通」）用 `communication-drawer-trigger` 派发
+  挂在在班学员页、未入班跟进页、成绩收集页与沟通台账页；各入口（含在班学员列表操作列「登记沟通」与成绩页操作列「沟通」）用 `communication-drawer-trigger` 派发
   `communication-drawer:open { url }` 事件，控制器按需设置或 `reload()` 工作台地址；关闭 checkbox 后保留原页面、
   筛选、滚动位置与已打开的详情抽屉；直接访问 `/admin/communications/:student_id` 仍渲染完整独立页面。
   工作台在抽屉内锁定 `h-dvh` 视口高度（自定义 CSS 将 `drawer-side` 设为 `overflow: hidden`），只允许内部各栏滚动；
