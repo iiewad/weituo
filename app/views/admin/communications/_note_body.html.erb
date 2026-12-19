@@ -1,6 +1,6 @@
 <%
   embedded = local_assigns.fetch(:embedded, false)
-  edit_src = embedded ? edit_admin_communication_path(note, embedded: 1) : edit_admin_communication_path(note)
+  edit_path = embedded ? edit_admin_communication_path(note, embedded: 1) : edit_admin_communication_path(note)
   delete_url = embedded ? admin_communication_path(note, embedded: "1") : admin_communication_path(note)
 %>
 <div class="flex items-start justify-between gap-3">
@@ -71,13 +71,9 @@
   <% if (editable || deletable) && can_modify %>
     <div class="flex shrink-0 items-center gap-1">
       <% if editable %>
-        <%= render "admin/shared/drawer", item: note,
-              drawer_id: "drawer-communication-edit-#{note.id}",
-              button_name: "编辑",
-              button_class: "btn btn-xs btn-ghost",
-              drawer_width: "260",
-              drawer_src: edit_src,
-              drawer_frame_id: "communication-edit-frame-#{note.id}" %>
+        <%= link_to "编辑", edit_path,
+              class: "btn btn-xs btn-ghost",
+              data: { turbo_frame: "communication-form-frame" } %>
       <% end %>
       <% if deletable %>
         <%= button_to "删除", delete_url, method: :delete,

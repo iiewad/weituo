@@ -60,16 +60,21 @@
             </div>
           </div>
 
-          <div class="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-            <span class="<%= chip_class %>">
-              沟通记录 <span class="ml-0.5 font-medium"><%= @notes.size %></span> 条
-            </span>
-            <span class="<%= chip_class %>">
-              班级 <span class="mx-0.5 font-medium"><%= @klass_history.klass_students.size %></span> 个
-            </span>
-            <span class="<%= chip_class %>">
-              参加考试 <span class="mx-0.5 font-medium"><%= @exam_history.exams_count %></span> 场
-            </span>
+          <div class="mt-3">
+            <%= render "admin/students/overview_chips",
+                  latest_note: @latest_note,
+                  latest_total: @latest_total,
+                  best_grade_rank: @best_grade_rank,
+                  current_semester_klass_count: @current_semester_klass_count,
+                  current_exclusion: @current_exclusion,
+                  chip_class: chip_class %>
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/50">
+            <span>沟通记录 <span class="font-medium text-base-content/70"><%= @notes.size %></span> 条</span>
+            <span aria-hidden="true">·</span>
+            <span>班级 <span class="font-medium text-base-content/70"><%= @klass_history.klass_students.size %></span> 个</span>
+            <span aria-hidden="true">·</span>
+            <span>参加考试 <span class="font-medium text-base-content/70"><%= @exam_history.exams_count %></span> 场</span>
           </div>
         </header>
 
@@ -103,19 +108,8 @@
 
       <% form_scroll_classes = embedded ? "wt-scroll @container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" : "@container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" %>
       <section id="communication-form" class="<%= form_scroll_classes %>">
-        <div class="wt-surface p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold">登记沟通</h3>
-            <span class="text-xs text-base-content/50">记录与学员 / 家长的一次沟通</span>
-          </div>
-          <div class="mt-3">
-            <%= render "admin/communications/form",
-                  note: @note, guardians: @guardians, exam_records: @exam_records,
-                  url: admin_communications_path, submit_label: "登记沟通",
-                  form_frame: (embedded ? "communication-workspace-frame" : "_top"),
-                  embedded: embedded %>
-          </div>
-        </div>
+        <%= render "admin/communications/form_panel",
+              note: @note, guardians: @guardians, exam_records: @exam_records, embedded: embedded %>
       </section>
     </div>
   </div>

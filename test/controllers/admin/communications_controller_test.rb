@@ -118,7 +118,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     # 沟通方式带图标（微信 / 电话 / 面谈 / 其他）
     assert_select "span.badge svg[aria-hidden='true']", minimum: 1
     assert_select "ul.timeline li#note-#{note.id}"
-    assert_select "label.drawer-button", text: "编辑"
+    assert_select "a[href='#{edit_admin_communication_path(note)}'][data-turbo-frame='communication-form-frame']", text: "编辑"
+    assert_select "div[data-drawer-lazy-src-value='#{edit_admin_communication_path(note)}']", count: 0
     assert_select "label.drawer-button", text: "添加沟通记录", count: 0
     assert_select "span.badge", text: /3 · 固定后进生/
     assert_select "span.badge", text: "关联成绩"
@@ -163,6 +164,39 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_includes text, "178.5"
   end
 
+  test "timeline overview aligns with the student detail drawer" do
+    CommunicationNote.create!(
+      student: @student, campuse: @campuse, semester: @semester,
+      author: @admin, happened_at: 1.day.ago, channel: "phone",
+      student_issue: "最近一次沟通", parent_feedback: "", school_plan: "", score: 4
+    )
+    StudentExclusion.create!(
+      campuse: @campuse, semester: @semester, student: @student,
+      status: "approved", reason: "<div>本学期不计入统计</div>",
+      requested_by: @admin, reviewed_by: @admin, reviewed_at: Time.current
+    )
+
+    get drawer_admin_student_path(@student)
+    assert_response :success
+    drawer_overview = Nokogiri::HTML(response.body).at_css("[data-student-overview-chips]").text.squish
+
+    get admin_communication_timeline_path(@student)
+    assert_response :success
+    timeline_text = Nokogiri::HTML(response.body).text
+    timeline_overview = Nokogiri::HTML(response.body).at_css("[data-student-overview-chips]").text.squish
+
+    assert_equal drawer_overview, timeline_overview
+    assert_includes timeline_text, "最近沟通"
+    assert_includes timeline_text, "4 · #{CommunicationNote::SCORES[4]}"
+    assert_includes timeline_text, "最近总分 178.5"
+    assert_includes timeline_text, "最好第 #{exam_records(:record_1).grade_rank} 名"
+    assert_includes timeline_text, "本学期在班"
+    assert_includes timeline_text, "1 个班"
+    assert_includes timeline_text, "已排除（不计入报表）"
+    assert_includes timeline_text, "沟通记录 1 条"
+    assert_includes timeline_text, "参加考试 1 场"
+  end
+
   test "timeline preselects the requested exam record and ignores foreign or invalid ids" do
     record = exam_records(:record_1)
 
@@ -203,7 +237,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "section#communication-form form[action='#{admin_communications_path}'][data-turbo-frame='communication-workspace-frame']"
     assert_select "section#communication-form input[name='embedded'][value='1']"
     assert_select "input[name='communication_note[student_id]'][value='#{@student.id}']"
-    assert_select "div[data-drawer-lazy-src-value='#{edit_admin_communication_path(note, embedded: 1)}']"
+    assert_select "a[href='#{edit_admin_communication_path(note, embedded: 1)}'][data-turbo-frame='communication-form-frame']", text: "编辑"
+    assert_select "turbo-frame#communication-form-frame"
     assert_select "form[action='#{admin_communication_path(note, embedded: "1")}'][data-turbo-frame='communication-workspace-frame'] button", text: "删除"
   end
 
@@ -351,7 +386,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_communication_path(note)
 
     assert_response :success
-    assert_select "turbo-frame#communication-edit-frame-#{note.id}"
+    assert_select "turbo-frame#communication-form-frame"
+    assert_select "h3", text: "编辑沟通"
     assert_select "textarea[name='communication_note[student_issue]']", text: /原问题/
     assert_select "input[type='radio'][name='communication_note[score]']", count: 5
     assert_select "input[type='radio'][name='communication_note[score]'][value='3'][checked]", count: 1
@@ -372,7 +408,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type='radio'][name='communication_note[score]'][checked]", count: 0
   end
 
-  test "embedded edit renders inside the edit drawer frame targeting the workspace frame" do
+  test "embedded edit renders in the workspace form frame targeting the workspace frame" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
@@ -383,7 +419,9 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_no_match(/<html[\s>]/i, response.body)
-    assert_select "turbo-frame#communication-edit-frame-#{note.id}"
+    assert_select "turbo-frame#communication-form-frame"
+    assert_select "turbo-frame#communication-edit-frame-#{note.id}", count: 0
+    assert_select "h3", text: "编辑沟通"
     assert_select "form[action='#{admin_communication_path(note)}'][data-turbo-frame='communication-workspace-frame']"
     assert_select "form[action='#{admin_communication_path(note)}'] input[name='embedded'][value='1']"
     assert_select "a[href='#{admin_communication_timeline_path(@student, embedded: 1, anchor: "note-#{note.id}")}']", text: "取消"
@@ -429,6 +467,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_no_match(/<html[\s>]/i, response.body)
     assert_select "turbo-frame#communication-workspace-frame"
+    assert_select "section#communication-timeline"
+    assert_select "h3", text: "编辑沟通"
     assert_select ".alert-error", text: /至少填写一项/
     assert_select "form[action='#{admin_communication_path(note)}'][data-turbo-frame='communication-workspace-frame']"
     assert_equal "原问题", note.reload.student_issue
@@ -488,7 +528,10 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_response :unprocessable_entity
-    assert_select "turbo-frame#communication-edit-frame-#{note.id}"
+    assert_select "turbo-frame#communication-form-frame"
+    assert_select "h3", text: "编辑沟通"
+    assert_select ".alert-error", text: /至少填写一项/
+    assert_select "form[action='#{admin_communication_path(note)}'][data-turbo-frame='_top']"
     assert_equal "原问题", note.reload.student_issue
   end
 

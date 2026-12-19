@@ -28,16 +28,18 @@
   `communication-drawer:open { url }` 事件，控制器按需设置或 `reload()` 工作台地址；关闭 checkbox 后保留原页面、
   筛选、滚动位置与已打开的详情抽屉；直接访问 `/admin/communications/:student_id` 仍渲染完整独立页面。
   工作台在抽屉内锁定 `h-dvh` 视口高度（自定义 CSS 将 `drawer-side` 设为 `overflow: hidden`），只允许内部各栏滚动；
-  加宽的学员上下文栏放身份摘要、`admin/students/_detail` 档案与排除记录、`StudentKlassHistory`
+  加宽的学员上下文栏放身份摘要、`admin/students/_overview_chips` 概览（与学员详情抽屉共用：最近沟通、最近总分 / 最好名次、
+  本学期在班数、排除统计口径，工作台另列沟通记录 / 班级 / 参加考试数量）、`admin/students/_detail` 档案与排除记录、`StudentKlassHistory`
   班级考勤 / 课次 / 最近缺勤与跨班补课、抽取自 `exam_history.html.erb` 的 `admin/students/_exam_history_board`
   完整成绩展板；右侧固定 `25rem` 登记表单栏；沟通时间线在 `lg` 与上下文上下分栏、`2xl` 三栏并排；
   窄屏按上下文、表单、时间线上下堆叠（`timeline.html.erb`）。表单用 `@container` 容器查询在窄栏内改为两列紧凑布局。
-  抽屉内链接与表单带 `embedded=1`，工作台返回只渲染 `communication-workspace-frame` 内容（`layout: false`），
-  表单以 `data-turbo-frame="communication-workspace-frame"` 提交，创建 / 更新 / 删除重定向保留 `embedded=1`
-  并刷新 frame（创建 / 更新带 `#note-:id` 锚点，失败 422 保留输入与错误），独立页面表单目标 `_top`；
-  嵌套编辑抽屉复用 `admin/shared/_drawer` + `drawer-lazy`，超大抽屉打开时通过自定义 CSS 清掉面板 `translate`
-  避免为内部 fixed 浮层建立包含块；旧 `Admin::CommunicationsController#new`、modal partial 与 modal JS 已移除；
-  手机端 `/m` 学员详情仍使用独立表单。
+  `admin/communications/_form_panel` 用 `turbo-frame#communication-form-frame` 包住标题与表单，默认展示「登记沟通」；
+  记录「编辑」是 `data-turbo-frame="communication-form-frame"` 链接，加载 `edit` 返回同一 frame 并就地切换为「编辑沟通」，
+  不另开编辑抽屉；校验失败 422 重新渲染完整 `timeline`（`@note` 为已持久化记录，表单栏保持编辑态与错误提示），
+  独立页面与超大抽屉一致。抽屉内链接与表单带 `embedded=1`，工作台返回只渲染 `communication-workspace-frame` 内容
+  （`layout: false`），表单以 `data-turbo-frame="communication-workspace-frame"` 提交，创建 / 更新 / 删除重定向保留
+  `embedded=1` 并刷新 frame（创建 / 更新带 `#note-:id` 锚点，失败 422 保留输入与错误），独立页面表单目标 `_top`；
+  旧 `Admin::CommunicationsController#new`、modal partial 与 modal JS 已移除；手机端 `/m` 学员详情仍使用独立表单。
 
 ## 老带新推荐（StudentReferral）
 

@@ -43,39 +43,14 @@
         <label for="<%= drawer_id %>" class="btn btn-xs btn-square btn-ghost shrink-0" aria-label="关闭" title="关闭">✕</label>
       </div>
 
-      <div class="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-        <div class="<%= chip_class %>">
-          <span class="text-base-content/40">最近沟通</span>
-          <% if @latest_note %>
-            <span class="ml-1"><%= communication_score_badge(@latest_note.score, css_class: "badge badge-xs") %></span>
-            <span class="ml-1 text-base-content/40"><%= @latest_note.happened_at.strftime("%Y-%m-%d") %></span>
-          <% else %>
-            <span class="ml-1 text-base-content/40">暂无记录</span>
-          <% end %>
-        </div>
-        <div class="<%= chip_class %>">
-          <span class="text-base-content/40">成绩</span>
-          <% if @latest_total.present? %>
-            <span class="ml-1 font-medium tabular-nums">最近总分 <%= exam_score_text(@latest_total) %></span>
-          <% else %>
-            <span class="ml-1 text-base-content/40">暂无总分</span>
-          <% end %>
-          <% if @best_grade_rank.present? %>
-            <span class="ml-1 text-base-content/50">· 最好第 <%= @best_grade_rank %> 名</span>
-          <% end %>
-        </div>
-        <div class="<%= chip_class %>">
-          <span class="text-base-content/40">本学期在班</span>
-          <span class="ml-1 font-medium"><%= @current_semester_klass_count %> 个班</span>
-        </div>
-        <% if @current_exclusion %>
-          <div class="<%= chip_class %>">
-            <span class="text-base-content/40">统计口径</span>
-            <span class="ml-1 font-medium <%= @current_exclusion.approved? ? "" : "text-warning" %>">
-              <%= @current_exclusion.approved? ? "已排除（不计入报表）" : "排除审批中" %>
-            </span>
-          </div>
-        <% end %>
+      <div class="mt-3">
+        <%= render "admin/students/overview_chips",
+              latest_note: @latest_note,
+              latest_total: @latest_total,
+              best_grade_rank: @best_grade_rank,
+              current_semester_klass_count: @current_semester_klass_count,
+              current_exclusion: @current_exclusion,
+              chip_class: chip_class %>
       </div>
 
       <nav class="mt-3 flex flex-wrap items-center gap-1" aria-label="学员详情区块">

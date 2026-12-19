@@ -1,9 +1,2 @@
-<turbo-frame id="<%= @edit_frame_id %>" class="block">
-  <div class="@container rounded-box border border-base-300 bg-base-100 p-3">
-    <p class="mb-2 text-xs font-semibold text-base-content/60">编辑沟通记录</p>
-    <%= render "admin/communications/form",
-          note: @note, guardians: @guardians, exam_records: @exam_records,
-          url: admin_communication_path(@note), submit_label: "保存修改",
-          cancel_path: @cancel_path, form_frame: @form_frame, embedded: @embedded %>
-  </div>
-</turbo-frame>
+<%= render "admin/communications/form_panel",
+      note: @note, guardians: @guardians, exam_records: @exam_records, embedded: @embedded %>

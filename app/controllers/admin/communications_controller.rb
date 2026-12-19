@@ -30,9 +30,7 @@ class Admin::CommunicationsController < AdminController
 
   def timeline
     @embedded = params[:embedded].present?
-    @student = visible_students
-      .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
-      .find(params[:student_id])
+    @student = find_timeline_student(params[:student_id])
     note = CommunicationNote.new(student: @student, happened_at: CommunicationNote.default_happened_at)
     if params[:exam_record_id].present?
       note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id])
@@ -62,23 +60,24 @@ class Admin::CommunicationsController < AdminController
     @embedded = params[:embedded].present?
     load_guardians(@note.student)
     load_exam_records(@note.student)
-    prepare_edit_frame(frame_id: "communication-edit-frame-#{@note.id}")
-    render :edit, layout: false if @embedded
+    render :edit, layout: false if @embedded || turbo_frame_request?
   end
 
   def update
     @note = editable_note
     @embedded = params[:embedded].present?
     @note.assign_attributes(note_params.except(:student_id))
-    load_guardians(@note.student)
-    load_exam_records(@note.student)
 
     if @note.save
       redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}"), notice: "已更新沟通记录"
     else
-      frame_id = @embedded ? "communication-workspace-frame" : "communication-edit-frame-#{@note.id}"
-      prepare_edit_frame(frame_id: frame_id)
-      render_edit_error
+      @student = find_timeline_student(@note.student_id)
+      load_timeline_context(note: @note)
+      if @embedded
+        render :timeline, status: :unprocessable_entity, layout: false
+      else
+        render :timeline, status: :unprocessable_entity
+      end
     end
   end
 
@@ -90,6 +89,12 @@ class Admin::CommunicationsController < AdminController
   end
 
   private
+    def find_timeline_student(student_id)
+      visible_students
+        .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
+        .find(student_id)
+    end
+
     def load_timeline_context(note:)
       @note = note
       @notes = @student.communication_notes.recent.includes(
@@ -112,12 +117,17 @@ class Admin::CommunicationsController < AdminController
       @klass_history = StudentKlassHistory.new(student: @student)
       @recent_absences = @klass_history.recent_absences
       @exam_history = StudentExamHistory.new(student: @student)
-    end
-
-    def prepare_edit_frame(frame_id:)
-      @edit_frame_id = frame_id
-      @form_frame = @embedded ? "communication-workspace-frame" : "_top"
-      @cancel_path = timeline_destination(@note.student_id, anchor: "note-#{@note.id}")
+      @latest_note = @notes.first
+      @latest_total = @exam_history.latest_total
+      @best_grade_rank = @exam_history.best_grade_rank
+      @current_semester_klass_count =
+        if Current.semester
+          @klass_history.klass_students.count do |klass_student|
+            klass_student.status == "in" && klass_student.semester_klass.semester_id == Current.semester.id
+          end
+        else
+          0
+        end
     end
 
     def render_timeline_error
@@ -125,14 +135,6 @@ class Admin::CommunicationsController < AdminController
         render :timeline, status: :unprocessable_entity, layout: false
       else
         render :timeline, status: :unprocessable_entity
-      end
-    end
-
-    def render_edit_error
-      if @embedded
-        render :edit, status: :unprocessable_entity, layout: false
-      else
-        render :edit, status: :unprocessable_entity
       end
     end
 
