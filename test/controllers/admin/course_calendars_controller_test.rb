@@ -119,14 +119,16 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "view toggle and date navigation preserve the selected date" do
-    get admin_course_calendar_path(view: "week", date: "2026-09-12",
-                                  semester_id: semesters(:semester_current).id)
+    travel_to Time.utc(2026, 9, 10, 10, 0, 0) do
+      get admin_course_calendar_path(view: "week", date: "2026-09-12",
+                                    semester_id: semesters(:semester_current).id)
 
-    assert_select "a[href*='view=day'][href*='date=2026-09-12']"
-    assert_select "a[href*='view=classroom']", count: 0
-    assert_select "a[href*='view=week'][href*='date=2026-09-05']", count: 1
-    assert_select "a[href*='view=week'][href*='date=2026-09-19']"
-    assert_select "a[href*='date=#{Date.current.iso8601}']", text: "今日"
+      assert_select "a[href*='view=day'][href*='date=2026-09-12']"
+      assert_select "a[href*='view=classroom']", count: 0
+      assert_select "a[href*='view=week'][href*='date=2026-09-05']", count: 1
+      assert_select "a[href*='view=week'][href*='date=2026-09-19']"
+      assert_select "a[href*='date=2026-09-10']", text: "今日"
+    end
   end
 
   test "date picker jumps to the selected date keeping view and filters" do
