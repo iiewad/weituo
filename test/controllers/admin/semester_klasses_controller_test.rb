@@ -3075,24 +3075,25 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_semester_klass_path(created)
   end
 
-  test "update adds selected students from the chosen lesson" do
+  test "add_students adds selected students from the chosen lesson" do
     sk = semester_klasses(:sk_math_2)
 
     assert_difference -> { sk.klass_students.count }, 1 do
-      put admin_semester_klass_path(sk), params: {
+      post add_students_admin_semester_klass_path(sk), params: {
         student_ids: [ students(:student_7_3).id ],
-        join_course_seq: 4,
-        semester_klass: { genre: sk.genre, seq: sk.seq, times: sk.times, teacher_id: sk.teacher_id }
+        join_course_seq: 4
       }
     end
 
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已加入 1 名学员", flash[:notice]
     ks = sk.klass_students.find_by!(student_id: students(:student_7_3).id)
     # 第 4 课入班：之前的课次补记缺课，第 4 课尚未开课不生成考勤
     assert_equal "absent", sk.courses.find_by!(seq: 1).attendances.find_by!(klass_student_id: ks.id).status
     assert_nil sk.courses.find_by!(seq: 4).attendances.find_by(klass_student_id: ks.id)
   end
 
-  test "update marks a matching pending reservation generated when manually adding a student" do
+  test "add_students marks a matching pending reservation generated when manually adding a student" do
     sk = semester_klasses(:sk_math_n1)
     student = students(:student_7_2)
     reservation = Reservation.create!(
@@ -3102,10 +3103,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       source_semester_klass: semester_klasses(:sk_math_2)
     )
 
-    put admin_semester_klass_path(sk), params: {
-      student_ids: [ student.id ],
-      semester_klass: { genre: sk.genre, seq: sk.seq, times: sk.times, teacher_id: sk.teacher_id }
-    }
+    post add_students_admin_semester_klass_path(sk), params: { student_ids: [ student.id ] }
 
     assert_redirected_to admin_semester_klass_path(sk)
     assert sk.klass_students.exists?(student_id: student.id)
@@ -3113,6 +3111,30 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert reservation.generated?
     assert_equal sk.id, reservation.semester_klass_id
     assert_equal sk.teacher_id, reservation.teacher_id
+  end
+
+  test "add_students requires at least one selected or pasted student" do
+    sk = semester_klasses(:sk_math_2)
+
+    assert_no_difference -> { sk.klass_students.count } do
+      post add_students_admin_semester_klass_path(sk), params: {}
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "请选择或粘贴要加入的学员", flash[:alert]
+  end
+
+  test "add_students refuses a class the director does not own" do
+    director = create_grade_director
+    sign_in_as director
+    sk = semester_klasses(:sk_math_3)
+
+    assert_no_difference -> { sk.klass_students.count } do
+      post add_students_admin_semester_klass_path(sk), params: { student_ids: [ students(:student_7_3).id ] }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "只能管理自己负责的班级", flash[:alert]
   end
 
   test "update" do
@@ -3200,15 +3222,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_nil sk.courses.find_by!(seq: 1).attendances.find_by(klass_student_id: first.id)
   end
 
-  test "update creates missing students from pasted text and skips those already in class" do
+  test "add_students creates missing students from pasted text and skips those already in class" do
     sk = semester_klasses(:sk_math_2)
 
     assert_difference -> { Student.count }, 1 do
       assert_difference -> { sk.klass_students.count }, 1 do
-        put admin_semester_klass_path(sk), params: {
+        post add_students_admin_semester_klass_path(sk), params: {
           students_text: "粘贴新增,1\n#{students(:student_7_1).name},1",
-          join_course_seq: 1,
-          semester_klass: { genre: sk.genre, seq: sk.seq, times: sk.times, teacher_id: sk.teacher_id }
+          join_course_seq: 1
         }
       end
     end
@@ -3622,20 +3643,17 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:notice]
   end
 
-  test "update enrolls a selected student who conflicts with another class and warns" do
+  test "add_students enrolls a selected student who conflicts with another class and warns" do
     sk = semester_klasses(:sk_math_2)
     blocking = semester_klasses(:sk_math_3)
     blocking.update!(time_slot: time_slots(:one))
+    sk.update!(time_slot: time_slots(:one))
     student = students(:student_7_2)
     KlassStudent.create!(semester_klass: blocking, student: student, status: "in")
 
-    put admin_semester_klass_path(sk), params: {
-      student_ids: [ student.id ],
-      semester_klass: {
-        genre: sk.genre, seq: sk.seq, times: sk.times, teacher_id: sk.teacher_id,
-        time_slot_id: time_slots(:one).id
-      }
-    }
+    assert_difference -> { sk.klass_students.count }, 1 do
+      post add_students_admin_semester_klass_path(sk), params: { student_ids: [ student.id ] }
+    end
 
     assert sk.klass_students.exists?(student_id: student.id)
     assert_match "1 人因时段冲突已一并加入，请后续手动调整：#{student.identity_label}（#{blocking.name}）", flash[:warning]

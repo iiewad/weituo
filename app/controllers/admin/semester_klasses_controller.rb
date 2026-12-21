@@ -170,10 +170,6 @@ class Admin::SemesterKlassesController < AdminController
         redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
         return
       end
-      if SemesterWritePolicy.preparing?(@sk.semester) && prep_roster_change? && @sk.courses.where.not(start_date: nil).exists?
-        redirect_to admin_semester_klass_path(@sk), alert: "该班级已有开课记录，名单调整需等该学期成为当前学期后进行。"
-        return
-      end
     end
 
     new_genre = params.dig(:semester_klass, :genre)
@@ -211,12 +207,31 @@ class Admin::SemesterKlassesController < AdminController
 
     if @sk.update(attrs)
       log_corrected_write(@sk.semester, "班级信息更正", @sk)
-      added, created, skipped, grade_mismatch, same_subject_names, conflict_labels = apply_students(@sk)
-      message = klass_saved_notice("班级更新成功", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
-      redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
+      redirect_to admin_semester_klass_path(@sk), notice: "班级更新成功"
     else
       redirect_to admin_semester_klasses_path, alert: "班级更新失败，#{@sk.errors.full_messages.join("；")}"
     end
+  end
+
+  # 班级详情「学员名单」抽屉：只追加学员（移出 / 退课 / 转出仍在考勤表勾选操作）
+  def add_students
+    @sk = find_roster_editable_klass!(params[:id])
+    unless access.owns_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "只能管理自己负责的班级"
+      return
+    end
+
+    unless params[:students_text].present? || Array(params[:student_ids]).reject(&:blank?).any?
+      redirect_to admin_semester_klass_path(@sk), alert: "请选择或粘贴要加入的学员"
+      return
+    end
+
+    added, created, skipped, grade_mismatch, same_subject_names, conflict_labels = apply_students(@sk)
+    if added.positive? || created.positive?
+      log_corrected_write(@sk.semester, "名单加入", nil, added: added, created: created)
+    end
+    message = klass_saved_notice("学员名单已更新", added, created, skipped, grade_mismatch, same_subject_names, conflict_labels)
+    redirect_to admin_semester_klass_path(@sk), flash: conflict_labels.any? ? { warning: message } : { notice: message }
   end
 
   # 批量编辑表格：一次只提交一个字段，turbo_stream 回显整行（成功 / 失败都保持行内选项最新）
@@ -468,9 +483,9 @@ class Admin::SemesterKlassesController < AdminController
     set_klass_context
   end
 
-  # 班级详情的开班 / 编辑 / 复制抽屉按需加载：只查当前班级，避免首屏渲染含全量学员的表单
+  # 班级详情的开班 / 编辑 / 复制 / 学员名单抽屉按需加载：只查当前班级，避免首屏渲染含全量学员的表单
   def drawer
-    @drawer_kind = params[:kind].presence_in(%w[new edit copy]) || "new"
+    @drawer_kind = params[:kind].presence_in(%w[new edit copy roster]) || "new"
     if @drawer_kind == "new"
       @sk = SemesterKlass.new
       # 开班仅限当前学期与下学期；未传 semester_id 默认当前学期，显式传入非法/锁定学期明确拒绝，不静默回退
@@ -490,11 +505,22 @@ class Admin::SemesterKlassesController < AdminController
         @drawer_semester = Current.semester
       end
       @drawer_semesters = new_klass_semester_options
+    elsif @drawer_kind == "roster"
+      @sk = find_roster_editable_klass!(params[:id])
+      # 学员名单抽屉与编辑一致，只对负责人开放
+      unless access.owns_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "只能管理自己负责的班级"
+        return
+      end
+      @sk = campuse_klasses.includes(:semester, :grade, :subject, :teacher, :grade_director).find(@sk.id)
+      @drawer_existing_klass_students = @sk.klass_students.includes(:student).to_a
+      enrolled_ids = @drawer_existing_klass_students.map(&:student_id)
+      @drawer_roster_candidates = roster_candidates_for(@sk).reject { |student| enrolled_ids.include?(student.id) }
     else
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
         .find(params[:id])
-      # 编辑抽屉：当前学期照常，下学期（准备中）开放排课与名单准备，
+      # 编辑抽屉：当前学期照常，下学期（准备中）开放排课准备，
       # 下学期班已有执行记录时按执行数据只读，不开编辑抽屉；
       # 历史学期仅在有效临时解锁（更正）时开放，未来学期策略拒绝；
       # 复制抽屉的来源学期（当前 / 历史均可）由下方 copy 分支单独控制
@@ -513,13 +539,15 @@ class Admin::SemesterKlassesController < AdminController
     end
     @drawer_frame_id = helpers.klass_drawer_frame_id(@drawer_kind, @sk.persisted? ? @sk : nil)
 
-    @classrooms = Current.campuse.classrooms.order(:name)
-    @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
-    @subjects = Current.campuse.subjects.order(:position, :id)
-    set_teacher_groups
-    set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
-    set_grade_director_options
-    @new_class_candidates = new_class_candidates
+    unless @drawer_kind == "roster"
+      @classrooms = Current.campuse.classrooms.order(:name)
+      @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
+      @subjects = Current.campuse.subjects.order(:position, :id)
+      set_teacher_groups
+      set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
+      set_grade_director_options
+      @new_class_candidates = new_class_candidates
+    end
 
     if @drawer_kind == "copy"
       unless access.can?(:copy_klass) && access.owns_klass?(@sk)
@@ -1193,11 +1221,6 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 编辑抽屉是否提交了名单调整（粘贴或勾选）
-  def prep_roster_change?
-    params[:students_text].present? || Array(params[:student_ids]).reject(&:blank?).any?
-  end
-
   # 单格提交的权限与联动校验；教室 / 时段归属由模型校验兜底
   def batch_field_check(field, value)
     if field == "day_type" && value.present? && @sk.semester.daily?
@@ -1349,7 +1372,15 @@ class Admin::SemesterKlassesController < AdminController
     ).includes(:grade).order(:name)
   end
 
-  # 开班 / 编辑班级时的学员来源：粘贴名单优先，否则按勾选的学员 id 加入
+  # 班级学员名单抽屉的可选学员：只列同年级有档案的学员，已入班由调用方剔除
+  def roster_candidates_for(semester_klass)
+    Student.active.where(
+      campuse_id: Current.campuse.id,
+      grade_id: semester_klass.grade_id
+    ).includes(:grade).order(:name)
+  end
+
+  # 开班 / 学员名单抽屉时的学员来源：粘贴名单优先，否则按勾选的学员 id 加入
   def apply_students(semester_klass)
     if params[:students_text].present?
       return join_students_from_text(semester_klass, params[:students_text], default_seq: params[:join_course_seq])

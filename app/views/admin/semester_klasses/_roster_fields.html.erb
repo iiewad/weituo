@@ -1,0 +1,45 @@
+<% heading = local_assigns[:heading] || "学员名单" %>
+<div class="wt-surface p-4" data-controller="student-add-mode" data-action="change->student-add-mode#apply">
+  <div class="flex items-center justify-between gap-2">
+    <h3 class="text-sm font-semibold"><%= heading %></h3>
+    <span class="text-xs text-base-content/50">共 <%= candidates.size %> 人可选</span>
+  </div>
+
+  <div class="mt-2 flex flex-wrap items-end gap-3">
+    <div class="w-32">
+      <label for="<%= id_prefix %>_join_course_seq" class="mb-1 block text-[11px] font-medium text-base-content/50">入班课次</label>
+      <%= number_field_tag :join_course_seq, 1, id: "#{id_prefix}_join_course_seq", min: 1, class: "input input-sm w-full" %>
+    </div>
+    <div class="flex flex-wrap items-center gap-4 pb-2 text-xs text-base-content/70">
+      <label class="flex cursor-pointer items-center gap-1.5">
+        <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="pick" class="radio radio-xs" checked>
+        <span>勾选学员</span>
+      </label>
+      <label class="flex cursor-pointer items-center gap-1.5">
+        <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="text" class="radio radio-xs">
+        <span>粘贴名单</span>
+      </label>
+    </div>
+  </div>
+  <p class="mt-1 text-[11px] leading-snug text-base-content/40">勾选学员按此课次入班；粘贴名单里未写课次的行也使用此值。</p>
+
+  <div class="mt-2 hidden" data-student-add-mode-target="text">
+    <label for="<%= id_prefix %>_students_text" class="mb-1 block text-[11px] font-medium text-base-content/50">粘贴名单（每行：姓名,入班课次）</label>
+    <textarea id="<%= id_prefix %>_students_text" name="students_text" rows="6"
+              class="textarea textarea-sm w-full font-mono text-xs leading-5"
+              placeholder="张三,1&#10;李四,3"></textarea>
+    <p class="mt-1 text-[11px] leading-snug text-base-content/40">每行一位学员，课次可省略；没有档案的姓名会按本班年级自动建档，已在班或重复的行会跳过。</p>
+  </div>
+
+  <div data-student-add-mode-target="picked">
+    <p class="mt-2 text-xs text-base-content/50">搜索并勾选要加入本班的学员；已入班学员不会重复出现。</p>
+
+    <%= render "admin/shared/student_multiselect",
+          options: candidates.map { |student| { student: student, checked: false, badge: nil } },
+          id_prefix: id_prefix,
+          grade_selector: grade_selector,
+          hint: "所选学员从入班课次开始加入，之前课次补记为缺课；默认第 1 课。",
+          quick_add: true,
+          empty_message: "没有匹配的学员。" %>
+  </div>
+</div>

@@ -17,14 +17,13 @@
   <% existing_klass_students = item.persisted? ? item.klass_students.includes(:student).to_a : [] %>
   <% grade_locked = item.persisted? && item.all_klass_students.exists? %>
   <% phase_locked = grade_locked %>
-  <%# 下学期（准备中）编辑：只开放教师 / 教室 / 时段 / 上课日 / 序号与未开课班的名单调整 %>
+  <%# 下学期（准备中）编辑：只开放教师 / 教室 / 时段 / 上课日 / 序号 %>
   <% prep_edit = item.persisted? && SemesterWritePolicy.preparing?(item.semester) %>
-  <% prep_roster_locked = prep_edit && item.courses.where.not(start_date: nil).exists? %>
 
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold"><%= item.new_record? ? "开班" : "编辑班级 · #{item.name}" %></h3>
     <p class="mt-1 text-xs text-base-content/50">
-      <%= item.new_record? ? "创建后自动按课次排课，并可勾选学员入班。" : "修改班级信息会同步更新班级名称与课次，可在下方追加学员。" %>
+      <%= item.new_record? ? "创建后自动按课次排课，并可勾选学员入班。" : "修改班级信息会同步更新班级名称与课次；添加学员请使用页面右上角「学员名单」。" %>
       <% if prep_edit %>下学期班级当前仅支持排课与名单准备：年级、科目、班型、阶段与课次数不可改。<% end %>
     </p>
 
@@ -229,77 +228,14 @@
     </div>
   </div>
 
-  <% if prep_roster_locked %>
-    <div class="wt-surface p-4 text-xs text-base-content/50">
-      该班级已有开课记录（学期退回保留的数据），名单调整需等该学期成为当前学期后进行；本表单仍可修改排课信息。
-    </div>
-  <% else %>
-  <% enrolled_ids = existing_klass_students.map(&:student_id) %>
-  <% candidates = (@new_class_candidates || []).reject { |student| enrolled_ids.include?(student.id) } %>
-
-  <div class="wt-surface p-4" data-controller="student-add-mode" data-action="change->student-add-mode#apply">
-    <div class="flex items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold">学员名单</h3>
-      <span class="text-xs text-base-content/50">共 <%= candidates.size %> 人可选</span>
-    </div>
-
-    <div class="mt-2 flex flex-wrap items-end gap-3">
-      <div class="w-32">
-        <label class="mb-1 block text-[11px] font-medium text-base-content/50">入班课次</label>
-        <%= number_field_tag :join_course_seq, 1, min: 1, class: "input input-sm w-full" %>
-      </div>
-      <div class="flex flex-wrap items-center gap-4 pb-2 text-xs text-base-content/70">
-        <label class="flex cursor-pointer items-center gap-1.5">
-          <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="pick" class="radio radio-xs" checked>
-          <span>勾选学员</span>
-        </label>
-        <label class="flex cursor-pointer items-center gap-1.5">
-          <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="text" class="radio radio-xs">
-          <span>粘贴名单</span>
-        </label>
-      </div>
-    </div>
-    <p class="mt-1 text-[11px] leading-snug text-base-content/40">勾选学员按此课次入班；粘贴名单里未写课次的行也使用此值。</p>
-
-    <div class="mt-2 hidden" data-student-add-mode-target="text">
-      <label for="klass_<%= item.id || "new" %>_students_text" class="mb-1 block text-[11px] font-medium text-base-content/50">粘贴名单（每行：姓名,入班课次）</label>
-      <textarea id="klass_<%= item.id || "new" %>_students_text" name="students_text" rows="6"
-                class="textarea textarea-sm w-full font-mono text-xs leading-5"
-                placeholder="张三,1&#10;李四,3"></textarea>
-      <p class="mt-1 text-[11px] leading-snug text-base-content/40">每行一位学员，课次可省略；没有档案的姓名会按本班年级自动建档，已在班或重复的行会跳过。</p>
-    </div>
-
-    <div data-student-add-mode-target="picked">
-    <p class="mt-2 text-xs text-base-content/50">搜索并勾选要加入本班的学员；已入班学员不会重复出现。</p>
-
-    <% if item.persisted? && existing_klass_students.any? %>
-      <details class="mt-2 rounded-box border border-base-300 bg-base-100">
-        <summary class="cursor-pointer px-3 py-2 text-xs font-medium">当前学员 <%= existing_klass_students.size %> 人</summary>
-        <div class="flex flex-wrap gap-1 px-3 pb-3">
-          <% existing_klass_students.sort_by { |klass_student| klass_student.student.name }.each do |klass_student| %>
-            <span class="badge badge-ghost badge-sm">
-              <%= klass_student.student.name %>
-              <% if klass_student.student.identity_suffix.present? %>
-                <span class="text-base-content/40"><%= klass_student.student.identity_suffix %></span>
-              <% end %>
-              <% if klass_student.status != "in" %>
-                <span class="text-base-content/40"><%= klass_student.status == "out" ? "退" : "转" %></span>
-              <% end %>
-            </span>
-          <% end %>
-        </div>
-      </details>
-    <% end %>
-
-    <%= render "admin/shared/student_multiselect",
-          options: candidates.map { |student| { student: student, checked: false, badge: nil } },
-          id_prefix: "klass_#{item.id || "new"}",
-          grade_selector: "#klass_#{item.id || "new"}_semester_klass_grade_id",
-          hint: "所选学员从入班课次开始加入，之前课次补记为缺课；默认第 1 课。",
-          quick_add: true,
-          empty_message: "没有匹配的学员。" %>
-    </div>
-  </div>
+  <% if item.new_record? %>
+    <% enrolled_ids = existing_klass_students.map(&:student_id) %>
+    <% candidates = (@new_class_candidates || []).reject { |student| enrolled_ids.include?(student.id) } %>
+    <%= render "admin/semester_klasses/roster_fields",
+          item: item,
+          candidates: candidates,
+          id_prefix: "klass_new",
+          grade_selector: "#klass_new_semester_klass_grade_id" %>
   <% end %>
 
   <%= form.submit item.new_record? ? "开班" : "保存修改", class: "btn btn-primary w-full" %>
