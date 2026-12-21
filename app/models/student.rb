@@ -100,6 +100,8 @@ class Student < ApplicationRecord
     sk.courses.where("seq >= ? AND start_date IS NOT NULL", course_seq).each do |course|
       attendance = course.attendances.find_or_create_by(klass_student_id: ks.id)
     end
+    sync_pending_reservation(sk) if ks.status == "in"
+    true
   end
 
   # 同学期是否已在同科目的其他班就读（在班且未归档）；用于入班时提醒同科目重复就读
@@ -347,6 +349,17 @@ class Student < ApplicationRecord
   end
 
   private
+    # 手动入班（开班 / 编辑班级加学员、粘贴名单、转班等）同样回填待分班预留：
+    # 目标学期与科目一致时指向实际进入的班级与该班教师，与预留渠道进班口径一致。
+    def sync_pending_reservation(sk)
+      reservation = Reservation.find_by(
+        student_id: id, semester_id: sk.semester_id, subject_id: sk.subject_id, semester_klass_id: nil
+      )
+      return if reservation.blank?
+
+      reservation.update!(semester_klass_id: sk.id, teacher_id: sk.teacher_id)
+    end
+
     def guardian_requirements
       remaining = guardians.reject(&:marked_for_destruction?)
       if remaining.empty?

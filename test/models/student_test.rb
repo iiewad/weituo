@@ -84,6 +84,49 @@ class StudentTest < ActiveSupport::TestCase
     assert_equal grades(:grade_8), student.reload.grade
   end
 
+  test "join klass marks a matching pending reservation generated" do
+    student = students(:student_7_2)
+    target = semester_klasses(:sk_math_n1)
+    reservation = Reservation.create!(
+      student: student, semester: target.semester, subject: target.subject,
+      grade: target.grade, genre: target.genre, teacher: teachers(:math_teacher_2),
+      source_semester: semesters(:semester_current),
+      source_semester_klass: semester_klasses(:sk_math_2)
+    )
+
+    assert student.join_klass(target)
+
+    reservation.reload
+    assert reservation.generated?
+    assert_equal target.id, reservation.semester_klass_id
+    assert_equal target.teacher_id, reservation.teacher_id
+  end
+
+  test "join klass leaves unrelated or already placed reservations untouched" do
+    student = students(:student_7_2)
+    target = semester_klasses(:sk_math_n1)
+    placed_klass = semester_klasses(:sk_math_n2)
+    other_subject = Reservation.create!(
+      student: student, semester: target.semester, subject: subjects(:eng),
+      grade: target.grade, genre: "TG", teacher: nil
+    )
+    other_semester = Reservation.create!(
+      student: student, semester: semesters(:semester_current), subject: target.subject,
+      grade: target.grade, genre: "TG", teacher: nil
+    )
+    generated = Reservation.create!(
+      student: student, semester: target.semester, subject: target.subject,
+      grade: target.grade, genre: "TG", teacher: placed_klass.teacher,
+      semester_klass: placed_klass
+    )
+
+    assert student.join_klass(target)
+
+    assert_nil other_subject.reload.semester_klass_id
+    assert_nil other_semester.reload.semester_klass_id
+    assert_equal placed_klass.id, generated.reload.semester_klass_id
+  end
+
   test "join klass allows a second class of the same subject in the same semester" do
     student = students(:student_7_1)
     first = semester_klasses(:sk_math_2)

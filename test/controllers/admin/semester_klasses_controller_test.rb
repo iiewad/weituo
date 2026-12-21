@@ -3092,6 +3092,29 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_nil sk.courses.find_by!(seq: 4).attendances.find_by(klass_student_id: ks.id)
   end
 
+  test "update marks a matching pending reservation generated when manually adding a student" do
+    sk = semester_klasses(:sk_math_n1)
+    student = students(:student_7_2)
+    reservation = Reservation.create!(
+      student: student, semester: sk.semester, subject: sk.subject,
+      grade: sk.grade, genre: "JY", teacher: teachers(:math_teacher_2),
+      source_semester: semesters(:semester_current),
+      source_semester_klass: semester_klasses(:sk_math_2)
+    )
+
+    put admin_semester_klass_path(sk), params: {
+      student_ids: [ student.id ],
+      semester_klass: { genre: sk.genre, seq: sk.seq, times: sk.times, teacher_id: sk.teacher_id }
+    }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert sk.klass_students.exists?(student_id: student.id)
+    reservation.reload
+    assert reservation.generated?
+    assert_equal sk.id, reservation.semester_klass_id
+    assert_equal sk.teacher_id, reservation.teacher_id
+  end
+
   test "update" do
     sk = semester_klasses(:sk_math_2)
 

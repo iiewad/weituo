@@ -23,6 +23,9 @@
     没有学员处于目标年级时不建空班，混合年级中不匹配的学员跳过并保留待分班预留。
   - 直接进班（`join` / `create`）与批量进班一样在 `reservations` 表留存记录：成功入班的预留回写
     `semester_klass_id`，在预留表「已进班」分组（内部状态 `generated`）展示；未入班的保留待分班 `pending`。
+  - 手动入班也回填预留：经 `Student#join_klass` 的开班 / 编辑班级加学员、粘贴名单、转班等入口，进入同目标学期同科目班级后，
+    对应待分班预留同步回写 `semester_klass_id` 与班级教师（仅在班状态触发；不同学期 / 科目与已进班预留不受影响），
+    不再停留在待分班。
   - 入班时的时段冲突、同学期同科目重复加入与预留表批量进班同口径（一并加入并提醒）；写入失败事务回滚。
 - 年度升年级批次（阶段 5）：`GradePromotion` 模型 + `Admin::GradePromotionsController`（`/admin/grade_promotion`，
   能力 `manage_semesters`）。7 月 1 日起 admin/manager「预览 → 确认执行」：按年级 +1 映射升级在册学员
