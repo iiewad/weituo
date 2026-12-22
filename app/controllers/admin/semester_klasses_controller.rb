@@ -164,8 +164,9 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    # 下学期（准备中）与历史临时解锁只开放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数改动明确拒绝，不静默忽略
-    if SemesterWritePolicy.preparing?(@sk.semester) || historical_correction?(@sk)
+    # 下学期已有学员的班与历史临时解锁只开放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数改动明确拒绝；
+    # 下学期尚无学员的空班可完整编辑班级信息，不静默忽略
+    if prep_structure_locked?(@sk) || historical_correction?(@sk)
       if prep_locked_field_change?(@sk)
         redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
         return
@@ -183,7 +184,7 @@ class Admin::SemesterKlassesController < AdminController
       redirect_to admin_semester_klasses_path, alert: subject_error
       return
     end
-    if (SemesterWritePolicy.preparing?(@sk.semester) || historical_correction?(@sk)) && subject.id != @sk.subject_id
+    if (prep_structure_locked?(@sk) || historical_correction?(@sk)) && subject.id != @sk.subject_id
       redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
       return
     end
@@ -544,7 +545,12 @@ class Admin::SemesterKlassesController < AdminController
       @time_slots = Current.campuse.time_slots.order(:start_time, :end_time)
       @subjects = Current.campuse.subjects.order(:position, :id)
       set_teacher_groups
-      set_grade_subject_times_defaults(semester: @drawer_kind == "new" ? @drawer_semester : Current.semester)
+      times_semester = case @drawer_kind
+      when "new" then @drawer_semester
+      when "edit" then @sk.semester
+      else Current.semester
+      end
+      set_grade_subject_times_defaults(semester: times_semester)
       set_grade_director_options
       @new_class_candidates = new_class_candidates
     end
@@ -1199,10 +1205,14 @@ class Admin::SemesterKlassesController < AdminController
     klasses.select { |sk| access.owns_klass?(sk) }.map(&:id).to_set
   end
 
-  # 下学期准备态禁改的班级结构字段：提交了新值且与现值不同才算改动（禁用控件不提交，留空走现值）
+  # 下学期已有学员时禁改结构字段；空班与当前学期一样可编辑年级 / 科目 / 班型 / 阶段 / 课次数
   # 阶段4：历史学期处于有效临时解锁（班级信息更正通道）
   def historical_correction?(sk)
     SemesterWritePolicy.historical?(sk.semester) && sk.semester.correction_unlocked?
+  end
+
+  def prep_structure_locked?(sk)
+    SemesterWritePolicy.preparing?(sk.semester) && sk.all_klass_students.exists?
   end
 
   def klass_field_lock_message(sk)
@@ -1213,6 +1223,7 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
+  # 结构字段只有提交了新值且与现值不同才算改动（禁用控件不提交，留空走现值）
   def prep_locked_field_change?(sk)
     submitted = semester_klass_params
     %i[genre subject_id grade_id phase times].any? do |field|

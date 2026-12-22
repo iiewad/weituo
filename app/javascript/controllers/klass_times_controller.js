@@ -20,7 +20,7 @@ export default class extends Controller {
     const grade = this.currentGrade()
     this.filterTeachers(grade, this.currentGenre(), this.currentSubject())
     const subject = this.hasSubjectTarget ? this.subjectTarget.value : this.subjectsValue[this.teacherTarget.value]
-    // 开班抽屉按所选学期取默认课次；编辑表单没有学期选择，沿用当前学期的配置
+    // 开班抽屉按所选学期取默认课次；编辑表单没有学期选择，沿用班级所属学期的配置
     const timesMap = this.hasSemesterTarget ? (this.timesValue[this.semesterTarget.value] || {}) : this.timesValue
     const times = grade && subject ? timesMap[`${grade}-${subject}`] : null
 

@@ -15,16 +15,19 @@
   <% semester_options = item.persisted? ? [] : (@drawer_semesters || [ form_semester ]).compact %>
   <%= form.hidden_field :campuse_id, value: Current.campuse.id %>
   <% existing_klass_students = item.persisted? ? item.klass_students.includes(:student).to_a : [] %>
-  <% grade_locked = item.persisted? && item.all_klass_students.exists? %>
-  <% phase_locked = grade_locked %>
-  <%# 下学期（准备中）编辑：只开放教师 / 教室 / 时段 / 上课日 / 序号 %>
+  <% has_students = item.persisted? && item.all_klass_students.exists? %>
+  <% grade_locked = has_students %>
+  <% phase_locked = has_students %>
+  <%# 下学期（准备中）：空班可完整编辑班级信息；已有学员只开放教师 / 教室 / 时段 / 上课日 / 序号 %>
   <% prep_edit = item.persisted? && SemesterWritePolicy.preparing?(item.semester) %>
+  <% structure_locked = prep_edit && has_students %>
 
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold"><%= item.new_record? ? "开班" : "编辑班级 · #{item.name}" %></h3>
     <p class="mt-1 text-xs text-base-content/50">
       <%= item.new_record? ? "创建后自动按课次排课，并可勾选学员入班。" : "修改班级信息会同步更新班级名称与课次；添加学员请使用页面右上角「学员名单」。" %>
-      <% if prep_edit %>下学期班级当前仅支持排课与名单准备：年级、科目、班型、阶段与课次数不可改。<% end %>
+      <% if structure_locked %>下学期班级已有学员，仅支持排课与名单准备：年级、科目、班型、阶段与课次数不可改。
+      <% elsif prep_edit %>下学期班级尚无学员，可调整年级、科目、班型、阶段与课次数；添加学员后这些信息将锁定。<% end %>
     </p>
 
     <% if item.persisted? %>
@@ -75,7 +78,7 @@
         <div id="klass_<%= item.id || "new" %>_semester_klass_grade_id" class="flex flex-wrap gap-1.5">
           <% grades.each do |grade| %>
             <%= form.radio_button :grade_id, grade.id,
-                  checked: grade.id == selected_grade_id, disabled: grade_locked || prep_edit, class: "btn btn-xs",
+                  checked: grade.id == selected_grade_id, disabled: grade_locked, class: "btn btn-xs",
                   aria: { label: grade.name }, required: grade == grades.first,
                   data: { klass_times_target: "grade", action: "change->klass-times#apply" } %>
           <% end %>
@@ -101,7 +104,7 @@
         <div class="flex flex-wrap gap-1.5">
           <% genre_options.each do |name, code| %>
             <%= form.radio_button :genre, code, checked: (item.genre.presence || genre_options.values.first) == code,
-                  aria: { label: name }, required: code == genre_options.values.first, disabled: prep_edit,
+                  aria: { label: name }, required: code == genre_options.values.first, disabled: structure_locked,
                   class: "btn btn-xs",
                   data: { klass_times_target: "genre", action: "change->klass-times#apply" } %>
           <% end %>
@@ -113,7 +116,7 @@
         <%= form.select :subject_id,
               options_from_collection_for_select(@subjects || Current.campuse.subjects.order(:position, :id), :id, :name, item.subject_id),
               { include_blank: "选择科目" },
-              { class: "select select-sm w-full", required: true, disabled: prep_edit,
+              { class: "select select-sm w-full", required: true, disabled: structure_locked,
                 data: { klass_times_target: "subject", action: "change->klass-times#apply" } } %>
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">先选择科目；教师选项只列出该科目且具备当前年级 / 班型权限的教师。</p>
       </div>
@@ -156,7 +159,7 @@
         <span class="mb-1 block text-xs font-medium text-base-content/60">阶段</span>
         <div class="flex flex-wrap gap-1.5">
           <% SemesterKlass::PHASE_MAP.each do |value, label| %>
-            <%= form.radio_button :phase, value, checked: (item.phase || 1) == value, disabled: phase_locked || prep_edit,
+            <%= form.radio_button :phase, value, checked: (item.phase || 1) == value, disabled: phase_locked,
                   aria: { label: label }, required: value == 1, class: "btn btn-xs" %>
           <% end %>
         </div>
@@ -219,7 +222,7 @@
       <div class="sm:col-span-2">
         <%= form.label :times, "课次", class: "mb-1 block text-xs font-medium text-base-content/60" %>
         <%= form.number_field :times, value: item.times, min: 1, class: "input input-sm w-full",
-              disabled: prep_edit,
+              disabled: structure_locked,
               placeholder: "默认使用年级科目配置", data: { klass_times_target: "times" } %>
         <p class="mt-1 text-[11px] leading-tight text-base-content/40">
           留空时按所选学期的年级科目课次设置；修改后会自动补齐或删除未开课的课次，已开课的课次不能减少。

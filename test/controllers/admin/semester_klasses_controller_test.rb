@@ -625,9 +625,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, sk.reload.seq
   end
 
-  # 下学期只放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数结构改动被拒
-  test "update preparing class refuses structural field changes" do
+  # 下学期已有学员的班只放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数结构改动被拒
+  test "update preparing class with students refuses structural field changes" do
     sk = semester_klasses(:sk_math_n2)
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
     original = sk.attributes.slice("genre", "subject_id", "grade_id", "phase", "times")
 
     put admin_semester_klass_path(sk), params: { semester_klass: { genre: "JY" } }
@@ -639,6 +640,28 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "下学期班级当前仅支持排课与名单准备", flash[:alert]
 
     assert_equal original, sk.reload.attributes.slice("genre", "subject_id", "grade_id", "phase", "times")
+  end
+
+  # 下学期空班尚无学员时开放完整班级信息编辑
+  test "update empty preparing class allows structural field changes" do
+    sk = semester_klasses(:sk_math_n2)
+
+    put admin_semester_klass_path(sk), params: {
+      semester_klass: {
+        teacher_id: "", subject_id: subjects(:eng).id, genre: "JY",
+        grade_id: grades(:grade_8).id, phase: 2, times: 20
+      }
+    }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_equal "班级更新成功", flash[:notice]
+    sk.reload
+    assert_equal subjects(:eng).id, sk.subject_id
+    assert_nil sk.teacher_id
+    assert_equal "JY", sk.genre
+    assert_equal grades(:grade_8).id, sk.grade_id
+    assert_equal 2, sk.phase
+    assert_equal 20, sk.times
   end
 
   test "update preparing class allows scheduling field changes" do
@@ -2919,8 +2942,9 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for='drawer-klass-copy']", text: "复制班级"
   end
 
-  test "edit drawer opens for a preparing class and disables structural fields" do
+  test "edit drawer disables structural fields for a preparing class with students" do
     sk = semester_klasses(:sk_math_n2)
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
 
     get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
 
@@ -2928,6 +2952,21 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='semester_klass[subject_id]'][disabled]"
     assert_select "input[name='semester_klass[times]'][disabled]"
     assert_select "select[name='semester_klass[classroom_id]']:not([disabled])"
+    assert_select "p", text: /下学期班级已有学员/
+  end
+
+  test "edit drawer allows structural fields for an empty preparing class" do
+    sk = semester_klasses(:sk_math_n2)
+
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[subject_id]']:not([disabled])"
+    assert_select "input[name='semester_klass[times]']:not([disabled])"
+    assert_select "input[name='semester_klass[genre]']:not([disabled])"
+    assert_select "input[name='semester_klass[phase]']:not([disabled])"
+    assert_select "input[name='semester_klass[grade_id]']:not([disabled])"
+    assert_select "p", text: /下学期班级尚无学员/
   end
 
   test "edit drawer refuses a historical class" do
