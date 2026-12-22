@@ -380,6 +380,98 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_match "请粘贴需要标记的学员姓名", flash[:alert]
   end
 
+  test "only admins see the batch delete entry and modal" do
+    reserve(@student, genre: "JY")
+
+    get admin_reservations_path
+
+    assert_select "button[data-reservation-select-target='deleteButton']", text: "批量删除"
+    assert_select "dialog#reservation-batch-delete-modal form[action='#{batch_destroy_admin_reservations_path}']"
+
+    sign_in_as users(:two)
+    get admin_reservations_path
+
+    assert_select "button[data-reservation-select-target='deleteButton']", count: 0
+    assert_select "#reservation-batch-delete-modal", count: 0
+  end
+
+  test "only admins can select generated reservations for batch delete" do
+    generated = reserve(@other, genre: "TG")
+    generated.update!(semester_klass: semester_klasses(:sk_math_1))
+
+    get admin_reservations_path(status: "all")
+
+    assert_select "input[data-reservation-select-target='rowCheckbox'][value='#{generated.id}'][data-group-key='generated-#{semester_klasses(:sk_math_1).id}']"
+    assert_select "input[data-reservation-select-target='groupSelectAll'][data-group-key='generated-#{semester_klasses(:sk_math_1).id}']"
+
+    sign_in_as users(:two)
+    get admin_reservations_path(status: "all")
+
+    assert_select "input[data-reservation-select-target='rowCheckbox'][value='#{generated.id}']", count: 0
+    assert_select "input[data-reservation-select-target='groupSelectAll'][data-group-key^='generated-']", count: 0
+  end
+
+  test "admin can batch delete pending and generated reservations without touching class enrollments" do
+    pending = reserve(@student, genre: "JY")
+    generated = reserve(@other, genre: "TG")
+    generated.update!(semester_klass: semester_klasses(:sk_math_1))
+    kept = reserve(students(:student_7_3), genre: "JY")
+    enrollment = KlassStudent.create!(semester_klass: semester_klasses(:sk_math_1), student: @other, status: "in")
+
+    assert_difference -> { Reservation.count }, -2 do
+      delete batch_destroy_admin_reservations_path, params: { reservation_ids: [ pending.id, generated.id ] }
+    end
+
+    assert_redirected_to admin_reservations_path
+    assert_match "已删除 2 条预留记录", flash[:notice]
+    refute Reservation.exists?(pending.id)
+    refute Reservation.exists?(generated.id)
+    assert Reservation.exists?(kept.id)
+    assert KlassStudent.exists?(enrollment.id)
+  end
+
+  test "batch_destroy keeps the current list filters" do
+    reservation = reserve(@student, genre: "JY")
+
+    delete batch_destroy_admin_reservations_path,
+      params: { reservation_ids: [ reservation.id ], status: "all", q: { grade_id_in: [ grades(:grade_8).id ] } }
+
+    assert_match "status=all", response.location
+    assert_match "grade_id_in", response.location
+    refute Reservation.exists?(reservation.id)
+  end
+
+  test "batch destroy is denied for non-admin users" do
+    reservation = reserve(@student, genre: "JY")
+    sign_in_as users(:two)
+
+    assert_no_difference -> { Reservation.count } do
+      delete batch_destroy_admin_reservations_path, params: { reservation_ids: [ reservation.id ] }
+    end
+
+    assert_response :not_found
+  end
+
+  test "batch_destroy rejects an empty selection" do
+    delete batch_destroy_admin_reservations_path, params: { reservation_ids: [] }
+
+    assert_redirected_to admin_reservations_path
+    assert_match "请选择要删除的预留", flash[:alert]
+  end
+
+  test "batch_destroy refuses reservations outside the current and next semester" do
+    beyond = Semester.create!(campuse: campuses(:campuse_1), name: "远期学期", seq: 9, calendar_type: "weekend")
+    far = reserve(@student, genre: "JY", semester: beyond)
+
+    assert_no_difference -> { Reservation.count } do
+      delete batch_destroy_admin_reservations_path, params: { reservation_ids: [ far.id ] }
+    end
+
+    assert_redirected_to admin_reservations_path
+    assert_match "该学期为更晚的未来学期", flash[:alert]
+    assert far.reload.persisted?
+  end
+
   test "update can clear the teacher" do
     reservation = reserve(@student, genre: "JY")
 
@@ -556,7 +648,8 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[data-reservation-select-target='groupSelectAll'][data-group-key='#{first.group_key_string}']"
     assert_select "tr[data-reservation-section='generated'] td", text: /已进班/
     assert_select "tr[data-reservation-section='generated'] td", text: /#{Regexp.escape(semester_klasses(:sk_math_1).name)}/
-    assert_select "tr[data-reservation-section='generated'] input", count: 0
+    # 超级管理员可勾选已进班预留批量删除
+    assert_select "tbody tr[data-reservation-row] input[data-reservation-select-target='rowCheckbox'][value='#{generated.id}']"
   end
 
   test "filter options stay available without matching reservations and respect the user's grades" do

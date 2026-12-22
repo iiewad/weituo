@@ -84,6 +84,8 @@ Rails.application.routes.draw do
       collection do
         post :batch_enroll
         post :batch_paid
+        # 超级管理员专属的数据修正入口：批量删除预留记录（含已进班）
+        delete :batch_destroy
       end
     end
     resources :student_exclusions, only: [ :index, :create ] do

@@ -55,12 +55,24 @@
       </div>
     <% end %>
 
-    <% if @batch_groups.any? %>
+    <% if @batch_groups.any? || (access.admin? && @reservations.any?) %>
       <div class="mb-2 flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-sm btn-primary"
-                data-reservation-select-target="batchButton" data-action="reservation-select#openBatch" disabled>批量进班</button>
+        <% if @batch_groups.any? %>
+          <button type="button" class="btn btn-sm btn-primary"
+                  data-reservation-select-target="batchButton" data-action="reservation-select#openBatch" disabled>批量进班</button>
+        <% end %>
+        <% if access.admin? %>
+          <button type="button" class="btn btn-sm btn-outline btn-error"
+                  data-reservation-select-target="deleteButton" data-action="reservation-select#openDelete"
+                  title="永久删除所选预留记录，不可恢复" disabled>批量删除</button>
+        <% end %>
         <span class="text-xs text-base-content/60" data-reservation-select-target="count"></span>
-        <span class="text-xs text-base-content/40">勾选待分班的学员后可批量进班</span>
+        <% if @batch_groups.any? %>
+          <span class="text-xs text-base-content/40">勾选待分班的学员后可批量进班</span>
+        <% end %>
+        <% if access.admin? %>
+          <span class="text-xs text-base-content/40">勾选预留后可批量删除（含已进班）</span>
+        <% end %>
       </div>
     <% end %>
 
@@ -69,7 +81,7 @@
         <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
           <tr>
             <th class="w-8">
-              <input type="checkbox" class="checkbox checkbox-xs" aria-label="全选待分班学员"
+              <input type="checkbox" class="checkbox checkbox-xs" aria-label="全选预留学员"
                      data-reservation-select-target="selectAll" data-action="change->reservation-select#toggleAll">
             </th>
             <th>学员</th>
@@ -85,7 +97,7 @@
           <% @sections.each do |section| %>
             <tr class="bg-base-200/70" data-reservation-section="<%= section[:kind] %>">
               <td class="text-center">
-                <% if section[:kind] == :pending %>
+                <% if section[:kind] == :pending || access.admin? %>
                   <input type="checkbox" class="checkbox checkbox-xs" aria-label="全选本组"
                          data-reservation-select-target="groupSelectAll"
                          data-group-key="<%= section[:group_key] %>"
@@ -115,12 +127,21 @@
             <% section[:records].each do |reservation| %>
               <tr data-reservation-row class="hover:bg-base-200/40">
                 <td class="text-center">
-                  <% unless reservation.generated? %>
+                  <% if !reservation.generated? %>
                     <input type="checkbox" class="checkbox checkbox-xs"
                            value="<%= reservation.id %>"
                            aria-label="选择 <%= reservation.student.identity_label %>"
                            data-reservation-select-target="rowCheckbox"
+                           data-batch-enroll="true"
                            data-group-key="<%= reservation.group_key_string %>"
+                           data-student-name="<%= reservation.student.identity_label %>"
+                           data-action="change->reservation-select#refresh">
+                  <% elsif access.admin? %>
+                    <input type="checkbox" class="checkbox checkbox-xs"
+                           value="<%= reservation.id %>"
+                           aria-label="选择 <%= reservation.student.identity_label %>"
+                           data-reservation-select-target="rowCheckbox"
+                           data-group-key="<%= section[:group_key] %>"
                            data-student-name="<%= reservation.student.identity_label %>"
                            data-action="change->reservation-select#refresh">
                   <% end %>
@@ -206,5 +227,7 @@
     <% end %>
 
     <%= render "batch_paid_drawer" if access.admin? && @semester %>
+
+    <%= render "batch_delete_modal" if access.admin? %>
   </div>
 <% end %>

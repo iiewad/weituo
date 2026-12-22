@@ -53,6 +53,8 @@
   （ransack 筛选：学员姓名、源班级、目标 年级/科目/班型/教师 的 `_in` 谓词，外加 `status` 参数
   pending / generated / all，其中 generated 在页面标记为「已进班」）。
   页面默认 `status=pending`（顶部「待分班」状态卡高亮），状态卡链接显式携带 `status=all|pending|generated`。
+- 批量删除：`DELETE /admin/reservations/batch_destroy`（`reservation_ids[]`）仅超级管理员可用，
+  可删除所选待分班与已进班预留（不清理班级报名），沿用学期可写校验并保留列表筛选。
 - `generate` 按组操作（学期 / 年级 / 科目 / 班型 / 阶段 / 教师 同组——无教师的预留自成一组），
   班主任取 `teacher_id` 参数（必填），每组建一个班（阶段沿用源班级），经 `Student#join_klass` 进班，
   回写 `reservations.semester_klass` 并回填 `teacher`。

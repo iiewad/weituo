@@ -1,11 +1,13 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="reservation-select"
-// 预留表勾选学员后，工具栏「批量进班」把勾选学员带入抽屉，按分组生成新班级或加入已有班级。
+// 预留表勾选学员后，工具栏「批量进班」把勾选学员带入抽屉，按分组生成新班级或加入已有班级；
+// 超级管理员还可「批量删除」勾选的预留记录（含已进班）。
 export default class extends Controller {
   static targets = [
-    "rowCheckbox", "selectAll", "groupSelectAll", "count", "batchButton", "drawerToggle",
-    "idList", "modalCount", "groupRow", "groupCount", "groupNames", "generatePane", "joinPane", "generateEmpty"
+    "rowCheckbox", "selectAll", "groupSelectAll", "count", "batchButton", "deleteButton", "drawerToggle",
+    "idList", "modalCount", "groupRow", "groupCount", "groupNames", "generatePane", "joinPane", "generateEmpty",
+    "deleteModal", "deleteList", "deleteSubmit"
   ]
 
   connect() {
@@ -14,12 +16,16 @@ export default class extends Controller {
 
   refresh() {
     const selected = this.selected()
+    const batchable = this.batchable()
 
     if (this.hasCountTarget) {
       this.countTarget.textContent = selected.length > 0 ? `已选 ${selected.length} 人` : ""
     }
     if (this.hasBatchButtonTarget) {
-      this.batchButtonTarget.disabled = selected.length === 0
+      this.batchButtonTarget.disabled = batchable.length === 0
+    }
+    if (this.hasDeleteButtonTarget) {
+      this.deleteButtonTarget.disabled = selected.length === 0
     }
     if (this.hasSelectAllTarget) {
       this.selectAllTarget.checked = this.rowCheckboxTargets.length > 0 &&
@@ -56,7 +62,7 @@ export default class extends Controller {
   openBatch() {
     if (!this.hasDrawerToggleTarget) return
 
-    const selected = this.selected()
+    const selected = this.batchable()
     if (selected.length === 0) return
 
     this.idListTarget.replaceChildren()
@@ -92,6 +98,29 @@ export default class extends Controller {
     this.drawerToggleTarget.checked = true
   }
 
+  openDelete() {
+    if (!this.hasDeleteModalTarget) return
+
+    const selected = this.selected()
+    if (selected.length === 0) return
+
+    this.deleteListTarget.replaceChildren()
+    selected.forEach((checkbox) => {
+      const input = document.createElement("input")
+      input.type = "hidden"
+      input.name = "reservation_ids[]"
+      input.value = checkbox.value
+
+      const badge = document.createElement("span")
+      badge.className = "badge badge-ghost badge-sm"
+      badge.textContent = checkbox.dataset.studentName
+      this.deleteListTarget.append(input, badge)
+    })
+
+    if (this.hasDeleteSubmitTarget) this.deleteSubmitTarget.disabled = false
+    this.deleteModalTarget.showModal()
+  }
+
   switchMode() {
     this.applyMode()
   }
@@ -125,5 +154,10 @@ export default class extends Controller {
 
   selected() {
     return this.rowCheckboxTargets.filter((checkbox) => checkbox.checked)
+  }
+
+  // 批量进班只作用于勾选中的待分班预留；已进班的勾选仅用于批量删除
+  batchable() {
+    return this.selected().filter((checkbox) => checkbox.dataset.batchEnroll === "true")
   }
 }

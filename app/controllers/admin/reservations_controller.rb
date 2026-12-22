@@ -189,6 +189,27 @@ class Admin::ReservationsController < AdminController
     redirect_to back, notice: notice
   end
 
+  # 批量删除预留：仅超级管理员可用的数据修正入口，可删除所选待分班 / 已进班预留（不清理班级报名）
+  def batch_destroy
+    return head :not_found unless access.admin?
+
+    back = admin_reservations_path(**index_params)
+    ids = Array(params[:reservation_ids]).map(&:to_i).uniq.reject(&:zero?)
+    reservations = visible_reservations.where(id: ids).includes(:student, :semester).to_a
+
+    if reservations.empty?
+      redirect_to back, alert: "请选择要删除的预留"
+      return
+    end
+
+    unless ensure_preparable_reservations!(reservations, back: back)
+      return
+    end
+
+    Reservation.transaction { reservations.each(&:destroy!) }
+    redirect_to back, notice: "已删除 #{reservations.size} 条预留记录"
+  end
+
   # 修改预留目标（年级 / 班型 / 教师）；已进班的预留不可改
   def update
     reservation = visible_reservations.find(params[:id])
@@ -488,13 +509,13 @@ class Admin::ReservationsController < AdminController
           group_key: records.first.group_key_string,
           records: records
         }
-      end + generated.group_by(&:semester_klass_id).map do |_id, records|
+      end + generated.group_by(&:semester_klass_id).map do |klass_id, records|
         klass = records.first.semester_klass
         {
           kind: :generated,
           label: klass&.name.to_s,
           klass: klass,
-          group_key: nil,
+          group_key: "generated-#{klass_id}",
           records: records
         }
       end
