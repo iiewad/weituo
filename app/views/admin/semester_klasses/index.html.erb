@@ -1,4 +1,4 @@
-<%# 当前学期与下学期可批量编辑（下学期仅排课字段）；当前学期与下学期可开班；历史与更晚的未来学期只读 %>
+<%# 当前学期与下学期可批量编辑（空班可完整编辑，已有学员仅排课字段）；当前学期与下学期可开班；历史与更晚的未来学期只读 %>
 <% batch_edit = @batch_edit %>
 <% copy_view = @copy_view %>
 <% content_for :page_title, "班级管理" %>
@@ -15,7 +15,7 @@
   <% end %>
   <% if @operational_view || @preparing_view %>
     <%= link_to "批量编辑", admin_semester_klasses_path(request.query_parameters.to_h.merge("edit" => batch_edit ? nil : "1").compact),
-          class: "btn btn-xs #{batch_edit ? "btn-primary" : "btn-outline btn-primary"}", title: @preparing_view ? "下学期仅可调整教师 / 教室 / 时段 / 上课日等排课字段" : "表格内直接修改班级信息，改动即时保存" %>
+          class: "btn btn-xs #{batch_edit ? "btn-primary" : "btn-outline btn-primary"}", title: "空班可完整编辑，已有学员的班仅可调整教师 / 教室 / 时段 / 上课日等排课字段" %>
   <% end %>
   <% if copy_view || (access.can?(:copy_klass) && %i[current historical].include?(@semester_status) && Current.semester&.related_next_semester.present?) %>
     <%= link_to "复制视图", admin_semester_klasses_path(request.query_parameters.to_h.merge("edit" => copy_view ? nil : "copy").compact),

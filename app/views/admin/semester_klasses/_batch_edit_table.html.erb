@@ -6,11 +6,16 @@
     <thead>
       <tr class="text-xs text-base-content/60">
         <th>班级</th>
+        <th>年级</th>
+        <th>阶段</th>
+        <th>科目</th>
+        <th>班型</th>
         <th>序号</th>
         <th>教师</th>
         <th>教室</th>
         <th>时段</th>
         <% unless daily %><th>上课日</th><% end %>
+        <th>课次</th>
         <th class="text-center">在班</th>
       </tr>
     </thead>
@@ -18,7 +23,7 @@
       <%# 分组标题用 thead：table-pin-rows 让每段标题吸顶，且避免 colspan 的 th 被 table-pin-cols 钉成吸左列 %>
       <thead>
         <tr>
-          <th colspan="<%= daily ? 6 : 7 %>" class="text-left text-xs font-semibold">
+          <th colspan="<%= daily ? 11 : 12 %>" class="text-left text-xs font-semibold">
             <%= grade.name %> · <%= sks.size %> 个班
           </th>
         </tr>
@@ -33,7 +38,10 @@
 </div>
 <p class="mb-4 text-[11px] leading-tight text-base-content/40">
   下拉选择或数字格失焦后即时保存；教师下拉只列该年级 / 科目 / 班型下有带课权限的教师，换教师不再改动科目；
-  序号不含 4，且同年级 / 科目 / 班型 / 阶段下不可重复；年级 / 阶段 / 科目 / 班型 / 课次请进入班级详情编辑。
+  改年级 / 班型 / 科目时当前教师不匹配会拒绝，可先选「未指定」再调整。
+  序号不含 4，且同年级 / 科目 / 班型 / 阶段下不可重复；班级已有学员后年级、阶段、科目、班型与课次数不可修改，
+  仅可调整教师 / 教室 / 时段 / 上课日 / 序号；空班可完整修改年级 / 阶段 / 科目 / 班型与课次数。
+  下学期已有执行记录的班整行禁用。
   教师 / 教室格标红 = 与同学期其他班相同时段撞了教师或教室（悬停查看冲突班级）；
   造成冲突的改动仍会保存，但会红色提示，请尽快调开。
   在班列标红 n/m = 该班有 n 名在班学员与同学期同阶段其它在班班级时段冲突，m 为在班人数。

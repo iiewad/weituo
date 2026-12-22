@@ -45,7 +45,7 @@ class SemesterKlassTest < ActiveSupport::TestCase
   end
 
   test "increasing times adds the missing courses" do
-    sk = semester_klasses(:sk_math_1)
+    sk = semester_klasses(:sk_math_3)
     assert_equal 16, sk.courses.count
 
     sk.update!(times: 20)
@@ -54,7 +54,7 @@ class SemesterKlassTest < ActiveSupport::TestCase
   end
 
   test "decreasing times removes the extra unstarted courses" do
-    sk = semester_klasses(:sk_math_1)
+    sk = semester_klasses(:sk_math_3)
 
     sk.update!(times: 12)
 
@@ -62,7 +62,7 @@ class SemesterKlassTest < ActiveSupport::TestCase
   end
 
   test "times cannot drop below the started courses" do
-    sk = semester_klasses(:sk_math_1)
+    sk = semester_klasses(:sk_math_3)
     sk.courses.find_by!(seq: 1).start!
     sk.courses.find_by!(seq: 2).start!
 
@@ -85,6 +85,22 @@ class SemesterKlassTest < ActiveSupport::TestCase
 
     assert sk.update(grade_id: grades(:grade_8).id)
     assert_equal grades(:grade_8), sk.reload.grade
+  end
+
+  test "subject genre and times cannot change once the class has students" do
+    sk = semester_klasses(:sk_math_1)
+
+    assert_not sk.update(subject_id: subjects(:eng).id)
+    assert_includes sk.errors[:subject_id], "班级已有学员，不能修改科目"
+
+    sk.reload
+    assert_not sk.update(genre: "JY")
+    assert_includes sk.errors[:genre], "班级已有学员，不能修改班型"
+
+    sk.reload
+    assert_not sk.update(times: 20)
+    assert_includes sk.errors[:times], "班级已有学员，不能修改课次数"
+    assert_equal 16, sk.reload.times
   end
 
   test "ended when every course has a start date" do

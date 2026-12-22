@@ -3,8 +3,9 @@ class Admin::SemesterKlassesController < AdminController
 
   before_action -> { require_capability!(:manage_klasses, message: "无权限访问该页面") }
 
-  # 批量编辑表格允许单格修改的字段（年级 / 阶段 / 科目 / 班型 / 课次不进表格，改走班级详情编辑）
-  BATCH_EDIT_FIELDS = %i[seq teacher_id classroom_id time_slot_id day_type].freeze
+  # 批量编辑表格允许单格修改的字段（结构字段在非空 / 锁定场景由 batch_field_check 拦截）
+  BATCH_STRUCTURAL_FIELDS = %i[grade_id phase subject_id genre times].freeze
+  BATCH_EDIT_FIELDS = (BATCH_STRUCTURAL_FIELDS + %i[seq teacher_id classroom_id time_slot_id day_type]).freeze
 
   # 复制：管理员 / 经理可复制任意班级；年级主任只能复制自己负责的班级（见 copy / copy_create）
   before_action -> { require_capability!(:copy_klass, message: "无权限访问该页面") },
@@ -164,10 +165,10 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    # 下学期已有学员的班与历史临时解锁只开放排课字段：年级 / 科目 / 班型 / 阶段 / 课次数改动明确拒绝；
-    # 下学期尚无学员的空班可完整编辑班级信息，不静默忽略
-    if prep_structure_locked?(@sk) || historical_correction?(@sk)
-      if prep_locked_field_change?(@sk)
+    # 已有学员的班与历史临时解锁只开放排课字段：年级 / 阶段 / 科目 / 班型 / 课次数改动明确拒绝；
+    # 尚无学员的空班可完整编辑班级信息，不静默忽略
+    if structure_change_locked?(@sk)
+      if locked_field_change?(@sk)
         redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
         return
       end
@@ -184,7 +185,7 @@ class Admin::SemesterKlassesController < AdminController
       redirect_to admin_semester_klasses_path, alert: subject_error
       return
     end
-    if (prep_structure_locked?(@sk) || historical_correction?(@sk)) && subject.id != @sk.subject_id
+    if structure_change_locked?(@sk) && subject.id != @sk.subject_id
       redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
       return
     end
@@ -256,7 +257,8 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    if @sk.update(field.to_sym => value)
+    attrs = { field.to_sym => value }.merge(batch_ownership_attrs(field, value))
+    if @sk.update(attrs)
       log_corrected_write(@sk.semester, "班级排课字段更正", @sk, field: field)
       # 冲突照常保存，只给红色告警（与 CopyService 冲突可覆盖口径一致）
       set_batch_edit_context
@@ -1112,6 +1114,12 @@ class Admin::SemesterKlassesController < AdminController
     @classroom_options = @classrooms.map { |classroom| [ classroom.name, classroom.id ] }
     @time_slot_options = @time_slots.map { |slot| [ slot.label, slot.id ] }
     @day_type_options = SemesterKlass::DAY_TYPE_LABELS.map { |value, label| [ label, value ] }
+    @batch_phase_options = SemesterKlass::PHASE_MAP.map { |value, label| [ label, value ] }
+    @batch_grade_options = Current.user.grades_by_campuse(Current.campuse.id).order(:level).map { |grade| [ grade.name, grade.id ] }
+    @batch_subject_options = Current.campuse.subjects.order(:position, :id).map { |subject| [ subject.name, subject.id ] }
+    @batch_genre_options = SemesterKlass::GENRE_MAP.to_a.select do |_, code|
+      !grade_director? || allowed_genre_codes.include?(code)
+    end
     # 教师格选项按行过滤（年级 + 科目 + 班型），一次载入全校区在任教师并按组合缓存，避免逐行过滤 / 查询
     @batch_edit_teachers = Current.campuse.teachers.active.to_a
     @batch_edit_teacher_options = Hash.new do |hash, key|
@@ -1120,7 +1128,39 @@ class Admin::SemesterKlassesController < AdminController
         .select { |teacher| teacher.subject_id == subject_id && teacher.covers?(grade_id, genre) }
         .map { |teacher| [ teacher.name, teacher.id ] }
     end
+    klass_ids = @sk ? [ @sk.id ] : @sks.map(&:id)
+    @batch_has_students_klass_ids = if klass_ids.empty?
+      Set.new
+    else
+      KlassStudent.unscoped.where(semester_klass_id: klass_ids).distinct.pluck(:semester_klass_id).to_set
+    end
+    semester = @semester || @sk&.semester
+    @batch_execution_locked_klass_ids = if semester && SemesterWritePolicy.preparing?(semester)
+      batch_execution_recorded_ids(klass_ids, semester)
+    else
+      Set.new
+    end
     set_batch_edit_conflicts
+  end
+
+  # 批量编辑行内锁定的判定口径与 SemesterKlass#execution_recorded? 一致：一次批量查询，避免逐行 exists
+  def batch_execution_recorded_ids(klass_ids, semester)
+    recorded = Set.new
+    return recorded if klass_ids.empty?
+
+    recorded.merge(Course.where(semester_klass_id: klass_ids).where.not(start_date: nil).distinct.pluck(:semester_klass_id))
+    recorded.merge(Attendance.joins(:course).where(courses: { semester_klass_id: klass_ids })
+      .distinct.pluck("courses.semester_klass_id"))
+    recorded.merge(MakeupAttendance.where(semester_klass_id: klass_ids).distinct.pluck(:semester_klass_id))
+    exam_student_ids = ExamRecord.joins(:exam)
+      .where(exams: { semester_id: semester.id })
+      .where(student_id: KlassStudent.where(semester_klass_id: klass_ids).select(:student_id))
+      .distinct.pluck(:student_id)
+    if exam_student_ids.any?
+      recorded.merge(KlassStudent.where(semester_klass_id: klass_ids, student_id: exam_student_ids)
+        .distinct.pluck(:semester_klass_id))
+    end
+    recorded
   end
 
   # 冲突标记范围 = 同校区同学期全部班级（年级主任表内只列自己的班，撞别人的班也是真冲突）；
@@ -1205,26 +1245,28 @@ class Admin::SemesterKlassesController < AdminController
     klasses.select { |sk| access.owns_klass?(sk) }.map(&:id).to_set
   end
 
-  # 下学期已有学员时禁改结构字段；空班与当前学期一样可编辑年级 / 科目 / 班型 / 阶段 / 课次数
+  # 已有学员后锁定结构字段；空班可完整编辑年级 / 阶段 / 科目 / 班型 / 课次数
   # 阶段4：历史学期处于有效临时解锁（班级信息更正通道）
   def historical_correction?(sk)
     SemesterWritePolicy.historical?(sk.semester) && sk.semester.correction_unlocked?
   end
 
-  def prep_structure_locked?(sk)
-    SemesterWritePolicy.preparing?(sk.semester) && sk.all_klass_students.exists?
+  def structure_change_locked?(sk)
+    sk.all_klass_students.exists? || historical_correction?(sk)
   end
 
   def klass_field_lock_message(sk)
     if SemesterWritePolicy.preparing?(sk.semester)
       "下学期班级当前仅支持排课与名单准备。"
-    else
+    elsif SemesterWritePolicy.historical?(sk.semester)
       "临时解锁期间班级仅支持排课字段更正，年级、科目、班型、阶段与课次数不可修改。"
+    else
+      "班级已有学员，仅支持调整排课字段，年级、阶段、科目、班型与课次数不可修改。"
     end
   end
 
   # 结构字段只有提交了新值且与现值不同才算改动（禁用控件不提交，留空走现值）
-  def prep_locked_field_change?(sk)
+  def locked_field_change?(sk)
     submitted = semester_klass_params
     %i[genre subject_id grade_id phase times].any? do |field|
       value = submitted[field]
@@ -1234,12 +1276,38 @@ class Admin::SemesterKlassesController < AdminController
 
   # 单格提交的权限与联动校验；教室 / 时段归属由模型校验兜底
   def batch_field_check(field, value)
+    if BATCH_STRUCTURAL_FIELDS.map(&:to_s).include?(field) && structure_change_locked?(@sk)
+      return klass_field_lock_message(@sk)
+    end
+
     if field == "day_type" && value.present? && @sk.semester.daily?
       return "暑寒学期按班级期段取校历一期 / 二期日期，无需设置上课日"
     end
 
-    # 换教师需满足本科目与年级 / 班型带课范围；批量编辑不改科目 / 年级 / 班型
-    if field == "teacher_id"
+    case field
+    when "grade_id"
+      return "请选择年级" if value.blank?
+      return "无权操作该年级的班级" unless allowed_grade_ids.include?(value.to_i)
+      if @sk.teacher && value.to_i != @sk.grade_id && !@sk.teacher.covers?(value.to_i, @sk.genre)
+        return "该教师没有该年级 / 班型的带课权限"
+      end
+    when "genre"
+      return "请选择班型" if value.blank?
+      if grade_director? && value != @sk.genre && !allowed_genre_codes.include?(value)
+        return "无权开设该班型的班级"
+      end
+      if @sk.teacher && value != @sk.genre && !@sk.teacher.covers?(@sk.grade_id, value)
+        return "该教师没有该年级 / 班型的带课权限"
+      end
+    when "subject_id"
+      subject = Current.campuse.subjects.find_by(id: value)
+      return "所选科目不存在" if subject.nil?
+      if @sk.teacher && subject.id != @sk.subject_id && @sk.teacher.subject_id != subject.id
+        return "该教师不带本科目"
+      end
+    when "teacher_id"
+      return nil if value.blank?
+
       teacher = Current.campuse.teachers.find_by(id: value)
       return "教师不存在" if teacher.nil?
       return "该教师不带本科目" if teacher.subject_id != @sk.subject_id
@@ -1247,6 +1315,20 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     nil
+  end
+
+  # 年级 / 班型变化后重新匹配归属人；年级主任班级保持原归属（无权切他人班级）
+  def batch_ownership_attrs(field, value)
+    return {} unless %w[grade_id genre].include?(field)
+    return {} if grade_director?
+
+    target_grade_id = field == "grade_id" ? value.to_i : @sk.grade_id
+    target_genre = field == "genre" ? value.to_s : @sk.genre
+    owner = @sk.grade_director
+    return {} if owner && GradeDirectorClassOwnership.valid_owner?(owner, Current.campuse.id, target_grade_id, target_genre)
+
+    new_owner = GradeDirectorClassOwnership.owner_for(Current.campuse.id, target_grade_id, target_genre)
+    new_owner == owner ? {} : { grade_director: new_owner }
   end
 
   def render_batch_row_update(notice: nil, alert: nil)

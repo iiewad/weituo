@@ -31,6 +31,9 @@ class SemesterKlass < ApplicationRecord
   validate :subject_matches_teacher
   validate :grade_locked_when_students_exist, on: :update
   validate :phase_locked_when_students_exist, on: :update
+  validate :subject_locked_when_students_exist, on: :update
+  validate :genre_locked_when_students_exist, on: :update
+  validate :times_locked_when_students_exist, on: :update
   validate :times_not_below_started_courses, on: :update
 
   GENRE_MAP = {
@@ -215,6 +218,25 @@ class SemesterKlass < ApplicationRecord
       return unless phase_changed? && all_klass_students.exists?
 
       errors.add(:phase, "班级已有学员，不能修改阶段")
+    end
+
+    # 班级信息结构字段在已有学员后锁定，只允许调整排课字段
+    def subject_locked_when_students_exist
+      return unless subject_id_changed? && all_klass_students.exists?
+
+      errors.add(:subject_id, "班级已有学员，不能修改科目")
+    end
+
+    def genre_locked_when_students_exist
+      return unless genre_changed? && all_klass_students.exists?
+
+      errors.add(:genre, "班级已有学员，不能修改班型")
+    end
+
+    def times_locked_when_students_exist
+      return unless times_changed? && all_klass_students.exists?
+
+      errors.add(:times, "班级已有学员，不能修改课次数")
     end
 
     # 已开课的课次不能删除，课次只能加不能减到已开课数量以下

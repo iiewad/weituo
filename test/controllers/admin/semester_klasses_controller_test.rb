@@ -334,7 +334,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
   # ---- 批量编辑表格：逐格即时保存 ----
   test "index renders the batch edit table when edit is on" do
-    sk = semester_klasses(:sk_math_2)
+    sk = semester_klasses(:sk_math_2) # 已有在班学员
+    empty = semester_klasses(:sk_math_3)
 
     get admin_semester_klasses_path(edit: 1)
 
@@ -342,11 +343,19 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "div#klass_batch_flash"
     assert_select "a", text: "卡片视图"
     assert_select "tr#klass_row_#{sk.id} form[action='#{update_field_admin_semester_klass_path(sk)}']"
-    # 年级 / 阶段 / 班型 / 课次已移出批量编辑表格
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]']", count: 0
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[phase]']", count: 0
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]']", count: 0
-    assert_select "tr#klass_row_#{sk.id} input[name='semester_klass[times]']", count: 0
+    # 当前学期非空班锁定全部结构字段，排课字段仍可修改
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[phase]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[subject_id]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} input[name='semester_klass[times]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[teacher_id]']:not([disabled])", count: 1
+    # 空班可完整编辑班级信息
+    assert_select "tr#klass_row_#{empty.id} select[name='semester_klass[grade_id]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{empty.id} select[name='semester_klass[phase]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{empty.id} select[name='semester_klass[subject_id]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{empty.id} select[name='semester_klass[genre]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{empty.id} input[name='semester_klass[times]']:not([disabled])", count: 1
   end
 
   # Turbo 回显后会按当前焦点元素的 id 找回焦点：整表 id 重复时会命中第一行并把页面滚上去
@@ -507,7 +516,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{batch_copy_admin_semester_klasses_path}']", count: 0
   end
 
-  # 批量编辑视图不再包含预留率 / 复制 / 年级 / 阶段 / 科目 / 班型 / 课次列
+  # 批量编辑视图不再包含预留率 / 复制列，结构列已恢复
   test "batch edit table only keeps editable columns" do
     get admin_semester_klasses_path(edit: 1)
 
@@ -516,11 +525,15 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "thead th", text: "复制", count: 0
     assert_select "input[id^='klass-'][id$='-copy']", count: 0
     %w[年级 阶段 科目 班型 课次].each do |header|
-      assert_select "thead th", text: /\A#{header}\z/, count: 0
+      assert_select "thead th", text: /\A#{header}\z/, count: 1
     end
     assert_select "thead th", text: /\A班级\z/, count: 1
     assert_select "thead th", text: /\A序号\z/, count: 1
-    assert_select "select[name='semester_klass[grade_id]'], select[name='semester_klass[phase]'], select[name='semester_klass[genre]'], input[name='semester_klass[times]']", count: 0
+    assert_select "select[name='semester_klass[grade_id]']", minimum: 1
+    assert_select "select[name='semester_klass[phase]']", minimum: 1
+    assert_select "select[name='semester_klass[subject_id]']", minimum: 1
+    assert_select "select[name='semester_klass[genre]']", minimum: 1
+    assert_select "input[name='semester_klass[times]']", minimum: 1
 
     get admin_semester_klasses_path(edit: "copy")
     assert_select "thead th", text: "预留率", count: 1
@@ -539,20 +552,122 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "sunday", sk.reload.day_type
   end
 
-  # 已从批量编辑表格移除的字段不进白名单：陈旧页面 / 手工提交直接拒绝
-  test "update_field refuses removed batch edit fields" do
+  test "update_field saves structural fields on an empty current class" do
     sk = semester_klasses(:sk_math_3)
-    original = sk.attributes.slice("grade_id", "phase", "genre", "times")
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "grade_id", semester_klass: { grade_id: grades(:grade_8).id } }
+    assert_response :success
+    assert_equal grades(:grade_8).id, sk.reload.grade_id
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "phase", semester_klass: { phase: 2 } }
+    assert_response :success
+    assert_equal 2, sk.reload.phase
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "JY" } }
+    assert_response :success
+    assert_equal "JY", sk.reload.genre
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "times", semester_klass: { times: 20 } }
+    assert_response :success
+    assert_equal 20, sk.reload.times
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "teacher_id", semester_klass: { teacher_id: "" } }
+    assert_response :success
+    assert_nil sk.reload.teacher_id
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "subject_id", semester_klass: { subject_id: subjects(:eng).id } }
+    assert_response :success
+    assert_equal subjects(:eng).id, sk.reload.subject_id
+  end
+
+  test "update_field keeps structural locks on a non-empty current class" do
+    sk = semester_klasses(:sk_math_2)
+    original = sk.attributes.slice("grade_id", "phase", "subject_id", "genre", "times")
+
+    {
+      "grade_id" => { grade_id: grades(:grade_8).id },
+      "phase" => { phase: 2 },
+      "subject_id" => { subject_id: subjects(:eng).id },
+      "genre" => { genre: "JY" },
+      "times" => { times: 20 }
+    }.each do |field, attrs|
+      patch update_field_admin_semester_klass_path(sk), params: { field: field, semester_klass: attrs }
+      assert_response :success
+      assert_match "班级已有学员，仅支持调整排课字段", response.body
+    end
+
+    assert_equal original, sk.reload.attributes.slice("grade_id", "phase", "subject_id", "genre", "times")
+  end
+
+  test "update_field saves structural fields on an empty preparing class" do
+    sk = semester_klasses(:sk_math_n2)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "grade_id", semester_klass: { grade_id: grades(:grade_8).id } }
+    assert_response :success
+    assert_equal grades(:grade_8).id, sk.reload.grade_id
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "phase", semester_klass: { phase: 2 } }
+    assert_response :success
+    assert_equal 2, sk.reload.phase
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "JY" } }
+    assert_response :success
+    assert_equal "JY", sk.reload.genre
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "times", semester_klass: { times: 20 } }
+    assert_response :success
+    assert_equal 20, sk.reload.times
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "teacher_id", semester_klass: { teacher_id: "" } }
+    assert_response :success
+    assert_nil sk.reload.teacher_id
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "subject_id", semester_klass: { subject_id: subjects(:eng).id } }
+    assert_response :success
+    assert_equal subjects(:eng).id, sk.reload.subject_id
+  end
+
+  test "update_field refuses structural fields on a preparing class with students" do
+    sk = semester_klasses(:sk_math_n2)
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
+    original = sk.attributes.slice("grade_id", "phase", "subject_id", "genre", "times")
 
     [ [ "grade_id", { grade_id: grades(:grade_8).id } ],
       [ "phase", { phase: 2 } ],
+      [ "subject_id", { subject_id: subjects(:eng).id } ],
       [ "genre", { genre: "JY" } ],
       [ "times", { times: 20 } ] ].each do |field, attrs|
       patch update_field_admin_semester_klass_path(sk), params: { field: field, semester_klass: attrs }
-      assert_response :bad_request
+      assert_response :success
+      assert_match "下学期班级当前仅支持排课与名单准备", response.body
     end
 
-    assert_equal original, sk.reload.attributes.slice("grade_id", "phase", "genre", "times")
+    assert_equal original, sk.reload.attributes.slice("grade_id", "phase", "subject_id", "genre", "times")
+  end
+
+  test "update_field rejects structural changes that break the current teacher's coverage" do
+    sk = semester_klasses(:sk_math_3)
+    sk.update!(teacher: teachers(:teacher_7_tg))
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "grade_id", semester_klass: { grade_id: grades(:grade_8).id } }
+    assert_match "该教师没有该年级 / 班型的带课权限", response.body
+    assert_equal grades(:grade_7).id, sk.reload.grade_id
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "JY" } }
+    assert_match "该教师没有该年级 / 班型的带课权限", response.body
+    assert_equal "TG", sk.reload.genre
+  end
+
+  test "update_field reassigns owner when grade or genre moves to another director's grant" do
+    director_tg = create_grade_director(genres: [ "TG" ])
+    director_jy = create_grade_director(genres: [ "JY" ])
+    sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: director_tg)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "JY" } }
+
+    assert_response :success
+    assert_equal director_jy, sk.reload.grade_director
   end
 
   # 教师限定本科目：换教师不再联动科目，跨科目提交被拒绝
@@ -576,7 +691,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get admin_semester_klasses_path(edit: 1)
 
     assert_response :success
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]']", count: 0
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{sk.id} select#klass_#{sk.id}_teacher_id option[value='']", text: "未指定", count: 1
     # sk_math_3 行：科目+年级+班型都匹配的教师出现，跨科目 / 班型不符的教师不出现
     assert_select "tr#klass_row_#{sk.id} select#klass_#{sk.id}_teacher_id option[value='#{teachers(:teacher_7_tg).id}']", count: 1
     assert_select "tr#klass_row_#{sk.id} select#klass_#{sk.id}_teacher_id option[value='#{teachers(:eng_teacher_1).id}']", count: 0
@@ -819,6 +935,36 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_match "只能修改自己负责的班级", response.body
     assert_equal 3, sk.reload.seq
+  end
+
+  test "batch edit limits grade and genre options to the director's grants" do
+    director = create_grade_director(genres: [ "TG" ])
+    sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: director)
+    sign_in_as director
+
+    get admin_semester_klasses_path(edit: 1)
+
+    assert_response :success
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]'] option[value='#{grades(:grade_7).id}']", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]'] option[value='#{grades(:grade_8).id}']", count: 0
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]'] option[value='TG']", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]'] option[value='JY']", count: 0
+  end
+
+  test "update_field rejects structural fields outside the director's grants" do
+    director = create_grade_director(genres: [ "TG" ])
+    sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: director)
+    sign_in_as director
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "grade_id", semester_klass: { grade_id: grades(:grade_8).id } }
+    assert_match "无权操作该年级的班级", response.body
+    assert_equal grades(:grade_7).id, sk.reload.grade_id
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "JY" } }
+    assert_match "无权开设该班型的班级", response.body
+    assert_equal "TG", sk.reload.genre
   end
 
   test "update refuses a class the director does not own" do
@@ -2919,6 +3065,40 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[id='klass_row_#{semester_klasses(:sk_math_n2).id}']", minimum: 1
   end
 
+  test "batch edit table locks structural fields on preparing classes with students" do
+    locked = semester_klasses(:sk_math_n2)
+    empty = semester_klasses(:sk_math_n1)
+    KlassStudent.create!(semester_klass: locked, student: students(:student_7_2), status: "in")
+
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_next).id }, edit: "1")
+
+    assert_response :success
+    %w[grade_id phase subject_id genre].each do |field|
+      assert_select "tr#klass_row_#{locked.id} select[name='semester_klass[#{field}]'][disabled]", count: 1
+    end
+    assert_select "tr#klass_row_#{locked.id} input[name='semester_klass[times]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{locked.id} select[name='semester_klass[classroom_id]']:not([disabled])", count: 1
+    # 下学期空班仍可完整编辑
+    assert_select "tr#klass_row_#{empty.id} select[name='semester_klass[grade_id]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{empty.id} select[name='semester_klass[subject_id]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{empty.id} select[name='semester_klass[genre]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{empty.id} input[name='semester_klass[times]']:not([disabled])", count: 1
+  end
+
+  test "batch edit table disables all fields for an executed preparing class" do
+    sk = semester_klasses(:sk_math_n2)
+    sk.create_courses
+    sk.courses.first.update!(start_date: Date.current)
+
+    get admin_semester_klasses_path(q: { semester_id_eq: semesters(:semester_next).id }, edit: "1")
+
+    assert_response :success
+    assert_select "tr#klass_row_#{sk.id} select[disabled]", count: 8
+    assert_select "tr#klass_row_#{sk.id} input[name='semester_klass[seq]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} input[name='semester_klass[times]'][disabled]", count: 1
+    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[teacher_id]'][title*='已有开课']", count: 1
+  end
+
   # 阶段3：详情页徽标与入口按学期状态区分
   test "show marks a preparing class with the preparing badge" do
     sk = semester_klasses(:sk_math_n2)
@@ -2940,6 +3120,35 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".badge", text: "历史 · 已锁定"
     assert_select "label[for='drawer-klass-show']", count: 0
     assert_select "label[for='drawer-klass-copy']", text: "复制班级"
+  end
+
+  test "edit drawer locks structural fields for a current class with students" do
+    sk = semester_klasses(:sk_math_2)
+
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[subject_id]'][disabled]"
+    assert_select "input[name='semester_klass[times]'][disabled]"
+    assert_select "input[name='semester_klass[genre]'][disabled]", count: 5
+    assert_select "input[name='semester_klass[phase]'][disabled]", count: 2
+    assert_select "input[name='semester_klass[grade_id]'][disabled]", minimum: 1
+    assert_select "select[name='semester_klass[classroom_id]']:not([disabled])"
+    assert_select "p", text: /班级已有学员，仅支持调整排课字段/
+  end
+
+  test "edit drawer allows structural fields for an empty current class" do
+    sk = semester_klasses(:sk_math_3)
+
+    get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
+
+    assert_response :success
+    assert_select "select[name='semester_klass[subject_id]']:not([disabled])"
+    assert_select "input[name='semester_klass[times]']:not([disabled])"
+    assert_select "input[name='semester_klass[genre]']:not([disabled])", count: 5
+    assert_select "input[name='semester_klass[phase]']:not([disabled])", count: 2
+    assert_select "input[name='semester_klass[grade_id]']:not([disabled])", minimum: 1
+    assert_select "p", text: /班级尚无学员/
   end
 
   test "edit drawer disables structural fields for a preparing class with students" do
@@ -3177,7 +3386,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update" do
-    sk = semester_klasses(:sk_math_2)
+    sk = semester_klasses(:sk_math_3)
 
     put admin_semester_klass_path(sk), params: { semester_klass: {
       genre: "JY", seq: 42, times: 5,
@@ -3187,6 +3396,20 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_semester_klass_path(sk)
     assert_equal "JY", sk.reload.genre
     assert_equal 42, sk.seq
+  end
+
+  test "update refuses structural fields once a current class has students" do
+    sk = semester_klasses(:sk_math_2)
+    original = sk.attributes.slice("genre", "subject_id", "grade_id", "phase", "times")
+
+    put admin_semester_klass_path(sk), params: { semester_klass: {
+      genre: "JY", subject_id: subjects(:eng).id, grade_id: grades(:grade_8).id,
+      phase: 2, times: 20, teacher_id: "", seq: sk.seq
+    } }
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "班级已有学员，仅支持调整排课字段", flash[:alert]
+    assert_equal original, sk.reload.attributes.slice("genre", "subject_id", "grade_id", "phase", "times")
   end
 
   test "update rejects a seq that conflicts within the same grade, subject, genre and phase" do
@@ -3203,7 +3426,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update syncs courses when times changes" do
-    sk = semester_klasses(:sk_math_2)
+    sk = semester_klasses(:sk_math_3)
 
     assert_difference -> { sk.courses.count }, 2 do
       put admin_semester_klass_path(sk), params: { semester_klass: {
@@ -3223,8 +3446,8 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       times: sk.times
     } }
 
-    assert_redirected_to admin_semester_klasses_path
-    assert_match "不能修改年级", flash[:alert]
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "班级已有学员，仅支持调整排课字段", flash[:alert]
     assert_equal grades(:grade_7), sk.reload.grade
   end
 

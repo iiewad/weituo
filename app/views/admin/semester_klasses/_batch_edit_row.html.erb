@@ -4,7 +4,24 @@
 <% conflicting_students = @conflicting_student_counts&.fetch(sk.id, 0).to_i %>
 <% active_students = @active_counts&.fetch(sk.id, 0).to_i %>
 <% select_class = "select select-xs w-full min-w-24" %>
-<% fields = sk.semester.daily? ? %w[seq teacher_id classroom_id time_slot_id] : %w[seq teacher_id classroom_id time_slot_id day_type] %>
+<%
+  has_students = @batch_has_students_klass_ids&.include?(sk.id) || false
+  execution_locked = @batch_execution_locked_klass_ids&.include?(sk.id) || false
+  structure_locked = has_students || execution_locked
+  grade_locked = has_students || execution_locked
+  phase_locked = has_students || execution_locked
+  scheduling_locked = execution_locked
+  execution_title = "该班级已有开课、考勤或成绩记录，下学期准备通道仅支持尚无执行记录的班级"
+  grade_title = execution_locked ? execution_title : (has_students ? "班级已有学员，不能修改年级" : nil)
+  phase_title = execution_locked ? execution_title : (has_students ? "班级已有学员，不能修改阶段" : nil)
+  structure_title = if execution_locked
+    execution_title
+  elsif has_students
+    SemesterWritePolicy.preparing?(sk.semester) ? "下学期班级已有学员，仅支持排课与名单准备" : "班级已有学员，仅支持调整排课字段：年级、阶段、科目、班型与课次数不可修改"
+  end
+  scheduling_title = execution_locked ? execution_title : nil
+  fields = sk.semester.daily? ? %w[grade_id phase subject_id genre seq teacher_id classroom_id time_slot_id times] : %w[grade_id phase subject_id genre seq teacher_id classroom_id time_slot_id day_type times]
+%>
 <tr id="klass_row_<%= sk.id %>" class="hover">
   <%# 班级列用 th：table-pin-cols 只钉行内 th，把它吸在左侧 %>
   <th class="whitespace-nowrap">
@@ -20,40 +37,86 @@
     <% conflict_class = field_conflicts.any? ? "select-error text-error" : "" %>
     <% conflict_title = field_conflicts.map(&:detail_label).uniq.join("；").presence %>
     <% conflict_data = field_conflicts.first&.type %>
+    <% field_locked = case field
+       when "grade_id" then grade_locked
+       when "phase" then phase_locked
+       when "subject_id", "genre", "times" then structure_locked
+       else scheduling_locked
+       end %>
+    <% field_locked_title = case field
+       when "grade_id" then grade_title
+       when "phase" then phase_title
+       when "subject_id", "genre", "times" then structure_title
+       else scheduling_title
+       end %>
     <td>
       <%# 单格小表单由 autosave 控制器在改动时提交，字段名放在 hidden 里；Turbo 回显后按控件 id 找回焦点 %>
       <%= form_tag update_field_admin_semester_klass_path(sk), method: :patch, class: "w-full",
             data: { controller: "autosave", action: "change->autosave#submit" } do %>
         <%= hidden_field_tag :field, field, id: "#{cell_id}_name" %>
         <% case field %>
+        <% when "grade_id" %>
+          <% grade_options = @batch_grade_options.to_a %>
+          <% if sk.grade && grade_options.none? { |_, id| id == sk.grade_id } %>
+            <% grade_options += [ [ sk.grade.name, sk.grade_id ] ] %>
+          <% end %>
+          <%= select_tag "semester_klass[grade_id]",
+                batch_edit_options_for_select(:grade, grade_options, sk.grade_id),
+                id: cell_id, class: select_class, disabled: field_locked, title: field_locked_title %>
+        <% when "phase" %>
+          <%= select_tag "semester_klass[phase]",
+                batch_edit_options_for_select(:phase, @batch_phase_options, sk.phase),
+                id: cell_id, class: select_class, disabled: field_locked, title: field_locked_title %>
+        <% when "subject_id" %>
+          <% subject_options = @batch_subject_options.to_a %>
+          <% if sk.subject && subject_options.none? { |_, id| id == sk.subject_id } %>
+            <% subject_options += [ [ sk.subject.name, sk.subject_id ] ] %>
+          <% end %>
+          <%= select_tag "semester_klass[subject_id]",
+                batch_edit_options_for_select(:subject, subject_options, sk.subject_id),
+                id: cell_id, class: select_class, disabled: field_locked, title: field_locked_title %>
+        <% when "genre" %>
+          <% genre_options = @batch_genre_options.to_a %>
+          <% if sk.genre.present? && genre_options.none? { |_, code| code == sk.genre } %>
+            <% genre_options += [ [ SemesterKlass::GENRE_MAP_REVERSE[sk.genre], sk.genre ] ] %>
+          <% end %>
+          <%= select_tag "semester_klass[genre]",
+                batch_edit_options_for_select(:genre, genre_options, sk.genre),
+                id: cell_id, class: select_class, disabled: field_locked, title: field_locked_title %>
         <% when "seq" %>
           <%= number_field_tag "semester_klass[seq]", sk.seq, min: 1, id: cell_id, class: "input input-xs w-14",
-                title: "同年级 / 科目 / 班型 / 阶段下不可重复",
+                disabled: field_locked, title: field_locked_title || "同年级 / 科目 / 班型 / 阶段下不可重复",
                 oninput: "this.value = this.value.replace(/4/g, '')" %>
         <% when "teacher_id" %>
           <% options = @batch_edit_teacher_options[[ sk.subject_id, sk.grade_id, sk.genre ]] %>
           <% if sk.teacher && options.none? { |_, id| id == sk.teacher.id } %>
             <% options = options + [ [ sk.teacher.name, sk.teacher.id ] ] %>
-          <% elsif sk.teacher.nil? %>
-            <% options = options + [ [ "未指定", "" ] ] %>
           <% end %>
           <%= select_tag "semester_klass[teacher_id]",
                 batch_edit_options_for_select([ :teacher, sk.subject_id, sk.grade_id, sk.genre ], options, sk.teacher_id),
-                id: cell_id, class: "select select-xs w-full min-w-28 #{conflict_class}",
-                title: conflict_title, data: { conflict: conflict_data } %>
+                id: cell_id, include_blank: "未指定", class: "select select-xs w-full min-w-28 #{conflict_class}",
+                disabled: field_locked, title: conflict_title || field_locked_title,
+                data: { conflict: conflict_data } %>
         <% when "classroom_id" %>
           <%= select_tag "semester_klass[classroom_id]",
                 batch_edit_options_for_select(:classroom, @classroom_options, sk.classroom_id),
                 id: cell_id, include_blank: "未指定", class: "#{select_class} #{conflict_class}",
-                title: conflict_title, data: { conflict: conflict_data } %>
+                disabled: field_locked, title: conflict_title || field_locked_title,
+                data: { conflict: conflict_data } %>
         <% when "time_slot_id" %>
           <%= select_tag "semester_klass[time_slot_id]",
                 batch_edit_options_for_select(:time_slot, @time_slot_options, sk.time_slot_id),
-                id: cell_id, include_blank: "未指定", class: select_class %>
+                id: cell_id, include_blank: "未指定", class: select_class,
+                disabled: field_locked, title: field_locked_title %>
         <% when "day_type" %>
           <%= select_tag "semester_klass[day_type]",
                 batch_edit_options_for_select(:day_type, @day_type_options, sk.day_type),
-                id: cell_id, include_blank: "未指定", class: select_class %>
+                id: cell_id, include_blank: "未指定", class: select_class,
+                disabled: field_locked, title: field_locked_title %>
+        <% when "times" %>
+          <%= number_field_tag "semester_klass[times]", sk.times, min: 1, id: cell_id, class: "input input-xs w-14",
+                disabled: field_locked,
+                title: field_locked_title || "已开课的课次不能删除，课次不能小于已开课次数" %>
         <% end %>
       <% end %>
     </td>

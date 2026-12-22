@@ -3,7 +3,7 @@ require "application_system_test_case"
 class BatchEditTest < ApplicationSystemTestCase
   # Turbo 回显后会按焦点元素的 id 找回焦点：整表控件 id 重复时会被第一行的同名控件抢走，
   # 浏览器随之把该行滚进视口，用户看到的是「改一格就跳回表头」
-  # （班型格已锁定，用可编辑的上课日格验证）
+  # 用可编辑的上课日格验证：Turbo 回显后焦点仍留在原格
   test "逐格保存后焦点留在原格" do
     sign_in
     sk = semester_klasses(:sk_math_3)

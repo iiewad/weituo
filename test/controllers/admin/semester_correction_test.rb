@@ -121,6 +121,10 @@ class Admin::SemesterCorrectionTest < ActionDispatch::IntegrationTest
     assert_no_difference -> { SemesterAuditLog.where(event: "corrected_write").count } do
       put admin_semester_klass_path(sk), params: { semester_klass: { genre: "XQ" } }
     end
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "XQ" } }
+    assert_match "临时解锁期间班级仅支持排课字段更正", response.body
+    assert_equal "TG", sk.reload.genre
   end
 
   test "unlocked historical still refuses deletes and hard deletes" do

@@ -16,18 +16,22 @@
   <%= form.hidden_field :campuse_id, value: Current.campuse.id %>
   <% existing_klass_students = item.persisted? ? item.klass_students.includes(:student).to_a : [] %>
   <% has_students = item.persisted? && item.all_klass_students.exists? %>
-  <% grade_locked = has_students %>
-  <% phase_locked = has_students %>
-  <%# 下学期（准备中）：空班可完整编辑班级信息；已有学员只开放教师 / 教室 / 时段 / 上课日 / 序号 %>
   <% prep_edit = item.persisted? && SemesterWritePolicy.preparing?(item.semester) %>
-  <% structure_locked = prep_edit && has_students %>
+  <% historical_edit = item.persisted? && SemesterWritePolicy.historical?(item.semester) && item.semester.correction_unlocked? %>
+  <%# 空班可完整编辑班级信息；已有学员或历史临时解锁只开放排课字段 %>
+  <% grade_locked = has_students || historical_edit %>
+  <% phase_locked = grade_locked %>
+  <% structure_locked = item.persisted? && (has_students || historical_edit) %>
 
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold"><%= item.new_record? ? "开班" : "编辑班级 · #{item.name}" %></h3>
     <p class="mt-1 text-xs text-base-content/50">
       <%= item.new_record? ? "创建后自动按课次排课，并可勾选学员入班。" : "修改班级信息会同步更新班级名称与课次；添加学员请使用页面右上角「学员名单」。" %>
-      <% if structure_locked %>下学期班级已有学员，仅支持排课与名单准备：年级、科目、班型、阶段与课次数不可改。
-      <% elsif prep_edit %>下学期班级尚无学员，可调整年级、科目、班型、阶段与课次数；添加学员后这些信息将锁定。<% end %>
+      <% if historical_edit %>临时解锁期间班级仅支持排课字段更正：年级、阶段、科目、班型与课次数不可修改。
+      <% elsif structure_locked && prep_edit %>下学期班级已有学员，仅支持排课与名单准备：年级、阶段、科目、班型与课次数不可改。
+      <% elsif structure_locked %>班级已有学员，仅支持调整排课字段：年级、阶段、科目、班型与课次数不可修改。
+      <% elsif prep_edit %>下学期班级尚无学员，可调整年级、阶段、科目、班型与课次数；添加学员后这些信息将锁定。
+      <% else %>班级尚无学员，可调整年级、阶段、科目、班型与课次数；添加学员后这些信息将锁定。<% end %>
     </p>
 
     <% if item.persisted? %>
