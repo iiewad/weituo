@@ -1,3 +1,12 @@
+<% existing_klass_students = item.persisted? ? item.klass_students.includes(:student).to_a : [] %>
+<% has_students = item.persisted? && item.all_klass_students.exists? %>
+<% prep_edit = item.persisted? && SemesterWritePolicy.preparing?(item.semester) %>
+<% historical_edit = item.persisted? && SemesterWritePolicy.historical?(item.semester) && item.semester.correction_unlocked? %>
+<%# 空班可完整编辑班级信息；已有学员或历史临时解锁只开放排课字段 %>
+<% grade_locked = has_students || historical_edit %>
+<% phase_locked = grade_locked %>
+<% structure_locked = item.persisted? && (has_students || historical_edit) %>
+
 <%= form_with model: item,
       url: item.new_record? ? admin_semester_klasses_path : admin_semester_klass_path(item),
       method: item.new_record? ? :post : :put,
@@ -9,19 +18,13 @@
         turbo_frame: "_top",
         klass_times_times_value: (item.new_record? && @grade_subject_times_by_semester ? @grade_subject_times_by_semester : (@grade_subject_times || {})).to_json,
         klass_times_subjects_value: (@teacher_subjects || {}).to_json,
-        klass_times_teacher_scopes_value: (@teacher_scopes || {}).to_json
+        klass_times_teacher_scopes_value: (@teacher_scopes || {}).to_json,
+        klass_times_subject_locked_value: structure_locked,
+        klass_times_teacher_locks_subject_value: item.new_record?
       } do |form| %>
   <% form_semester = item.persisted? ? item.semester : (local_assigns[:semester] || Current.semester) %>
   <% semester_options = item.persisted? ? [] : (@drawer_semesters || [ form_semester ]).compact %>
   <%= form.hidden_field :campuse_id, value: Current.campuse.id %>
-  <% existing_klass_students = item.persisted? ? item.klass_students.includes(:student).to_a : [] %>
-  <% has_students = item.persisted? && item.all_klass_students.exists? %>
-  <% prep_edit = item.persisted? && SemesterWritePolicy.preparing?(item.semester) %>
-  <% historical_edit = item.persisted? && SemesterWritePolicy.historical?(item.semester) && item.semester.correction_unlocked? %>
-  <%# 空班可完整编辑班级信息；已有学员或历史临时解锁只开放排课字段 %>
-  <% grade_locked = has_students || historical_edit %>
-  <% phase_locked = grade_locked %>
-  <% structure_locked = item.persisted? && (has_students || historical_edit) %>
 
   <div class="wt-surface p-4">
     <h3 class="text-sm font-semibold"><%= item.new_record? ? "开班" : "编辑班级 · #{item.name}" %></h3>

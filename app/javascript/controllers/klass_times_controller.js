@@ -5,7 +5,7 @@ import { Controller } from "@hotwired/stimulus"
 // 并按当前科目 + 年级 + 班型过滤教师下拉（教师未配置权限 = 不限）。
 export default class extends Controller {
   static targets = [ "grade", "genre", "subject", "teacher", "times", "semester" ]
-  static values = { times: Object, subjects: Object, teacherScopes: Object }
+  static values = { times: Object, subjects: Object, teacherScopes: Object, subjectLocked: Boolean, teacherLocksSubject: Boolean }
 
   connect() {
     this.syncSubjectFromTeacher()
@@ -15,8 +15,12 @@ export default class extends Controller {
     }
   }
 
-  apply() {
-    this.syncSubjectFromTeacher()
+  apply(event) {
+    if (this.hasSubjectTarget && event?.target === this.subjectTarget) {
+      this.clearMismatchedTeacher()
+    } else {
+      this.syncSubjectFromTeacher()
+    }
     const grade = this.currentGrade()
     this.filterTeachers(grade, this.currentGenre(), this.currentSubject())
     const subject = this.hasSubjectTarget ? this.subjectTarget.value : this.subjectsValue[this.teacherTarget.value]
@@ -40,17 +44,36 @@ export default class extends Controller {
     return this.hasSubjectTarget ? this.subjectTarget.value : ""
   }
 
-  // 选中教师时科目跟随教师并锁定；清空教师后开放科目选择
+  // 选中教师时科目跟随教师；新建班锁定科目，已有空班保持可改，结构字段已锁的班始终禁用
   syncSubjectFromTeacher() {
     if (!this.hasSubjectTarget) return
 
-    const teacherSubject = this.teacherTarget.value ? this.subjectsValue[this.teacherTarget.value] : null
+    if (this.subjectLockedValue) {
+      this.subjectTarget.disabled = true
+      return
+    }
+
+    const teacherSubject = this.hasTeacherTarget && this.teacherTarget.value ? this.subjectsValue[this.teacherTarget.value] : null
     if (teacherSubject) {
       this.subjectTarget.value = teacherSubject
-      this.subjectTarget.disabled = true
+      this.subjectTarget.disabled = this.teacherLocksSubjectValue
     } else {
       this.subjectTarget.disabled = false
     }
+  }
+
+  // 空班切换科目后，原教师若不带新科目则清空，并同步 search-select 的显示
+  clearMismatchedTeacher() {
+    if (!this.hasTeacherTarget || !this.teacherTarget.value || !this.hasSubjectTarget) return
+
+    const teacherSubject = this.subjectsValue[this.teacherTarget.value]
+    if (teacherSubject != null && String(teacherSubject) === String(this.subjectTarget.value)) return
+
+    this.teacherTarget.value = ""
+    const searchSelectElement = this.teacherTarget.closest("[data-controller~='search-select']")
+    const searchSelect = searchSelectElement &&
+      this.application.getControllerForElementAndIdentifier(searchSelectElement, "search-select")
+    if (searchSelect?.syncInput) searchSelect.syncInput()
   }
 
   // 不在所选科目、该年级或班型权限内的教师置为 disabled：浏览器会自动取消已选中的禁用项，

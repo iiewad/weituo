@@ -258,6 +258,9 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     attrs = { field.to_sym => value }.merge(batch_ownership_attrs(field, value))
+    if field == "subject_id" && @sk.teacher && @sk.teacher.subject_id.to_s != value.to_s
+      attrs[:teacher_id] = nil
+    end
     if @sk.update(attrs)
       log_corrected_write(@sk.semester, "班级排课字段更正", @sk, field: field)
       # 冲突照常保存，只给红色告警（与 CopyService 冲突可覆盖口径一致）
@@ -1302,9 +1305,6 @@ class Admin::SemesterKlassesController < AdminController
     when "subject_id"
       subject = Current.campuse.subjects.find_by(id: value)
       return "所选科目不存在" if subject.nil?
-      if @sk.teacher && subject.id != @sk.subject_id && @sk.teacher.subject_id != subject.id
-        return "该教师不带本科目"
-      end
     when "teacher_id"
       return nil if value.blank?
 
@@ -1717,15 +1717,26 @@ class Admin::SemesterKlassesController < AdminController
     )
   end
 
-  # 教师选填：选了教师则科目跟随教师；未选教师时取表单所选科目（编辑时未传则保留原科目）
+  # 教师选填：新建或更换教师时科目跟随教师；仅改科目时取表单所选科目，原教师不匹配则清空
   def resolve_teacher_and_subject(klass)
     teacher_id = params.dig(:semester_klass, :teacher_id).presence
+    raw_subject_id = params.dig(:semester_klass, :subject_id).presence
+
     if teacher_id.present?
       teacher = Current.campuse.teachers.find(teacher_id)
+      return [ teacher, teacher.subject, nil ] if klass.new_record? || teacher.id != klass.teacher_id
+
+      if raw_subject_id.present?
+        subject = Current.campuse.subjects.find_by(id: raw_subject_id)
+        return [ nil, nil, "所选科目不存在" ] if subject.blank?
+        return [ nil, subject, nil ] if subject.id != teacher.subject_id
+
+        return [ teacher, subject, nil ]
+      end
+
       return [ teacher, teacher.subject, nil ]
     end
 
-    raw_subject_id = params.dig(:semester_klass, :subject_id).presence
     if raw_subject_id.present?
       subject = Current.campuse.subjects.find_by(id: raw_subject_id)
       return [ nil, nil, "所选科目不存在" ] if subject.blank?

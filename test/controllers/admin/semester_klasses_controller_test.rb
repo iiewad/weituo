@@ -580,6 +580,18 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal subjects(:eng).id, sk.reload.subject_id
   end
 
+  test "update_field changing subject clears an incompatible teacher on an empty class" do
+    sk = semester_klasses(:sk_math_3)
+
+    patch update_field_admin_semester_klass_path(sk), params: { field: "subject_id", semester_klass: { subject_id: subjects(:eng).id } }
+
+    assert_response :success
+    assert_match "已更新", response.body
+    sk.reload
+    assert_equal subjects(:eng).id, sk.subject_id
+    assert_nil sk.teacher_id
+  end
+
   test "update_field keeps structural locks on a non-empty current class" do
     sk = semester_klasses(:sk_math_2)
     original = sk.attributes.slice("grade_id", "phase", "subject_id", "genre", "times")
@@ -778,6 +790,20 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal grades(:grade_8).id, sk.grade_id
     assert_equal 2, sk.phase
     assert_equal 20, sk.times
+  end
+
+  test "update empty class changing subject clears an incompatible teacher" do
+    [ semester_klasses(:sk_math_3), semester_klasses(:sk_math_n2) ].each do |sk|
+      put admin_semester_klass_path(sk), params: {
+        semester_klass: { teacher_id: sk.teacher_id, subject_id: subjects(:eng).id }
+      }
+
+      assert_redirected_to admin_semester_klass_path(sk)
+      assert_equal "班级更新成功", flash[:notice]
+      sk.reload
+      assert_equal subjects(:eng).id, sk.subject_id
+      assert_nil sk.teacher_id
+    end
   end
 
   test "update preparing class allows scheduling field changes" do
@@ -2197,6 +2223,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "form[data-controller='klass-times']"
+    assert_select "form[data-controller='klass-times'][data-klass-times-teacher-locks-subject-value='true']"
     assert_select "input[type='radio'][data-klass-times-target='grade'][data-action='change->klass-times#apply']", 3
     assert_select "input[type='radio'][data-klass-times-target='grade'][checked][value='#{grades(:grade_7).id}']", 1
     assert_select "input[type='radio'][name='semester_klass[genre]'][checked][value='TG']"
@@ -3128,6 +3155,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
 
     assert_response :success
+    assert_select "form[data-controller='klass-times'][data-klass-times-subject-locked-value='true']"
     assert_select "select[name='semester_klass[subject_id]'][disabled]"
     assert_select "input[name='semester_klass[times]'][disabled]"
     assert_select "input[name='semester_klass[genre]'][disabled]", count: 5
@@ -3143,6 +3171,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
 
     assert_response :success
+    assert_select "form[data-controller='klass-times'][data-klass-times-subject-locked-value='false'][data-klass-times-teacher-locks-subject-value='false']"
     assert_select "select[name='semester_klass[subject_id]']:not([disabled])"
     assert_select "input[name='semester_klass[times]']:not([disabled])"
     assert_select "input[name='semester_klass[genre]']:not([disabled])", count: 5
