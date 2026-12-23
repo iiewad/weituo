@@ -114,11 +114,14 @@
     <p class="text-xs text-base-content/50">请先在「学期管理」创建学期并维护校历，再查看课程安排。</p>
   </div>
 <% elsif @view_mode == "week" %>
-  <%= render "week", range: @range, entries_by_date: @entries_by_date %>
+  <%= render "week", range: @range, entries_by_date: @entries_by_date, linkable_klass_ids: @linkable_klass_ids %>
 <% else %>
-  <%= render "day", date: @date, slots: @day_slots, rooms: @day_rooms, cells: @day_cells %>
+  <%= render "day", date: @date, slots: @day_slots, rooms: @day_rooms, cells: @day_cells, linkable_klass_ids: @linkable_klass_ids %>
 <% end %>
 
 <p class="mt-4 text-xs text-base-content/40">
   仅展示已绑定上课日、且校历维护了对应课次日期的班级；未绑定或校历缺日期的班级不会出现在这里。
+  <% if grade_director? %>
+    年级主任可查看全校课程安排，非授权年级的课程卡仅展示、不能进入班级考勤页。
+  <% end %>
 </p>

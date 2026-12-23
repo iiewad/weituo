@@ -12,6 +12,7 @@ class Admin::CourseCalendarsController < AdminController
     @phase = parse_phase
     @klasses = calendar_klasses
     @selected_klass = @klasses.find { |klass| klass.id == params[:klass_id].to_i }
+    @linkable_klass_ids = calendar_linkable_klass_ids
 
     entries = CourseCalendar.new(
       semester: @semester,
@@ -42,13 +43,20 @@ class Admin::CourseCalendarsController < AdminController
       time.hour * 3600 + time.min * 60 + time.sec
     end
 
-    # 班级筛选下拉：当前学期、当前校区、授权年级内可见班级，随阶段筛选收窄
+    # 班级筛选下拉：年级主任可查看当前校区全部年级的课程安排（只读）；管理员 / 经理仍按授权年级
     def calendar_klasses
       return [] if @semester.nil?
 
-      scope = visible_klasses(@semester.semester_klasses)
+      scope = grade_director? ? @semester.semester_klasses : visible_klasses(@semester.semester_klasses)
       scope = scope.where(phase: @phase) if @phase
       scope.includes(:grade, :subject).to_a.sort_by { |klass| [ klass.grade.level, klass.display_order_key ] }
+    end
+
+    # 可进入班级考勤页的课程卡范围：仍按授权年级，年级主任查看非授权年级班级时只展示不跳转
+    def calendar_linkable_klass_ids
+      return [] if @semester.nil?
+
+      visible_klasses(@semester.semester_klasses).pluck(:id)
     end
 
     def parse_date(value)

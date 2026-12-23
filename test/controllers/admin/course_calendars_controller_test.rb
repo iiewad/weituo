@@ -208,13 +208,30 @@ class Admin::CourseCalendarsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='klass_id'] option[value='#{semester_klasses(:sk_math_2).id}']", count: 0
   end
 
-  test "grade director sees authorized grade classes regardless of genre permission" do
+  test "grade director sees whole school classes with only authorized classes linked" do
+    other_klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      grade: grades(:grade_8), seq: 1, genre: "TG", phase: 1, times: 3, day_type: "saturday"
+    )
+
     sign_in_as create_grade_director(genre_ids: [ "JY" ])
 
-    get admin_course_calendar_path(date: "2026-09-05")
+    %w[day week].each do |view|
+      get admin_course_calendar_path(view:, date: "2026-09-05")
 
-    assert_response :success
+      assert_response :success
+      assert_select "[data-course-calendar-entry]", count: 2
+      assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(semester_klasses(:sk_math_2).name)}/
+      assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(other_klass.name)}/
+      assert_select "a[data-course-calendar-entry][href='#{admin_semester_klass_path(semester_klasses(:sk_math_2))}']", count: 1
+      assert_select "a[data-course-calendar-entry][href='#{admin_semester_klass_path(other_klass)}']", count: 0
+      assert_select "select[name='klass_id'] option[value='#{other_klass.id}']"
+    end
+
+    get admin_course_calendar_path(date: "2026-09-05", klass_id: other_klass.id)
     assert_select "[data-course-calendar-entry]", count: 1
+    assert_select "[data-course-calendar-entry]", text: /#{Regexp.escape(other_klass.name)}/
   end
 
   test "campus without semester shows an empty state" do
