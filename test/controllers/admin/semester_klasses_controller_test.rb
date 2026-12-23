@@ -112,12 +112,18 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       student: unpaid_student, semester: semesters(:semester_next), subject: subjects(:math),
       grade: grades(:grade_8), genre: "JY", paid: false, source_semester: sk.semester, source_semester_klass: sk
     )
+    paid_unplaced_student = students(:student_7_3)
+    KlassStudent.create!(semester_klass: sk, student: paid_unplaced_student, status: "in")
+    Reservation.create!(
+      student: paid_unplaced_student, semester: semesters(:semester_next), subject: subjects(:math),
+      grade: grades(:grade_8), genre: "JY", paid: true, source_semester: sk.semester, source_semester_klass: sk
+    )
 
     get admin_semester_klasses_path
 
     assert_response :success
-    # 卡片上的预留已进班 = 已进班人数 / 在班人数（待分班预留不计入）
-    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留已进班\s*1\/2/
+    # 卡片上的预留下学期 = 已缴费 / 已入班 / 在班人数（待分班、未缴费不计入已入班 / 已缴费）
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /预留下学期\s*2\/1\/3/
     # 来源行老生人数：student_7_1 上学期也在数学班 → 1 人
     assert_select "a[href='#{admin_semester_klass_path(sk)}']", text: /老生\s*1\s*人/
   end

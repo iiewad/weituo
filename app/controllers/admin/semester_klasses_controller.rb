@@ -845,11 +845,13 @@ class Admin::SemesterKlassesController < AdminController
       .map { |subject_id, student_id, _paid, _semester_klass_id| [ subject_id, student_id ] }.to_set
     placed_pairs = reserved_rows.select { |_subject_id, _student_id, _paid, semester_klass_id| semester_klass_id.present? }
       .map { |subject_id, student_id, _paid, _semester_klass_id| [ subject_id, student_id ] }.to_set
-    # 班级卡片按「预留已进班人数/在班人数」展示，不用比率
+    # 班级卡片按「预留下学期：已缴费 / 已入班 / 在班人数」展示，不用比率
     @placed_reserve_counts = {}
+    @paid_reserve_counts = {}
     @sks.each do |sk|
       ids = student_ids.fetch(sk.id, [])
       @placed_reserve_counts[sk.id] = ids.count { |id| placed_pairs.include?([ sk.subject_id, id ]) }
+      @paid_reserve_counts[sk.id] = ids.count { |id| paid_pairs.include?([ sk.subject_id, id ]) }
     end
 
     # 上学期在读学员与同科目就读配对：老生与拓科都以此为准
