@@ -24,7 +24,7 @@ class Admin::StudentsController < AdminController
     @selected_grade_ids = selected_grade_ids
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
     @duplicate_only = params[:duplicate] == "1"
-    scoped = scoped.where(name: Student.duplicate_names_in(Current.campuse.id)) if @duplicate_only
+    scoped = Student.filter_by_duplicate_names(scoped, Current.campuse.id) if @duplicate_only
     @communication_score = normalize_communication_score(params[:communication_score])
     scoped = scoped.where(id: latest_communication_student_ids(@communication_score, note_type: "home_school")) if @communication_score
     @attendance_status = normalize_attendance_status(params[:attendance_status])

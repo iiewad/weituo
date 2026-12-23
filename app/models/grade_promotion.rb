@@ -80,9 +80,7 @@ class GradePromotion < ApplicationRecord
         preview.rows.reverse_each do |row|
           next unless row.promotable
 
-          count = campuse.students.active
-            .where(grade_id: row.grade.id).where.not(id: row.held_ids)
-            .update_all(grade_id: row.next_grade.id, updated_at: Time.current)
+          count = promote_row!(campuse, row)
           details_grades << { "grade" => row.grade.name, "next" => row.next_grade.name, "count" => count }
         end
         held_names = campuse.students.active.where(id: held_ids).pluck(:id, :name).to_h
@@ -121,6 +119,46 @@ class GradePromotion < ApplicationRecord
     end
 
     private
+      # 升入目标年级时保证同年级同名序号不冲突：目标年级已有学员保留原序号，
+      # 升入学员序号空闲则保留、冲突则顺延到目标年级下一个可用序号。
+      def promote_row!(campuse, row)
+        students = campuse.students.active
+          .where(grade_id: row.grade.id).where.not(id: row.held_ids)
+          .order(:id).pluck(:id, :name, :name_seq)
+        return 0 if students.empty?
+
+        target_grade_id = row.next_grade.id
+        names = students.map { |_, name, _| name }.uniq
+        used_seqs = Hash.new { |hash, key| hash[key] = {} }
+        max_seqs = Hash.new(0)
+        campuse.students.where(grade_id: target_grade_id, name: names).pluck(:name, :name_seq).each do |name, seq|
+          used_seqs[name][seq] = true
+          max_seqs[name] = seq if seq > max_seqs[name]
+        end
+        students.each { |_, name, seq| max_seqs[name] = seq if seq > max_seqs[name] }
+
+        kept_ids = []
+        renumbered = []
+        students.each do |id, name, seq|
+          new_seq = used_seqs[name][seq] ? max_seqs[name] + 1 : seq
+          used_seqs[name][new_seq] = true
+          max_seqs[name] = new_seq if new_seq > max_seqs[name]
+          if new_seq == seq
+            kept_ids << id
+          else
+            renumbered << [ id, new_seq ]
+          end
+        end
+
+        if kept_ids.any?
+          campuse.students.where(id: kept_ids).update_all(grade_id: target_grade_id, updated_at: Time.current)
+        end
+        renumbered.each do |id, new_seq|
+          campuse.students.where(id: id).update_all(grade_id: target_grade_id, name_seq: new_seq, updated_at: Time.current)
+        end
+        students.size
+      end
+
       def affected_counts(campuse, rows, date)
         target = Semester.current(campuse.id)&.related_next_semester
         return { target_semester: nil, affected_reservations: 0, affected_pending: 0 } unless target

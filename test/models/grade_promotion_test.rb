@@ -66,6 +66,18 @@ class GradePromotionTest < ActiveSupport::TestCase
     assert_equal 1, audit.details["held"]
   end
 
+  test "升年级时同年级同名序号与目标年级冲突则顺延" do
+    top = Student.create!(name: "升年级同名", campuse: @campuse, grade: grades(:grade_9))
+    duplicate = Student.create!(name: "升年级同名", campuse: @campuse, grade: grades(:grade_8))
+    assert_equal 1, duplicate.name_seq
+
+    GradePromotion.run!(campuse: @campuse, actor: @actor, date: Date.new(2026, 7, 1))
+
+    assert_equal grades(:grade_9), duplicate.reload.grade
+    assert_equal 2, duplicate.name_seq
+    assert_equal 1, top.reload.name_seq
+  end
+
   test "执行按年级从高到低，同一批次不会连升两级" do
     GradePromotion.run!(campuse: @campuse, actor: @actor, date: Date.new(2026, 7, 1))
 

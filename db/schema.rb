@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_120000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -582,7 +582,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_200000) do
     t.string "day_school_class_name"
     t.bigint "created_by_id"
     t.index ["campuse_id", "grade_id", "deleted_at"], name: "index_students_on_campuse_id_and_grade_id_and_deleted_at"
-    t.index ["campuse_id", "name", "name_seq"], name: "index_students_on_campuse_id_and_name_and_name_seq", unique: true
+    t.index ["campuse_id", "grade_id", "name", "name_seq"], name: "idx_on_campuse_id_grade_id_name_name_seq_9ea8b48a45", unique: true
     t.index ["campuse_id"], name: "index_students_on_campuse_id"
     t.index ["created_by_id"], name: "index_students_on_created_by_id"
     t.index ["day_school_id"], name: "index_students_on_day_school_id"

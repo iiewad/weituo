@@ -220,12 +220,14 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{unassigned.id}"
 
     first = Student.create!(name: "跟进重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    second = Student.create!(name: "跟进重名", campuse: campuses(:campuse_1), grade: grades(:grade_8))
+    second = Student.create!(name: "跟进重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    other_grade = Student.create!(name: "跟进重名", campuse: campuses(:campuse_1), grade: grades(:grade_8))
 
     get admin_student_follow_ups_path(duplicate: "1")
 
     assert_select "tr#student-row-#{first.id}"
     assert_select "tr#student-row-#{second.id}"
+    assert_select "tr#student-row-#{other_grade.id}", count: 0
     assert_select "tr#student-row-#{unassigned.id}", count: 0
     assert_select "button[aria-pressed='true']", text: "重名检查"
     assert_select "a[href*='duplicate=1']", minimum: 1

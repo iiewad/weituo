@@ -2,7 +2,7 @@ class Student < ApplicationRecord
   paginates_per 30
   validates :name, presence: true
   validates :name_seq, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
-  # 编辑时手动填写的重名序号不能与同校区同名的其他学员重复；姓名尾部数字带出的序号仍由 assign_name_seq 自动顺延
+  # 编辑时手动填写的重名序号不能与同校区同年级同名的其他学员重复；姓名尾部数字带出的序号仍由 assign_name_seq 自动顺延
   validate :name_seq_available, if: -> { will_save_change_to_name_seq? && !name_seq_from_trailing_digits? }
 
   def self.human_attribute_name(attribute, options = {})
@@ -12,10 +12,19 @@ class Student < ApplicationRecord
   scope :active, -> { where(deleted_at: nil) }
   scope :deleted, -> { where.not(deleted_at: nil) }
 
-  # 同校区内在册学员中出现 2 次及以上的姓名，用于「重名学员」筛选；
-  # 按姓名判定（与 name_seq 按校区+姓名+序号的唯一口径一致），不含已删除学员。
-  def self.duplicate_names_in(campuse_id)
-    active.where(campuse_id: campuse_id).group(:name).having("COUNT(*) > 1").select(:name)
+  # 同校区内同年级在册学员中出现 2 次及以上的 [grade_id, name]，用于「重名学员」筛选；
+  # 按年级分别判断重名，不含已删除学员。
+  def self.duplicate_name_keys_in(campuse_id)
+    active.where(campuse_id: campuse_id).group(:grade_id, :name).having("COUNT(*) > 1").pluck(:grade_id, :name)
+  end
+
+  # 把列表 scope 收窄到同年级同名的重名学员；是否保留已删除学员由传入 scope 决定。
+  def self.filter_by_duplicate_names(scope, campuse_id)
+    keys = duplicate_name_keys_in(campuse_id)
+    return scope.where("1 = 0") if keys.empty?
+
+    keys.map { |grade_id, name| scope.where(grade_id: grade_id, name: name) }
+      .reduce { |combined, branch| combined.or(branch) }
   end
 
   belongs_to :day_school, optional: true
@@ -55,7 +64,7 @@ class Student < ApplicationRecord
     []
   end
 
-  # 同名学员的辅助区分信息：同校区同名按建档顺序累加序号，仅重名时展示。
+  # 同名学员的辅助区分信息：同校区同年级同名按建档顺序累加序号，仅重名时展示。
   def identity_suffix
     "序号 #{name_seq}" if name_seq.to_i > 1
   end
@@ -377,11 +386,14 @@ class Student < ApplicationRecord
     def name_seq_available
       return if name_seq.blank?
 
-      taken = self.class.where(campuse_id: campuse_id, name: name).where.not(id: id).exists?(name_seq: name_seq)
+      taken = self.class.where(campuse_id: campuse_id, grade_id: grade_id, name: name)
+        .where.not(id: id).exists?(name_seq: name_seq)
       errors.add(:name_seq, "#{name_seq} 已被同名的其他学员使用") if taken
     end
+
     def name_seq_needs_assignment?
-      new_record? || will_save_change_to_name? || will_save_change_to_campuse_id? || will_save_change_to_name_seq?
+      new_record? || will_save_change_to_name? || will_save_change_to_campuse_id? ||
+        will_save_change_to_grade_id? || will_save_change_to_name_seq?
     end
 
     # 新增/编辑/导入时姓名尾部数字表示重名学员：「张三2」存为姓名「张三」、name_seq 2
@@ -393,11 +405,12 @@ class Student < ApplicationRecord
       self.name_seq = seq
     end
 
-    # 同名序号在同一校区内唯一。锁住校区行再比对，避免并发建档拿到相同序号。
-    # 改名 / 转校区时只要原序号没被占用就保留，保证「序号 N」这个身份标识稳定。
+    # 同年级同名序号在同一校区内唯一。锁住校区行再比对，避免并发建档拿到相同序号。
+    # 改名 / 转校区 / 转年级时只要原序号没被占用就保留，保证「序号 N」这个身份标识稳定。
     def assign_name_seq
       campuse.with_lock do
-        siblings = self.class.where(campuse_id: campuse_id, name: name).where.not(id: id).lock.to_a
+        siblings = self.class.where(campuse_id: campuse_id, grade_id: grade_id, name: name)
+          .where.not(id: id).lock.to_a
 
         next if name_seq.present? && siblings.none? { |sibling| sibling.name_seq == name_seq }
 

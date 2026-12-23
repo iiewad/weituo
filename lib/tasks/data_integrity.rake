@@ -5,7 +5,7 @@ namespace :data do
     failures = []
 
     duplicate_checks = {
-      "学员同名序号" => [ "students", %w[campuse_id name name_seq] ],
+      "学员同名序号" => [ "students", %w[campuse_id grade_id name name_seq] ],
       "推荐关系" => [ "student_referrals", %w[referred_id] ],
       "班级业务键" => [ "semester_klasses", %w[semester_id campuse_id grade_id subject_id genre seq] ],
       "课次序号" => [ "courses", %w[semester_klass_id seq] ],

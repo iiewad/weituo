@@ -477,15 +477,17 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
   test "index duplicate button lists every student in a same-name group and keeps the state" do
     first = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    second = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_8))
+    second = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    other_grade = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_8))
     unique = Student.create!(name: "不重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    [ first, second, unique ].each { |student| enroll_in_current_semester!(student) }
+    [ first, second, other_grade, unique ].each { |student| enroll_in_current_semester!(student) }
 
     get admin_students_path(duplicate: "1")
 
     assert_response :success
     assert_select "tr#student-row-#{first.id}"
     assert_select "tr#student-row-#{second.id}"
+    assert_select "tr#student-row-#{other_grade.id}", count: 0
     assert_select "tr#student-row-#{unique.id}", count: 0
     assert_select "button[aria-pressed='true']", text: "重名检查"
     assert_select "input#duplicate-hidden[name='duplicate'][value='1']"

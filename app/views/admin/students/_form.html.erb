@@ -20,7 +20,7 @@
         <div>
           <%= f.label :name_seq, "重名序号", class: "mb-1 block text-xs font-medium text-base-content/60" %>
           <%= f.number_field :name_seq, min: 1, step: 1, class: "input input-sm w-full", required: true %>
-          <p class="mt-1 text-[11px] leading-tight text-base-content/40">同校区同名的学员用序号区分，序号大于 1 时姓名后显示「序号 N」；不能与同名学员已用的序号相同。</p>
+          <p class="mt-1 text-[11px] leading-tight text-base-content/40">同校区同年级同名的学员用序号区分，序号大于 1 时姓名后显示「序号 N」；不能与同年级同名学员已用的序号相同。</p>
         </div>
       <% end %>
 

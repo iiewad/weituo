@@ -119,7 +119,7 @@
             id: "duplicate-hidden", data: { filter_form_target: "duplicate" } %>
       <%= button_tag "重名检查", type: "button",
             class: "btn btn-sm #{@duplicate_only ? "btn-primary" : "btn-outline"}",
-            aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区内姓名重复的全部学员",
+            aria: { pressed: @duplicate_only }, title: "排查数据用：列出同校区同年级内姓名重复的全部学员",
             data: { action: "click->filter-form#toggleDuplicate" } %>
     </div>
     <% if params[:q].present? || params[:filter].present? || @manager_filter.present? || @duplicate_only || @communication_score || @attendance_status || @renew_intention || @renew_subject_id %>

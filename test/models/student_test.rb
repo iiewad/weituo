@@ -174,7 +174,7 @@ class StudentTest < ActiveSupport::TestCase
     assert_equal grades(:grade_9).id, top.reload.grade_id
   end
 
-  test "same-name students get increasing name sequences and identity detail" do
+  test "same-name students get increasing name sequences per grade and identity detail" do
     campuse = campuses(:campuse_1)
     first = Student.create!(name: "同名", campuse:, grade: grades(:grade_7))
     second = Student.create!(name: "同名", campuse:, grade: grades(:grade_7))
@@ -182,25 +182,46 @@ class StudentTest < ActiveSupport::TestCase
 
     assert_equal 1, first.name_seq
     assert_equal 2, second.name_seq
-    assert_equal 3, third.name_seq
+    assert_equal 1, third.name_seq
     assert_nil first.identity_suffix
     assert_equal "序号 2", second.identity_suffix
     assert_equal "同名（序号 2）", second.identity_label
     assert_equal "七年级 · 序号 2", second.identity_detail
+    assert_nil third.identity_suffix
   end
 
-  test "duplicate_names_in returns only names repeated among active students" do
+  test "duplicate_name_keys_in only includes same-grade duplicate names among active students" do
     campuse = campuses(:campuse_1)
     first = Student.create!(name: "重名查询", campuse:, grade: grades(:grade_7))
     second = Student.create!(name: "重名查询", campuse:, grade: grades(:grade_7))
+    Student.create!(name: "跨年级同名", campuse:, grade: grades(:grade_7))
+    Student.create!(name: "跨年级同名", campuse:, grade: grades(:grade_8))
     Student.create!(name: "唯一姓名", campuse:, grade: grades(:grade_7))
     deleted = Student.create!(name: "半个重名", campuse:, grade: grades(:grade_7))
     deleted.soft_delete!
 
-    names = Student.duplicate_names_in(campuse.id)
+    keys = Student.duplicate_name_keys_in(campuse.id)
 
-    assert_equal [ "重名查询" ], names.pluck(:name)
-    assert_equal [ first.id, second.id ], Student.where(name: names).order(:id).pluck(:id)
+    assert_equal [ [ grades(:grade_7).id, "重名查询" ] ], keys
+    duplicated = Student.filter_by_duplicate_names(Student.where(campuse_id: campuse.id), campuse.id)
+    assert_equal [ first.id, second.id ], duplicated.order(:id).pluck(:id)
+  end
+
+  test "name sequence is scoped by grade and bumps when a grade change collides" do
+    campuse = campuses(:campuse_1)
+    seventh_first = Student.create!(name: "跨年级同名", campuse:, grade: grades(:grade_7))
+    seventh_second = Student.create!(name: "跨年级同名", campuse:, grade: grades(:grade_7))
+    eighth_first = Student.create!(name: "跨年级同名", campuse:, grade: grades(:grade_8))
+
+    assert_equal [ 1, 2, 1 ], [ seventh_first, seventh_second, eighth_first ].map(&:name_seq)
+
+    # 原序号在目标年级空闲时保留
+    seventh_second.update!(grade: grades(:grade_8))
+    assert_equal 2, seventh_second.reload.name_seq
+
+    # 与目标年级同名学员序号冲突时顺延到下一个可用序号
+    seventh_first.update!(grade: grades(:grade_8))
+    assert_equal 3, seventh_first.reload.name_seq
   end
 
   test "renaming keeps the name sequence when it is free" do
@@ -280,16 +301,19 @@ class StudentTest < ActiveSupport::TestCase
     assert_equal 2, second.reload.name_seq
   end
 
-  test "the same name_seq is allowed for a different name or campus" do
-    Student.create!(name: "序号复用", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+  test "the same name_seq is allowed for a different name, campus or grade" do
+    campuse = campuses(:campuse_1)
+    Student.create!(name: "序号复用", campuse:, grade: grades(:grade_7))
     other_campuse = Campuse.create!(name: "序号校区", school: schools(:school_1))
     other_grade = other_campuse.grades.create!(level: 7, name: "七年级")
-    student = Student.create!(name: "另一个名字", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    student = Student.create!(name: "另一个名字", campuse:, grade: grades(:grade_7))
 
     student.update!(name_seq: 1)
     Student.create!(name: "序号复用", campuse: other_campuse, grade: other_grade, name_seq: 1)
+    other_grade_student = Student.create!(name: "序号复用", campuse:, grade: grades(:grade_8), name_seq: 1)
 
     assert_equal 1, student.reload.name_seq
+    assert_equal 1, other_grade_student.reload.name_seq
   end
 
   test "name_seq must be a positive integer" do
