@@ -1,7 +1,7 @@
 <turbo-frame id="<%= @drawer_frame_id %>" class="block">
   <%
     gender = { "male" => "男", "female" => "女" }[@student.gender]
-    drawer_id = student_drawer_id(@student)
+    drawer_id = @drawer_id.presence || student_drawer_id(@student)
     chip_class = "rounded-box bg-base-100/80 px-2.5 py-1.5"
     intentions_visible = @next_semester.present? && @intention_subjects.present?
     pre_register_visible = @next_semester.present? && @current_semester_klass_count.to_i.zero?

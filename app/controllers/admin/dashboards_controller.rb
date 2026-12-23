@@ -4,10 +4,11 @@ class Admin::DashboardsController < AdminController
     @semester = Current.semester
     @grades = Current.user.grades_by_campuse(@campuse.id).order(:level)
 
-    # 年级主任首页只保留快捷操作，不计算用不到的统计
+    # 年级主任首页展示授权年级概览与快捷操作，不计算管理员用的全校统计
     if grade_director?
       @guide_steps = []
       @show_guide = false
+      @overview = GradeDirectorOverview.new(campuse: @campuse, semester: @semester, grade_ids: @grades.ids)
       return
     end
 

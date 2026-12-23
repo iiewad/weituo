@@ -1,0 +1,11 @@
+<% student = local_assigns.fetch(:student) %>
+<% section = local_assigns.fetch(:section) %>
+<%= render "admin/shared/drawer", item: student,
+      drawer_id: grade_director_overview_drawer_id(section, student),
+      button_name: student.identity_label,
+      button_class: "btn btn-xs btn-ghost h-auto min-h-0 justify-start px-0 text-sm font-medium normal-case",
+      drawer_width: "260",
+      drawer_src: drawer_admin_student_path(student,
+        drawer_id: grade_director_overview_drawer_id(section, student),
+        drawer_frame_id: grade_director_overview_drawer_frame_id(section, student)),
+      drawer_frame_id: grade_director_overview_drawer_frame_id(section, student) %>

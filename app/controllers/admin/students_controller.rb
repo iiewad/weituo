@@ -119,7 +119,8 @@ class Admin::StudentsController < AdminController
       .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
       .find(params[:id])
     @from = params[:from] == "follow_up" ? "follow_up" : nil
-    @drawer_frame_id = helpers.student_drawer_frame_id(@student)
+    @drawer_frame_id = requested_drawer_id_param(:drawer_frame_id, helpers.student_drawer_frame_id(@student))
+    @drawer_id = requested_drawer_id_param(:drawer_id, helpers.student_drawer_id(@student))
 
     @exclusions = StudentExclusion
       .where(campuse_id: Current.campuse.id, student_id: @student.id)
@@ -376,6 +377,12 @@ class Admin::StudentsController < AdminController
     # 只能操作授权年级内的学员；年级主任与管理员共用该范围
     def editable_student_scope
       access.editable_students(Student)
+    end
+
+    # 同一学员在页面多个区块出现时，允许调用方传入唯一的抽屉 / turbo-frame id
+    def requested_drawer_id_param(key, fallback)
+      value = params[key].to_s
+      value.match?(/\A[A-Za-z0-9_-]{1,100}\z/) ? value : fallback
     end
 
     # 在班学员管理只剩两张状态卡：在班学员（默认）与已删除

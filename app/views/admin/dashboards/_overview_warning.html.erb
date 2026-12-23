@@ -1,0 +1,20 @@
+<% row = local_assigns.fetch(:row) %>
+<% section = local_assigns.fetch(:section) %>
+<% note = row.note %>
+<% preview = [ note.student_issue, note.parent_feedback, note.school_plan ].find(&:present?) %>
+<div class="min-w-0">
+  <div class="flex flex-wrap items-center gap-1.5">
+    <%= render "admin/dashboards/overview_student_link", student: row.student, section: section %>
+    <% if row.student.grade %>
+      <span class="badge badge-ghost badge-xs"><%= row.student.grade.name %></span>
+    <% end %>
+    <%= communication_score_badge(note.score, css_class: "badge badge-xs") %>
+  </div>
+  <p class="mt-0.5 text-[11px] text-base-content/50">
+    <%= note.happened_at.strftime("%Y-%m-%d %H:%M") %>
+    <span class="mx-1 text-base-content/30">·</span><%= note.channel_label %>
+  </p>
+  <% if preview.present? %>
+    <p class="mt-0.5 line-clamp-2 text-xs text-base-content/60" title="<%= preview %>"><%= preview %></p>
+  <% end %>
+</div>

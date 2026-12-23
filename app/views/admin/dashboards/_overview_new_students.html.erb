@@ -1,0 +1,32 @@
+<% row = local_assigns.fetch(:row) %>
+<% section = local_assigns.fetch(:section) %>
+<div class="min-w-0">
+  <div class="flex flex-wrap items-center gap-1.5">
+    <%= render "admin/dashboards/overview_student_link", student: row.student, section: section %>
+    <% if row.student.grade %>
+      <span class="badge badge-ghost badge-xs"><%= row.student.grade.name %></span>
+    <% end %>
+    <% if row.attention? %>
+      <span class="badge badge-soft badge-warning badge-xs">前三次有缺勤</span>
+    <% end %>
+  </div>
+  <% if row.klass_names.any? %>
+    <p class="mt-0.5 truncate text-[11px] text-base-content/50" title="<%= row.klass_names.join(" / ") %>"><%= row.klass_names.join(" / ") %></p>
+  <% end %>
+  <div class="mt-1 flex flex-wrap items-center gap-1">
+    <% if row.lessons.empty? %>
+      <span class="text-xs text-base-content/40">尚未开课</span>
+    <% else %>
+      <% row.lessons.each do |lesson| %>
+        <% meta = Attendance::STATUS_META.fetch(lesson.status.to_s, {}) %>
+        <span class="badge badge-soft badge-<%= meta[:color] || "ghost" %> badge-xs"
+              title="<%= [ lesson.klass&.name, lesson.start_date&.strftime("%Y-%m-%d") ].compact.join(" · ") %>">
+          第<%= lesson.seq %>课 · <%= meta[:name] || lesson.status %>
+        </span>
+      <% end %>
+      <% if row.lessons.size < 3 %>
+        <span class="badge badge-ghost badge-xs">另 <%= 3 - row.lessons.size %> 课未开</span>
+      <% end %>
+    <% end %>
+  </div>
+</div>

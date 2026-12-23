@@ -10,12 +10,26 @@
 <% end %>
 
 <% if access.grade_director? %>
-  <div class="wt-surface mx-auto max-w-5xl p-6">
-    <div>
-      <h2 class="text-base font-semibold">快捷操作</h2>
-      <p class="mt-1 text-xs text-base-content/50">从下面进入日常功能，数据范围按你的授权年级与班型。</p>
+  <div class="mx-auto max-w-7xl space-y-5">
+    <% if @overview&.available? %>
+      <div id="grade-director-overview" class="grid items-start gap-4 xl:grid-cols-2">
+        <% @overview.sections.each_value do |section| %>
+          <%= render "admin/dashboards/overview_card", section: section %>
+        <% end %>
+      </div>
+    <% else %>
+      <div class="wt-surface p-6 text-sm text-base-content/50">
+        当前校区还没有设置当前学期，暂无可展示的概览数据。
+      </div>
+    <% end %>
+
+    <div class="wt-surface p-6">
+      <div>
+        <h2 class="text-base font-semibold">快捷操作</h2>
+        <p class="mt-1 text-xs text-base-content/50">从下面进入日常功能，数据范围按你的授权年级与班型。</p>
+      </div>
+      <%= render "admin/dashboards/quick_actions", columns_class: "sm:grid-cols-2 lg:grid-cols-4" %>
     </div>
-    <%= render "admin/dashboards/quick_actions", columns_class: "sm:grid-cols-2 lg:grid-cols-4" %>
   </div>
 <% else %>
 

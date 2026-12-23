@@ -1,0 +1,31 @@
+<% row = local_assigns.fetch(:row) %>
+<% section = local_assigns.fetch(:section) %>
+<div class="min-w-0">
+  <div class="flex flex-wrap items-center gap-1.5">
+    <%= render "admin/dashboards/overview_student_link", student: row.student, section: section %>
+    <% if row.student.grade %>
+      <span class="badge badge-ghost badge-xs"><%= row.student.grade.name %></span>
+    <% end %>
+    <span class="badge badge-soft badge-neutral badge-xs">转出</span>
+  </div>
+  <% row.moves.first(2).each do |move| %>
+    <p class="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-base-content/60">
+      <% if move.happened_on %>
+        <span class="text-base-content/40"><%= move.happened_on.strftime("%Y-%m-%d") %></span>
+        <span class="text-base-content/30">·</span>
+      <% end %>
+      <%= link_to move.source_klass.name, admin_semester_klass_path(move.source_klass),
+            class: "font-medium hover:text-primary", data: { turbo_frame: "_top" } %>
+      <span class="text-base-content/30">→</span>
+      <% if move.target_klass %>
+        <%= link_to move.target_klass.name, admin_semester_klass_path(move.target_klass),
+              class: "font-medium hover:text-primary", data: { turbo_frame: "_top" } %>
+      <% else %>
+        <span class="text-base-content/40">目标班未知</span>
+      <% end %>
+    </p>
+  <% end %>
+  <% if row.moves.size > 2 %>
+    <p class="mt-0.5 text-[11px] text-base-content/40">另有 <%= row.moves.size - 2 %> 条转班记录</p>
+  <% end %>
+</div>
