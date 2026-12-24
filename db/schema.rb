@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_130000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -534,26 +534,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_120000) do
     t.index ["student_id"], name: "index_student_exclusions_on_student_id"
   end
 
-  create_table "student_intentions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
-    t.bigint "student_id", null: false
-    t.bigint "campuse_id", null: false
-    t.bigint "source_semester_id", null: false
-    t.bigint "target_semester_id", null: false
-    t.bigint "subject_id", null: false
-    t.string "intention", default: "pending", null: false
-    t.string "note"
-    t.bigint "updated_by_id"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["campuse_id"], name: "index_student_intentions_on_campuse_id"
-    t.index ["source_semester_id"], name: "index_student_intentions_on_source_semester_id"
-    t.index ["student_id", "target_semester_id", "subject_id"], name: "index_student_intentions_on_student_target_subject", unique: true
-    t.index ["student_id"], name: "index_student_intentions_on_student_id"
-    t.index ["subject_id"], name: "index_student_intentions_on_subject_id"
-    t.index ["target_semester_id"], name: "index_student_intentions_on_target_semester_id"
-    t.index ["updated_by_id"], name: "index_student_intentions_on_updated_by_id"
-  end
-
   create_table "student_merges", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "campuse_id", null: false
     t.bigint "source_student_id", null: false
@@ -753,12 +733,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_120000) do
   add_foreign_key "student_exclusions", "users", column: "requested_by_id"
   add_foreign_key "student_exclusions", "users", column: "reviewed_by_id", on_delete: :nullify
   add_foreign_key "student_exclusions", "users", column: "revoked_by_id", on_delete: :nullify
-  add_foreign_key "student_intentions", "campuses"
-  add_foreign_key "student_intentions", "semesters", column: "source_semester_id"
-  add_foreign_key "student_intentions", "semesters", column: "target_semester_id"
-  add_foreign_key "student_intentions", "students"
-  add_foreign_key "student_intentions", "subjects"
-  add_foreign_key "student_intentions", "users", column: "updated_by_id"
   add_foreign_key "student_merges", "campuses"
   add_foreign_key "student_merges", "students", column: "source_student_id"
   add_foreign_key "student_merges", "students", column: "target_student_id"

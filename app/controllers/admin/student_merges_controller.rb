@@ -3,7 +3,7 @@ class Admin::StudentMergesController < AdminController
 
   RETURN_LIST_KEYS = %w[
     from filter manager duplicate communication_score attendance_status
-    renew_intention renew_subject_id contact_status intention
+    contact_status intention
   ].freeze
 
   def new

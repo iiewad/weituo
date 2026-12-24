@@ -41,8 +41,6 @@ class Admin::StudentFollowUpsController < AdminController
         GradeDirectorAssignment.for_students(student_ids, campuse: Current.campuse, semester: Current.semester)
       end
     @left_class_student_ids = left_class_student_ids(student_ids)
-    # 阶段 5 P1：存在紧邻下学期时，行内提供「预登记下学期」快捷入口（详情抽屉「下学期预登记」区块内登记）
-    @pre_register_available = Current.semester&.related_next_semester.present?
     @exclusions_by_student = StudentExclusion.active
       .where(campuse_id: Current.campuse.id, student_id: student_ids, semester_id: Current.semester&.id)
       .includes(:rich_text_reason)

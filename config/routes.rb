@@ -140,13 +140,6 @@ Rails.application.routes.draw do
     resources :student_merges, only: [ :new, :create ] do
       collection { get :preview }
     end
-    resources :student_intentions, only: [] do
-      collection do
-        post :upsert
-        post :pre_register
-      end
-      member { post :convert }
-    end
     resources :referrals, only: [ :index ] do
       collection { get :export }
     end

@@ -486,7 +486,9 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "tr#student-row-#{first.id}"
+    assert_select "tr#student-row-#{first.id}", text: /序号 1/
     assert_select "tr#student-row-#{second.id}"
+    assert_select "tr#student-row-#{second.id}", text: /序号 2/
     assert_select "tr#student-row-#{other_grade.id}", count: 0
     assert_select "tr#student-row-#{unique.id}", count: 0
     assert_select "button[aria-pressed='true']", text: "重名检查"

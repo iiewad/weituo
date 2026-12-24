@@ -34,21 +34,6 @@
   Job 仅作兼容保留、不再改动数据。结学期检查在批次未执行且下学期班级/预留存在年级不符时给出
   `promotion_not_run` 需确认项（不阻断）并链接升年级页。并发双击加固：`run!` 撞 campuse×学年唯一约束
   （RecordNotUnique / 唯一性校验）时事务整体回滚、幂等返回对端已执行批次，审计只写一次，其他错误照抛。
-- 下学期意向与新学员预登记（阶段 5 P1）：`student_intentions` 表（student × 目标学期 × 科目 唯一，
-  `intention` ∈ pending / continue / discontinue，记 `source_semester` 与 `updated_by`），模型
-  `StudentIntention` + `StudentIntentionService`（`upsert` / `convert` / `pre_register`，窗口固定为
-  当前学期 × `related_next_semester`，切学期后旧意向只读）。路由 `Admin::StudentIntentionsController`
-  （`POST /admin/student_intentions/upsert|pre_register`、`POST /admin/student_intentions/:id/convert`，
-  能力 `manage_students` + 学员按授权年级过滤）。「转预留」仅续报可转，目标年级 = 来源班级年级 + 1
-  （与学员现年级不符按「学员当前年级为 X，与目标年级 Y 不一致；如为留级学员，请先确认学员年级，
-  或在目标年级班级页登记预留。」拦截），生成的预留沿用来源班级班型、`semester_klass` 留空待分班；
-  「预登记」仅限当前学期未入班学员按校区科目直接建下学期待分班预留（`source_semester_klass` 为空，
-  不进本学期名单与统计；已入班学员后端拒绝「该学员当前学期已入班，请通过下学期意向转预留。」），
-  与班级 `reserve` 同表同口径。入口：预留表页头「新学员预登记」链接仅 `can?(:manage_students)` 渲染
-  （预留表本身只需 `view_reservations`）；跟进页行内「预登记下学期」label 打开详情抽屉预登记区块
-  （`@pre_register_available`）。在班学员列表「下学期意向」列/筛选与详情抽屉
-  「下学期意向 / 下学期预登记」区块由 `Admin::StudentsController` 注入。注意：`convert` 里对
-  `intention.student` 需 `reload`（`GradePromotion.run!` 走 `update_all`，belongs_to 校验缓存的旧对象年级是陈的）。
 - `Admin::ReservationsController#index` 把面向下学期的每条预留按「一人一行」列出
   （ransack 筛选：学员姓名、源班级、目标 年级/科目/班型/教师 的 `_in` 谓词，外加 `status` 参数
   pending / generated / all，其中 generated 在页面标记为「已进班」）。

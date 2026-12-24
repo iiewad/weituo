@@ -1109,24 +1109,6 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert target.klass_students.exists?(student_id: @student.id)
   end
 
-  test "预留表页头「新学员预登记」入口随学员管理权限显隐（预留表本身只需查看预留）" do
-    get admin_reservations_path
-    assert_response :success
-    assert_match "新学员预登记", response.body
-
-    # 现阶段所有后台角色都有 manage_students：临时摘除该能力模拟无权限角色
-    original = AdminAccess.instance_method(:can?)
-    AdminAccess.send(:define_method, :can?) do |capability|
-      next false if capability.to_sym == :manage_students
-      original.bind_call(self, capability)
-    end
-    get admin_reservations_path
-    assert_response :success
-    assert_no_match "新学员预登记", response.body
-  ensure
-    AdminAccess.send(:define_method, :can?, original)
-  end
-
   private
     def with_memory_cache
       original_cache = Rails.cache

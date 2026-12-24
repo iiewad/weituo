@@ -193,10 +193,6 @@ class StudentMergeServiceTest < ActiveSupport::TestCase
       student: source, semester: semesters(:semester_next), subject: subjects(:math),
       grade: grades(:grade_7), genre: "TG"
     )
-    intention = StudentIntention.create!(
-      student: source, campuse: @campuse, source_semester: semesters(:semester_current),
-      target_semester: semesters(:semester_next), subject: subjects(:math), intention: "continue"
-    )
     exclusion = StudentExclusion.create!(
       campuse: @campuse, semester: semesters(:semester_previous), student: source,
       status: "pending", reason: "特殊情况", requested_by: @actor
@@ -234,7 +230,6 @@ class StudentMergeServiceTest < ActiveSupport::TestCase
     assert_equal host_course.id, makeup.course_id
 
     assert_equal target.id, reservation.reload.student_id
-    assert_equal target.id, intention.reload.student_id
     assert_equal target.id, exclusion.reload.student_id
     assert_equal target.id, received.reload.referred_id
     assert_equal target.id, given.reload.referrer_id
@@ -305,7 +300,7 @@ class StudentMergeServiceTest < ActiveSupport::TestCase
     assert conflict[:items].any? { |item| item.include?("保留学员的补课班级是被合并学员在班班级") }
   end
 
-  test "conflict in reservations, intentions and active exclusions blocks merge" do
+  test "conflict in reservations and active exclusions blocks merge" do
     source, target = create_pair(name: "预留冲突测试")
     Reservation.create!(
       student: source, semester: semesters(:semester_next), subject: subjects(:math),
@@ -321,19 +316,6 @@ class StudentMergeServiceTest < ActiveSupport::TestCase
 
     source.update_column(:deleted_at, nil)
     Reservation.where(student_id: [ source.id, target.id ]).delete_all
-    StudentIntention.create!(
-      student: source, campuse: @campuse, source_semester: semesters(:semester_current),
-      target_semester: semesters(:semester_next), subject: subjects(:math), intention: "continue"
-    )
-    StudentIntention.create!(
-      student: target, campuse: @campuse, source_semester: semesters(:semester_current),
-      target_semester: semesters(:semester_next), subject: subjects(:math), intention: "continue"
-    )
-
-    conflict = blocked_conflict(source, target, :student_intentions)
-    assert conflict[:items].first.include?("数学")
-
-    StudentIntention.where(student_id: [ source.id, target.id ]).delete_all
     StudentExclusion.create!(
       campuse: @campuse, semester: semesters(:semester_current), student: source,
       status: "pending", reason: "原因", requested_by: @actor

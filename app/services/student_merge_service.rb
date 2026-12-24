@@ -238,7 +238,6 @@ class StudentMergeService
       add_conflict(conflicts, :exam_records, "考试成绩", exam_record_conflict_items)
       add_conflict(conflicts, :makeup_attendances, "跨班补课", makeup_attendance_conflict_items)
       add_conflict(conflicts, :reservations, "预留", reservation_conflict_items)
-      add_conflict(conflicts, :student_intentions, "下学期意向", intention_conflict_items)
       add_conflict(conflicts, :student_exclusions, "特殊学员排除", exclusion_conflict_items)
       add_conflict(conflicts, :student_referrals, "推荐关系", referral_conflict_items)
       conflicts
@@ -314,18 +313,6 @@ class StudentMergeService
       end
     end
 
-    def intention_conflict_items
-      common = StudentIntention.where(student_id: @source.id).pluck(:target_semester_id, :subject_id) &
-        StudentIntention.where(student_id: @target.id).pluck(:target_semester_id, :subject_id)
-      return [] if common.empty?
-
-      semesters = Semester.where(id: common.map(&:first).uniq).index_by(&:id)
-      subjects = Subject.where(id: common.map(&:last).uniq).index_by(&:id)
-      common.sort_by { |semester_id, subject_id| [ semester_id, subject_id ] }.map do |semester_id, subject_id|
-        [ semesters[semester_id]&.name, subjects[subject_id]&.name ].compact.join(" · ")
-      end
-    end
-
     def exclusion_conflict_items
       common = StudentExclusion.where(student_id: @source.id, status: StudentExclusion::ACTIVE_STATUSES).pluck(:semester_id) &
         StudentExclusion.where(student_id: @target.id, status: StudentExclusion::ACTIVE_STATUSES).pluck(:semester_id)
@@ -382,7 +369,6 @@ class StudentMergeService
           note: "#{score_count} 条科目成绩随成绩单迁移" },
         { key: :makeup_attendances, label: "跨班补课", count: MakeupAttendance.where(student_id: source_id).count },
         { key: :reservations, label: "预留", count: Reservation.where(student_id: source_id).count },
-        { key: :student_intentions, label: "下学期意向", count: StudentIntention.where(student_id: source_id).count },
         { key: :student_exclusions, label: "特殊学员排除", count: StudentExclusion.where(student_id: source_id).count }
       ]
     end
@@ -402,7 +388,6 @@ class StudentMergeService
       ExamRecord.where(student_id: source_id).update_all(student_id: target_id)
       MakeupAttendance.where(student_id: source_id).update_all(student_id: target_id)
       Reservation.where(student_id: source_id).update_all(student_id: target_id)
-      StudentIntention.where(student_id: source_id).update_all(student_id: target_id)
       StudentExclusion.where(student_id: source_id).update_all(student_id: target_id)
       StudentReferral.where(referred_id: source_id).update_all(referred_id: target_id)
       StudentReferral.where(referrer_id: source_id).update_all(referrer_id: target_id)
