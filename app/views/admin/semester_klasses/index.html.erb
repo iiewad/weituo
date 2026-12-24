@@ -4,6 +4,8 @@
 <% content_for :page_title, "班级管理" %>
 <% content_for :page_subtitle, "#{@semester&.name} · #{Current.campuse&.name} · 共 #{@sks.size} 个班级" %>
 <% content_for :page_actions do %>
+  <%= link_to "总览看板", overview_admin_semester_klasses_path(request.query_parameters.to_h.except("edit").compact),
+        class: "btn btn-xs btn-outline btn-primary", title: "按科目 / 班型查看班级、教师、上课时段与班级学员" %>
   <% if @can_create_klass %>
     <%= render "admin/shared/drawer", item: SemesterKlass.new, drawer_id: "drawer-klass-new", button_name: "开班", drawer_width: "240",
           drawer_src: klass_drawer_src("new", semester: @semester), drawer_frame_id: klass_drawer_frame_id("new") %>

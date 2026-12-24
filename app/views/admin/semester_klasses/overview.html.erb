@@ -1,0 +1,68 @@
+<% content_for :page_title, "班级总览看板" %>
+<% content_for :page_subtitle, "#{@semester&.name} · #{Current.campuse&.name} · 共 #{@sks.size} 个班级" %>
+<% content_for :breadcrumb do %>
+  <%= link_to "班级管理", admin_semester_klasses_path(request.query_parameters.to_h), class: "hover:text-primary" %>
+  <span>/</span>
+  <span>总览看板</span>
+<% end %>
+<% content_for :page_actions do %>
+  <%= link_to "返回班级管理", admin_semester_klasses_path(request.query_parameters.to_h), class: "btn btn-xs btn-outline btn-primary", title: "返回班级卡片列表" %>
+<% end %>
+
+<%= render "admin/semester_klasses/index_filter",
+      filter_url: overview_admin_semester_klasses_path,
+      reset_url: overview_admin_semester_klasses_path(q: { semester_id_eq: @semester&.id }) %>
+
+<% if @sks.empty? %>
+  <div class="wt-surface flex flex-col items-center gap-2 p-12 text-center">
+    <p class="text-sm font-medium">当前筛选下没有班级</p>
+    <p class="text-xs text-base-content/50">试试调整筛选项，或返回班级管理。</p>
+  </div>
+<% else %>
+  <p class="mb-3 text-xs text-base-content/50">按科目 / 班型分区，同组内按阶段与序号排列；点击班级名进入班级考勤页。</p>
+  <% @overview_subject_groups.each do |subject_group| %>
+    <% subject_total = subject_group[:genres].sum { |genre_group| genre_group[:classes].size } %>
+    <section class="mb-6" data-overview-subject="<%= subject_group[:subject].id %>">
+      <div class="mb-2.5 flex flex-wrap items-center gap-2">
+        <h2 class="text-sm font-semibold"><%= subject_group[:subject].name %></h2>
+        <span class="badge badge-ghost badge-sm"><%= subject_total %> 个班</span>
+      </div>
+
+      <div class="wt-scroll flex items-start gap-4 overflow-x-auto pb-2">
+        <% subject_group[:genres].each do |genre_group| %>
+          <div class="flex shrink-0 flex-col gap-2" data-overview-genre="<%= genre_group[:genre] %>">
+            <div class="flex items-center gap-2">
+              <h3 class="text-xs font-semibold"><%= genre_group[:label] %></h3>
+              <span class="text-xs text-base-content/40"><%= genre_group[:classes].size %> 个班</span>
+            </div>
+
+            <div class="flex items-start gap-2">
+            <% genre_group[:classes].each do |sk| %>
+              <% students = @overview_students_by_klass_id.fetch(sk.id, []) %>
+              <% day_label = @semester&.daily? ? nil : SemesterKlass::DAY_TYPE_LABELS[sk.day_type] %>
+              <% schedule_label = [ day_label, sk.time_slot&.label ].compact.join(" ").presence || "未设置" %>
+              <article class="wt-surface w-40 shrink-0 p-2.5" data-overview-klass="<%= sk.id %>">
+                <div class="flex items-start gap-2">
+                  <%= link_to sk.name, admin_semester_klass_path(sk), class: "min-w-0 text-sm font-semibold hover:text-primary", title: "进入班级考勤" %>
+                </div>
+                <p class="mt-1 text-xs text-base-content/70"><%= sk.teacher ? "#{sk.teacher.name} 老师" : "未指定教师" %></p>
+                <p class="text-xs text-base-content/70"><%= schedule_label %></p>
+
+                <ul class="mt-2 space-y-0.5 border-t border-base-200 pt-2 text-xs leading-5">
+                  <% if students.any? %>
+                    <% students.each do |student| %>
+                      <li class="truncate" title="<%= student.identity_label %>"><%= student.identity_label %></li>
+                    <% end %>
+                  <% else %>
+                    <li class="text-base-content/40">暂无在班学员</li>
+                  <% end %>
+                </ul>
+              </article>
+            <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+<% end %>

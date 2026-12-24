@@ -90,6 +90,25 @@ class Admin::SemesterKlassesController < AdminController
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
   end
 
+  # 总览看板：只读，按科目 / 班型分区展示班级名、教师、上课时段与在班学员
+  def overview
+    @semesters = Current.campuse.semesters.order(:seq)
+    if invalid_semester_filter?
+      redirect_to admin_semester_klasses_path, alert: "所选学期不存在或不属于当前校区"
+      return
+    end
+    @semester = selected_semester
+    @mine = params.key?(:mine) ? params[:mine].present? : grade_director?
+    @q = SemesterKlass.ransack(klass_search_params)
+    @sks = visible_klasses(@q.result).where(
+      campuse_id: Current.campuse.id,
+      semester_id: @semester&.id,
+    ).includes(:grade, :subject, :teacher, :time_slot).distinct.to_a
+    @sks = @sks.select { |sk| sk.grade_director_id == Current.user.id } if @mine
+    set_klass_filter_options
+    set_overview_context
+  end
+
   def create
     raw_semester_id = params.dig(:semester_klass, :semester_id)
     semester = new_klass_semester(raw_semester_id)
@@ -802,6 +821,36 @@ class Admin::SemesterKlassesController < AdminController
       end
     end
     [ reservations, skipped ]
+  end
+
+  # 总览看板分组：科目（按科目排序号）→ 班型（提高 / 精英 / 创新 / 兴趣 / 超常）→ 阶段 / 序号；
+  # 班级学员只取未移出且在班（status = in）的学员，按姓名与重名序号排列。
+  def set_overview_context
+    @overview_students_by_klass_id = KlassStudent.active
+      .where(semester_klass_id: @sks.map(&:id), status: "in")
+      .includes(:student)
+      .to_a
+      .group_by(&:semester_klass_id)
+      .transform_values { |rows| rows.map(&:student).sort_by { |student| [ student.name.to_s, student.name_seq.to_i ] } }
+    @overview_subject_groups = @sks
+      .group_by(&:subject)
+      .sort_by { |subject, _| [ subject.position.to_i, subject.code.to_s, subject.name.to_s ] }
+      .map do |subject, subject_sks|
+        {
+          subject: subject,
+          genres: subject_sks
+            .group_by(&:genre)
+            .sort_by { |genre, _| [ SemesterKlass::GENRE_MAP.values.index(genre) || SemesterKlass::GENRE_MAP.size, genre ] }
+            .map do |genre, genre_sks|
+              {
+                genre: genre,
+                label: SemesterKlass::GENRE_MAP_REVERSE[genre] || genre,
+                badge_class: SemesterKlass::GENRE_BADGE.fetch(genre, "badge-ghost"),
+                classes: genre_sks.sort_by { |sk| [ *sk.display_order_key, sk.grade.level ] }
+              }
+            end
+        }
+      end
   end
 
   # 班级卡的纯新 / 拓科 / 回流 / 老生人数：纯新 / 回流按 GradeReport 学期口径，

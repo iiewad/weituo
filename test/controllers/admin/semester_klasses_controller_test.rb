@@ -82,6 +82,58 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "button[data-search-select-target='clear'][data-action='click->search-select#clear']", text: "×"
   end
 
+  test "index links to the overview board" do
+    get admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "a[href='#{overview_admin_semester_klasses_path}']", text: "总览看板"
+  end
+
+  test "overview groups classes by subject and genre ordered by seq with teacher time slot and active students" do
+    subjects(:math).update!(position: 1)
+    subjects(:eng).update!(position: 2)
+    sk = semester_klasses(:sk_math_2)
+    sk.update!(time_slot: time_slots(:one))
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
+    KlassStudent.create!(semester_klass: sk, student: students(:student_7_3), status: "out")
+
+    get overview_admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "h1", text: "班级总览看板"
+    sections = Nokogiri::HTML(response.body).css("section[data-overview-subject]")
+    assert_equal [ "数学", "英语" ], sections.map { |section| section.at_css("h2").text.strip }
+    math_genre = sections.first.at_css("div[data-overview-genre='TG']")
+    cards = math_genre.css("article[data-overview-klass]")
+    assert_equal [ sk.id, semester_klasses(:sk_math_3).id ], cards.map { |card| card["data-overview-klass"].to_i }
+    card_text = cards.first.text
+    assert_includes card_text, "一期7数提2"
+    assert_includes card_text, "张 老师"
+    assert_includes card_text, "周六班 08:00-09:30"
+    assert_includes card_text, "7_学生1"
+    assert_includes card_text, "7_学生2"
+    assert_not_includes card_text, "7_学生3"
+  end
+
+  test "overview applies filters and defaults to own classes for grade directors" do
+    get overview_admin_semester_klasses_path(q: { subject_id_in: [ subjects(:eng).id ] })
+    assert_response :success
+    assert_select "section[data-overview-subject]", count: 1
+    assert_select "section[data-overview-subject] h2", text: "英语"
+
+    director = create_grade_director
+    own = semester_klasses(:sk_math_2)
+    other = semester_klasses(:sk_math_3)
+    own.update!(grade_director: director)
+    sign_in_as director
+
+    get overview_admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "article[data-overview-klass='#{own.id}']", count: 1
+    assert_select "article[data-overview-klass='#{other.id}']", count: 0
+  end
+
   test "index filters classes by student name" do
     get admin_semester_klasses_path(q: { students_name_cont: "7_学生1" })
 

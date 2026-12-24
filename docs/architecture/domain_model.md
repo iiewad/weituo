@@ -37,6 +37,10 @@
 - `created_by_id` 只作创建人审计；班级归属（年级主任 / 管理员，按 grade + genre 授权选出）记录在
   `grade_director_id`（现为归属标签/审计值，不再限制可见性，见 access_control.md）。
 - `after_create` 按 `times` 自动建课次。
+- 班级总览看板（`GET /admin/semester_klasses/overview`，`Admin::SemesterKlassesController#overview`）：
+  复用班级列表筛选（`klass_search_params` / `set_klass_filter_options`），按科目（`position, code, name`）→ 班型
+  （提高 / 精英 / 创新 / 兴趣 / 超常）分组，同组按 `display_order_key`（阶段 / 序号）排序，展示班级名、教师、
+  上课时段（周末学期含上课日 + 默认时段）与 `status = in` 的在班学员名单。
 
 ### 管理人口径（`Student#grade_director` / `GradeDirectorAssignment`）
 
