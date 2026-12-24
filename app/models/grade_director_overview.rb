@@ -1,7 +1,6 @@
 # 年级主任首页概览：缺课/补课、预警、换班（转出）、纯新（前三次课）。
 # 统计范围固定为当前校区、当前学期、授权年级内的在班学员；无当前学期时返回不可用。
 class GradeDirectorOverview
-  DISPLAY_LIMIT = 6
   ABSENCE_STATUSES = MakeupAttendance::SOURCE_STATUSES
   TRACKED_ABSENCE_STATUSES = (ABSENCE_STATUSES + [ "filled" ]).freeze
 
@@ -33,11 +32,10 @@ class GradeDirectorOverview
 
   Section = Struct.new(:key, :title, :hint, :count, :rows, :stats, keyword_init: true)
 
-  def initialize(campuse:, semester:, grade_ids:, limit: DISPLAY_LIMIT)
+  def initialize(campuse:, semester:, grade_ids:)
     @campuse = campuse
     @semester = semester
     @grade_ids = Array(grade_ids).map(&:to_i)
-    @limit = limit
   end
 
   def available?
@@ -159,7 +157,7 @@ class GradeDirectorOverview
         title: "缺课/补课学员概览",
         hint: "当前学期授权年级在班学员中，有缺课、事假、病假或已补课记录的学员；未补课优先展示。",
         count: count,
-        rows: rows.first(@limit),
+        rows: rows,
         stats: { pending_students: pending_students, completed_students: count - pending_students }
       )
     end
@@ -175,7 +173,7 @@ class GradeDirectorOverview
         notes_by_id = CommunicationNote.where(id: latest_note_ids.values).index_by(&:id)
         latest_note_ids.each do |student_id, note_id|
           note = notes_by_id[note_id]
-          next unless note&.warning?
+          next unless note && CommunicationNote::WARNING_LIST_SCORE_RANGE.cover?(note.score.to_i)
 
           student = @students_by_id[student_id]
           next unless student
@@ -187,14 +185,16 @@ class GradeDirectorOverview
         [ row.note.score.to_i, -row.note.happened_at.to_f, row.student.name.to_s, row.student.id ]
       end
 
-      score_one = rows.count { |row| row.note.score == 1 }
+      score_counts = CommunicationNote::WARNING_LIST_SCORE_RANGE.each_with_object({}) do |score, counts|
+        counts[score] = rows.count { |row| row.note.score == score }
+      end
       Section.new(
         key: :warning,
         title: "预警学员概览",
-        hint: "当前学期在班学员中，最近一次家校沟通评价为 1 档（整体问题大）或 2 档（久学不进步，退步）的学员。",
+        hint: "当前学期在班学员中，最近一次家校沟通评价为 1–5 档的学员。",
         count: rows.size,
-        rows: rows.first(@limit),
-        stats: { score_one: score_one, score_two: rows.size - score_one }
+        rows: rows,
+        stats: { score_counts: score_counts }
       )
     end
 
@@ -203,7 +203,7 @@ class GradeDirectorOverview
       transfer_enrollments = if @visible_klass_ids.any? && @eligible_student_ids.any?
         KlassStudent.active
           .where(semester_klass_id: @visible_klass_ids, student_id: @eligible_student_ids, status: "transfer")
-          .includes(:student, semester_klass: [ :grade, :subject ])
+          .includes(student: :grade, semester_klass: [ :grade, :subject ])
           .to_a
       else
         []
@@ -267,7 +267,7 @@ class GradeDirectorOverview
         title: "换班（转出）学员概览",
         hint: "当前学期授权年级内已转出的学员，展示原班与转入班级；如有多次换班按最近时间排序。",
         count: rows.size,
-        rows: rows.first(@limit),
+        rows: rows,
         stats: {}
       )
     end
@@ -320,7 +320,7 @@ class GradeDirectorOverview
         title: "纯新学员（前三次课）概览",
         hint: "当前学期授权年级在班、此前任何学期都没有入班记录的纯新学员；展示最早三次已开课考勤，前三次有缺勤优先。",
         count: rows.size,
-        rows: rows.first(@limit),
+        rows: rows,
         stats: { attention_count: rows.count(&:attention?) }
       )
     end

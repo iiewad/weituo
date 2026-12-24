@@ -94,15 +94,15 @@
     无当前学期或授权年级为空时 `available?` 为 false，页面显示无当前学期提示但保留快捷操作。
   - 缺课/补课：当前学期在班考勤状态为 `absent/personal_leave/sick_leave/filled`，并用 `MakeupAttendance` 按
     `[student_id, source_course_id]` 识别跨班补课；待补课优先，卡内展示待补课 / 已补课人数。
-  - 预警：取每名学员最新一条 `home_school` 沟通（`recent` 按 `happened_at DESC, id DESC`）并仅保留 `note.warning?`
-    （评分 1–2 档）；销售沟通、0 档、空评分与 3–5 档不触发，最近一次改评后旧预警自动消失。
+  - 预警：取每名学员最新一条 `home_school` 沟通（`recent` 按 `happened_at DESC, id DESC`）并按 `WARNING_LIST_SCORE_RANGE` 保留 1–5 档；
+    销售沟通、0 档与空评分不触发，最近一次改评后旧预警自动消失；卡片头部展示 1–5 档各档人数。
   - 换班（转出）：当前学期可见班中报名 `status = transfer` 的学员；目标班优先取源报名考勤上的
     `transfer_target_klass_id` 指针（按 `courses.seq DESC, updated_at DESC` 取最近），缺失时回退到目标报名
     `transfer_source_klass_id` 匹配；显示原班 → 目标班与日期，目标未知显示「目标班未知」。
   - 纯新：`GradeReport.new(..., semester_id: 当前学期, apply_exclusions: false).category_student_ids[:new]`
     与当前在班学员交集；按 `courses.start_date, seq` 取最早三次已开课考勤且排除 `status = transfer_in`，
     前三次含缺课/事假/病假标「前三次有缺勤」并优先，无已开课次显示「尚未开课」。
-  - 每卡最多展示 `DISPLAY_LIMIT = 6` 行但保留完整 count 与截断提示；学员姓名用 `admin/shared/drawer`
+  - 每卡展示全部记录（不截断），卡片固定高度 `h-[32rem]`、标题固定、列表内部 `wt-scroll` 滚动；学员姓名用 `admin/shared/drawer`
     懒加载详情抽屉，drawer/frame id 由 `Admin::DashboardsHelper` 按 section 生成避免同页重复。视图 partial 为
     `admin/dashboards/_overview_card` 及各 `_overview_<section_key>`。
 - 侧边栏「学员与教师」组拆成两个入口：「在班学员管理」（`/admin/students`）与「未入班学员跟进」

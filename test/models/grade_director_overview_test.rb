@@ -85,19 +85,21 @@ class GradeDirectorOverviewTest < ActiveSupport::TestCase
     assert_equal [ students(:student_8_1) ], grade_8_section.rows.map(&:student)
   end
 
-  test "warning overview uses the latest home-school score and ignores sales notes" do
+  test "warning overview includes the latest home-school score from 1 to 5" do
     student_1 = students(:student_7_1)
     student_2 = students(:student_7_2)
     student_3 = students(:student_7_3)
     student_4 = students(:student_7_4)
-    [ student_2, student_3, student_4 ].each { |student| student.join_klass(@klass_a) }
+    student_5 = students(:student_7_5)
+    student_6 = students(:student_7_6)
+    [ student_2, student_3, student_4, student_5, student_6 ].each { |student| student.join_klass(@klass_a) }
 
     create_home_note(student_1, score: 1, happened_at: Time.utc(2026, 12, 1, 9))
-    create_home_note(student_1, score: 3, happened_at: Time.utc(2026, 12, 5, 9))
+    create_home_note(student_1, score: 4, happened_at: Time.utc(2026, 12, 5, 9))
 
     create_home_note(student_2, score: 2, happened_at: Time.utc(2026, 12, 10, 9))
 
-    create_home_note(student_3, score: 1, happened_at: Time.utc(2026, 12, 9, 9))
+    create_home_note(student_3, score: 5, happened_at: Time.utc(2026, 12, 9, 9))
     CommunicationNote.create!(
       student: student_3, campuse: @campuse, semester: @current, happened_at: Time.utc(2026, 12, 11, 9),
       channel: "phone", note_type: "sales", student_issue: "销售回访",
@@ -107,16 +109,19 @@ class GradeDirectorOverviewTest < ActiveSupport::TestCase
     create_home_note(student_4, score: 1, happened_at: Time.utc(2026, 12, 1, 9))
     create_home_note(student_4, score: 0, happened_at: Time.utc(2026, 12, 5, 9))
 
+    create_home_note(student_5, score: 3, happened_at: Time.utc(2026, 12, 8, 9))
+    create_home_note(student_6, score: 1, happened_at: Time.utc(2026, 12, 7, 9))
+
     # 未入班学员不进入预警概览
-    create_home_note(students(:student_7_5), score: 1, happened_at: Time.utc(2026, 12, 12, 9))
+    create_home_note(students(:student_7_7), score: 1, happened_at: Time.utc(2026, 12, 12, 9))
 
     section = overview.sections[:warning]
 
     assert_equal "预警学员概览", section.title
-    assert_equal 2, section.count
-    assert_equal({ score_one: 1, score_two: 1 }, section.stats)
-    assert_equal [ student_3, student_2 ], section.rows.map(&:student)
-    assert_equal [ 1, 2 ], section.rows.map { |row| row.note.score }
+    assert_equal 5, section.count
+    assert_equal({ 1 => 1, 2 => 1, 3 => 1, 4 => 1, 5 => 1 }, section.stats[:score_counts])
+    assert_equal [ student_6, student_2, student_5, student_1, student_3 ], section.rows.map(&:student)
+    assert_equal [ 1, 2, 3, 4, 5 ], section.rows.map { |row| row.note.score }
   end
 
   test "transfer overview lists source and target classes from transfer pointers and fallback enrollments" do
@@ -197,22 +202,22 @@ class GradeDirectorOverviewTest < ActiveSupport::TestCase
     assert_empty section.rows.third.lessons
   end
 
-  test "truncates rows to the display limit while keeping the full count" do
+  test "returns all matching rows without truncation" do
     (1..7).each do |index|
       student = students(:"student_7_#{index}")
       student.join_klass(@klass_a) unless student == students(:student_7_1)
       create_home_note(student, score: 1, happened_at: Time.utc(2026, 12, index, 9))
     end
 
-    section = overview(limit: 2).sections[:warning]
+    section = overview.sections[:warning]
 
     assert_equal 7, section.count
-    assert_equal 2, section.rows.size
+    assert_equal 7, section.rows.size
   end
 
   private
-    def overview(semester: @current, grade_ids: [ @grade_7.id ], limit: GradeDirectorOverview::DISPLAY_LIMIT)
-      GradeDirectorOverview.new(campuse: @campuse, semester: semester, grade_ids: grade_ids, limit: limit)
+    def overview(semester: @current, grade_ids: [ @grade_7.id ])
+      GradeDirectorOverview.new(campuse: @campuse, semester: semester, grade_ids: grade_ids)
     end
 
     def create_home_note(student, score:, happened_at:)

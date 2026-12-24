@@ -28,10 +28,6 @@
       <span class="mt-0.5 block text-[11px] text-base-content/40">师资安排</span>
     <% end %>
   <% end %>
-  <%= link_to admin_guide_path, class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
-    <span class="block font-medium">操作指南</span>
-    <span class="mt-0.5 block text-[11px] text-base-content/40">使用帮助</span>
-  <% end %>
   <% unless access.grade_director? %>
     <%= link_to root_path(guide: 1), class: "rounded-box border border-base-300 px-3 py-2.5 text-xs transition hover:border-primary/40 hover:bg-base-200/50" do %>
       <span class="block font-medium">使用指引</span>

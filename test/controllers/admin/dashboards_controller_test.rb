@@ -171,6 +171,27 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "grade director overview shows all records in fixed height scrollable cards" do
+    sign_in_as create_grade_director
+    klass = semester_klasses(:sk_math_2)
+    (1..7).each do |index|
+      student = students(:"student_7_#{index}")
+      student.join_klass(klass) unless student == students(:student_7_1)
+      CommunicationNote.create!(
+        student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+        happened_at: Time.utc(2026, 12, index, 9), channel: "phone", note_type: "home_school",
+        student_issue: "沟通#{index}", parent_feedback: "", school_plan: "", score: 1
+      )
+    end
+
+    get root_path
+
+    assert_response :success
+    assert_select "#grade-director-overview [data-overview-section]", count: 4
+    assert_select "#grade-director-overview-warning ul.wt-scroll.overflow-y-auto > li", count: 7
+    assert_no_match "仅显示前", response.body
+  end
+
   test "grade director overview renders transfer source and target classes" do
     sign_in_as create_grade_director
     source = semester_klasses(:sk_math_2)
