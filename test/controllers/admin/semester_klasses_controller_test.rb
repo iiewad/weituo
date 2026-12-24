@@ -110,9 +110,35 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_includes card_text, "一期7数提2"
     assert_includes card_text, "张 老师"
     assert_includes card_text, "周六班 08:00-09:30"
+    assert_includes card_text, "总人数 2 人"
     assert_includes card_text, "7_学生1"
     assert_includes card_text, "7_学生2"
     assert_not_includes card_text, "7_学生3"
+  end
+
+  test "overview orders genres as 超常 / 兴趣 / 创新 / 精英 / 提高" do
+    base = semester_klasses(:sk_math_2)
+    %w[CC XQ XZ JY].each_with_index do |genre, index|
+      SemesterKlass.create!(
+        campuse: base.campuse,
+        semester: base.semester,
+        subject: base.subject,
+        teacher: base.teacher,
+        grade: base.grade,
+        phase: base.phase,
+        genre: genre,
+        seq: index + 10,
+        times: 16,
+        day_type: base.day_type
+      )
+    end
+
+    get overview_admin_semester_klasses_path
+
+    assert_response :success
+    math_section = Nokogiri::HTML(response.body).css("section[data-overview-subject]").find { |section| section.at_css("h2").text.strip == "数学" }
+    genres = math_section.css("div[data-overview-genre]").map { |node| node["data-overview-genre"] }
+    assert_equal %w[CC XQ XZ JY TG], genres
   end
 
   test "overview applies filters and defaults to own classes for grade directors" do

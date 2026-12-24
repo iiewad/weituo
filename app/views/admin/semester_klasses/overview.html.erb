@@ -47,6 +47,7 @@
                 </div>
                 <p class="mt-1 text-xs text-base-content/70"><%= sk.teacher ? "#{sk.teacher.name} 老师" : "未指定教师" %></p>
                 <p class="text-xs text-base-content/70"><%= schedule_label %></p>
+                <p class="mt-1 text-xs font-medium text-base-content/60">总人数 <%= students.size %> 人</p>
 
                 <ul class="mt-2 space-y-0.5 border-t border-base-200 pt-2 text-xs leading-5">
                   <% if students.any? %>

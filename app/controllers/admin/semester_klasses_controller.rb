@@ -6,6 +6,7 @@ class Admin::SemesterKlassesController < AdminController
   # 批量编辑表格允许单格修改的字段（结构字段在非空 / 锁定场景由 batch_field_check 拦截）
   BATCH_STRUCTURAL_FIELDS = %i[grade_id phase subject_id genre times].freeze
   BATCH_EDIT_FIELDS = (BATCH_STRUCTURAL_FIELDS + %i[seq teacher_id classroom_id time_slot_id day_type]).freeze
+  OVERVIEW_GENRE_ORDER = %w[CC XQ XZ JY TG].freeze
 
   # 复制：管理员 / 经理可复制任意班级；年级主任只能复制自己负责的班级（见 copy / copy_create）
   before_action -> { require_capability!(:copy_klass, message: "无权限访问该页面") },
@@ -823,7 +824,7 @@ class Admin::SemesterKlassesController < AdminController
     [ reservations, skipped ]
   end
 
-  # 总览看板分组：科目（按科目排序号）→ 班型（提高 / 精英 / 创新 / 兴趣 / 超常）→ 阶段 / 序号；
+  # 总览看板分组：科目（按科目排序号）→ 班型（超常 / 兴趣 / 创新 / 精英 / 提高）→ 阶段 / 序号；
   # 班级学员只取未移出且在班（status = in）的学员，按姓名与重名序号排列。
   def set_overview_context
     @overview_students_by_klass_id = KlassStudent.active
@@ -840,7 +841,7 @@ class Admin::SemesterKlassesController < AdminController
           subject: subject,
           genres: subject_sks
             .group_by(&:genre)
-            .sort_by { |genre, _| [ SemesterKlass::GENRE_MAP.values.index(genre) || SemesterKlass::GENRE_MAP.size, genre ] }
+            .sort_by { |genre, _| [ OVERVIEW_GENRE_ORDER.index(genre) || OVERVIEW_GENRE_ORDER.size, genre ] }
             .map do |genre, genre_sks|
               {
                 genre: genre,
