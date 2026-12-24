@@ -4,7 +4,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| [domain_model.md](domain_model.md) | School/Campuse/Semester/SemesterKlass/Course/Attendance 链、管理人口径、课次开课与改期、校区字典、学期管理与年级科目矩阵、日校 |
+| [domain_model.md](domain_model.md) | School/Campuse/Semester/SemesterKlass/Course/Attendance 链、管理人口径、重名学员合并（StudentMerge）、课次开课与改期、校区字典、学期管理与年级科目矩阵、日校 |
 | [access_control.md](access_control.md) | UserCampuse 授权、AdminAccess、年级主任槽位/归属同步管线（SyncRun、审计日志）、权限预览、账号与存档 |
 | [request_context.md](request_context.md) | Current 上下文、semester 守卫、campuse_semester_klasses / campuse_klasses / campuse_writable_klasses、页面级学期筛选、视图耦合 |
 | [attendance.md](attendance.md) | Attendance 状态机、转班/退课/移出/撤销、考勤矩阵性能约束（共享浮层卡片）、跨班补课 MakeupAttendance |

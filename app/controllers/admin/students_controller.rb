@@ -59,6 +59,7 @@ class Admin::StudentsController < AdminController
 
     @filter_counts = filter_counts(scoped) unless grade_director?
     student_ids = @students.map(&:id)
+    @merge_destinations = StudentMerge.destinations_for(student_ids)
 
     if @next_semester
       @intentions_by_student = @renew_base.where(student_id: student_ids).includes(:subject).group_by(&:student_id)
@@ -128,6 +129,16 @@ class Admin::StudentsController < AdminController
       .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
       .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
 
+    @merge_record = StudentMerge.includes(:actor, :source_student, :target_student).find_by(source_student_id: @student.id)
+    @merge_destination = StudentMerge.final_target_for(@student) if @merge_record
+    @merges_as_target = @student.merges_as_target.includes(:actor, :source_student).recent.to_a
+    @merge_candidates_count =
+      if @student.deleted?
+        0
+      else
+        StudentMergeService.candidates_for(@student, scope: editable_student_scope).count
+      end
+
     load_drawer_overview
     load_drawer_intentions
     render layout: false
@@ -138,6 +149,10 @@ class Admin::StudentsController < AdminController
     @student = editable_student_scope
       .includes(:grade, :day_school, :guardians, :received_referral, :referrer)
       .find(params[:id])
+    if @student.merged?
+      redirect_to admin_students_path(student_list_params), alert: "该学员已合并至其他学员，不能编辑"
+      return
+    end
     @grades = Current.user.grades_by_campuse(Current.campuse.id).order(:level)
     @day_schools = DaySchool.where(campuse_id: Current.campuse.id).order(:name)
     @semesters = Current.campuse.semesters.order(seq: :desc)
@@ -254,6 +269,10 @@ class Admin::StudentsController < AdminController
 
   def update
     @student = editable_student_scope.find(params[:id])
+    if @student.merged?
+      redirect_to update_destination_path, alert: "该学员已合并至其他学员，不能编辑"
+      return
+    end
     unless student_scope_valid?(current_in_semester_id: @student.in_semester_id)
       redirect_to update_destination_path, alert: "年级、日校或入学学期不在当前授权范围内"
       return
@@ -283,6 +302,12 @@ class Admin::StudentsController < AdminController
 
   def restore
     @student = editable_student_scope.find(params[:id])
+    if @student.merged?
+      destination = StudentMerge.final_target_for(@student)
+      redirect_to admin_students_path(student_list_params.merge(filter: "deleted")),
+        alert: "该学员已合并至「#{destination&.identity_label || "其他学员"}」，不能恢复"
+      return
+    end
     @student.restore!
     redirect_to admin_students_path(student_list_params.merge(filter: "deleted")),
       notice: "#{@student.name} 已恢复"

@@ -137,6 +137,9 @@ Rails.application.routes.draw do
       end
     end
     resources :student_follow_ups, only: [ :index ]
+    resources :student_merges, only: [ :new, :create ] do
+      collection { get :preview }
+    end
     resources :student_intentions, only: [] do
       collection do
         post :upsert

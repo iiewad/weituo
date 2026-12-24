@@ -428,6 +428,23 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name='turbo-cache-control'][content='no-cache']"
   end
 
+  test "duplicate filter shows merge link back to follow up list" do
+    target = Student.create!(name: "跟进重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    source = Student.create!(name: "跟进重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+
+    get admin_student_follow_ups_path
+
+    assert_response :success
+    assert_select "tr#student-row-#{target.id} a", text: "合并", count: 0
+
+    get admin_student_follow_ups_path(duplicate: "1")
+
+    assert_response :success
+    assert_select "tr#student-row-#{target.id} a[href=?]",
+      new_admin_student_merge_path(target_student_id: target.id, duplicate: "1", from: "follow_up"), text: "合并"
+    assert_select "tr#student-row-#{source.id} a", text: "合并"
+  end
+
   private
     def stat_counts
       doc = Nokogiri::HTML(response.body)

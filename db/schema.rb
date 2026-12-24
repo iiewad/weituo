@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_120000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -554,6 +554,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_120000) do
     t.index ["updated_by_id"], name: "index_student_intentions_on_updated_by_id"
   end
 
+  create_table "student_merges", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "campuse_id", null: false
+    t.bigint "source_student_id", null: false
+    t.bigint "target_student_id", null: false
+    t.bigint "actor_id", null: false
+    t.json "details"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_id"], name: "index_student_merges_on_actor_id"
+    t.index ["campuse_id", "created_at"], name: "index_student_merges_on_campuse_id_and_created_at"
+    t.index ["campuse_id"], name: "index_student_merges_on_campuse_id"
+    t.index ["source_student_id"], name: "index_student_merges_on_source_student_id", unique: true
+    t.index ["target_student_id"], name: "index_student_merges_on_target_student_id"
+  end
+
   create_table "student_referrals", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "referrer_id", null: false
     t.bigint "referred_id", null: false
@@ -744,6 +759,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_120000) do
   add_foreign_key "student_intentions", "students"
   add_foreign_key "student_intentions", "subjects"
   add_foreign_key "student_intentions", "users", column: "updated_by_id"
+  add_foreign_key "student_merges", "campuses"
+  add_foreign_key "student_merges", "students", column: "source_student_id"
+  add_foreign_key "student_merges", "students", column: "target_student_id"
+  add_foreign_key "student_merges", "users", column: "actor_id"
   add_foreign_key "student_referrals", "students", column: "referred_id"
   add_foreign_key "student_referrals", "students", column: "referrer_id"
   add_foreign_key "students", "campuses"

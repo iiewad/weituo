@@ -95,6 +95,7 @@
   <tbody>
     <% @students.each.with_index(1) do |student, index| %>
       <% exclusion = @exclusions_by_student[student.id] %>
+      <% merge_destination = student.deleted? ? @merge_destinations[student.id] : nil %>
       <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
         <% if can_delete_students %>
           <td>
@@ -118,6 +119,10 @@
             </span>
             <% if student.deleted? %>
               <span class="badge badge-error badge-xs">已删除</span>
+            <% end %>
+            <% if merge_destination %>
+              <span class="badge badge-ghost badge-xs" title="已合并至 <%= merge_destination.identity_label %>">已合并</span>
+              <span class="text-xs text-base-content/40">→ <%= merge_destination.identity_label %></span>
             <% end %>
             <% if student.layer.present? %>
               <span class="badge badge-ghost badge-sm"><%= student.layer %></span>
@@ -178,6 +183,11 @@
                     drawer_src: edit_admin_student_path(student),
                     drawer_frame_id: student_edit_frame_id(student) %>
             <% end %>
+            <% if @duplicate_only && !student.deleted? && access.can?(:manage_students) %>
+              <%= link_to "合并", new_admin_student_merge_path(target_student_id: student.id, **list_state),
+                    class: "btn btn-xs btn-ghost text-primary",
+                    title: "与另一份同年级同名档案合并" %>
+            <% end %>
             <%= button_tag "登记沟通", type: "button", class: "btn btn-xs btn-ghost",
                   data: {
                     controller: "communication-drawer-trigger",
@@ -185,12 +195,12 @@
                     action: "communication-drawer-trigger#open"
                   } %>
             <% if can_delete_students %>
-              <% unless student.deleted? %>
+              <% if !student.deleted? %>
                 <%= button_to "删除", admin_student_path(student), method: :delete,
                       params: list_state,
                       class: "btn btn-xs btn-ghost text-base-content/50 hover:text-error",
                       data: { turbo_confirm: "确定删除学员「#{student.name}」吗？删除后不再出现在学员列表和选班名单中，历史班级与考勤保留，可在「已删除」中恢复。" } %>
-              <% else %>
+              <% elsif merge_destination.nil? %>
                 <%= button_to "恢复", restore_admin_student_path(student), method: :patch,
                       params: list_state,
                       class: "btn btn-xs btn-ghost text-primary" %>

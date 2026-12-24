@@ -1,0 +1,15 @@
+<% (@return_params || {}).except(:q).each do |key, value| %>
+  <%= hidden_field_tag key, value %>
+<% end %>
+<% q_params = (@return_params || {})[:q] %>
+<% if q_params.present? %>
+  <% q_params.each do |q_key, q_value| %>
+    <% if q_value.is_a?(Array) %>
+      <% q_value.each do |item| %>
+        <%= hidden_field_tag "q[#{q_key}][]", item %>
+      <% end %>
+    <% else %>
+      <%= hidden_field_tag "q[#{q_key}]", q_value %>
+    <% end %>
+  <% end %>
+<% end %>

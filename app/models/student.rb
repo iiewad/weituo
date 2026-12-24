@@ -4,6 +4,7 @@ class Student < ApplicationRecord
   validates :name_seq, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   # 编辑时手动填写的重名序号不能与同校区同年级同名的其他学员重复；姓名尾部数字带出的序号仍由 assign_name_seq 自动顺延
   validate :name_seq_available, if: -> { will_save_change_to_name_seq? && !name_seq_from_trailing_digits? }
+  validate :cannot_restore_merged, if: :will_save_change_to_deleted_at?
 
   def self.human_attribute_name(attribute, options = {})
     attribute == :name_seq ? "重名序号" : super
@@ -44,6 +45,8 @@ class Student < ApplicationRecord
   has_many :reservations, dependent: :destroy
   has_many :student_exclusions, dependent: :destroy
   has_many :exam_records, dependent: :destroy
+  has_one :merge_as_source, class_name: "StudentMerge", foreign_key: :source_student_id
+  has_many :merges_as_target, class_name: "StudentMerge", foreign_key: :target_student_id
   accepts_nested_attributes_for :guardians, reject_if: :all_blank, allow_destroy: true
 
   # 学员表单（新增 / 编辑）要求至少填写一位监护人，且每位监护人手机号码必填；
@@ -153,6 +156,10 @@ class Student < ApplicationRecord
 
   def deleted?
     deleted_at.present?
+  end
+
+  def merged?
+    merge_as_source.present?
   end
 
   def soft_delete!
@@ -389,6 +396,12 @@ class Student < ApplicationRecord
       taken = self.class.where(campuse_id: campuse_id, grade_id: grade_id, name: name)
         .where.not(id: id).exists?(name_seq: name_seq)
       errors.add(:name_seq, "#{name_seq} 已被同名的其他学员使用") if taken
+    end
+
+    def cannot_restore_merged
+      return unless deleted_at.nil? && merged?
+
+      errors.add(:base, "该学员已合并至其他学员，不能恢复")
     end
 
     def name_seq_needs_assignment?

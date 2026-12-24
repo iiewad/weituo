@@ -1661,6 +1661,91 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form input[type='hidden'][name='from']", count: 0
   end
 
+  test "duplicate filter shows merge entry for active students" do
+    target = Student.create!(name: "列表重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    source = Student.create!(name: "列表重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    deleted = Student.create!(name: "列表重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    enroll_in_current_semester!(target)
+    enroll_in_current_semester!(source)
+    deleted.soft_delete!
+
+    get admin_students_path(duplicate: "1")
+
+    assert_response :success
+    assert_select "tr#student-row-#{target.id} a[href=?]",
+      new_admin_student_merge_path(target_student_id: target.id, duplicate: "1"), text: "合并"
+    assert_select "tr#student-row-#{source.id} a[href=?]",
+      new_admin_student_merge_path(target_student_id: source.id, duplicate: "1"), text: "合并"
+
+    get admin_students_path(filter: "deleted", duplicate: "1")
+
+    assert_response :success
+    assert_select "tr#student-row-#{deleted.id}"
+    assert_select "tr#student-row-#{deleted.id} a", text: "合并", count: 0
+  end
+
+  test "deleted merged source shows destination and cannot be restored" do
+    target = Student.create!(name: "合并列表测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    source = Student.create!(name: "合并列表测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    assert StudentMergeService.merge!(source: source, target: target, actor: users(:one)).ok?
+
+    get admin_students_path(filter: "deleted")
+
+    assert_response :success
+    assert_select "tr#student-row-#{source.id}", text: /已合并/
+    assert_select "tr#student-row-#{source.id}", text: /→ #{Regexp.escape(target.identity_label)}/
+    assert_select "tr#student-row-#{source.id} form[action='#{restore_admin_student_path(source)}']", count: 0
+
+    patch restore_admin_student_path(source)
+
+    assert_redirected_to admin_students_path(filter: "deleted")
+    assert_match "不能恢复", flash[:alert]
+    assert source.reload.deleted?
+  end
+
+  test "detail drawer offers merge when duplicate candidates exist and shows merged source info" do
+    target = Student.create!(name: "抽屉合并测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    source = Student.create!(name: "抽屉合并测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+
+    get drawer_admin_student_path(target)
+
+    assert_response :success
+    assert_select "a[href='#{new_admin_student_merge_path(target_student_id: target.id)}']", text: "合并重名档案"
+
+    assert StudentMergeService.merge!(source: source, target: target, actor: users(:one)).ok?
+
+    get drawer_admin_student_path(source)
+
+    assert_response :success
+    assert_select "a", text: "合并重名档案", count: 0
+    assert_includes response.body, "已合并"
+    assert_includes response.body, "不能恢复或编辑"
+    assert_includes response.body, target.identity_label
+
+    get drawer_admin_student_path(target)
+
+    assert_response :success
+    assert_includes response.body, "已并入的来源档案"
+    assert_includes response.body, source.identity_label
+  end
+
+  test "merged source cannot be edited or updated" do
+    target = Student.create!(name: "合并编辑测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    source = Student.create!(name: "合并编辑测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
+    assert StudentMergeService.merge!(source: source, target: target, actor: users(:one)).ok?
+
+    get edit_admin_student_path(source)
+
+    assert_redirected_to admin_students_path
+    assert_match "不能编辑", flash[:alert]
+
+    patch admin_student_path(source), params: { student: { remark: "不应写入" } }
+
+    assert_redirected_to admin_students_path
+    assert_match "不能编辑", flash[:alert]
+    assert_nil source.reload.remark
+  end
+
   private
     def stat_counts
       doc = Nokogiri::HTML(response.body)

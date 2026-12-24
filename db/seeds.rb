@@ -14,7 +14,7 @@ puts "清空现有数据…"
   GradeDirectorAuditLog, GradeDirectorScope, GradeDirectorSyncRun,
   Attendance, MakeupAttendance, Reservation, KlassStudent, Course, SemesterKlass,
   Classroom, TimeSlot,
-  CommunicationNote, StudentReferral, StudentExclusion, Guardian, Student, Teacher, GradeSubject,
+  CommunicationNote, StudentReferral, StudentExclusion, StudentMerge, Guardian, Student, Teacher, GradeSubject,
   DaySchool, ExamScore, ExamRecord, ExamFullScore, ExamGradeCurrent, Exam, SemesterCalendarEntry, Semester,
   UserCampuse, McpCall, McpToken, Session, Ahoy::Event, Ahoy::Visit, User,
   Subject, Grade,
@@ -289,6 +289,187 @@ semesters.each_with_index do |semester, semester_index|
   end
 end
 
+puts "创建重名学员实验数据…"
+grade7 = grades_by_level[7]
+grade8 = grades_by_level[8]
+grade9 = grades_by_level[9]
+
+create_duplicate_student = lambda do |name:, grade:, attrs:, guardian_name:, guardian_phone:|
+  student = campuse.students.create!(
+    name:,
+    grade:,
+    gender: "male",
+    birthday: Date.new(2021 - grade.level, 6, 1),
+    phone: nil,
+    layer: "2层",
+    in_semester: current_semester,
+    day_school: day_schools[0],
+    day_school_class_name: "#{grade.level}年级1班",
+    **attrs
+  )
+  Guardian.create!(
+    student:,
+    name: guardian_name,
+    phone: guardian_phone,
+    relationship: "父亲"
+  )
+  student
+end
+
+klass_for = lambda do |semester:, grade:, subject_name:, genre:|
+  SemesterKlass.find_by!(semester:, grade:, subject: subjects.fetch(subject_name), genre:)
+end
+
+# 7 年级「欧阳明轩」：可成功合并的一对（保留方在班、被合并方仅上学期有班，空字段可补全且有字段差异）
+mergeable_target = create_duplicate_student.call(
+  name: "欧阳明轩", grade: grade7,
+  attrs: {
+    phone: "13800007001", birthday: Date.new(2013, 3, 15),
+    day_school_class_name: "7年级1班"
+  },
+  guardian_name: "欧阳建国", guardian_phone: "13900007001"
+)
+mergeable_source = create_duplicate_student.call(
+  name: "欧阳明轩", grade: grade7,
+  attrs: {
+    phone: "13800007002", birthday: Date.new(2013, 5, 20), layer: "3层",
+    in_semester: semesters[1], day_school: day_schools[1], day_school_class_name: "7年级2班",
+    address: "实验路 1 号", remark: "重名合并实验：待合并档案（可补全住址、备注）"
+  },
+  guardian_name: "欧阳丽华", guardian_phone: "13900007002"
+)
+KlassStudent.create!(
+  semester_klass: klass_for.call(semester: current_semester, grade: grade7, subject_name: "数学", genre: "TG"),
+  student: mergeable_target, status: "in"
+)
+KlassStudent.create!(
+  semester_klass: klass_for.call(semester: semesters[1], grade: grade7, subject_name: "数学", genre: "TG"),
+  student: mergeable_source, status: "in"
+)
+CommunicationNote.create!(
+  student: mergeable_source, campuse:, author: admin, happened_at: 6.days.ago.change(hour: 10),
+  channel: "phone", note_type: "home_school",
+  student_issue: "合并实验：被合并档案的历史沟通记录",
+  parent_feedback: "家长确认周末可补课",
+  school_plan: "两周后回访",
+  score: 2, semester: current_semester, guardian: mergeable_source.guardians.first
+)
+
+# 7 年级「司马雨桐」：双方在同一当前学期班级，合并会因班级报名冲突被阻止
+conflict_target = create_duplicate_student.call(
+  name: "司马雨桐", grade: grade7,
+  attrs: { phone: "13800007011", birthday: Date.new(2013, 7, 7), layer: "1层", remark: "重名冲突实验 A" },
+  guardian_name: "司马建国", guardian_phone: "13900007011"
+)
+conflict_source = create_duplicate_student.call(
+  name: "司马雨桐", grade: grade7,
+  attrs: { phone: "13800007012", birthday: Date.new(2013, 8, 8), layer: "4层", remark: "重名冲突实验 B" },
+  guardian_name: "司马丽华", guardian_phone: "13900007012"
+)
+conflict_klass = klass_for.call(semester: current_semester, grade: grade7, subject_name: "英语", genre: "TG")
+KlassStudent.create!(semester_klass: conflict_klass, student: conflict_target, status: "in")
+KlassStudent.create!(semester_klass: conflict_klass, student: conflict_source, status: "in")
+
+# 8 年级「上官子墨」：3 份在册档案可做选择与链式合并，另有 1 份已合并并软删除的来源档案
+chain_target = create_duplicate_student.call(
+  name: "上官子墨", grade: grade8,
+  attrs: {
+    phone: "13800008001", birthday: Date.new(2014, 2, 10),
+    address: "保留地址 1 号", remark: "链式合并保留档案"
+  },
+  guardian_name: "上官建国", guardian_phone: "13900008001"
+)
+chain_middle = create_duplicate_student.call(
+  name: "上官子墨", grade: grade8,
+  attrs: {
+    phone: "13800008002", layer: "3层",
+    day_school: day_schools[2], day_school_class_name: "8年级3班",
+    address: "候选地址 2 号", remark: "链式合并中间档案"
+  },
+  guardian_name: "上官丽华", guardian_phone: "13900008002"
+)
+chain_source = create_duplicate_student.call(
+  name: "上官子墨", grade: grade8,
+  attrs: {
+    phone: "13800008003", birthday: Date.new(2014, 8, 8), gender: "female", layer: "5层",
+    day_school: nil, day_school_class_name: nil,
+    address: "候选地址 3 号", remark: "从未入班，可用于链式合并实验"
+  },
+  guardian_name: "上官秀英", guardian_phone: "13900008003"
+)
+chain_deleted = create_duplicate_student.call(
+  name: "上官子墨", grade: grade8,
+  attrs: { phone: "13800008004", remark: "已合并历史档案（软删除示例）" },
+  guardian_name: "上官秀兰", guardian_phone: "13900008004"
+)
+chain_deleted.soft_delete!
+StudentMerge.create!(
+  campuse:, source_student: chain_deleted, target_student: chain_target, actor: admin,
+  details: {
+    "filled_fields" => [],
+    "moves" => [],
+    "referral_actions" => [],
+    "guardian_note" => "演示用已合并档案"
+  }
+)
+KlassStudent.create!(
+  semester_klass: klass_for.call(semester: current_semester, grade: grade8, subject_name: "数学", genre: "TG"),
+  student: chain_target, status: "in"
+)
+KlassStudent.create!(
+  semester_klass: klass_for.call(semester: current_semester, grade: grade8, subject_name: "英语", genre: "JY"),
+  student: chain_middle, status: "in"
+)
+
+# 9 年级「端木星辰」：两份都未入班，可从「未入班学员跟进」的重名检查实验合并与迁移沟通记录
+followup_source = create_duplicate_student.call(
+  name: "端木星辰", grade: grade9,
+  attrs: {
+    phone: "13800009001", birthday: Date.new(2012, 4, 4),
+    day_school: day_schools[1], day_school_class_name: "9年级2班",
+    address: "未入班档案 A", remark: "未入班重名实验 A"
+  },
+  guardian_name: "端木建国", guardian_phone: "13900009001"
+)
+followup_target = create_duplicate_student.call(
+  name: "端木星辰", grade: grade9,
+  attrs: {
+    phone: "13800009002", layer: "4层",
+    day_school: day_schools[2], day_school_class_name: "9年级3班",
+    remark: "未入班重名实验 B"
+  },
+  guardian_name: "端木丽华", guardian_phone: "13900009002"
+)
+CommunicationNote.create!(
+  student: followup_source, campuse:, author: admin, happened_at: 2.days.ago.change(hour: 15),
+  channel: "wechat", note_type: "sales", intention: "high",
+  student_issue: "合并实验：未入班重名档案（高意向）",
+  parent_feedback: "家长希望先试听再决定",
+  school_plan: "本周安排试听",
+  semester: current_semester, guardian: followup_source.guardians.first
+)
+
+# 9 年级「宇文浩然」：一份当前在班、一份从未入班，可从在班列表实验合并与空字段补全
+grade9_target = create_duplicate_student.call(
+  name: "宇文浩然", grade: grade9,
+  attrs: { phone: "13800009011", birthday: Date.new(2012, 9, 9), address: "保留档案地址" },
+  guardian_name: "宇文建国", guardian_phone: "13900009011"
+)
+grade9_source = create_duplicate_student.call(
+  name: "宇文浩然", grade: grade9,
+  attrs: {
+    phone: "13800009012", layer: "3层", in_semester: semesters[1],
+    day_school: day_schools[1], day_school_class_name: "9年级2班",
+    address: "来源档案地址（不覆盖保留方）",
+    remark: "在班重名实验：被合并档案（补全备注）"
+  },
+  guardian_name: "宇文丽华", guardian_phone: "13900009012"
+)
+KlassStudent.create!(
+  semester_klass: klass_for.call(semester: current_semester, grade: grade9, subject_name: "数学", genre: "TG"),
+  student: grade9_target, status: "in"
+)
+
 puts "排课并生成考勤…"
 attendance_rows = []
 
@@ -479,4 +660,5 @@ puts <<~SUMMARY
   账号：admin（超级管理员）、manager（管理员）、user7/user8/user9（7/8/9 年级提高/精英班主任）、
         user7s/user8s/user9s（7/8/9 年级创/兴/超班主任），密码均为 password。
   提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)}（下学期）的预留，在预留表可查看并生成班级；历史学期已锁定只读；排除审核页可体验发起、审批与撤销；沟通台账可按「仅看近 30 天未沟通」筛出待回访学员。
+  重名实验数据：7 年级「欧阳明轩」（成功合并）、「司马雨桐」（同班冲突）；8 年级「上官子墨」（链式合并 + 已合并示例）；9 年级「端木星辰」（未入班，从跟进页实验）、「宇文浩然」（在班 + 未入班）。
 SUMMARY

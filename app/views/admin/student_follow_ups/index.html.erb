@@ -146,6 +146,11 @@
                     drawer_width: "260",
                     drawer_src: edit_admin_student_path(student, from: "follow_up"),
                     drawer_frame_id: student_edit_frame_id(student) %>
+              <% if @duplicate_only && access.can?(:manage_students) %>
+                <%= link_to "合并", new_admin_student_merge_path(target_student_id: student.id, **list_state, from: "follow_up"),
+                      class: "btn btn-xs btn-ghost text-primary",
+                      title: "与另一份同年级同名档案合并" %>
+              <% end %>
               <%= button_tag "登记沟通", type: "button", class: "btn btn-xs btn-ghost",
                     data: {
                       controller: "communication-drawer-trigger",

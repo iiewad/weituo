@@ -33,6 +33,7 @@
                 <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= @student.name_seq %></span>
               <% end %>
               <% if @student.deleted? %><span class="badge badge-error badge-xs">已删除</span><% end %>
+              <% if @merge_record %><span class="badge badge-ghost badge-xs" title="已合并至 <%= @merge_destination&.identity_label || @merge_record.target_student.identity_label %>">已合并</span><% end %>
               <% if @current_exclusion&.approved? %>
                 <span class="badge badge-ghost badge-xs" title="本学期已排除：不计入统计报表">已排除</span>
               <% elsif @current_exclusion %>
@@ -44,7 +45,15 @@
             </p>
           </div>
         </div>
-        <label for="<%= drawer_id %>" class="btn btn-xs btn-square btn-ghost shrink-0" aria-label="关闭" title="关闭">✕</label>
+        <div class="flex shrink-0 items-center gap-1">
+          <% if !@student.deleted? && @merge_candidates_count.to_i.positive? && access.can?(:manage_students) %>
+            <%= link_to "合并重名档案", new_admin_student_merge_path(target_student_id: @student.id, **(@from == "follow_up" ? { from: "follow_up" } : {})),
+                  class: "btn btn-xs btn-outline btn-primary",
+                  title: "与另一份同年级同名档案合并",
+                  data: { turbo_frame: "_top" } %>
+          <% end %>
+          <label for="<%= drawer_id %>" class="btn btn-xs btn-square btn-ghost" aria-label="关闭" title="关闭">✕</label>
+        </div>
       </div>
 
       <div class="mt-3">
@@ -71,9 +80,42 @@
         <div class="mb-2 flex items-center justify-between px-1">
           <h3 class="text-sm font-semibold">学员信息</h3>
           <% if @student.deleted? %>
-            <span class="text-xs text-base-content/40">已删除学员仅可查看档案</span>
+            <span class="text-xs text-base-content/40"><%= @merge_record ? "已合并学员仅可查看档案" : "已删除学员仅可查看档案" %></span>
           <% end %>
         </div>
+        <% if @merge_record %>
+          <% merge_details = @merge_record.details || {} %>
+          <% merge_moves = Array(merge_details["moves"]).select { |move| move.is_a?(Hash) && move["count"].to_i.positive? } %>
+          <div class="wt-surface mb-3 border-error/30 bg-error/5 p-3 text-xs">
+            <p class="font-medium text-base-content/80">
+              该档案已于 <%= @merge_record.created_at.strftime("%Y-%m-%d %H:%M") %> 由 <%= @merge_record.actor&.name || "系统" %>
+              合并至「<%= @merge_destination&.identity_label || @merge_record.target_student.identity_label %>」，不能恢复或编辑。
+            </p>
+            <% if merge_moves.any? %>
+              <p class="mt-1 text-base-content/60">
+                已迁移：<%= merge_moves.map { |move| "#{move["label"]} #{move["count"]}" }.join("、") %>
+              </p>
+            <% end %>
+            <% filled_fields = Array(merge_details["filled_fields"]) %>
+            <% if filled_fields.any? %>
+              <p class="mt-1 text-base-content/60">已补全保留学员字段：<%= filled_fields.join("、") %></p>
+            <% end %>
+          </div>
+        <% end %>
+        <% if @merges_as_target.present? %>
+          <div class="wt-surface mb-3 p-3 text-xs">
+            <p class="font-semibold text-base-content/70">已并入的来源档案</p>
+            <ul class="mt-1 space-y-1 text-base-content/60">
+              <% @merges_as_target.each do |merge| %>
+                <li>
+                  <%= merge.source_student.identity_label %> · 序号 <%= merge.source_student.name_seq %>
+                  · <%= merge.created_at.strftime("%Y-%m-%d %H:%M") %>
+                  · 操作人 <%= merge.actor&.name || "系统" %>
+                </li>
+              <% end %>
+            </ul>
+          </div>
+        <% end %>
         <%= render "admin/students/detail", item: @student, exclusions: @exclusions %>
       </section>
 

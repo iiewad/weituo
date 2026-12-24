@@ -1,0 +1,72 @@
+<% back_path = @return_params[:from] == "follow_up" ? admin_student_follow_ups_path(@return_params.except(:from)) : admin_students_path(@return_params.except(:from)) %>
+<% back_label = @return_params[:from] == "follow_up" ? "未入班学员跟进" : "在班学员管理" %>
+<% content_for :page_title, "合并重名学员" %>
+<% content_for :page_subtitle, "#{Current.campuse&.name} · 将另一份同年级同名档案合并到保留学员" %>
+<% content_for :breadcrumb do %>
+  <span>学员管理</span>
+  <span>/</span>
+  <%= link_to back_label, back_path %>
+  <span>/</span>
+  <span>合并重名学员</span>
+<% end %>
+
+<div class="mx-auto max-w-3xl space-y-4">
+  <div class="wt-surface p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-sm font-semibold">保留学员</h3>
+      <span class="badge badge-primary badge-sm">合并后保留这份档案</span>
+    </div>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <span class="badge badge-outline badge-primary badge-sm"><%= @target.grade&.name || "未设置年级" %></span>
+      <span class="text-base font-semibold"><%= @target.name %></span>
+      <span class="badge badge-ghost badge-xs">序号 <%= @target.name_seq %></span>
+      <% if @target.phone.present? %><span class="text-xs text-base-content/60">电话 <%= @target.phone %></span><% end %>
+      <% if @target.birthday.present? %><span class="text-xs text-base-content/60">生日 <%= @target.birthday %></span><% end %>
+      <% if @target.day_school.present? %><span class="text-xs text-base-content/60">日校 <%= @target.day_school.name %></span><% end %>
+    </div>
+    <p class="mt-2 text-xs text-base-content/50">保留学员已有的字段不会被覆盖，只有空字段会用被合并学员的值补全。</p>
+  </div>
+
+  <div class="wt-surface p-4">
+    <h3 class="text-sm font-semibold">选择要合并的学员</h3>
+    <p class="mt-1 text-xs text-base-content/50">只列出同校区、同年级、同名且未删除的其他学员。提交后先进入预览，核对字段补全、迁移数量与冲突后再确认执行。</p>
+
+    <% if @candidates.empty? %>
+      <div class="mt-4 rounded-box border border-base-300 bg-base-200/40 p-4 text-sm text-base-content/60">
+        没有找到其他同校区同年级同名的在册学员，无需合并。
+      </div>
+      <div class="mt-4">
+        <%= link_to "返回#{back_label}", back_path, class: "btn btn-sm btn-ghost" %>
+      </div>
+    <% else %>
+      <%= form_with url: preview_admin_student_merges_path, method: :get, local: true, class: "mt-4 space-y-4" do %>
+        <%= hidden_field_tag :target_student_id, @target.id %>
+        <%= render "admin/student_merges/return_params" %>
+
+        <div class="space-y-2">
+          <% @candidates.each do |candidate| %>
+            <label class="flex cursor-pointer items-start gap-3 rounded-box border border-base-300 p-3 hover:border-primary/50">
+              <%= radio_button_tag :source_student_id, candidate.id, false, required: true, class: "radio radio-sm radio-primary mt-0.5" %>
+              <span class="min-w-0">
+                <span class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-medium"><%= candidate.name %></span>
+                  <span class="badge badge-ghost badge-xs">序号 <%= candidate.name_seq %></span>
+                  <% if candidate.layer.present? %><span class="badge badge-ghost badge-xs"><%= candidate.layer %></span><% end %>
+                </span>
+                <span class="mt-1 block text-xs text-base-content/60">
+                  <%= [ candidate.phone.presence && "电话 #{candidate.phone}", candidate.birthday&.to_s, candidate.day_school&.name,
+                        candidate.in_semester&.name && "入学 #{candidate.in_semester.name}" ].compact.join(" · ").presence || "暂无更多档案信息" %>
+                </span>
+              </span>
+            </label>
+          <% end %>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-base-200 pt-3">
+          <%= link_to "返回#{back_label}", back_path, class: "btn btn-sm btn-ghost" %>
+          <%= submit_tag "预览合并", class: "btn btn-sm btn-primary" %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+</div>
