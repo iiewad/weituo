@@ -1,4 +1,4 @@
-# 年级主任首页概览：请假/补课、预警、换班（转出）、纯新（前三次课）。
+# 年级主任首页概览：待补课、预警、换班（转出）、纯新（前三次课）。
 # 统计范围固定为当前校区、当前学期、授权年级内的在班学员；无当前学期时返回不可用。
 class GradeDirectorOverview
   LEAVE_STATUSES = %w[personal_leave sick_leave].freeze
@@ -126,7 +126,7 @@ class GradeDirectorOverview
 
       Section.new(
         key: :absence_makeup,
-        title: "缺课/补课学员概览",
+        title: "待补课学员概览",
         hint: "当前学期授权年级在班学员中，有事假或病假且尚未补课的学员；不含缺课与已补课记录。",
         count: rows.size,
         rows: rows,

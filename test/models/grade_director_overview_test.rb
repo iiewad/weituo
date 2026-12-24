@@ -52,7 +52,7 @@ class GradeDirectorOverviewTest < ActiveSupport::TestCase
 
     section = overview.sections[:absence_makeup]
 
-    assert_equal "缺课/补课学员概览", section.title
+    assert_equal "待补课学员概览", section.title
     assert_equal 1, section.count
     assert_equal({ pending_events: 2 }, section.stats)
     assert_equal [ pending_student ], section.rows.map(&:student)

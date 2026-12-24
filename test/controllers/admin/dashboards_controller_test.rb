@@ -80,7 +80,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: "首页概览"
     assert_select "h2", text: "快捷操作"
     assert_select "#grade-director-overview [data-overview-section]", count: 4
-    assert_select "#grade-director-overview-absence_makeup h2", text: "缺课/补课学员概览"
+    assert_select "#grade-director-overview-absence_makeup h2", text: "待补课学员概览"
     assert_select "#grade-director-overview-warning h2", text: "预警学员概览"
     assert_select "#grade-director-overview-transfer h2", text: "换班（转出）学员概览"
     assert_select "#grade-director-overview-new_students h2", text: "纯新学员（前三次课）概览"
