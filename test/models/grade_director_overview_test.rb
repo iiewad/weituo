@@ -16,56 +16,57 @@ class GradeDirectorOverviewTest < ActiveSupport::TestCase
     assert_empty overview(grade_ids: []).sections
   end
 
-  test "summarizes pending and completed absence makeup including cross-class makeups" do
+  test "lists only pending leave makeup requests" do
     first_course = @klass_a.courses.find_by!(seq: 1)
     second_course = @klass_a.courses.find_by!(seq: 2)
     first_course.update!(start_date: Date.new(2026, 9, 5))
     second_course.update!(start_date: Date.new(2026, 9, 12))
 
-    student_1 = students(:student_7_1)
-    student_2 = students(:student_7_2)
+    pending_student = students(:student_7_1)
     ksen_1 = klass_students(:ks_2)
-    Attendance.create!(course: first_course, klass_student: ksen_1, status: "absent")
-    Attendance.create!(course: second_course, klass_student: ksen_1, status: "filled")
+    Attendance.create!(course: first_course, klass_student: ksen_1, status: "personal_leave")
+    Attendance.create!(course: second_course, klass_student: ksen_1, status: "sick_leave")
 
-    student_2.join_klass(@klass_a)
-    ksen_2 = KlassStudent.find_by!(semester_klass: @klass_a, student: student_2)
+    # 跨班补课完成的请假不再展示
+    completed_student = students(:student_7_2)
+    completed_student.join_klass(@klass_a)
+    ksen_2 = KlassStudent.find_by!(semester_klass: @klass_a, student: completed_student)
     Attendance.find_by!(course: first_course, klass_student: ksen_2).update!(status: "sick_leave")
-
     target_course = @klass_b.courses.find_by!(seq: 1)
     target_course.update!(start_date: Date.new(2026, 9, 6))
     MakeupAttendance.create!(
       semester_klass: @klass_b, course: target_course,
-      student: student_2, source_course: first_course
+      student: completed_student, source_course: first_course
     )
+
+    # 单纯缺课与已补课状态不计入
+    absent_student = students(:student_7_3)
+    absent_student.join_klass(@klass_a)
+    ksen_3 = KlassStudent.find_by!(semester_klass: @klass_a, student: absent_student)
+    Attendance.find_by!(course: first_course, klass_student: ksen_3).update!(status: "absent")
+
+    filled_student = students(:student_7_4)
+    filled_student.join_klass(@klass_a)
+    ksen_4 = KlassStudent.find_by!(semester_klass: @klass_a, student: filled_student)
+    Attendance.find_by!(course: first_course, klass_student: ksen_4).update!(status: "filled")
 
     section = overview.sections[:absence_makeup]
 
     assert_equal "缺课/补课学员概览", section.title
-    assert_equal 2, section.count
-    assert_equal({ pending_students: 1, completed_students: 1 }, section.stats)
-    assert_equal [ student_1, student_2 ], section.rows.map(&:student)
+    assert_equal 1, section.count
+    assert_equal({ pending_events: 2 }, section.stats)
+    assert_equal [ pending_student ], section.rows.map(&:student)
 
-    pending_row = section.rows.first
-    assert pending_row.pending?
-    assert_equal 1, pending_row.missing_count
-    assert_equal 1, pending_row.makeup_count
-    assert_equal 1, pending_row.pending_count
-    assert_equal second_course, pending_row.latest_course
-    assert_equal @klass_a, pending_row.latest_klass
-
-    completed_row = section.rows.second
-    assert_not completed_row.pending?
-    assert_equal 1, completed_row.missing_count
-    assert_equal 1, completed_row.makeup_count
-    assert_equal 0, completed_row.pending_count
-    assert_equal [ "#{@klass_b.name} 第1课" ], completed_row.cross_makeup_labels
+    row = section.rows.first
+    assert_equal 2, row.pending_count
+    assert_equal second_course, row.latest_course
+    assert_equal @klass_a, row.latest_klass
   end
 
   test "scopes absence overview to authorized grades" do
     source_course = @klass_a.courses.find_by!(seq: 1)
     source_course.update!(start_date: Date.new(2026, 9, 5))
-    Attendance.create!(course: source_course, klass_student: klass_students(:ks_2), status: "absent")
+    Attendance.create!(course: source_course, klass_student: klass_students(:ks_2), status: "personal_leave")
 
     grade_8_klass = SemesterKlass.create!(
       campuse: @campuse, semester: @current, grade: grades(:grade_8),
@@ -76,7 +77,7 @@ class GradeDirectorOverviewTest < ActiveSupport::TestCase
     grade_8_ks = KlassStudent.create!(
       semester_klass: grade_8_klass, student: students(:student_8_1), status: "in"
     )
-    Attendance.create!(course: grade_8_course, klass_student: grade_8_ks, status: "absent")
+    Attendance.create!(course: grade_8_course, klass_student: grade_8_ks, status: "sick_leave")
 
     grade_7_section = overview(grade_ids: [ @grade_7.id ]).sections[:absence_makeup]
     grade_8_section = overview(grade_ids: [ grades(:grade_8).id ]).sections[:absence_makeup]

@@ -92,8 +92,8 @@
   仍渲染 `admin/dashboards/_quick_actions`（年级主任没有统计报表/教师管理/使用指引，不弹新手引导）。
   - 范围固定为当前校区、当前学期、授权年级的在册在班学员（`Student.active` + 当前学期可见班 `status = in`）；
     无当前学期或授权年级为空时 `available?` 为 false，页面显示无当前学期提示但保留快捷操作。
-  - 缺课/补课：当前学期在班考勤状态为 `absent/personal_leave/sick_leave/filled`，并用 `MakeupAttendance` 按
-    `[student_id, source_course_id]` 识别跨班补课；待补课优先，卡内展示待补课 / 已补课人数。
+  - 缺课/补课：当前学期在班考勤只统计请假状态 `personal_leave/sick_leave`（单纯 `absent` 缺课与 `filled` 已补课不入列）；
+    并用 `MakeupAttendance` 按 `[student_id, source_course_id]` 排除已完成跨班补课的请假，仅保留待补课记录，卡内展示待补课人数与次数。
   - 预警：取每名学员最新一条 `home_school` 沟通（`recent` 按 `happened_at DESC, id DESC`）并按 `WARNING_LIST_SCORE_RANGE` 保留 1–5 档；
     销售沟通、0 档与空评分不触发，最近一次改评后旧预警自动消失；卡片头部展示 1–5 档各档人数。
   - 换班（转出）：当前学期可见班中报名 `status = transfer` 的学员；目标班优先取源报名考勤上的

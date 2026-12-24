@@ -111,7 +111,6 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
   test "grade director overview renders absence warning and new student details" do
     sign_in_as create_grade_director
     klass_a = semester_klasses(:sk_math_2)
-    klass_b = semester_klasses(:sk_math_3)
     student = students(:student_7_2)
     student.join_klass(klass_a)
     enrollment = KlassStudent.find_by!(semester_klass: klass_a, student: student)
@@ -119,21 +118,16 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
     second_course = klass_a.courses.find_by!(seq: 2)
     first_course.update!(start_date: Date.new(2026, 9, 5))
     second_course.update!(start_date: Date.new(2026, 9, 12))
-    Attendance.create!(course: first_course, klass_student: enrollment, status: "absent")
+    Attendance.create!(course: first_course, klass_student: enrollment, status: "sick_leave")
     Attendance.create!(course: second_course, klass_student: enrollment, status: "normal")
 
     pending_student = students(:student_7_3)
     pending_student.join_klass(klass_a)
     pending_enrollment = KlassStudent.find_by!(semester_klass: klass_a, student: pending_student)
-    Attendance.find_by!(course: first_course, klass_student: pending_enrollment).update!(status: "absent")
+    Attendance.find_by!(course: first_course, klass_student: pending_enrollment).update!(status: "personal_leave")
     no_start_student = students(:student_7_4)
     KlassStudent.create!(semester_klass: semester_klasses(:sk_eng_c1), student: no_start_student, status: "in")
 
-    target_course = klass_b.courses.find_by!(seq: 1)
-    target_course.update!(start_date: Date.new(2026, 9, 6))
-    MakeupAttendance.create!(
-      semester_klass: klass_b, course: target_course, student: student, source_course: first_course
-    )
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       happened_at: Time.utc(2026, 12, 10, 9), channel: "phone", note_type: "home_school",
@@ -144,10 +138,10 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "#grade-director-overview-absence_makeup", text: /#{Regexp.escape(student.identity_label)}/
-    assert_select "#grade-director-overview-absence_makeup", text: /待补课 1 · 已补课 1/
-    assert_select "#grade-director-overview-absence_makeup .badge", text: "待补课 1"
-    assert_select "#grade-director-overview-absence_makeup .badge", text: "已补课"
-    assert_select "#grade-director-overview-absence_makeup", text: /跨班补课：#{Regexp.escape(klass_b.name)} 第1课/
+    assert_select "#grade-director-overview-absence_makeup", text: /#{Regexp.escape(pending_student.identity_label)}/
+    assert_select "#grade-director-overview-absence_makeup", text: /待补课 2 次/
+    assert_select "#grade-director-overview-absence_makeup .badge", text: "待补课 1", count: 2
+    assert_select "#grade-director-overview-absence_makeup .badge", text: "已补课", count: 0
     assert_select "#grade-director-overview-absence_makeup a[href='#{admin_semester_klass_path(klass_a)}']"
 
     assert_select "#grade-director-overview-warning", text: /#{Regexp.escape(student.identity_label)}/
@@ -157,7 +151,7 @@ class Admin::DashboardsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "#grade-director-overview-new_students", text: /#{Regexp.escape(student.identity_label)}/
     assert_select "#grade-director-overview-new_students .badge", text: "前三次有缺勤"
-    assert_select "#grade-director-overview-new_students .badge", text: "第1课 · 缺课"
+    assert_select "#grade-director-overview-new_students .badge", text: "第1课 · 病假"
     assert_select "#grade-director-overview-new_students .badge", text: "第2课 · 正常"
     assert_select "#grade-director-overview-new_students .badge", text: "另 1 课未开"
     assert_select "#grade-director-overview-new_students", text: /#{Regexp.escape(no_start_student.identity_label)}/

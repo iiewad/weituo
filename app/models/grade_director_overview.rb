@@ -1,18 +1,12 @@
-# 年级主任首页概览：缺课/补课、预警、换班（转出）、纯新（前三次课）。
+# 年级主任首页概览：请假/补课、预警、换班（转出）、纯新（前三次课）。
 # 统计范围固定为当前校区、当前学期、授权年级内的在班学员；无当前学期时返回不可用。
 class GradeDirectorOverview
-  ABSENCE_STATUSES = MakeupAttendance::SOURCE_STATUSES
-  TRACKED_ABSENCE_STATUSES = (ABSENCE_STATUSES + [ "filled" ]).freeze
+  LEAVE_STATUSES = %w[personal_leave sick_leave].freeze
 
   AbsenceRow = Struct.new(
-    :student, :missing_count, :makeup_count, :pending_count,
-    :latest_attendance, :latest_course, :latest_klass, :cross_makeup_labels,
+    :student, :pending_count, :latest_attendance, :latest_course, :latest_klass,
     keyword_init: true
-  ) do
-    def pending?
-      pending_count.positive?
-    end
-  end
+  )
 
   WarningRow = Struct.new(:student, :note, keyword_init: true)
 
@@ -83,37 +77,24 @@ class GradeDirectorOverview
     end
 
     def build_absence_section
-      attendances = current_attendances_with_status(TRACKED_ABSENCE_STATUSES)
-      source_course_ids = attendances
-        .select { |attendance| ABSENCE_STATUSES.include?(attendance.status) }
-        .map(&:course_id)
-        .uniq
-      makeups = if source_course_ids.any? && @in_class_student_ids.any?
+      attendances = current_attendances_with_status(LEAVE_STATUSES)
+      source_course_ids = attendances.map(&:course_id).uniq
+      completed_keys = if source_course_ids.any? && @in_class_student_ids.any?
         MakeupAttendance
           .where(student_id: @in_class_student_ids, source_course_id: source_course_ids)
-          .includes(:course, semester_klass: [ :grade, :subject ])
-          .to_a
+          .pluck(:student_id, :source_course_id)
+          .each_with_object({}) { |(student_id, course_id), keys| keys[[ student_id, course_id ]] = true }
       else
-        []
+        {}
       end
-      makeups_by_key = makeups.group_by { |makeup| [ makeup.student_id, makeup.source_course_id ] }
-      makeups_by_student = makeups.group_by(&:student_id)
 
       summaries = {}
       attendances.each do |attendance|
         student_id = attendance.klass_student.student_id
-        summary = (summaries[student_id] ||= { missing: 0, makeup: 0, pending: 0, latest: nil, latest_key: nil })
-        if ABSENCE_STATUSES.include?(attendance.status)
-          summary[:missing] += 1
-          if makeups_by_key.key?([ student_id, attendance.course_id ])
-            summary[:makeup] += 1
-          else
-            summary[:pending] += 1
-          end
-        else
-          summary[:makeup] += 1
-        end
+        next if completed_keys.key?([ student_id, attendance.course_id ])
 
+        summary = (summaries[student_id] ||= { pending: 0, latest: nil, latest_key: nil })
+        summary[:pending] += 1
         latest_key = [ attendance.course.start_date || Date.new(1970, 1, 1), attendance.course.seq.to_i, attendance.id ]
         if summary[:latest_key].nil? || (latest_key <=> summary[:latest_key]).positive?
           summary[:latest] = attendance
@@ -126,23 +107,16 @@ class GradeDirectorOverview
         next unless student
 
         latest = summary[:latest]
-        labels = makeups_by_student.fetch(student_id, []).map do |makeup|
-          "#{makeup.semester_klass.name} 第#{makeup.course.seq}课"
-        end.uniq
         AbsenceRow.new(
           student: student,
-          missing_count: summary[:missing],
-          makeup_count: summary[:makeup],
           pending_count: summary[:pending],
           latest_attendance: latest,
           latest_course: latest&.course,
-          latest_klass: latest ? @klass_by_id[latest.klass_student.semester_klass_id] : nil,
-          cross_makeup_labels: labels
+          latest_klass: latest ? @klass_by_id[latest.klass_student.semester_klass_id] : nil
         )
       end
       rows.sort_by! do |row|
         [
-          row.pending? ? 0 : 1,
           -row.pending_count,
           -(row.latest_course&.start_date&.to_time&.to_i || 0),
           row.student.name.to_s,
@@ -150,15 +124,13 @@ class GradeDirectorOverview
         ]
       end
 
-      count = rows.size
-      pending_students = rows.count(&:pending?)
       Section.new(
         key: :absence_makeup,
         title: "缺课/补课学员概览",
-        hint: "当前学期授权年级在班学员中，有缺课、事假、病假或已补课记录的学员；未补课优先展示。",
-        count: count,
+        hint: "当前学期授权年级在班学员中，有事假或病假且尚未补课的学员；不含缺课与已补课记录。",
+        count: rows.size,
         rows: rows,
-        stats: { pending_students: pending_students, completed_students: count - pending_students }
+        stats: { pending_events: rows.sum(&:pending_count) }
       )
     end
 

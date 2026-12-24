@@ -7,16 +7,10 @@
     <% if row.student.grade %>
       <span class="badge badge-ghost badge-xs"><%= row.student.grade.name %></span>
     <% end %>
-    <% if row.pending? %>
-      <span class="badge badge-soft badge-error badge-xs">待补课 <%= row.pending_count %></span>
-    <% else %>
-      <span class="badge badge-soft badge-success badge-xs">已补课</span>
-    <% end %>
+    <span class="badge badge-soft badge-error badge-xs">待补课 <%= row.pending_count %></span>
   </div>
   <p class="mt-1 text-xs text-base-content/60">
-    缺课/请假 <span class="font-medium text-base-content"><%= row.missing_count %></span> 次
-    <span class="mx-1 text-base-content/30">·</span>
-    已补课 <span class="font-medium text-base-content"><%= row.makeup_count %></span> 次
+    请假 <span class="font-medium text-base-content"><%= row.pending_count %></span> 次
   </p>
   <% if latest && row.latest_klass %>
     <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-[11px] text-base-content/50">
@@ -26,11 +20,6 @@
       <span class="text-base-content/30">·</span>
       <%= link_to row.latest_klass.name, admin_semester_klass_path(row.latest_klass),
             class: "hover:text-primary", data: { turbo_frame: "_top" } %>
-    </p>
-  <% end %>
-  <% if row.cross_makeup_labels.any? %>
-    <p class="mt-0.5 truncate text-[11px] text-base-content/50" title="<%= row.cross_makeup_labels.join("、") %>">
-      跨班补课：<%= row.cross_makeup_labels.join("、") %>
     </p>
   <% end %>
 </div>

@@ -8,7 +8,7 @@
     <div class="shrink-0 text-right">
       <p class="text-2xl font-semibold leading-none"><%= section.count %><span class="ml-1 text-xs font-normal text-base-content/50">人</span></p>
       <% if section.key == :absence_makeup && section.count.positive? %>
-        <p class="mt-1 text-[11px] text-base-content/40">待补课 <%= section.stats[:pending_students] %> · 已补课 <%= section.stats[:completed_students] %></p>
+        <p class="mt-1 text-[11px] text-base-content/40">待补课 <%= section.stats[:pending_events] %> 次</p>
       <% elsif section.key == :warning && section.count.positive? %>
         <p class="mt-1 text-[11px] text-base-content/40"><%= section.stats[:score_counts].map { |score, count| "#{score} 档 #{count}" }.join(" · ") %></p>
       <% elsif section.key == :new_students && section.count.positive? %>
