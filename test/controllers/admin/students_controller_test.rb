@@ -475,39 +475,12 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_7_1).id}"
   end
 
-  test "index duplicate button lists every student in a same-name group and keeps the state" do
-    first = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    second = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    other_grade = Student.create!(name: "重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_8))
-    unique = Student.create!(name: "不重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    [ first, second, other_grade, unique ].each { |student| enroll_in_current_semester!(student) }
-
-    get admin_students_path(duplicate: "1")
+  test "index no longer renders duplicate check toggle" do
+    get admin_students_path
 
     assert_response :success
-    assert_select "tr#student-row-#{first.id}"
-    assert_select "tr#student-row-#{first.id}", text: /序号 1/
-    assert_select "tr#student-row-#{second.id}"
-    assert_select "tr#student-row-#{second.id}", text: /序号 2/
-    assert_select "tr#student-row-#{other_grade.id}", count: 0
-    assert_select "tr#student-row-#{unique.id}", count: 0
-    assert_select "button[aria-pressed='true']", text: "重名检查"
-    assert_select "input#duplicate-hidden[name='duplicate'][value='1']"
-    assert_select "a[href*='duplicate=1']", minimum: 1
-  end
-
-  test "index duplicate button ignores soft-deleted students" do
-    active = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    deleted = Student.create!(name: "半重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    enroll_in_current_semester!(active)
-    enroll_in_current_semester!(deleted)
-    deleted.soft_delete!
-
-    get admin_students_path(duplicate: "1")
-
-    assert_response :success
-    assert_select "tr#student-row-#{active.id}", count: 0
-    assert_select "tr#student-row-#{deleted.id}", count: 0
+    assert_select "button", text: "重名检查", count: 0
+    assert_select "input[name='duplicate']", count: 0
   end
 
   test "detail drawer combines profile with lazy class, exam and communication sections" do
@@ -1661,29 +1634,6 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "form input[type='hidden'][name='from']", count: 0
-  end
-
-  test "duplicate filter shows merge entry for active students" do
-    target = Student.create!(name: "列表重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    source = Student.create!(name: "列表重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    deleted = Student.create!(name: "列表重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    enroll_in_current_semester!(target)
-    enroll_in_current_semester!(source)
-    deleted.soft_delete!
-
-    get admin_students_path(duplicate: "1")
-
-    assert_response :success
-    assert_select "tr#student-row-#{target.id} a[href=?]",
-      new_admin_student_merge_path(target_student_id: target.id, duplicate: "1"), text: "合并"
-    assert_select "tr#student-row-#{source.id} a[href=?]",
-      new_admin_student_merge_path(target_student_id: source.id, duplicate: "1"), text: "合并"
-
-    get admin_students_path(filter: "deleted", duplicate: "1")
-
-    assert_response :success
-    assert_select "tr#student-row-#{deleted.id}"
-    assert_select "tr#student-row-#{deleted.id} a", text: "合并", count: 0
   end
 
   test "deleted merged source shows destination and cannot be restored" do

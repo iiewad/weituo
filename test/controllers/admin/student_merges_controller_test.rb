@@ -14,15 +14,16 @@ class Admin::StudentMergesControllerTest < ActionDispatch::IntegrationTest
 
   test "new lists candidates and preserves list params" do
     get new_admin_student_merge_path(
-      target_student_id: @target.id, filter: "in_class", duplicate: "1", q: { name_cont: "界面" }
+      target_student_id: @target.id, filter: "in_class", from: "duplicates", q: { name_cont: "界面" }
     )
 
     assert_response :success
     assert_select "input[name='source_student_id'][value='#{@source.id}']"
     assert_select "input[name='target_student_id'][value='#{@target.id}']"
     assert_select "input[name='filter'][value='in_class']"
-    assert_select "input[name='duplicate'][value='1']"
+    assert_select "input[name='from'][value='duplicates']"
     assert_select "input[name='q[name_cont]'][value='界面']"
+    assert_select "a[href=?]", admin_duplicate_students_path(filter: "in_class", q: { name_cont: "界面" }), text: "重名检查"
   end
 
   test "new shows empty state when there are no candidates" do
@@ -71,11 +72,11 @@ class Admin::StudentMergesControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { StudentMerge.count }, 1 do
       post admin_student_merges_path, params: {
         target_student_id: @target.id, source_student_id: @source.id, confirmed: "1",
-        filter: "in_class", duplicate: "1", q: { name_cont: "界面" }
+        filter: "in_class", q: { name_cont: "界面" }
       }
     end
 
-    assert_redirected_to admin_students_path(filter: "in_class", duplicate: "1", q: { name_cont: "界面" })
+    assert_redirected_to admin_students_path(filter: "in_class", q: { name_cont: "界面" })
     assert_match "已将", flash[:notice]
     assert @source.reload.deleted?
     assert @source.merged?
@@ -87,10 +88,20 @@ class Admin::StudentMergesControllerTest < ActionDispatch::IntegrationTest
   test "create returns to follow up list when opened from follow up" do
     post admin_student_merges_path, params: {
       target_student_id: @target.id, source_student_id: @source.id, confirmed: "1",
-      from: "follow_up", contact_status: "uncontacted", duplicate: "1"
+      from: "follow_up", contact_status: "uncontacted"
     }
 
-    assert_redirected_to admin_student_follow_ups_path(contact_status: "uncontacted", duplicate: "1")
+    assert_redirected_to admin_student_follow_ups_path(contact_status: "uncontacted")
+    assert @source.reload.deleted?
+  end
+
+  test "create returns to duplicate list when opened from duplicate check" do
+    post admin_student_merges_path, params: {
+      target_student_id: @target.id, source_student_id: @source.id, confirmed: "1",
+      from: "duplicates"
+    }
+
+    assert_redirected_to admin_duplicate_students_path
     assert @source.reload.deleted?
   end
 

@@ -1,8 +1,8 @@
 <% preview = @preview %>
 <% target = preview.target %>
 <% source = preview.source %>
-<% back_path = @return_params[:from] == "follow_up" ? admin_student_follow_ups_path(@return_params.except(:from)) : admin_students_path(@return_params.except(:from)) %>
-<% back_label = @return_params[:from] == "follow_up" ? "未入班学员跟进" : "在班学员管理" %>
+<% back_path = student_list_return_path(@return_params[:from], @return_params.except(:from)) %>
+<% back_label = student_list_return_label(@return_params[:from]) %>
 <% content_for :page_title, "确认合并重名学员" %>
 <% content_for :page_subtitle, "#{Current.campuse&.name} · 预览合并内容" %>
 <% content_for :breadcrumb do %>

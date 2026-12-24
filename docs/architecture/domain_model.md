@@ -53,12 +53,12 @@
 
 - 合并只允许**同校区 + 同年级 + 同名**的未删除在册学员（`Student#deleted?` 为假），保留方 `target`、被合并方 `source` 不能相同；已被合并过的 `source` 不能再次合并，也不能作为保留方。
 - `student_merges` 记录保留方、被合并方、操作人与合并摘要（`details` JSON：补全字段标签、迁移数量、推荐关系处理、监护人说明）；`source_student_id` 唯一，`campuse_id + created_at` 建索引。不新增 `students.merged_into_id`，合并后 `source` 仍以原 `name_seq` 软删除（保留原重名序号），`Student#merge_as_source` / `#merged?` 判定已合并。
-- 入口：在班学员管理 / 未入班学员跟进的「重名检查」筛选结果行操作「合并」，以及学员详情抽屉顶部「合并重名档案」（`@merge_candidates_count` 大于 0 时）。进入 `new`（候选列表，排除自身与已合并来源）→ `preview`（字段补全、字段差异、迁移数量、冲突列表）→ `create`（必须勾选 `confirmed`）。`Admin::StudentMergesController` 需要 `manage_students` capability，全部查询限定在 `access.editable_students(Student).active`；列表来源与筛选参数通过白名单 `return_params` 跨页面保留，完成后回到原列表。
+- 入口：侧边栏「重名检查」（`Admin::DuplicateStudentsController#index`，`access.editable_students(Student).active` 范围内 `Student.filter_by_duplicate_names`，同校区 / 同年级重名，不区分在班 / 未入班，按年级 / 姓名 / 序号排序）列表行操作「合并」，以及学员详情抽屉顶部「合并重名档案」（`@merge_candidates_count` 大于 0 时）。进入 `new`（候选列表，排除自身与已合并来源）→ `preview`（字段补全、字段差异、迁移数量、冲突列表）→ `create`（必须勾选 `confirmed`）。`Admin::StudentMergesController` 需要 `manage_students` capability，全部查询限定在 `access.editable_students(Student).active`；列表来源（`from` 为 `duplicates` / `follow_up`，缺省为在班学员管理）与筛选参数通过白名单 `return_params` 跨页面保留，完成后回到原列表。
 - 字段规则：保留方已有值不覆盖，仅补全空白字段（电话、生日、性别、日校 / 日校班级、分层、入学学期、住址、备注、录入人）；姓名、年级、校区、重名序号不变。日校只保留保留方原值，保留方日校为空时才复制被合并方日校及日校班级；日校相同时才补全日校班级。
 - 迁移记录：`KlassStudent`（含归档，考勤随报名）、`CommunicationNote`、`Guardian`（不去重）、`ExamRecord`（成绩随成绩单）、`MakeupAttendance`、`Reservation`、`StudentExclusion`、`StudentReferral`（`referred_id` / `referrer_id` 双向改挂）。合并前检测唯一约束冲突（报名 `[semester_klass_id, student_id]`、成绩单 `[exam_id, student_id]`、补课 `[course_id, student_id]` 及同课次/在班班级冲突、预留 `[student_id, semester_id, subject_id]`、`pending`/`approved` 排除的 `[student_id, semester_id]` 唯一虚拟列、推荐关系冲突与自荐），有任何冲突即阻止并逐项列出，不自动删除任何记录；`rejected` / `revoked` 排除不阻止。
 - 执行：在事务内按 id 排序锁定双方学员行并重新做资格与冲突校验，全部通过后用 `update_all` 将关联记录改挂到保留方（`MakeupAttendance` 保留 `source_semester_klass_id` / `source_course_id`，避免校验回调改写），补全保留方空字段，最后软删除被合并方并写 `StudentMerge`；捕获 `RecordNotUnique` / `Deadlocked` 返回可重试（提示重新预览），`RecordInvalid` 返回失败。校验在锁内、`update_all` 在事务内，确保并发安全。
 - 守卫：`Student` 模型校验 `cannot_restore_merged` 禁止恢复已合并来源；`StudentsController` 的 edit / update / restore 对已合并学员分别提示并拦截；列表通过 `StudentMerge.destinations_for` 批量解析链式合并的最终去向（`final_target_for` 跟随多级合并并防环），已合并来源行显示「已合并 → 去向」且隐藏「恢复」；详情抽屉展示合并摘要与去向、保留方抽屉列出合并来源。
-- 合并向导与结果展示在 `app/views/admin/student_merges/*`，模式为整页三步流程（非 Turbo 抽屉）；列表页筛选入口与详情抽屉入口只对有权限且存在候选的学员显示。
+- 合并向导与结果展示在 `app/views/admin/student_merges/*`，模式为整页三步流程（非 Turbo 抽屉）；重名检查列表与详情抽屉入口只对有权限的学员显示（列表入口要求 `manage_students`，详情抽屉另要求存在候选）。
 
 ### Course / Attendance
 

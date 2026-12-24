@@ -20,8 +20,6 @@ class Admin::StudentFollowUpsController < AdminController
     @manager_filter_options = manager_filter_options
     @selected_grade_ids = selected_grade_ids
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
-    @duplicate_only = params[:duplicate] == "1"
-    scoped = Student.filter_by_duplicate_names(scoped, Current.campuse.id) if @duplicate_only
     @intention = normalize_sales_intention(params[:intention])
     scoped = scoped.where(id: latest_communication_student_ids(@intention, note_type: "sales")) if @intention
 

@@ -191,7 +191,7 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{home_school.id}", count: 0
   end
 
-  test "index filters by grade manager duplicate and keeps state on status cards" do
+  test "index filters by grade and manager and keeps state on status cards" do
     director = User.create!(name: "跟进归属主任", password: "password")
     UserCampuse.create!(
       user: director, campuse: campuses(:campuse_1), role: "grade_director",
@@ -218,21 +218,6 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "tr#student-row-#{assigned.id}", count: 0
     assert_select "tr#student-row-#{unassigned.id}"
-
-    first = Student.create!(name: "跟进重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    second = Student.create!(name: "跟进重名", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    other_grade = Student.create!(name: "跟进重名", campuse: campuses(:campuse_1), grade: grades(:grade_8))
-
-    get admin_student_follow_ups_path(duplicate: "1")
-
-    assert_select "tr#student-row-#{first.id}"
-    assert_select "tr#student-row-#{first.id}", text: /序号 1/
-    assert_select "tr#student-row-#{second.id}"
-    assert_select "tr#student-row-#{second.id}", text: /序号 2/
-    assert_select "tr#student-row-#{other_grade.id}", count: 0
-    assert_select "tr#student-row-#{unassigned.id}", count: 0
-    assert_select "button[aria-pressed='true']", text: "重名检查"
-    assert_select "a[href*='duplicate=1']", minimum: 1
   end
 
   test "grade director sees no counts, grade filter, or delete controls and only authorized grades" do
@@ -430,21 +415,12 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name='turbo-cache-control'][content='no-cache']"
   end
 
-  test "duplicate filter shows merge link back to follow up list" do
-    target = Student.create!(name: "跟进重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-    source = Student.create!(name: "跟进重名测试", campuse: campuses(:campuse_1), grade: grades(:grade_7))
-
+  test "index no longer renders duplicate check toggle" do
     get admin_student_follow_ups_path
 
     assert_response :success
-    assert_select "tr#student-row-#{target.id} a", text: "合并", count: 0
-
-    get admin_student_follow_ups_path(duplicate: "1")
-
-    assert_response :success
-    assert_select "tr#student-row-#{target.id} a[href=?]",
-      new_admin_student_merge_path(target_student_id: target.id, duplicate: "1", from: "follow_up"), text: "合并"
-    assert_select "tr#student-row-#{source.id} a", text: "合并"
+    assert_select "button", text: "重名检查", count: 0
+    assert_select "input[name='duplicate']", count: 0
   end
 
   private

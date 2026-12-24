@@ -2,7 +2,7 @@ class Admin::StudentMergesController < AdminController
   before_action -> { require_capability!(:manage_students, message: "无权限合并学员") }
 
   RETURN_LIST_KEYS = %w[
-    from filter manager duplicate communication_score attendance_status
+    from filter manager communication_score attendance_status
     contact_status intention
   ].freeze
 
@@ -69,10 +69,10 @@ class Admin::StudentMergesController < AdminController
 
     def after_merge_path
       list_params = @return_params.except(:from)
-      if @return_params[:from] == "follow_up"
-        admin_student_follow_ups_path(list_params)
-      else
-        admin_students_path(list_params)
+      case @return_params[:from]
+      when "follow_up" then admin_student_follow_ups_path(list_params)
+      when "duplicates" then admin_duplicate_students_path(list_params)
+      else admin_students_path(list_params)
       end
     end
 

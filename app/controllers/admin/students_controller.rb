@@ -23,8 +23,6 @@ class Admin::StudentsController < AdminController
     @manager_filter_options = manager_filter_options
     @selected_grade_ids = selected_grade_ids
     scoped = apply_manager_filter(scoped) if @manager_filter.present?
-    @duplicate_only = params[:duplicate] == "1"
-    scoped = Student.filter_by_duplicate_names(scoped, Current.campuse.id) if @duplicate_only
     @communication_score = normalize_communication_score(params[:communication_score])
     scoped = scoped.where(id: latest_communication_student_ids(@communication_score, note_type: "home_school")) if @communication_score
     @attendance_status = normalize_attendance_status(params[:attendance_status])
@@ -78,7 +76,7 @@ class Admin::StudentsController < AdminController
   # 沟通记录抽屉：只查当前学员的沟通时间线，按需加载到抽屉里
   def communication_history
     @student = editable_student_scope.includes(:grade, :day_school).find(params[:id])
-    @from = params[:from] == "follow_up" ? "follow_up" : nil
+    @from = normalize_from(params[:from])
     @notes = @student.communication_notes.home_school.recent.includes(
       :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
     )
@@ -93,7 +91,7 @@ class Admin::StudentsController < AdminController
     @student = editable_student_scope
       .includes(:grade, :day_school, :in_semester, :guardians, :received_referral, :referrer)
       .find(params[:id])
-    @from = params[:from] == "follow_up" ? "follow_up" : nil
+    @from = normalize_from(params[:from])
     @drawer_frame_id = requested_drawer_id_param(:drawer_frame_id, helpers.student_drawer_frame_id(@student))
     @drawer_id = requested_drawer_id_param(:drawer_id, helpers.student_drawer_id(@student))
 
@@ -130,7 +128,7 @@ class Admin::StudentsController < AdminController
     @day_schools = DaySchool.where(campuse_id: Current.campuse.id).order(:name)
     @semesters = Current.campuse.semesters.order(seq: :desc)
     @drawer_frame_id = helpers.student_edit_frame_id(@student)
-    @from = params[:from] == "follow_up" ? "follow_up" : nil
+    @from = normalize_from(params[:from])
 
     render layout: false
   end
@@ -265,10 +263,10 @@ class Admin::StudentsController < AdminController
     @student = editable_student_scope.find(params[:id])
     @student.soft_delete!
     destination =
-      if params[:from] == "follow_up"
-        admin_student_follow_ups_path(follow_up_list_params)
-      else
-        admin_students_path(student_list_params)
+      case params[:from]
+      when "follow_up" then admin_student_follow_ups_path(follow_up_list_params)
+      when "duplicates" then admin_duplicate_students_path
+      else admin_students_path(student_list_params)
       end
     redirect_to destination, notice: "#{@student.name} 已删除，可在「已删除」中恢复"
   end
@@ -360,9 +358,18 @@ class Admin::StudentsController < AdminController
       value.to_s == "deleted" ? "deleted" : "in_class"
     end
 
-    # 从跟进页打开详情抽屉编辑后回到跟进页
+    # 从跟进页 / 重名检查打开详情抽屉编辑后回到原列表
     def update_destination_path
-      params[:from] == "follow_up" ? admin_student_follow_ups_path : admin_students_path
+      case params[:from]
+      when "follow_up" then admin_student_follow_ups_path
+      when "duplicates" then admin_duplicate_students_path
+      else admin_students_path
+      end
+    end
+
+    def normalize_from(value)
+      value = value.to_s
+      %w[follow_up duplicates].include?(value) ? value : nil
     end
 
     # 删除 / 恢复后回到原来的筛选与搜索状态
@@ -370,7 +377,6 @@ class Admin::StudentsController < AdminController
       {
         filter: (normalize_filter(params[:filter]) if params[:filter].present?),
         manager: normalize_manager_filter(params[:manager]).presence,
-        duplicate: ("1" if params[:duplicate] == "1"),
         communication_score: normalize_communication_score(params[:communication_score]),
         attendance_status: normalize_attendance_status(params[:attendance_status]),
         q: normalized_q_params

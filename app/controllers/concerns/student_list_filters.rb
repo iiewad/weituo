@@ -133,7 +133,6 @@ module StudentListFilters
       {
         contact_status: normalize_contact_status(params[:contact_status]),
         manager: normalize_manager_filter(params[:manager]).presence,
-        duplicate: ("1" if params[:duplicate] == "1"),
         intention: normalize_sales_intention(params[:intention]),
         q: normalized_q_params
       }.compact

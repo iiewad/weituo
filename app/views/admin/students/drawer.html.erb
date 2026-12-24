@@ -43,7 +43,7 @@
         </div>
         <div class="flex shrink-0 items-center gap-1">
           <% if !@student.deleted? && @merge_candidates_count.to_i.positive? && access.can?(:manage_students) %>
-            <%= link_to "合并重名档案", new_admin_student_merge_path(target_student_id: @student.id, **(@from == "follow_up" ? { from: "follow_up" } : {})),
+            <%= link_to "合并重名档案", new_admin_student_merge_path(target_student_id: @student.id, **(@from.present? ? { from: @from } : {})),
                   class: "btn btn-xs btn-outline btn-primary",
                   title: "与另一份同年级同名档案合并",
                   data: { turbo_frame: "_top" } %>

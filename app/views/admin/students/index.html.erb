@@ -25,7 +25,7 @@
     <% filters.each do |label, filter, _count_key, _track, _bar| %>
       <% active = @filter == filter.to_s %>
       <%= link_to label,
-            admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
+            admin_students_path(filter: filter, manager: @manager_filter.presence,
                                 communication_score: @communication_score, attendance_status: @attendance_status,
                                 q: params[:q]&.to_unsafe_h),
             class: "btn btn-sm #{active ? "btn-primary" : "btn-outline"}" %>
@@ -35,7 +35,7 @@
   <div class="mb-5 grid gap-3 sm:grid-cols-2">
     <% filters.each do |label, filter, count_key, track, bar| %>
       <% active = @filter == filter.to_s %>
-      <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence, duplicate: ("1" if @duplicate_only),
+      <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence,
             communication_score: @communication_score, attendance_status: @attendance_status,
             q: params[:q]&.to_unsafe_h),
             class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
@@ -52,7 +52,7 @@
 </div>
 
 <% list_state = { filter: (@filter if params[:filter].present?), manager: @manager_filter.presence,
-                  duplicate: ("1" if @duplicate_only), communication_score: @communication_score,
+                  communication_score: @communication_score,
                   attendance_status: @attendance_status,
                   q: params[:q].respond_to?(:to_unsafe_h) ? params[:q].to_unsafe_h : params[:q] }.compact %>
 <% can_delete_students = access.can?(:delete_students) %>
@@ -121,7 +121,7 @@
             <% if student.layer.present? %>
               <span class="badge badge-ghost badge-sm"><%= student.layer %></span>
             <% end %>
-            <% if student.name_seq.present? && (student.name_seq.to_i > 1 || @duplicate_only) %>
+            <% if student.name_seq.present? && student.name_seq.to_i > 1 %>
               <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= student.name_seq %></span>
             <% end %>
           </div>
@@ -160,11 +160,6 @@
                     drawer_width: "260",
                     drawer_src: edit_admin_student_path(student),
                     drawer_frame_id: student_edit_frame_id(student) %>
-            <% end %>
-            <% if @duplicate_only && !student.deleted? && access.can?(:manage_students) %>
-              <%= link_to "合并", new_admin_student_merge_path(target_student_id: student.id, **list_state),
-                    class: "btn btn-xs btn-ghost text-primary",
-                    title: "与另一份同年级同名档案合并" %>
             <% end %>
             <%= button_tag "登记沟通", type: "button", class: "btn btn-xs btn-ghost",
                   data: {
@@ -229,7 +224,6 @@
   page_params = {
     filter: (@filter if params[:filter].present?),
     manager: @manager_filter.presence,
-    duplicate: ("1" if @duplicate_only),
     communication_score: @communication_score,
     attendance_status: @attendance_status,
     q: params[:q]&.to_unsafe_h

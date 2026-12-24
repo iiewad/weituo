@@ -6,7 +6,7 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
 
     [ admin_teachers_path, admin_referrals_path, admin_users_path, admin_semesters_path,
       admin_semester_calendar_path, admin_grade_subjects_path, admin_day_schools_path, admin_semester_setup_path,
-      admin_student_follow_ups_path ].each do |path|
+      admin_student_follow_ups_path, admin_duplicate_students_path ].each do |path|
       get path
       assert_response :success
     end
@@ -45,6 +45,8 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     assert_response :success
     get admin_student_follow_ups_path
     assert_response :success
+    get admin_duplicate_students_path
+    assert_response :success
     get admin_statistics_reports_path
     assert_redirected_to root_path
     assert_match "无权限访问该页面", flash[:alert]
@@ -79,7 +81,7 @@ class Admin::AccessControlTest < ActionDispatch::IntegrationTest
     ).save!(validate: false)
     sign_in_as user
 
-    [ admin_students_path, admin_student_follow_ups_path, admin_semester_klasses_path,
+    [ admin_students_path, admin_student_follow_ups_path, admin_duplicate_students_path, admin_semester_klasses_path,
       admin_statistics_reports_path, admin_reservations_path ].each do |path|
       get path
       assert_redirected_to root_path

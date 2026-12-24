@@ -1,4 +1,20 @@
 module Admin::StudentsHelper
+  def student_list_return_path(from, params = {})
+    case from.to_s
+    when "follow_up" then admin_student_follow_ups_path(params)
+    when "duplicates" then admin_duplicate_students_path(params)
+    else admin_students_path(params)
+    end
+  end
+
+  def student_list_return_label(from)
+    case from.to_s
+    when "follow_up" then "未入班学员跟进"
+    when "duplicates" then "重名检查"
+    else "在班学员管理"
+    end
+  end
+
   def student_drawer_id(student)
     "drawer-student-#{student.id}"
   end

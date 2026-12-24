@@ -1,0 +1,81 @@
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+<% content_for :page_title, "重名检查" %>
+<% content_for :page_subtitle, grade_director? ? "同校区同年级重名学员，不区分在班 / 未入班 · #{Current.campuse&.name}" : "共 #{@students.total_count} 名重名学员，不区分在班 / 未入班 · #{Current.campuse&.name}" %>
+
+<div class="wt-surface overflow-x-auto">
+  <table class="table table-sm">
+    <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
+      <tr>
+        <th class="w-12">#</th>
+        <th>学员</th>
+        <th>日校</th>
+        <th>管理人</th>
+        <th>入学学期</th>
+        <th class="text-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @students.each.with_index(1) do |student, index| %>
+        <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
+          <td class="text-base-content/40"><%= index %></td>
+          <td>
+            <div class="flex items-center gap-2.5">
+              <span class="badge badge-outline badge-primary badge-sm"><%= student.grade&.name || "—" %></span>
+              <span class="font-medium"><%= student.name %></span>
+              <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= student.name_seq %></span>
+              <% if student.layer.present? %>
+                <span class="badge badge-ghost badge-sm"><%= student.layer %></span>
+              <% end %>
+            </div>
+          </td>
+          <td class="text-base-content/70">
+            <div><%= student.day_school&.name || "—" %></div>
+            <% if student.day_school_class_name.present? %>
+              <div class="text-xs text-base-content/50"><%= student.day_school_class_name %></div>
+            <% end %>
+          </td>
+          <td class="whitespace-nowrap text-xs text-base-content/70"><%= @managers_by_student[student.id]&.name || "—" %></td>
+          <td class="text-base-content/70"><%= student.in_semester&.name || "—" %></td>
+          <td class="text-right whitespace-nowrap">
+            <div class="flex justify-end gap-1">
+              <%= render "admin/shared/drawer", item: student,
+                    drawer_id: student_drawer_id(student),
+                    button_name: "详情",
+                    button_class: "btn btn-xs btn-ghost",
+                    drawer_width: "260",
+                    drawer_src: drawer_admin_student_path(student, from: "duplicates"),
+                    drawer_frame_id: student_drawer_frame_id(student) %>
+              <%= render "admin/shared/drawer", item: student,
+                    drawer_id: student_edit_drawer_id(student),
+                    button_name: "编辑",
+                    button_class: "btn btn-xs btn-ghost",
+                    drawer_width: "260",
+                    drawer_src: edit_admin_student_path(student, from: "duplicates"),
+                    drawer_frame_id: student_edit_frame_id(student) %>
+              <% if access.can?(:manage_students) %>
+                <%= link_to "合并", new_admin_student_merge_path(target_student_id: student.id, from: "duplicates"),
+                      class: "btn btn-xs btn-ghost text-primary",
+                      title: "与另一份同年级同名档案合并" %>
+              <% end %>
+            </div>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <% if @students.empty? %>
+    <div class="p-12 text-center text-sm text-base-content/50">暂无重名学员</div>
+  <% end %>
+</div>
+
+<%= render "admin/shared/pagination", collection: @students,
+      page_url: ->(page) { admin_duplicate_students_path(page: page) },
+      aria_label: "重名检查分页" %>
+
+<%= render "admin/shared/communication_drawer" %>
+
+<% if access.can?(:manage_day_schools) %>
+  <%= render "admin/shared/quick_day_school_modal" %>
+<% end %>
