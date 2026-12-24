@@ -28,7 +28,14 @@
       "Bash(grep -rn \"import\" /home/lw/projects/weituo/test/controllers --include=\"*.rb\" | head -30; echo ---; grep -rn \"add_by_text\\\\|def import\" /home/lw/projects/weituo/app/models /home/lw/projects/weituo/app/controllers | head -20)",
       "Bash(grep -n \"教室\" /home/lw/projects/weituo/docs/user_guide.md | head -20; echo ---; grep -rn \"classroom\" /home/lw/projects/weituo/test/fixtures/classrooms.yml 2>/dev/null | head; ls /home/lw/projects/weituo/test/controllers/admin | grep classroom)",
       "Bash(cd /home/lw/projects/weituo && bin/rails test test/models/classroom_test.rb test/controllers/admin/classrooms_controller_test.rb 2>&1 | tail -20)",
-      "Bash(cd /home/lw/projects/weituo && git log --oneline -15 -- app/services/semester_scheduling app/controllers/admin/semester_klasses_controller.rb app/models/schedule_conflict.rb)"
+      "Bash(cd /home/lw/projects/weituo && git log --oneline -15 -- app/services/semester_scheduling app/controllers/admin/semester_klasses_controller.rb app/models/schedule_conflict.rb)",
+      "Bash(ls /home/tomas/projects/weituo/db/migrate | tail -8)",
+      "Bash(cd /home/tomas/projects/weituo && git status --short && git log --oneline -5)",
+      "Bash(git -C /home/tomas/projects/weituo log --all -S \"预留已进班\" --oneline | head -5; git -C /home/tomas/projects/weituo grep -n \"进班\" -- app/views | head -20)",
+      "Bash(ls test/controllers/admin test/models 2>/dev/null | head -80)",
+      "Bash(rg -n \"预警|缺课|补课|转出|前三次|纯新|新学员\" app docs test --glob '!docs/user_guide.md' | head -150)",
+      "Bash(cd /home/tomas/projects/weituo && ls db/migrate | tail -8 && echo ---- && cat db/migrate/20261118085409_add_name_seq_to_students.rb && echo ---- && grep -ln \"create_table\" db/migrate | tail -3 | xargs -I{} sh -c 'echo ---{}; cat {}' | head -120)",
+      "Bash(cd /home/tomas/projects/weituo && sed -n '1,70p' app/models/student.rb && echo ---- && sed -n '150,180p' app/models/student.rb && echo ---- && sed -n '370,435p' app/models/student.rb && echo ---- && grep -n \"belongs_to :student\\\\|has_many :students\" app/models/*.rb | head -40)"
     ]
   }
 }
