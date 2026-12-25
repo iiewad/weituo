@@ -98,6 +98,22 @@
     box-shadow: inset 3px 0 0 var(--color-primary);
   }
 
+  /* 总览视图重复学员：跨科目 / 班型在班学员高亮，关闭页头开关后恢复普通样式 */
+  .wt-overview-student.is-duplicate {
+    border-radius: 0.25rem;
+    background-color: color-mix(in oklch, var(--color-warning) 18%, transparent);
+    font-weight: 600;
+  }
+
+  [data-overview-highlight="off"] .wt-overview-student.is-duplicate {
+    background-color: transparent;
+    font-weight: inherit;
+  }
+
+  [data-overview-highlight="off"] .wt-overview-duplicate-badge {
+    display: none;
+  }
+
   .wt-scroll::-webkit-scrollbar {
     width: 8px;
     height: 8px;

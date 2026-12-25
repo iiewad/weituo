@@ -42,7 +42,9 @@
   复用列表筛选（`klass_search_params` / `set_klass_filter_options`）与 `_index_filter` 筛选栏（隐藏 `edit` 保留视图），
   按科目（`position, code, name`）→ 班型（超常 / 兴趣 / 创新 / 精英 / 提高）分组，同组按 `display_order_key`
   （阶段 / 序号）排序，展示班级名、教师、上课时段（周末学期含上课日 + 默认时段）、在班总人数与
-  `status = in` 的在班学员名单。
+  `status = in` 的在班学员名单；同一在班学员出现在多个不同「科目 + 班型」班级时视为跨科目 / 班型
+  重复学员（按当前筛选后的班级口径），名单中高亮并标记「重复」、悬停列出同时就读班级，页头显示人数与
+  「高亮重复学员」开关（`overview_duplicates_controller.js` 切换 `data-overview-highlight`）。
 
 ### 管理人口径（`Student#grade_director` / `GradeDirectorAssignment`）
 
