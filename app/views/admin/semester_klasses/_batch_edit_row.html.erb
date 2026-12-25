@@ -30,12 +30,6 @@
     <% if conflicts.any? %>
       <span class="badge badge-soft badge-error badge-xs" title="<%= conflicts.map(&:detail_label).uniq.join("；") %>">冲突 <%= conflicts.size %></span>
     <% end %>
-    <% overlap = @overlap_peers[sk.id] %>
-    <% if overlap %>
-      <p class="mt-0.5 text-[11px] font-normal text-base-content/50" title="同年级不同科目班级中与本班在班学员重复最多的班；重复率 = 两班共同在班学员 ÷ 本班在班人数">
-        最高重复率 <%= number_with_precision(overlap[:rate] * 100, precision: 2) %>% · <%= overlap[:klass].name %>（<%= overlap[:shared] %>/<%= overlap[:own_count] %> 人）
-      </p>
-    <% end %>
   </th>
   <% fields.each do |field| %>
     <% cell_id = "klass_#{sk.id}_#{field}" %>

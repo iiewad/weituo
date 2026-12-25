@@ -72,8 +72,6 @@ class Admin::SemesterKlassesController < AdminController
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     # 预留率按预留表的登记口径：在班学员中已登记下学期同科目预留的人数 / 在班人数
     set_class_category_rates
-    # 各班与同年级不同科目班的最高学员重复率，供排时段时避开共用学员多的班
-    set_class_overlap_peers
     # 年级主任看不到汇总统计卡，就不必聚合课次数据
     unless grade_director?
       @total_courses = @sks.sum { |sk| sk.times.to_i }
@@ -833,50 +831,6 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 每个班在同年级不同科目班级中，在班学员重复率最高的班：重复率 = 两班共同在班学员 ÷ 本班在班人数。
-  # 比较范围是同校区、同学期、同年级的全部可见班级，不受列表筛选与「只看归属于我的」影响。
-  def set_class_overlap_peers(klasses = @sks)
-    @overlap_peers = {}
-    return if klasses.empty?
-
-    peer_klasses = visible_klasses(SemesterKlass.where(
-      campuse_id: Current.campuse.id,
-      semester_id: klasses.first.semester_id,
-      grade_id: klasses.map(&:grade_id).uniq
-    )).includes(:grade, :subject).to_a
-    rows = KlassStudent.active
-      .where(semester_klass_id: peer_klasses.map(&:id), status: "in")
-      .pluck(:semester_klass_id, :student_id)
-    student_ids = rows.group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
-    peers_by_grade = peer_klasses.group_by(&:grade_id)
-    peers_by_grade.each_value { |list| list.sort_by!(&:name) }
-
-    klasses.each do |sk|
-      own_ids = student_ids.fetch(sk.id, [])
-      next if own_ids.empty?
-
-      best_peer = nil
-      best_shared = 0
-      peers_by_grade.fetch(sk.grade_id, []).each do |other|
-        next if other.id == sk.id || other.subject_id == sk.subject_id
-
-        shared = (own_ids & student_ids.fetch(other.id, [])).size
-        next unless shared > best_shared
-
-        best_shared = shared
-        best_peer = other
-      end
-      next unless best_peer
-
-      @overlap_peers[sk.id] = {
-        klass: best_peer,
-        shared: best_shared,
-        own_count: own_ids.size,
-        rate: best_shared.to_f / own_ids.size
-      }
-    end
-  end
-
   # 班级卡的纯新 / 拓科 / 回流 / 老生人数：纯新 / 回流按 GradeReport 学期口径，
   # 拓科与老生按本班科目判定：老生 = 上学期读同科目；拓科 = 上学期在读但上学期未读本班科目。
   # 班级管理展示真实在班，不应用排除。
@@ -1408,7 +1362,6 @@ class Admin::SemesterKlassesController < AdminController
     flash.now[:alert] = alert if alert
     set_batch_edit_context
     @active_counts = KlassStudent.active.where(semester_klass_id: @sk.id, status: "in").group(:semester_klass_id).count
-    set_class_overlap_peers([ @sk ])
     render turbo_stream: [
       turbo_stream.replace("klass_row_#{@sk.id}",
         partial: "admin/semester_klasses/batch_edit_row", locals: { sk: @sk }),
