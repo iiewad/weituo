@@ -2929,6 +2929,39 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_includes strings, "学员"
   end
 
+  test "attendance export header shows teacher and schedule and footer shows signatures count and dates" do
+    sk = semester_klasses(:sk_math_2)
+    slot = TimeSlot.create!(campuse: campuses(:campuse_1), start_time: "13:30", end_time: "16:00")
+    sk.update!(time_slot: slot, classroom: classrooms(:one))
+    first_course, second_course = sk.courses.order(:seq).first(2)
+    first_course.start!(Date.new(2026, 9, 5))
+    second_course.start!(Date.new(2026, 9, 12))
+    klass_student = sk.klass_students.first
+    second_course.attendances.find_by!(klass_student: klass_student).mark_absent!
+
+    get export_attendance_admin_semester_klass_path(sk)
+
+    assert_response :success
+    file = Tempfile.new([ "attendance-sheet", ".xlsx" ])
+    file.binmode
+    file.write(response.body)
+    file.close
+    sheet = Roo::Excelx.new(file.path).sheet(0)
+
+    assert_equal (
+      "#{sk.semester.name}点到表(#{sk.name}【周六下午1:30-4:00】（A101)#{sk.teacher.name}"
+    ), sheet.row(1).compact.join
+
+    labels = sheet.column(1)[4..7]
+    assert_equal [ "任课老师签名", "点到老师签名", "实到人数", "上课日期" ], labels
+    assert_equal [ nil, nil ], sheet.row(5)[1, 2]
+    assert_equal [ nil, nil ], sheet.row(6)[1, 2]
+    assert_equal [ 1, 0 ], sheet.row(7)[1, 2]
+    assert_equal [ "2026-09-05", "2026-09-12" ], sheet.row(8)[1, 2]
+  ensure
+    file&.unlink
+  end
+
   test "exports only the selected semester's classes" do
     get export_attendances_admin_semester_klasses_path(semester_id: semesters(:semester_previous).id)
 

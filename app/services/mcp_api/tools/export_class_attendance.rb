@@ -20,7 +20,7 @@ module McpApi
 
           klass = context.campuse.semester_klasses
             .where(grade_id: context.allowed_grade_ids)
-            .includes(:grade, :subject, :teacher, :semester, :campuse)
+            .includes(:grade, :subject, :teacher, :semester, :campuse, :time_slot, :classroom)
             .find_by(id: semester_klass_id)
           raise McpApi::Error.new("班级不存在或无权访问", code: "not_found") unless klass
 

@@ -5,7 +5,7 @@ class AttendanceWorkbook
     scope = SemesterKlass.where(campuse_id: campuse.id, semester_id: semester.id)
     scope = scope.where(grade_id: grade_ids) unless grade_ids.nil?
     @semester_klasses = scope
-      .includes(:grade, :subject, :teacher, :semester, :campuse, :courses, klass_students: :student)
+      .includes(:grade, :subject, :teacher, :semester, :campuse, :time_slot, :classroom, :courses, klass_students: :student)
       .to_a
       .sort_by { |sk| [ sk.grade.level, sk.subject.name, sk.genre.to_s, sk.seq.to_i ] }
 

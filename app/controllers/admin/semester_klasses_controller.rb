@@ -435,7 +435,7 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   def export_attendance
-    @sk = campuse_klasses.includes(:semester, :campuse, :teacher).find(params[:id])
+    @sk = campuse_klasses.includes(:semester, :campuse, :teacher, :time_slot, :classroom).find(params[:id])
     ahoy.track "导出报表", report: "单班考勤表", klass_id: @sk.id, channel: analytics_channel
     send_data AttendanceSheet.new(@sk).to_xlsx,
       filename: "#{@sk.name}-#{@sk.semester.name}-考勤表.xlsx",

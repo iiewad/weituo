@@ -1,6 +1,6 @@
 class AttendanceSheet
-  HEADER_ROW = 4
-  DATA_START_ROW = 5
+  HEADER_ROW = 3
+  DATA_START_ROW = 4
 
   STATUS_FILLS = {
     "normal" => "DCFCE7",
@@ -20,7 +20,7 @@ class AttendanceSheet
     styles = workbook.styles
 
     {
-      title: styles.add_style(sz: 14, b: true, alignment: { vertical: :center }, **XlsxStyle::BORDER),
+      title: styles.add_style(sz: 14, b: true, alignment: { horizontal: :center, vertical: :center }, **XlsxStyle::BORDER),
       label: styles.add_style(b: true, fg_color: "475569", **XlsxStyle::BORDER),
       value: styles.add_style(**XlsxStyle::BORDER),
       header: styles.add_style(
@@ -52,7 +52,6 @@ class AttendanceSheet
     else
       semester_klass.klass_students.includes(:student).to_a
     end
-    @active_count = @klass_students.count { |klass_student| klass_student.status == "in" }
     @attendances = attendances || Attendance.where(course_id: @courses.map(&:id))
       .index_by { |attendance| [ attendance.course_id, attendance.klass_student_id ] }
     @makeup_by_student = (makeup_attendances || MakeupAttendance
@@ -86,17 +85,7 @@ class AttendanceSheet
 
   private
     def build_header(sheet, styles)
-      XlsxStyle.merged_row(sheet, "#{@semester_klass.name} · 考勤表", styles[:title], columns)
-
-      info = [
-        "学期", @semester_klass.semester.name,
-        "校区", @semester_klass.campuse.name,
-        "教师", @semester_klass.teacher ? "#{@semester_klass.teacher.name} 老师" : "未指定教师",
-        "班型", SemesterKlass::GENRE_MAP_REVERSE[@semester_klass.genre],
-        "在班", "#{@active_count} 人"
-      ]
-      XlsxStyle.full_row(sheet, info, [ styles[:label], styles[:value] ] * 5, columns)
-
+      XlsxStyle.merged_row(sheet, title_text, styles[:title], columns)
       XlsxStyle.merged_row(sheet, LEGEND, styles[:legend], columns)
 
       headers = [ "学员" ] + @courses.map { |course| course_header(course) }
@@ -147,6 +136,66 @@ class AttendanceSheet
 
         sheet.add_row(values, style: cell_styles)
       end
+
+      build_summary_rows(sheet, styles)
+    end
+
+    def build_summary_rows(sheet, styles)
+      summary_styles = [ styles[:label] ] + Array.new(@courses.size, styles[:cell])
+      sheet.add_row([ "任课老师签名" ] + Array.new(@courses.size), style: summary_styles)
+      sheet.add_row([ "点到老师签名" ] + Array.new(@courses.size), style: summary_styles)
+      sheet.add_row(
+        [ "实到人数" ] + @courses.map { |course| present_count(course) },
+        style: summary_styles
+      )
+      sheet.add_row(
+        [ "上课日期" ] + @courses.map { |course| course.start_date&.strftime("%Y-%m-%d") },
+        style: summary_styles
+      )
+    end
+
+    def present_count(course)
+      return unless course.started?
+
+      @klass_students.count do |klass_student|
+        attendance = @attendances[[ course.id, klass_student.id ]]
+        attendance && attendance.status.in?(%w[normal filled])
+      end
+    end
+
+    def title_text
+      klass = @semester_klass
+      title = "#{klass.semester.name}点到表(#{klass.name}"
+      title += "【#{schedule_label}】" if schedule_label.present?
+      title += "（#{klass.classroom.name})" if klass.classroom
+      title + teacher_name
+    end
+
+    def teacher_name
+      @semester_klass.teacher&.name || "未指定教师"
+    end
+
+    def schedule_label
+      klass = @semester_klass
+      day_label = klass.semester.daily? ? nil : SemesterKlass::DAY_TYPE_LABELS[klass.day_type]&.delete_suffix("班")
+      slot = klass.time_slot
+      time_label = slot ? "#{period_label(slot.start_time)}#{clock_label(slot.start_time)}-#{clock_label(slot.end_time)}" : nil
+      "#{day_label}#{time_label}".presence
+    end
+
+    def period_label(time)
+      case time.hour
+      when 0...12 then "上午"
+      when 12 then "中午"
+      when 13...18 then "下午"
+      else "晚上"
+      end
+    end
+
+    def clock_label(time)
+      hour = time.hour % 12
+      hour = 12 if hour.zero?
+      format("%d:%02d", hour, time.min)
     end
 
     def decorate(sheet)
