@@ -34,7 +34,6 @@ class Admin::StudentsController < AdminController
     @students = base.includes(:grade, :day_school, :in_semester)
       .page(params[:page]).per(PER_PAGE)
 
-    @filter_counts = filter_counts(scoped) unless grade_director?
     student_ids = @students.map(&:id)
     @merge_destinations = StudentMerge.destinations_for(student_ids)
 
@@ -353,7 +352,7 @@ class Admin::StudentsController < AdminController
       value.match?(/\A[A-Za-z0-9_-]{1,100}\z/) ? value : fallback
     end
 
-    # 在班学员管理只剩两张状态卡：在班学员（默认）与已删除
+    # 在班学员管理只有两种状态：在班学员（默认）与已删除
     def normalize_filter(value)
       value.to_s == "deleted" ? "deleted" : "in_class"
     end
@@ -381,17 +380,5 @@ class Admin::StudentsController < AdminController
         attendance_status: normalize_attendance_status(params[:attendance_status]),
         q: normalized_q_params
       }.compact
-    end
-
-    # 两张状态卡合并为一条聚合查询：当前学期在班学员（active）+ 已删除学员。
-    def filter_counts(scoped)
-      row = scoped
-        .joins("LEFT JOIN (#{current_semester_in_class_student_ids.to_sql}) in_class_students ON in_class_students.student_id = students.id")
-        .pick(
-          Arel.sql("SUM(CASE WHEN students.deleted_at IS NULL AND in_class_students.student_id IS NOT NULL THEN 1 ELSE 0 END)"),
-          Arel.sql("SUM(CASE WHEN students.deleted_at IS NOT NULL THEN 1 ELSE 0 END)")
-        )
-      in_class, deleted = row.map(&:to_i)
-      { in_class:, deleted: }
     end
 end

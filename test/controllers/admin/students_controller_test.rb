@@ -339,7 +339,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{unassigned.id}", count: 0
     assert_select "input[name='manager[]'][value='#{director.id}'][checked]"
     assert_select "div.filter[aria-label='管理人筛选'] button.filter-reset"
-    # 切换顶部状态卡时保留管理人条件
+    # 切换顶部状态筛选时保留管理人条件
     assert_select "a[href*='manager%5B%5D=#{director.id}'][href*='filter=in_class']", minimum: 1
   end
 
@@ -1462,6 +1462,15 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{students(:student_8_1).id}", count: 0
   end
 
+  test "index shows status buttons without overview count cards" do
+    get admin_students_path
+
+    assert_response :success
+    assert_select "p.text-2xl", count: 0
+    assert_select "a.btn", text: "在班学员"
+    assert_select "a.btn", text: "已删除"
+  end
+
   test "grade director does not see student counts on the index" do
     sign_in_as create_grade_director
 
@@ -1550,27 +1559,6 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#student-drawer-frame-#{student.id}"
     assert_includes response.body, "入学"
-  end
-
-  test "status counts count a student with both in and out enrollments once as in class and track deletions" do
-    get admin_students_path
-    baseline = stat_counts
-
-    student = students(:student_8_1)
-    extra = SemesterKlass.create!(
-      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
-      grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
-      genre: "TG", seq: 99, times: 1
-    )
-    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_2), student: student, status: "in")
-    KlassStudent.create!(semester_klass: extra, student: student, status: "out")
-    students(:student_7_2).soft_delete!
-
-    get admin_students_path
-    counts = stat_counts
-
-    assert_equal baseline["在班学员"] + 1, counts["在班学员"]
-    assert_equal baseline["已删除"] + 1, counts["已删除"]
   end
 
   test "index query count does not grow with the number of students" do
@@ -1699,14 +1687,6 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def stat_counts
-      doc = Nokogiri::HTML(response.body)
-      %w[在班学员 已删除].to_h do |label|
-        card = doc.at_xpath("//p[normalize-space(text())='#{label}']/..")
-        [ label, card.at_css("p.mt-1").text.to_i ]
-      end
-    end
-
     def enroll_in_current_semester!(student, klass: semester_klasses(:sk_math_2), status: "in")
       KlassStudent.create!(semester_klass: klass, student: student, status: status)
     end

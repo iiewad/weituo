@@ -13,39 +13,22 @@
 
 <%
   filters = [
-    [ "在班学员", "in_class", :in_class, "bg-success/20", "bg-success" ],
-    [ "已删除", "deleted", :deleted, "bg-error/20", "bg-error" ]
+    [ "在班学员", "in_class" ],
+    [ "已删除", "deleted" ]
   ]
 %>
 
-<% if grade_director? %>
-  <%# 年级主任不展示学员人数，只保留不带数字的状态筛选 %>
-  <div class="mb-5 flex flex-wrap items-center gap-2">
-    <span class="text-xs text-base-content/50">状态</span>
-    <% filters.each do |label, filter, _count_key, _track, _bar| %>
-      <% active = @filter == filter.to_s %>
-      <%= link_to label,
-            admin_students_path(filter: filter, manager: @manager_filter.presence,
-                                communication_score: @communication_score, attendance_status: @attendance_status,
-                                q: params[:q]&.to_unsafe_h),
-            class: "btn btn-sm #{active ? "btn-primary" : "btn-outline"}" %>
-    <% end %>
-  </div>
-<% else %>
-  <div class="mb-5 grid gap-3 sm:grid-cols-2">
-    <% filters.each do |label, filter, count_key, track, bar| %>
-      <% active = @filter == filter.to_s %>
-      <%= link_to admin_students_path(filter: filter, manager: @manager_filter.presence,
-            communication_score: @communication_score, attendance_status: @attendance_status,
-            q: params[:q]&.to_unsafe_h),
-            class: "wt-surface block p-4 transition hover:border-primary/40 #{ "ring-2 ring-primary/40" if active }" do %>
-        <p class="text-xs text-base-content/50"><%= label %></p>
-        <p class="mt-1 text-2xl font-semibold"><%= @filter_counts[count_key] %><span class="ml-1 text-sm font-normal text-base-content/50">人</span></p>
-        <p class="mt-2 h-1 w-full rounded-full <%= track %>"><span class="block h-1 w-full rounded-full <%= bar %>"></span></p>
-      <% end %>
-    <% end %>
-  </div>
-<% end %>
+<div class="mb-5 flex flex-wrap items-center gap-2">
+  <span class="text-xs text-base-content/50">状态</span>
+  <% filters.each do |label, filter| %>
+    <% active = @filter == filter.to_s %>
+    <%= link_to label,
+          admin_students_path(filter: filter, manager: @manager_filter.presence,
+                              communication_score: @communication_score, attendance_status: @attendance_status,
+                              q: params[:q]&.to_unsafe_h),
+          class: "btn btn-sm #{active ? "btn-primary" : "btn-outline"}" %>
+  <% end %>
+</div>
 
 <div class="mb-4">
   <%= render "admin/students/filter_form" %>

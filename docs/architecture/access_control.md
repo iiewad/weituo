@@ -72,7 +72,7 @@
 - 「在班学员管理」与「未入班学员跟进」两个学员列表共用 `StudentListFilters`
   （`app/controllers/concerns/student_list_filters.rb`）的 `manager` 筛选（空=全部、`mine`、`unassigned`、
   或某个主任 user id）：`apply_manager_filter` 经 `GradeDirectorAssignment.for_students` 解析 id 集合后
-  `where(id:)` 过滤，分页与卡片计数留在 SQL 里；筛选只影响展示，绝不放大可编辑学员范围。
+  `where(id:)` 过滤，分页与未入班跟进页的卡片计数留在 SQL 里；筛选只影响展示，绝不放大可编辑学员范围。
   沟通相关辅助（最近沟通 id / 最近沟通摘要 / 联系状态 / 关键词）按 `note_type:` 参数化，默认 `home_school`；
   在班页用家校评价 `communication_score`，未入班跟进页用销售意向 `intention`（`normalize_sales_intention`），
   两页的沟通统计互相隔离，不跨类型计数。
