@@ -1,6 +1,6 @@
-<% content_for :page_title, "修正成绩" %>
+<% content_for :page_title, "登记成绩" %>
 <% content_for :page_subtitle, "#{@exam.name} · #{@student.name} · #{@exam.semester.name}" %>
-<% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><%= link_to @exam.name, admin_exam_scores_path(@exam), class: "link link-hover" %><span class="mx-1">/</span><span>修正成绩</span><% end %>
+<% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><%= link_to @exam.name, admin_exam_scores_path(@exam), class: "link link-hover" %><span class="mx-1">/</span><span>登记成绩</span><% end %>
 
 <% content_for :page_actions do %>
   <%= link_to "返回成绩页", admin_exam_scores_path(@exam), class: "btn btn-xs btn-ghost" %>
