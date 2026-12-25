@@ -155,6 +155,14 @@
             <span class="block h-1 rounded-full bg-primary" style="width: <%= total.zero? ? 0 : (started * 100 / total) %>%"></span>
           </div>
 
+          <% overlap = @overlap_peers[sk.id] %>
+          <% if overlap %>
+            <p class="mt-2 text-[11px] text-base-content/50" title="同年级不同科目班级中与本班在班学员重复最多的班；重复率 = 两班共同在班学员 ÷ 本班在班人数">
+              最高重复率 <span class="font-semibold text-base-content/80"><%= number_with_precision(overlap[:rate] * 100, precision: 2) %>%</span>
+              · <%= overlap[:klass].name %>（<%= overlap[:shared] %>/<%= overlap[:own_count] %> 人）
+            </p>
+          <% end %>
+
           <% counts = @category_counts.fetch(sk.id, { new: 0, expand: 0, return: 0 }) %>
           <% old_student_count = @old_student_counts.fetch(sk.id, 0) %>
           <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-base-content/50">

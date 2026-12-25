@@ -274,6 +274,69 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "div[data-filter-summary='expand']", text: /1\s*人.*25\.00%/m
   end
 
+  test "index shows highest overlap peer among different subject classes of the same grade" do
+    math = semester_klasses(:sk_math_2)
+    other_math = semester_klasses(:sk_math_3)
+    eng = semester_klasses(:sk_eng_c1)
+    # 数学班 3 人：student_7_1 已在班，再加 2 人；英语班与数学班共享其中 2 人
+    [ students(:student_7_2), students(:student_7_3) ].each do |student|
+      KlassStudent.create!(semester_klass: math, student: student, status: "in")
+    end
+    [ students(:student_7_1), students(:student_7_2) ].each do |student|
+      KlassStudent.create!(semester_klass: eng, student: student, status: "in")
+    end
+    # 同科目班重叠更多也不参与比较
+    [ students(:student_7_1), students(:student_7_2), students(:student_7_3) ].each do |student|
+      KlassStudent.create!(semester_klass: other_math, student: student, status: "in")
+    end
+    # 退课 / 已归档报名不计入交集
+    KlassStudent.create!(semester_klass: eng, student: students(:student_7_3), status: "out")
+    KlassStudent.create!(semester_klass: eng, student: students(:student_7_4), status: "in", archived_at: Time.current)
+    # 与英语班无重叠的数学班不显示该行
+    lonely_math = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", seq: 9, times: 16
+    )
+    KlassStudent.create!(semester_klass: lonely_math, student: students(:student_7_5), status: "in")
+
+    get admin_semester_klasses_path
+
+    assert_response :success
+    assert_select "a[href='#{admin_semester_klass_path(math)}']",
+      text: /最高重复率\s*66\.67%\s*·\s*一期7英提1（2\/3 人）/
+    # 英语班反向找数学班：交集 2 人 ÷ 本班 2 人；并列时按班名取 一期7数提2
+    assert_select "a[href='#{admin_semester_klass_path(eng)}']",
+      text: /最高重复率\s*100\.00%\s*·\s*一期7数提2（2\/2 人）/
+    assert_select "a[href='#{admin_semester_klass_path(lonely_math)}']", text: /最高重复率/, count: 0
+
+    # 筛选只影响列出的班级，不影响重复对象范围
+    get admin_semester_klasses_path(q: { subject_id_in: [ subjects(:math).id ] })
+
+    assert_response :success
+    assert_select "a[href='#{admin_semester_klass_path(math)}']",
+      text: /最高重复率\s*66\.67%\s*·\s*一期7英提1（2\/3 人）/
+  end
+
+  test "batch edit table class column shows highest overlap peer" do
+    math = semester_klasses(:sk_math_2)
+    eng = semester_klasses(:sk_eng_c1)
+    KlassStudent.create!(semester_klass: eng, student: students(:student_7_1), status: "in")
+
+    get admin_semester_klasses_path(edit: 1)
+
+    assert_response :success
+    assert_select "tr#klass_row_#{math.id} th",
+      text: /最高重复率\s*100\.00%\s*·\s*一期7英提1（1\/1 人）/
+
+    # 单格保存后回显整行时仍带重复率信息
+    patch update_field_admin_semester_klass_path(math), params: { field: "day_type", semester_klass: { day_type: "sunday" } }
+
+    assert_response :success
+    assert_select "turbo-stream[target='klass_row_#{math.id}'] p",
+      text: /最高重复率\s*100\.00%\s*·\s*一期7英提1（1\/1 人）/
+  end
+
   test "attendance table student column shows new expand return and old tags" do
     sk = semester_klasses(:sk_math_2)
     new_student = students(:student_7_2)
