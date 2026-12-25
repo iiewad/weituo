@@ -52,6 +52,24 @@
           <%= form.password_field :password, required: true, autocomplete: "current-password", placeholder: "请输入密码", maxlength: 72, class: "input w-full rounded-field" %>
         </div>
 
+        <% if @captcha_required %>
+          <div data-controller="captcha" data-captcha-url-value="<%= session_captcha_path %>">
+            <%= form.label :captcha, "验证码", class: "mb-1.5 block text-sm font-medium" %>
+            <div class="flex items-center gap-2">
+              <%= form.text_field :captcha, required: true, autocomplete: "off", autocapitalize: "characters", spellcheck: false,
+                    maxlength: 4, placeholder: "请输入图中字符", class: "input w-full min-w-0 flex-1 rounded-field",
+                    data: { captcha_target: "input" } %>
+              <img src="<%= session_captcha_path %>" alt="图形验证码" width="132" height="44" title="点击刷新"
+                   class="h-11 w-[132px] shrink-0 cursor-pointer rounded-field border border-base-300"
+                   data-captcha-target="image" data-action="click->captcha#refresh">
+            </div>
+            <div class="mt-1.5 flex items-center justify-between text-xs text-base-content/50">
+              <span>不区分大小写，5 分钟内有效</span>
+              <button type="button" class="link link-hover" data-action="captcha#refresh">换一张</button>
+            </div>
+          </div>
+        <% end %>
+
         <%= form.submit "登录", class: "wt-brand-gradient btn w-full border-0 text-white shadow-md" %>
       <% end %>
 

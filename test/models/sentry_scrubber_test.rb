@@ -6,6 +6,7 @@ class SentryScrubberTest < ActiveSupport::TestCase
 
   test "filters personal fields from request params" do
     event = FakeEvent.new(FakeRequest.new({
+      "captcha" => "AB3D",
       "student" => {
         "name" => "张三",
         "phone" => "13800000000",
@@ -28,6 +29,7 @@ class SentryScrubberTest < ActiveSupport::TestCase
     assert_equal "7", student["grade_id"]
     # guardians_attributes 整个哈希按 guardian 键过滤
     assert_equal "[Filtered]", student["guardians_attributes"]
+    assert_equal "[Filtered]", event.request.data["captcha"]
   end
 
   test "filters the query string and breadcrumb data" do

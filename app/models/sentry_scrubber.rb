@@ -5,7 +5,7 @@ module SentryScrubber
   FILTERED = "[Filtered]".freeze
 
   # 字段名命中即整值过滤；password / token 等凭证类一并处理
-  SENSITIVE_KEY = /name|phone|address|remark|birthday|email|guardian|password|token|secret|session|cookie|csrf/i
+  SENSITIVE_KEY = /name|phone|address|remark|birthday|email|guardian|password|token|secret|session|cookie|csrf|captcha/i
 
   def self.call(event, _hint = nil)
     scrub_request(event.request)

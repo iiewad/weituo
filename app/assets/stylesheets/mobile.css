@@ -588,6 +588,35 @@ body {
   box-shadow: 0 0 0 3px oklch(52% 0.17 258 / 0.12);
 }
 
+.m-captcha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m-captcha__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-captcha__image {
+  flex: 0 0 auto;
+  width: 132px;
+  height: 44px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.m-captcha__refresh {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: oklch(52% 0.17 258);
+  font-size: 12px;
+}
+
 .m-login__submit {
   margin-top: 24px;
 }

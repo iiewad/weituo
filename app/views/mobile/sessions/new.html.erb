@@ -39,6 +39,20 @@
               autocomplete: "current-password", placeholder: "请输入密码", maxlength: 72 %>
       </div>
 
+      <% if @captcha_required %>
+        <div class="m-field" data-controller="captcha" data-captcha-url-value="<%= session_captcha_path %>">
+          <%= f.label :captcha, "验证码", class: "m-field__label" %>
+          <div class="m-captcha">
+            <%= f.text_field :captcha, class: "m-input m-captcha__input", required: true,
+                  autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: false,
+                  maxlength: 4, placeholder: "请输入图中字符", data: { captcha_target: "input" } %>
+            <img src="<%= session_captcha_path %>" alt="图形验证码" width="132" height="44"
+                 class="m-captcha__image" data-captcha-target="image" data-action="click->captcha#refresh">
+          </div>
+          <button type="button" class="m-captcha__refresh" data-action="captcha#refresh">看不清？换一张</button>
+        </div>
+      <% end %>
+
       <div class="m-login__submit">
         <button type="submit" class="m-login__button">登录</button>
       </div>

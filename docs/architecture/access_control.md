@@ -98,3 +98,19 @@
 - 用户管理里超管不能重置另一个超管的密码（`User#super_admin?` = 任一校区授权 `role == "admin"`，
   因为密码是账号级全局的）：`Admin::UsersController#update` 拒绝为非本人超管提交非空密码，表单隐藏该字段；
   不带密码地改其姓名/授权仍可行，对方可自行改密。
+- 登录人机验证（自建图形验证码，无第三方依赖）：
+  - `LoginAttempts`（`app/models/login_attempts.rb`）用 `Rails.cache` 计数，IP 与归一化用户名双维度：
+    `THRESHOLD = 3`、`WINDOW = 30.minutes`；key 用 `secret_key_base` 做 HMAC-SHA256，
+    用户名归一化（NFKC / 去空白 / 小写 / 去音调）对齐 MySQL 排序规则。
+    达到阈值后 `SessionsController#create` 必须先通过 `Captcha.verify`；验证码错误直接拒绝且不增加密码失败计数；
+    登录成功调用 `LoginAttempts.clear`；桌面与手机（`Mobile::SessionsController < SessionsController`）共用计数。
+  - `Captcha`（`app/models/captcha.rb`）纯 Ruby 绘制 5×7 点阵字形并手写 PNG 编码（stdlib zlib + CRC32），
+    避免 libvips 启动时 `block_untrusted(true)` 拦截 SVG 及额外系统依赖；4 位字符、`TTL = 5.minutes`、
+    不区分大小写与全角。代码摘要（SHA256）存 `Rails.cache`，随机 token 存加密 session，校验即删（一次性）。
+  - `GET /session/captcha`（`sessions#captcha`，`Cache-Control: no-store`）；登录页仅在需要时渲染输入框与图片，
+    Stimulus `captcha` 控制器负责点击图片 /「换一张」刷新（带时间戳绕过缓存）。
+  - 控制器 `rate_limit` 显式命名（`login`、`captcha`）避免共享计数 key；`captcha` 参数已加入
+    `filter_parameter_logging` 与 `SentryScrubber` 脱敏。
+  - 测试环境 `Rails.cache` 为 null_store：缓存相关测试用 `with_memory_cache`
+    （`test/test_helpers/cache_test_helper.rb`），固定验证码用 `with_captcha_code`
+    （`test/test_helpers/captcha_test_helper.rb`）。
