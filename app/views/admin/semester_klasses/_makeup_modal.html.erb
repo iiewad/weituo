@@ -36,6 +36,27 @@
                 data: { attendance_select_target: "makeupStudent" } %>
         </label>
 
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="block">
+            <span class="mb-1 block text-xs font-medium text-base-content/60">补课日期</span>
+            <%= date_field_tag :makeup_date, nil, id: "makeup_date", class: "input input-sm w-full",
+                  data: { attendance_select_target: "makeupDate" } %>
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-xs font-medium text-base-content/60">上课时段</span>
+            <%= select_tag :time_slot_id,
+                  options_from_collection_for_select(@time_slots || [], :id, :label),
+                  include_blank: "请选择时段", id: "makeup_time_slot_id", class: "select select-sm w-full",
+                  data: { attendance_select_target: "makeupTimeSlot" } %>
+          </label>
+        </div>
+
+        <label class="block">
+          <span class="mb-1 block text-xs font-medium text-base-content/60">备注</span>
+          <%= text_field_tag :remark, nil, id: "remark", class: "input input-sm w-full", maxlength: 500,
+                placeholder: "选填，如补课说明", data: { attendance_select_target: "makeupRemark" } %>
+        </label>
+
         <p class="hidden rounded-box border border-base-300 bg-base-200/50 p-3 text-xs text-base-content/50"
            data-attendance-select-target="makeupEmpty">
           该课次没有原班标记缺课 / 事假 / 病假的学员。
@@ -52,9 +73,15 @@
         <ul class="divide-y divide-base-200">
           <% @makeup_records.each do |record| %>
             <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span class="text-xs">
+              <span class="min-w-0 text-xs">
                 <span class="font-medium"><%= record.student.identity_label %></span>
                 · 第 <%= record.course.seq %> 课 · 来自 <%= record.source_semester_klass.name %>
+                <% if (time_label = record.makeup_time_label) %>
+                  <span class="text-base-content/50"> · <%= time_label %></span>
+                <% end %>
+                <% if record.remark.present? %>
+                  <span class="mt-0.5 block text-[11px] text-base-content/50">备注：<%= record.remark %></span>
+                <% end %>
               </span>
               <%= button_to "取消",
                     admin_semester_klass_makeup_attendance_path(@sk, record),

@@ -70,4 +70,17 @@ class MakeupAttendanceTest < ActiveSupport::TestCase
     assert_not record.valid?
     assert_includes record.errors[:course], "尚未开课"
   end
+
+  test "makeup time label prefers the registered time and falls back to the course date" do
+    record = MakeupAttendance.create!(
+      semester_klass: @host, course: @host_course, student: @student,
+      makeup_at: Time.zone.local(2026, 12, 25, 18, 30)
+    )
+
+    assert_equal "2026-12-25 18:30", record.makeup_time_label
+    assert_equal "12-25 18:30", record.makeup_time_label(short: true)
+
+    record.update!(makeup_at: nil)
+    assert_equal @host_course.start_date.strftime("%Y-%m-%d"), record.makeup_time_label
+  end
 end

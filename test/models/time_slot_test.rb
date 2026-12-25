@@ -54,6 +54,26 @@ class TimeSlotTest < ActiveSupport::TestCase
     assert TimeSlot.exists?(campuse: campuses(:campuse_1), start_time: "13:00", end_time: "14:00")
   end
 
+  test "makeup_at combines date with the campus time slot start" do
+    makeup_at = TimeSlot.makeup_at("2026-12-25", time_slots(:two).id, campuse_id: campuses(:campuse_1).id)
+
+    assert_equal "2026-12-25 10:00", makeup_at.strftime("%Y-%m-%d %H:%M")
+  end
+
+  test "makeup_at returns nil for missing or invalid inputs" do
+    assert_nil TimeSlot.makeup_at("", time_slots(:one).id, campuse_id: campuses(:campuse_1).id)
+    assert_nil TimeSlot.makeup_at("2026-12-25", "", campuse_id: campuses(:campuse_1).id)
+    assert_nil TimeSlot.makeup_at("not-a-date", time_slots(:one).id, campuse_id: campuses(:campuse_1).id)
+    assert_nil TimeSlot.makeup_at("2026-12-25", 0, campuse_id: campuses(:campuse_1).id)
+  end
+
+  test "makeup_at rejects a time slot from another campus" do
+    other_campuse = Campuse.create!(school: schools(:school_1), name: "区2")
+    other_slot = TimeSlot.create!(campuse: other_campuse, start_time: "18:00", end_time: "19:30")
+
+    assert_nil TimeSlot.makeup_at("2026-12-25", other_slot.id, campuse_id: campuses(:campuse_1).id)
+  end
+
   test "cannot be destroyed while used as a class default" do
     time_slot = time_slots(:one)
     semester_klasses(:sk_math_3).update!(time_slot: time_slot)

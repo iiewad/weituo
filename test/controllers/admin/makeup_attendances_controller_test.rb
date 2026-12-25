@@ -38,6 +38,42 @@ class Admin::MakeupAttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_match "不是缺课 / 事假 / 病假", flash[:alert]
   end
 
+  test "create stores makeup time and remark" do
+    post admin_semester_klass_makeup_attendances_path(@host),
+      params: { student_id: @student.id, course_id: @host_course.id,
+                makeup_date: "2026-12-25", time_slot_id: time_slots(:one).id, remark: " 家长临时调整时间 " }
+
+    record = MakeupAttendance.last
+    assert_equal "2026-12-25 08:00", record.makeup_at.strftime("%Y-%m-%d %H:%M")
+    assert_equal "家长临时调整时间", record.remark
+  end
+
+  test "show renders the makeup time and remark on the marker" do
+    MakeupAttendance.create!(
+      semester_klass: @host, course: @host_course, student: @student,
+      makeup_at: Time.zone.local(2026, 12, 25, 18, 30), remark: "家长临时调整时间"
+    )
+
+    get admin_semester_klass_path(@host)
+
+    assert_response :success
+    assert_select "span[title*='2026-12-25 18:30'][title*='备注：家长临时调整时间']", text: "补"
+    assert_match "2026-12-25 18:30", response.body
+    assert_match "备注：家长临时调整时间", response.body
+  end
+
+  test "source class external makeup includes time and remark" do
+    MakeupAttendance.create!(
+      semester_klass: @host, course: @host_course, student: @student,
+      makeup_at: Time.zone.local(2026, 12, 25, 18, 30), remark: "家长临时调整时间"
+    )
+
+    get admin_semester_klass_path(@source)
+
+    assert_response :success
+    assert_select "#attendance_cell_#{@source_ks.id}_#{@source_course.id} button[title*='2026-12-25 18:30'][title*='备注：家长临时调整时间']", text: "外补"
+  end
+
   test "create rejects a student outside the same class scope" do
     other = Student.create!(name: "跨班补课失败", campuse: campuses(:campuse_1), grade: grades(:grade_7))
 

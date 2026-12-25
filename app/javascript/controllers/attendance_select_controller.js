@@ -12,7 +12,8 @@ export default class extends Controller {
     "reserveClassPane", "reserveJoinPane", "reserveJoinSelect", "reserveModeHint",
     "removeList", "removeSubmit", "quitList", "quitSubmit", "purgeList", "purgeSubmit",
     "transferModal", "transferForm", "transferSummary", "transferList", "transferSubmit", "transferSubjectFilter",
-    "makeupModal", "makeupCourseId", "makeupCourseLabel", "makeupStudent", "makeupEmpty", "makeupSubmit"
+    "makeupModal", "makeupCourseId", "makeupCourseLabel", "makeupStudent", "makeupEmpty", "makeupSubmit",
+    "makeupDate", "makeupTimeSlot", "makeupRemark"
   ]
 
   connect() {
@@ -155,8 +156,13 @@ export default class extends Controller {
 
     const courseId = event?.currentTarget?.dataset.makeupCourseId || ""
     const courseLabel = event?.currentTarget?.dataset.makeupCourseLabel || "—"
+    const courseDate = event?.currentTarget?.dataset.makeupCourseDate || ""
+    const courseSlotId = event?.currentTarget?.dataset.makeupCourseSlotId || ""
     if (this.hasMakeupCourseIdTarget) this.makeupCourseIdTarget.value = courseId
     if (this.hasMakeupCourseLabelTarget) this.makeupCourseLabelTarget.textContent = courseLabel
+    if (this.hasMakeupDateTarget) this.makeupDateTarget.value = courseDate
+    if (this.hasMakeupTimeSlotTarget) this.makeupTimeSlotTarget.value = courseSlotId
+    if (this.hasMakeupRemarkTarget) this.makeupRemarkTarget.value = ""
 
     if (this.hasMakeupStudentTarget) {
       const select = this.makeupStudentTarget

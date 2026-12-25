@@ -6,7 +6,9 @@ class Admin::MakeupAttendancesController < AdminController
     course = @sk.courses.find(params[:course_id])
     student = Student.active.where(campuse_id: @sk.campuse_id).find(params[:student_id])
     record = MakeupAttendance.new(
-      semester_klass: @sk, course: course, student: student, created_by: Current.user
+      semester_klass: @sk, course: course, student: student, created_by: Current.user,
+      makeup_at: TimeSlot.makeup_at(params[:makeup_date], params[:time_slot_id], campuse_id: @sk.campuse_id),
+      remark: params[:remark].to_s.strip.presence
     )
 
     if record.save

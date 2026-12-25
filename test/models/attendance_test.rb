@@ -242,6 +242,27 @@ class AttendanceTest < ActiveSupport::TestCase
     assert_equal "transfer", klass_students(:ks_1).reload.status
   end
 
+  test "makeup time label prefers registered time and falls back to course date" do
+    course = courses(:sk_1_course_1)
+    course.start!
+    course.update!(start_date: Date.new(2026, 12, 25))
+    attendance = attendance_for(course)
+    attendance.update!(makeup_at: Time.zone.local(2026, 12, 25, 18, 30))
+
+    assert_equal "2026-12-25 18:30", attendance.makeup_time_label
+    assert_equal "12-25 18:30", attendance.makeup_time_label(short: true)
+
+    attendance.update!(makeup_at: nil)
+    assert_equal "2026-12-25", attendance.makeup_time_label
+  end
+
+  test "rejects a remark longer than 500 characters" do
+    attendance = Attendance.new(remark: "长" * 501)
+
+    assert_not attendance.valid?
+    assert attendance.errors[:remark].any?
+  end
+
   test "status meta maps every status to a label, name and semantic color" do
     expected = {
       "normal" => [ "√", "正常", "success" ],

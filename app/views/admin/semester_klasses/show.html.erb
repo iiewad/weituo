@@ -315,7 +315,9 @@
                           aria-label="登记第 <%= course.seq %> 课外班补课"
                           data-action="attendance-select#openMakeup"
                           data-makeup-course-id="<%= course.id %>"
-                          data-makeup-course-label="第 <%= course.seq %> 课（<%= course.start_date.strftime("%m-%d") %>）">
+                          data-makeup-course-label="第 <%= course.seq %> 课（<%= course.start_date.strftime("%m-%d") %>）"
+                          data-makeup-course-date="<%= course.start_date&.strftime("%Y-%m-%d") %>"
+                          data-makeup-course-slot-id="<%= slot&.id %>">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
@@ -369,14 +371,33 @@
                     </span>
                   </div>
                 </div>
+                <% if records.any? { |record| record.makeup_time_label.present? || record.remark.present? } %>
+                  <div class="flex flex-col gap-0.5 text-[11px] font-normal text-base-content/50">
+                    <% records.each do |record| %>
+                      <% time_label = record.makeup_time_label %>
+                      <% next if time_label.blank? && record.remark.blank? %>
+                      <% detail_parts = [ "第 #{record.course.seq} 课", time_label, ("备注：#{record.remark}" if record.remark.present?) ].compact %>
+                      <span class="max-w-48 truncate" title="<%= detail_parts.join(" · ") %>"><%= detail_parts.join(" · ") %></span>
+                    <% end %>
+                  </div>
+                <% end %>
               </div>
             </th>
             <% @courses.each do |course| %>
               <td class="text-center">
                 <% record = records.find { |item| item.course_id == course.id } %>
                 <% if record %>
-                  <span class="badge badge-soft badge-success badge-sm"
-                        title="补课：<%= record.source_semester_klass.name %>">补</span>
+                  <% full_time_label = record.makeup_time_label %>
+                  <% marker_title = [ "补课：#{record.source_semester_klass.name}", full_time_label, ("备注：#{record.remark}" if record.remark.present?) ].compact.join(" · ") %>
+                  <div class="flex flex-col items-center gap-0.5">
+                    <span class="badge badge-soft badge-success badge-sm" title="<%= marker_title %>">补</span>
+                    <% if (time_label = record.makeup_time_label(short: true)) %>
+                      <span class="whitespace-nowrap text-[10px] leading-tight text-base-content/40"><%= time_label %></span>
+                    <% end %>
+                    <% if record.remark.present? %>
+                      <span class="max-w-24 truncate text-[10px] leading-tight text-base-content/40" title="备注：<%= record.remark %>">备注：<%= record.remark %></span>
+                    <% end %>
+                  </div>
                 <% else %>
                   <span class="text-base-content/20">—</span>
                 <% end %>
@@ -403,6 +424,7 @@
 <%= render "admin/semester_klasses/purge_modal" if access.admin? %>
 <%= render "admin/semester_klasses/exclusion_drawer" if exclusion_available %>
 <%= render "admin/semester_klasses/makeup_modal" %>
+<%= render "admin/semester_klasses/makeup_filled_modal" %>
 <%= render "admin/semester_klasses/course_settings_modal" %>
 <%# 考勤格浮层：整表共用一张卡片，点击格子时由 attendance-card 控制器按需填充 %>
 <div data-attendance-card-target="card" data-action="turbo:submit-end->attendance-card#close"

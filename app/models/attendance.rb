@@ -10,6 +10,7 @@ class Attendance < ApplicationRecord
   RESTORABLE_BEFORE_TRANSFER = %w[normal absent personal_leave sick_leave filled quit].freeze
   # 校验一个学员一个课程只能有一个考勤记录
   validates :klass_student_id, uniqueness: { scope: :course_id }
+  validates :remark, length: { maximum: 500 }
   # 只有已开课课次才有考勤；所有事件统一加守卫，防止异常数据绕过界面直接改写
   STARTED_GUARD = -> { course.started? }
   aasm column: :status, enum: true do
@@ -105,6 +106,19 @@ class Attendance < ApplicationRecord
     "transfer"       => { label: "转", name: "转出", color: "neutral" },
     "transfer_in"    => { label: "入", name: "转入", color: "neutral" }
   }.freeze
+
+  # 展示用补课时间：优先取登记的补课日期时间，未填写时退回到课次日期与时段
+  def makeup_time_label(short: false)
+    return makeup_at.strftime(short ? "%m-%d %H:%M" : "%Y-%m-%d %H:%M") if makeup_at.present?
+    return nil unless course&.start_date
+
+    date = course.start_date.strftime(short ? "%m-%d" : "%Y-%m-%d")
+    slot = course.effective_time_slot
+    return date if slot.blank?
+
+    time = short ? slot.start_time.strftime("%H:%M") : slot.label
+    "#{date} #{time}"
+  end
 
   # 开课时自动生成、从未人工录入的空行：默认「正常」且没有操作人。
   # 这类行不代表真实出勤，转出 / 转入级联时按缺口处理。

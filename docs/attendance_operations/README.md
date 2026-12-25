@@ -153,8 +153,8 @@ stateDiagram-v2
 - 范围：**同校区、同学期、同年级、同科目、同班型**的其他班级；学员必须在原班处于在班状态，且**原班同序号课次已经标记为缺课 / 事假 / 病假**。
 - 原班考勤保持原状态，登记补课不会改动它。
 - 补课记录写进**补课班级**（`makeup_attendances`），不会创建 `KlassStudent`，所以学员不会进入补课班的名单、人数与预留率。
-- 补课班的考勤表会多一行「补课 · 来自 X 班」，所选课次显示「补」；考勤导出也包含这一行。
-- 源班考勤格对这类课次显示「外补」标记，悬停可看到在哪个班、第几课补的；该格不能改考勤，但点开可以直接取消补课记录。底层仍是缺课 / 事假 / 病假，不计原班出勤，考勤导出也显示「外补」。
+- 补课班的考勤表会多一行「补课 · 来自 X 班」，所选课次显示「补」并展示补课日期时间与备注；考勤导出也包含这一行。登记时选择补课日期与校区配置的上课时段（默认带出课次的日期与时段）并填写备注，未选择时展示退回到课次日期 + 时段。
+- 源班考勤格对这类课次显示「外补」标记，悬停 / 浮层可看到在哪个班、第几课、补课日期时间与备注；该格不能改考勤，但点开可以直接取消补课记录。底层仍是缺课 / 事假 / 病假，不计原班出勤，考勤导出也显示「外补」。
 - 补课记录可在登记弹窗或原班「外补」格里取消；取消只删除补课记录，不会改动原班考勤；取消后源班考勤格恢复可操作。
 - 补课不是考勤状态：它不改变学员原班的 `Attendance` 语义，也不改变补课班的报名。
 
@@ -169,6 +169,7 @@ stateDiagram-v2
 - 允许：正常 / 缺课 / 事假 / 病假 / 补课 / 恢复正常。
 - 不允许：转入 / 转出 / 退课必须走对应的报名级操作；单改一格会与报名状态不一致，扭曲统计。
 - 补课只改当前课次；它不会把报名从 `out` 拉回 `in`。
+- 点「补课销假」会弹出登记弹窗，选择补课日期（默认当天）与校区配置的上课时段（默认本节课时段）并填写备注，保存在该课次的 `attendances.makeup_at` / `remark`；已补的格子可在操作卡点「修改补课信息」回填后修改；改成其它状态时清空，未选择日期或时段时展示退回到课次日期 + 时段。
 
 ## 3. 目标班入班课次怎么定
 
@@ -253,7 +254,7 @@ stateDiagram-v2
 | 考勤状态机 / 转出级联 / 快照 | `app/models/attendance.rb`：`mark_transfer`、`status_before_transfer` |
 | 开课生成考勤 | `app/models/course.rb`：`start!` |
 | 批量移出 / 退课 / 转出 / 恢复 / 撤销 | `app/controllers/admin/klass_students_controller.rb` |
-| 单格考勤与单学员转出 | `app/controllers/admin/attendances_controller.rb` |
+| 单格考勤与单学员转出 | `app/controllers/admin/attendances_controller.rb`、`_makeup_filled_modal.html.erb` |
 | 跨班补课 | `app/models/makeup_attendance.rb`、`app/controllers/admin/makeup_attendances_controller.rb`、`_makeup_modal.html.erb` |
 | 班级页入口与弹窗 | `app/views/admin/semester_klasses/show.html.erb`、`_transfer_modal.html.erb`、`_remove_modal.html.erb` |
 | 桌面勾选交互 | `app/javascript/controllers/attendance_select_controller.js`、`transfer_drawer_controller.js` |

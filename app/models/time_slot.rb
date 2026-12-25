@@ -16,6 +16,24 @@ class TimeSlot < ApplicationRecord
     "#{start_time.strftime("%H:%M")}-#{end_time.strftime("%H:%M")}"
   end
 
+  # 按「补课日期 + 校区配置的上课时段」拼出补课日期时间；缺项、日期无效或时段不属于该校区时返回 nil
+  def self.makeup_at(date_input, time_slot_id, campuse_id:)
+    date = parse_date(date_input)
+    slot = where(campuse_id: campuse_id).find_by(id: time_slot_id) if time_slot_id.present?
+    return nil unless date && slot
+
+    Time.zone.local(date.year, date.month, date.day, slot.start_time.hour, slot.start_time.min)
+  end
+
+  def self.parse_date(value)
+    return nil if value.blank?
+
+    Date.iso8601(value.to_s)
+  rescue ArgumentError
+    nil
+  end
+  private_class_method :parse_date
+
   # 按行导入时段文本（如「7:30-10:00」），返回 [新增数, 跳过数]
   def self.add_by_text(campuse_id, str)
     created = 0

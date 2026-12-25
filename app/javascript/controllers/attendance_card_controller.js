@@ -4,13 +4,17 @@ import { Controller } from "@hotwired/stimulus"
 // 之前每个格子都在首屏渲染一张带按钮表单的浮层，满班（30 人 × 16 课次）会产生
 // 上千个 <form>，响应体超过 1MB。现在首屏只有状态徽标，点开才加载一张卡片。
 export default class extends Controller {
-  static targets = [ "card" ]
+  static targets = [
+    "card", "makeupFilledModal", "makeupFilledForm", "makeupFilledDate", "makeupFilledTimeSlot", "makeupFilledRemark",
+    "makeupFilledSummary", "makeupFilledTitle", "makeupFilledSubmit"
+  ]
 
   connect() {
     this.activeTrigger = null
     this.request = null
     this.handleDocumentClick = (event) => {
       if (event.target.closest?.("[data-attendance-card-target='trigger']")) return
+      if (event.target.closest?.("dialog")) return
       if (this.hasCardTarget && this.cardTarget.contains(event.target)) return
       this.close()
     }
@@ -72,6 +76,44 @@ export default class extends Controller {
       this.render('<p class="text-xs text-error">考勤信息加载失败，请刷新页面后重试</p>')
       this.position()
     }
+  }
+
+  // 补课销假：点击操作卡里的按钮时先弹登记弹窗，确认后才带日期时间与备注提交
+  openMakeupFilled(event) {
+    event.preventDefault()
+    if (!this.hasMakeupFilledModalTarget) return
+
+    const trigger = event.currentTarget
+    const editing = trigger.dataset.makeupFilledDate !== undefined
+    if (this.hasMakeupFilledFormTarget) this.makeupFilledFormTarget.action = trigger.dataset.makeupFilledUrl || ""
+    if (this.hasMakeupFilledSummaryTarget) this.makeupFilledSummaryTarget.textContent = trigger.dataset.makeupFilledSummary || "—"
+    if (this.hasMakeupFilledTitleTarget) this.makeupFilledTitleTarget.textContent = trigger.dataset.makeupFilledTitle || "补课销假登记"
+    if (this.hasMakeupFilledSubmitTarget) this.makeupFilledSubmitTarget.value = trigger.dataset.makeupFilledSubmit || "确认补课销假"
+    if (this.hasMakeupFilledDateTarget) {
+      this.makeupFilledDateTarget.value = editing ? trigger.dataset.makeupFilledDate : this.localDateValue()
+    }
+    if (this.hasMakeupFilledTimeSlotTarget) {
+      this.makeupFilledTimeSlotTarget.value = editing
+        ? (trigger.dataset.makeupFilledTimeSlotId || "")
+        : (trigger.dataset.makeupFilledDefaultSlotId || "")
+    }
+    if (this.hasMakeupFilledRemarkTarget) this.makeupFilledRemarkTarget.value = trigger.dataset.makeupFilledRemark || ""
+
+    this.makeupFilledModalTarget.showModal()
+  }
+
+  closeMakeupFilled() {
+    if (this.hasMakeupFilledModalTarget) this.makeupFilledModalTarget.close()
+    this.close()
+  }
+
+  cancelMakeupFilled() {
+    if (this.hasMakeupFilledModalTarget) this.makeupFilledModalTarget.close()
+  }
+
+  localDateValue(date = new Date()) {
+    const pad = (value) => String(value).padStart(2, "0")
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
   }
 
   close() {

@@ -7,6 +7,9 @@
 
 - `Attendance` 共 8 个状态，事件：`mark_absent` / `mark_personal_leave` / `mark_sick_leave` /
   `mark_filled` / `mark_quit` / `mark_transfer`。
+- 补课销假（`mark_filled`）可登记 `attendances.makeup_at`（由补课日期 + 校区配置的 `TimeSlot` 起始时间经 `TimeSlot.makeup_at` 拼出）与 `remark` 备注；
+  `Admin::AttendancesController#mark` 在 `status=filled` 时保存这两项，改为其它状态时清空；
+  未填写时间时展示退回到课次日期 + 时段（`Attendance#makeup_time_label`）。
 - `mark_quit` 与 `mark_transfer` 都会更新 `KlassStudent`（`in` / `out` / `transfer`），学员仍留在班级列表里。
 - `mark_quit` 级联到之后已开课的课次；`mark_transfer` 只给之后已开课的**缺口**课次补 `transfer`——
   已有真实考勤（normal / absent / leave / filled / quit）一律保留。
@@ -56,14 +59,20 @@
   转出抽屉经 `attendance-select#openTransfer` → `transfer_drawer_controller#prepare` 打开，
   任一选中学员已在班的目标班会被隐藏。
 - `Admin::AttendancesController#mark` 按 `"mark_#{params[:status]}!"` 派发。
+- 操作卡里的「补课销假」不直接提交：`attendance-card#openMakeupFilled` 打开共享弹窗
+  `_makeup_filled_modal.html.erb` 选择补课日期（默认当天）与校区上课时段（默认本节课时段）并填备注，确认后才 `PUT mark?status=filled`；
+  考勤格「补」标记展示短日期时间与备注，悬停 title 与操作卡显示完整信息。
+- 已 `filled` 的考勤在操作卡里提供「修改补课信息」：同一弹窗按已存 `makeup_at` 匹配时段并回填日期 / 时段 / `remark`，
+  `mark` 检测到已是 `filled` 时跳过 `mark_filled!` 状态迁移，直接更新这两项并记「补课信息修改」审计。
 
 ## 跨班补课（MakeupAttendance）
 
-- `makeup_attendances` 表：补课班 + 课次 + 学员 + 原班课次，同一课次唯一；在同年级 / 科目 / 班型的
-  另一个班登记补课，但**不写该班报名**。
+- `makeup_attendances` 表：补课班 + 课次 + 学员 + 原班课次 + 可选 `makeup_at`（补课日期 + 校区时段）与 `remark` 备注，同一课次唯一；在同年级 / 科目 / 班型的
+  另一个班登记补课，但**不写该班报名**。补课时间未填写时展示退回到补课课次日期 + 时段。
 - 入口是补课班考勤表**课次列**的「＋」：先选课次，再选原班同序号课次已标 `absent` / `personal_leave` /
   `sick_leave` 的在班学员；源班考勤不改动。
-- 补课班考勤表与 `AttendanceSheet` 导出多一行「补课 · 来自 X 班」，对应课次显示「补」；
+- 补课班考勤表与 `AttendanceSheet` 导出多一行「补课 · 来自 X 班」，对应课次显示「补」并展示补课日期时间与备注
+  （登记弹窗「已登记补课」列表、原班「外补」悬停 / 浮层同样展示）；
   源班对应课次保留原状态，但考勤格与导出显示「外补」标记（`MakeupAttendance#source_course_id` 关联）
   且不计原班出勤；外补格不能改考勤（`Admin::AttendancesController#mark` 会拒绝），
   但可在格子浮层里直接取消补课记录，取消后恢复可操作。

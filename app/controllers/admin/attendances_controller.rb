@@ -34,22 +34,29 @@ class Admin::AttendancesController < AdminController
       return
     end
 
+    # 已补的考勤允许直接修改补课日期时间与备注，不再走 mark_filled 状态迁移
+    editing_filled = status == "filled" && @attendance.filled?
+
     # 状态迁移级联本就在 AASM 事务内；这里把操作人记录也纳入同一事务
     begin
       Attendance.transaction do
-        @attendance.public_send("mark_#{status}!")
-        @attendance.update!(marked_by: Current.user)
+        @attendance.public_send("mark_#{status}!") unless editing_filled
+        @attendance.update!(marked_by: Current.user, **makeup_attributes_for(status))
       end
     rescue AASM::InvalidTransition
       redirect_to attendance_page_path,
         alert: "当前考勤状态无法改为「#{STATUS_LABELS.fetch(status, status)}」"
+      return
+    rescue ActiveRecord::RecordInvalid => e
+      redirect_to attendance_page_path,
+        alert: "考勤更新失败：#{e.record.errors.full_messages.join("；")}"
       return
     rescue ActiveRecord::RecordNotFound
       redirect_to attendance_page_path,
         alert: "学员报名记录已变更，请刷新后重试"
       return
     end
-    log_corrected_write(@sk.semester, "考勤状态修改", @attendance, course_id: @course.id)
+    log_corrected_write(@sk.semester, editing_filled ? "补课信息修改" : "考勤状态修改", @attendance, course_id: @course.id)
 
     ahoy.track "点名考勤", klass_id: @sk.id, course_id: @course.id, status: status, channel: analytics_channel
 
@@ -95,6 +102,7 @@ class Admin::AttendancesController < AdminController
   # 考勤格浮层：点击格子时按需返回该格的操作卡，整张考勤表只保留一个卡片容器。
   def card
     @sk = campuse_klasses.find(params[:semester_klass_id])
+    @time_slots = @sk.campuse.time_slots.order(:start_time, :end_time).to_a
     @course = @sk.courses.find(params[:course_id])
     @attendance = @course.attendances
       .includes(:marked_by, klass_student: [ :student, :transfer_source_klass ])
@@ -168,6 +176,18 @@ class Admin::AttendancesController < AdminController
   end
 
   private
+    # 补课销假的登记信息只挂在当前考勤记录上；改成其它状态时清掉，避免残留旧补课信息
+    def makeup_attributes_for(status)
+      if status == "filled"
+        {
+          makeup_at: TimeSlot.makeup_at(params[:makeup_date], params[:time_slot_id], campuse_id: @sk.campuse_id),
+          remark: params[:remark].to_s.strip.presence
+        }
+      else
+        { makeup_at: nil, remark: nil }
+      end
+    end
+
     # 操作后的回跳页、行 partial 与提示 partial；手机端 /m 子类覆盖成手机页面
     def attendance_page_path
       admin_semester_klass_path(@sk)

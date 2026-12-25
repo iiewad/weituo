@@ -1,17 +1,39 @@
 <%# 考勤格只渲染状态徽标；操作卡由整表共用的一张卡片在点击时向服务端取，避免整表预渲染数百个浮层。 %>
 <% makeup_records = (@makeup_by_source_cell || {})[[ course.id, student.id ]] %>
 <% external_makeup = attendance && MakeupAttendance::SOURCE_STATUSES.include?(attendance.status) && makeup_records.present? %>
-<div id="attendance_cell_<%= semester_klass_student.id %>_<%= course.id %>">
+<% makeup_summary = (makeup_records || []).map { |record|
+  parts = [ "#{record.semester_klass.name} 第 #{record.course.seq} 课" ]
+  parts << record.makeup_time_label if record.makeup_time_label.present?
+  parts << "备注：#{record.remark}" if record.remark.present?
+  parts.join(" ")
+}.join("、") %>
+<% filled_details = attendance&.filled? && !external_makeup %>
+<% cell_title = if external_makeup
+  "#{attendance.status_name} · 已在外班补课：#{makeup_summary}"
+elsif filled_details
+  [ attendance.status_name, attendance.makeup_time_label, ("备注：#{attendance.remark}" if attendance.remark.present?) ].compact.join(" · ")
+else
+  attendance&.status_name
+end %>
+<div id="attendance_cell_<%= semester_klass_student.id %>_<%= course.id %>" class="flex flex-col items-center gap-0.5">
   <% if attendance.present? %>
     <button type="button"
             class="badge badge-soft badge-<%= external_makeup ? "warning" : attendance.badge_class %> badge-sm min-w-7 text-[13px] cursor-pointer justify-center font-semibold"
-            title="<%= external_makeup ? "#{attendance.status_name} · 已在外班补课：#{makeup_records.map { |record| "#{record.semester_klass.name} 第 #{record.course.seq} 课" }.join("、")}" : attendance.status_name %>"
+            title="<%= cell_title %>"
             aria-label="考勤状态：<%= external_makeup ? "已在外班补课，可取消补课记录" : attendance.status_name %>"
             data-attendance-card-target="trigger"
             data-action="click->attendance-card#open"
             data-card-url="<%= card_admin_semester_klass_course_attendance_path(@sk, course, attendance) %>">
       <%= external_makeup ? "外补" : attendance.status_label %>
     </button>
+    <% if filled_details %>
+      <% if (short_time = attendance.makeup_time_label(short: true)) %>
+        <span class="whitespace-nowrap text-[10px] leading-tight text-base-content/40"><%= short_time %></span>
+      <% end %>
+      <% if attendance.remark.present? %>
+        <span class="max-w-24 truncate text-[10px] leading-tight text-base-content/40" title="备注：<%= attendance.remark %>">备注：<%= attendance.remark %></span>
+      <% end %>
+    <% end %>
   <% else %>
     <span class="badge badge-soft badge-ghost badge-sm min-w-7 text-[13px] justify-center" title="考勤记录异常，请联系管理员">—</span>
   <% end %>

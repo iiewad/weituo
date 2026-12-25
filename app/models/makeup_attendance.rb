@@ -12,6 +12,7 @@ class MakeupAttendance < ApplicationRecord
   belongs_to :created_by, class_name: "User", optional: true
 
   validates :student_id, uniqueness: { scope: :course_id, message: "本课次已登记补课" }
+  validates :remark, length: { maximum: 500 }
   validate :course_belongs_to_klass
   validate :course_started
   validate :student_not_enrolled_here
@@ -19,6 +20,19 @@ class MakeupAttendance < ApplicationRecord
   validate :source_lesson_missed
 
   before_validation :assign_source_semester_klass
+
+  # 展示用补课时间：优先取登记的补课日期时间，未填写时退回到补课课次的日期与时段
+  def makeup_time_label(short: false)
+    return makeup_at.strftime(short ? "%m-%d %H:%M" : "%Y-%m-%d %H:%M") if makeup_at.present?
+    return nil unless course&.start_date
+
+    date = course.start_date.strftime(short ? "%m-%d" : "%Y-%m-%d")
+    slot = course.effective_time_slot
+    return date if slot.blank?
+
+    time = short ? slot.start_time.strftime("%H:%M") : slot.label
+    "#{date} #{time}"
+  end
 
   private
     def assign_source_semester_klass

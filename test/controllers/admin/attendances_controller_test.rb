@@ -82,6 +82,110 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "filled", attendance.reload.status
   end
 
+  test "mark filled stores makeup time and remark" do
+    attendance = prepared_attendance
+    attendance.mark_absent!
+
+    mark(attendance, "filled", makeup_date: "2026-12-25", time_slot_id: time_slots(:one).id, remark: " 家长临时调整时间 ")
+
+    assert_equal "filled", attendance.reload.status
+    assert_equal "2026-12-25 08:00", attendance.makeup_at.strftime("%Y-%m-%d %H:%M")
+    assert_equal "家长临时调整时间", attendance.remark
+  end
+
+  test "mark filled streams makeup time and remark on the cell" do
+    attendance = prepared_attendance
+    attendance.mark_absent!
+
+    put mark_admin_semester_klass_course_attendance_path(
+      attendance.course.semester_klass, attendance.course, attendance
+    ), params: { status: "filled", makeup_date: "2026-12-25", time_slot_id: time_slots(:one).id, remark: "家长临时调整时间" }, as: :turbo_stream
+
+    assert_response :success
+    assert_includes response.body, "12-25 08:00"
+    assert_includes response.body, "备注：家长临时调整时间"
+    assert_select "button[title*='2026-12-25 08:00'][title*='备注：家长临时调整时间']", text: "补"
+  end
+
+  test "mark changing away from filled clears makeup time and remark" do
+    attendance = prepared_attendance
+    attendance.mark_absent!
+    mark(attendance, "filled", makeup_date: "2026-12-25", time_slot_id: time_slots(:one).id, remark: "家长临时调整时间")
+
+    mark(attendance, "normal")
+
+    assert_equal "normal", attendance.reload.status
+    assert_nil attendance.makeup_at
+    assert_nil attendance.remark
+  end
+
+  test "mark filled can update makeup time and remark on an already filled attendance" do
+    attendance = prepared_attendance
+    attendance.mark_absent!
+    mark(attendance, "filled", makeup_date: "2026-12-25", time_slot_id: time_slots(:one).id, remark: "原备注")
+    sk = attendance.course.semester_klass
+
+    put mark_admin_semester_klass_course_attendance_path(sk, attendance.course, attendance),
+      params: { status: "filled", makeup_date: "2026-12-26", time_slot_id: time_slots(:two).id, remark: " 新备注 " }, as: :turbo_stream
+
+    assert_response :success
+    assert_equal "filled", attendance.reload.status
+    assert_equal "2026-12-26 10:00", attendance.makeup_at.strftime("%Y-%m-%d %H:%M")
+    assert_equal "新备注", attendance.remark
+    assert_includes response.body, "12-26 10:00"
+    assert_includes response.body, "备注：新备注"
+  end
+
+  test "filled attendance card offers editing makeup info with current values" do
+    attendance = prepared_attendance
+    attendance.mark_absent!
+    mark(attendance, "filled", makeup_date: "2026-12-25", time_slot_id: time_slots(:one).id, remark: "原备注")
+    sk = attendance.course.semester_klass
+
+    get card_admin_semester_klass_course_attendance_path(sk, attendance.course, attendance)
+
+    assert_response :success
+    assert_select "button[data-action='attendance-card#openMakeupFilled'][data-makeup-filled-title='修改补课信息'][data-makeup-filled-date='2026-12-25'][data-makeup-filled-time-slot-id='#{time_slots(:one).id}'][data-makeup-filled-remark='原备注']", text: "修改补课信息"
+  end
+
+  test "attendance card for filled shows registered makeup time and remark" do
+    attendance = prepared_attendance
+    attendance.mark_absent!
+    mark(attendance, "filled", makeup_date: "2026-12-25", time_slot_id: time_slots(:one).id, remark: "家长临时调整时间")
+
+    get card_admin_semester_klass_course_attendance_path(
+      attendance.course.semester_klass, attendance.course, attendance
+    )
+
+    assert_response :success
+    assert_select "p", text: /补课日期时间：2026-12-25 08:00/
+    assert_select "p", text: /备注：家长临时调整时间/
+  end
+
+  test "absent attendance card opens the makeup filled modal instead of submitting directly" do
+    attendance = prepared_attendance
+    attendance.mark_absent!
+    sk = attendance.course.semester_klass
+
+    get card_admin_semester_klass_course_attendance_path(sk, attendance.course, attendance)
+
+    assert_response :success
+    assert_select "button[data-action='attendance-card#openMakeupFilled'][data-makeup-filled-url='#{mark_admin_semester_klass_course_attendance_path(sk, attendance.course, attendance, status: "filled")}']", text: "补课销假"
+    assert_select "form[action='#{mark_admin_semester_klass_course_attendance_path(sk, attendance.course, attendance, status: "filled")}']", count: 0
+  end
+
+  test "show renders makeup filled registration modal" do
+    sk = semester_klasses(:sk_math_2)
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "#makeup-filled-modal input[type='date'][data-attendance-card-target='makeupFilledDate']"
+    assert_select "#makeup-filled-modal select[name='time_slot_id'][data-attendance-card-target='makeupFilledTimeSlot'] option[value='#{time_slots(:one).id}']", text: "08:00-09:30"
+    assert_select "#makeup-filled-modal input[name='remark'][data-attendance-card-target='makeupFilledRemark']"
+    assert_select "#makeup-filled-modal input[type='submit'][value='确认补课销假']"
+  end
+
   test "mark streams a row replacement for a plain status" do
     attendance = prepared_attendance
     ks = klass_students(:ks_2)
@@ -665,9 +769,9 @@ class Admin::AttendancesControllerTest < ActionDispatch::IntegrationTest
       course.attendances.find_by!(klass_student_id: klass_students(:ks_2).id)
     end
 
-    def mark(attendance, status)
+    def mark(attendance, status, **extra)
       put mark_admin_semester_klass_course_attendance_path(
         attendance.course.semester_klass, attendance.course, attendance, status: status
-      )
+      ), params: { status: status, **extra }
     end
 end

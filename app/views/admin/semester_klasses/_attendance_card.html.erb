@@ -11,9 +11,13 @@
   <div class="space-y-1.5 border-t border-base-300 pt-2.5">
     <% @makeup_records.each do |record| %>
       <div class="flex items-center justify-between gap-2">
-        <span class="min-w-0 truncate text-[11px] text-base-content/60">
-          <%= record.semester_klass.name %> · 第 <%= record.course.seq %> 课
-        </span>
+        <div class="min-w-0 text-[11px] text-base-content/60">
+          <p class="truncate"><%= record.semester_klass.name %> · 第 <%= record.course.seq %> 课</p>
+          <% detail_parts = [ record.makeup_time_label, ("备注：#{record.remark}" if record.remark.present?) ].compact %>
+          <% if detail_parts.any? %>
+            <p class="truncate text-[10px] text-base-content/40" title="<%= detail_parts.join(" · ") %>"><%= detail_parts.join(" · ") %></p>
+          <% end %>
+        </div>
         <% if record.semester_klass.semester.operational? %>
           <%= button_to "取消补课",
                 admin_semester_klass_makeup_attendance_path(record.semester_klass, record),
@@ -36,6 +40,27 @@
     </div>
     <span class="badge badge-soft badge-<%= @attendance.badge_class %> badge-xs shrink-0"><%= @attendance.status_name %></span>
   </div>
+
+  <% if @attendance.filled? %>
+    <% stored_slot_id = @attendance.makeup_at && @time_slots.find { |slot| slot.start_time.strftime("%H:%M") == @attendance.makeup_at.strftime("%H:%M") }&.id %>
+    <div class="rounded-box border border-base-300 bg-base-200/40 px-2.5 py-2 text-[11px] leading-snug text-base-content/60">
+      <p>补课日期时间：<span class="font-medium text-base-content/80"><%= @attendance.makeup_time_label || "未登记" %></span></p>
+      <p class="mt-0.5 break-words">备注：<span class="text-base-content/80"><%= @attendance.remark.presence || "无" %></span></p>
+      <% if @sk.semester.operational? %>
+        <button type="button" class="btn btn-xs btn-outline btn-success mt-2 w-full"
+                data-action="attendance-card#openMakeupFilled"
+                data-makeup-filled-url="<%= mark_admin_semester_klass_course_attendance_path(@sk, @course, @attendance.id, status: "filled") %>"
+                data-makeup-filled-summary="<%= @student.name %> · 第 <%= @course.seq %> 课"
+                data-makeup-filled-title="修改补课信息"
+                data-makeup-filled-submit="保存修改"
+                data-makeup-filled-date="<%= @attendance.makeup_at&.strftime("%Y-%m-%d") %>"
+                data-makeup-filled-time-slot-id="<%= stored_slot_id %>"
+                data-makeup-filled-remark="<%= @attendance.remark %>">
+          修改补课信息
+        </button>
+      <% end %>
+    </div>
+  <% end %>
 
   <% transfer_point = @semester_klass_student.transfer? && @attendance.transfer_target_klass_id.present? %>
   <% if @attendance.transfer? || transfer_point %>
@@ -101,10 +126,20 @@
       <div class="<%= "mt-0.5 border-t border-base-300 pt-2.5" if group_index.positive? %>">
         <div class="grid <%= grid_cols %> gap-1.5">
           <% actions.each do |(label, status, color)| %>
-            <%= button_to label,
-                  mark_admin_semester_klass_course_attendance_path(@sk, @course, @attendance.id, status:),
-                  method: :put,
-                  class: "btn btn-xs w-full #{color}" %>
+            <% if status == "filled" %>
+              <button type="button" class="btn btn-xs w-full <%= color %>"
+                      data-action="attendance-card#openMakeupFilled"
+                      data-makeup-filled-url="<%= mark_admin_semester_klass_course_attendance_path(@sk, @course, @attendance.id, status: "filled") %>"
+                      data-makeup-filled-summary="<%= @student.name %> · 第 <%= @course.seq %> 课"
+                      data-makeup-filled-default-slot-id="<%= @course.effective_time_slot&.id %>">
+                <%= label %>
+              </button>
+            <% else %>
+              <%= button_to label,
+                    mark_admin_semester_klass_course_attendance_path(@sk, @course, @attendance.id, status:),
+                    method: :put,
+                    class: "btn btn-xs w-full #{color}" %>
+            <% end %>
           <% end %>
         </div>
       </div>

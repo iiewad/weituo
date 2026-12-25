@@ -1,0 +1,45 @@
+<dialog id="makeup-filled-modal" class="modal" data-attendance-card-target="makeupFilledModal">
+  <div class="modal-box max-w-md">
+    <form method="dialog">
+      <button class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3" aria-label="关闭">✕</button>
+    </form>
+
+    <h3 class="text-base font-semibold" data-attendance-card-target="makeupFilledTitle">补课销假登记</h3>
+    <p class="mt-1 text-xs text-base-content/50">
+      <span class="font-medium text-base-content/70" data-attendance-card-target="makeupFilledSummary">—</span>
+      · 补课日期时间与备注会展示在该格的「补」标记上。
+    </p>
+
+    <%= form_with url: "#", method: :put, class: "mt-3 space-y-3",
+          data: {
+            attendance_card_target: "makeupFilledForm",
+            action: "turbo:submit-end->attendance-card#closeMakeupFilled"
+          } do |form| %>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block">
+          <span class="mb-1 block text-xs font-medium text-base-content/60">补课日期</span>
+          <%= date_field_tag :makeup_date, nil, id: "makeup_filled_date", class: "input input-sm w-full",
+                data: { attendance_card_target: "makeupFilledDate" } %>
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-xs font-medium text-base-content/60">上课时段</span>
+          <%= select_tag :time_slot_id,
+                options_from_collection_for_select(@time_slots || [], :id, :label),
+                include_blank: "请选择时段", id: "makeup_filled_time_slot_id", class: "select select-sm w-full",
+                data: { attendance_card_target: "makeupFilledTimeSlot" } %>
+        </label>
+      </div>
+      <label class="block">
+        <span class="mb-1 block text-xs font-medium text-base-content/60">备注</span>
+        <%= text_field_tag :remark, nil, id: "makeup_filled_remark", class: "input input-sm w-full", maxlength: 500,
+              placeholder: "选填，如补课说明", data: { attendance_card_target: "makeupFilledRemark" } %>
+      </label>
+      <div class="flex gap-2 pt-1">
+        <button type="button" class="btn btn-ghost btn-sm flex-1" data-action="attendance-card#cancelMakeupFilled">取消</button>
+        <%= form.submit "确认补课销假", class: "btn btn-success btn-sm flex-1",
+              data: { attendance_card_target: "makeupFilledSubmit" } %>
+      </div>
+    <% end %>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
+</dialog>
