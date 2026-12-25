@@ -1148,12 +1148,51 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for='communication_note_student_issue']", text: "学员情况"
     assert_select "label[for='communication_note_parent_feedback']", text: "家长需求与顾虑"
     assert_select "label[for='communication_note_school_plan']", text: "跟进计划"
-    assert_select "input[type='radio'][name='communication_note[intention]']", count: 5
+    assert_select "input[type='radio'][name='communication_note[intention]']", count: 3
     assert_select "input[type='radio'][name='communication_note[intention]'][checked]", count: 1
-    assert_select "input[type='radio'][name='communication_note[intention]'][value=''][checked]"
+    assert_select "input[type='radio'][name='communication_note[intention]'][value='pending'][checked]"
     assert_select "input[type='radio'][name='communication_note[score]']", count: 0
     assert_select "textarea[name='communication_note[student_issue]'][placeholder*='初一在读']"
+    assert_select "label[for='communication_note_feedback']", text: "意见反馈"
+    assert_select "div[data-intention-feedback].hidden textarea[name='communication_note[feedback]']"
+    assert_select "textarea[name='communication_note[feedback]'][required]", count: 0
     assert_select "h3", text: "登记销售沟通"
+  end
+
+  test "not interested sales note requires feedback" do
+    assert_no_difference "CommunicationNote.count" do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          note_type: "sales", student_issue: "明确无意向", parent_feedback: "", school_plan: "",
+          intention: "not_interested", feedback: ""
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select ".alert-error", text: /选择无意向时，意见反馈不能为空/
+    assert_select "input[type='radio'][name='communication_note[intention]'][value='not_interested'][checked]"
+    assert_select "div[data-intention-feedback]:not(.hidden) textarea[name='communication_note[feedback]'][required]"
+  end
+
+  test "not interested sales note stores and displays feedback" do
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          note_type: "sales", student_issue: "暂时不考虑", parent_feedback: "", school_plan: "",
+          intention: "not_interested", feedback: "家长觉得价格偏高"
+        }
+      }
+    end
+
+    note = CommunicationNote.last
+    assert_equal "家长觉得价格偏高", note.feedback
+    follow_redirect!
+    assert_response :success
+    assert_select "li#note-#{note.id} dt", text: "意见反馈"
+    assert_select "li#note-#{note.id} dd", text: "家长觉得价格偏高"
   end
 
   test "sales and home_school timelines keep their notes isolated" do
@@ -1165,14 +1204,14 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     sales_note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "wechat",
-      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     get admin_communication_timeline_path(@student, note_type: "sales")
 
     assert_response :success
     assert_select "li#note-#{sales_note.id}", text: /销售内容/
-    assert_select "li#note-#{sales_note.id} span.badge", text: "高意向"
+    assert_select "li#note-#{sales_note.id} span.badge", text: "有意向"
     assert_select "li#note-#{home_note.id}", count: 0
     assert_select "dt", text: "学员情况"
     assert_includes response.body, "销售内容"
@@ -1196,7 +1235,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     sales_note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "wechat",
-      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     get admin_communication_timeline_path(@student)
@@ -1287,7 +1326,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     sales_note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "medium"
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "interested"
     )
     patch admin_communication_path(sales_note), params: {
       embedded: "1", record_type: "home_school",
@@ -1307,13 +1346,13 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
           note_type: "sales", student_issue: "学员情况说明", parent_feedback: "家长希望先试听",
-          school_plan: "周五电话确认", intention: "high"
+          school_plan: "周五电话确认", intention: "interested"
         }
       }
     end
     note = CommunicationNote.last
     assert_equal "sales", note.note_type
-    assert_equal "high", note.intention
+    assert_equal "interested", note.intention
     assert_nil note.score
     assert_redirected_to admin_communication_timeline_path(@student, note_type: "sales", anchor: "note-#{note.id}")
   end
@@ -1324,13 +1363,15 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
         embedded: "1",
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601, channel: "meeting",
-          note_type: "sales", student_issue: "抽屉销售登记", parent_feedback: "", school_plan: "", intention: "low"
+          note_type: "sales", student_issue: "抽屉销售登记", parent_feedback: "", school_plan: "",
+          intention: "not_interested", feedback: "家长希望再考虑"
         }
       }
     end
 
     note = CommunicationNote.last
     assert note.sales?
+    assert_equal "家长希望再考虑", note.feedback
     assert_redirected_to admin_communication_timeline_path(
       @student, embedded: 1, note_type: "sales", anchor: "note-#{note.id}"
     )
@@ -1350,7 +1391,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       post admin_communications_path, params: {
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
-          note_type: "sales", student_issue: "", parent_feedback: "", school_plan: "", intention: "high"
+          note_type: "sales", student_issue: "", parent_feedback: "", school_plan: "", intention: "interested"
         }
       }
     end
@@ -1358,7 +1399,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_select ".alert-error", text: /学员情况、家长需求与顾虑、跟进计划至少填写一项/
     assert_select "h2", text: /销售沟通登记/
-    assert_select "input[type='radio'][name='communication_note[intention]'][value='high'][checked]"
+    assert_select "input[type='radio'][name='communication_note[intention]'][value='interested'][checked]"
     assert_select "input[name='communication_note[note_type]'][value='sales']"
   end
 
@@ -1378,7 +1419,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       post admin_communications_path, params: {
         communication_note: {
           student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
-          student_issue: "家校带意向", parent_feedback: "", school_plan: "", intention: "high"
+          student_issue: "家校带意向", parent_feedback: "", school_plan: "", intention: "interested"
         }
       }
     end
@@ -1390,7 +1431,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "原学员情况", parent_feedback: "", school_plan: "", intention: "medium"
+      note_type: "sales", student_issue: "原学员情况", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     get edit_admin_communication_path(note, embedded: 1)
@@ -1398,8 +1439,8 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h3", text: "编辑销售沟通"
     assert_select "input[type='radio'][name='communication_note[score]']", count: 0
-    assert_select "input[type='radio'][name='communication_note[intention]']", count: 5
-    assert_select "input[type='radio'][name='communication_note[intention]'][value='medium'][checked]"
+    assert_select "input[type='radio'][name='communication_note[intention]']", count: 3
+    assert_select "input[type='radio'][name='communication_note[intention]'][value='interested'][checked]"
     assert_select "input[name='communication_note[note_type]'][value='sales']"
     assert_select "a[href='#{admin_communication_timeline_path(@student, embedded: 1, note_type: "sales", anchor: "note-#{note.id}")}']", text: "取消"
   end
@@ -1408,7 +1449,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "原学员情况", parent_feedback: "", school_plan: "", intention: "medium"
+      note_type: "sales", student_issue: "原学员情况", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     patch admin_communication_path(note, embedded: 1), params: {
@@ -1416,7 +1457,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       communication_note: {
         note_type: "home_school", channel: "wechat",
         student_issue: "修改后的学员情况", parent_feedback: "家长顾虑", school_plan: "跟进计划",
-        intention: "high"
+        intention: "interested"
       }
     }
 
@@ -1425,50 +1466,24 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     )
     note.reload
     assert_equal "sales", note.note_type
-    assert_equal "high", note.intention
+    assert_equal "interested", note.intention
     assert_nil note.score
     assert_equal "修改后的学员情况", note.student_issue
   end
 
-  test "manager can edit an in-progress sales note until an intention is filled" do
-    manager = User.create!(name: "销售经理#{User.count}", password: "password")
-    UserCampuse.create!(
-      user: manager, campuse: @campuse, role: "manager",
-      grade_ids: [ grades(:grade_7).id ]
-    )
-    note = CommunicationNote.create!(
-      student: @student, campuse: @campuse, semester: @semester,
-      author: manager, happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "待补充", parent_feedback: "", school_plan: "", intention: nil
-    )
-    sign_in_as manager
-
-    get edit_admin_communication_path(note)
-    assert_response :success
-    assert_select "input[type='radio'][name='communication_note[intention]'][checked]", count: 1
-    assert_select "input[type='radio'][name='communication_note[intention]'][value=''][checked]"
-
-    patch admin_communication_path(note), params: {
-      communication_note: { student_issue: "补充进行中", parent_feedback: "", school_plan: "" }
+  test "create sales note without intention defaults to pending" do
+    post admin_communications_path, params: {
+      communication_note: {
+        student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+        note_type: "sales", student_issue: "待定跟进", parent_feedback: "", school_plan: ""
+      }
     }
+
+    note = CommunicationNote.last
+    assert_equal "sales", note.note_type
+    assert_equal "pending", note.intention
+    assert note.locked?
     assert_redirected_to admin_communication_timeline_path(@student, note_type: "sales", anchor: "note-#{note.id}")
-    assert_equal "补充进行中", note.reload.student_issue
-    assert_nil note.intention
-
-    patch admin_communication_path(note), params: {
-      communication_note: { student_issue: "补充完成", parent_feedback: "", school_plan: "", intention: "high" }
-    }
-    assert_redirected_to admin_communication_timeline_path(@student, note_type: "sales", anchor: "note-#{note.id}")
-    assert_equal "high", note.reload.intention
-
-    get edit_admin_communication_path(note)
-    assert_response :not_found
-
-    patch admin_communication_path(note), params: {
-      communication_note: { student_issue: "越权修改", intention: "low" }
-    }
-    assert_response :not_found
-    assert_equal "high", note.reload.intention
   end
 
   test "non super admins cannot edit or delete locked sales notes" do
@@ -1493,7 +1508,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
 
     patch admin_communication_path(locked_note), params: {
-      communication_note: { student_issue: "越权修改", intention: "high" }
+      communication_note: { student_issue: "越权修改", intention: "interested" }
     }
     assert_response :not_found
     assert_equal "pending", locked_note.reload.intention
@@ -1509,7 +1524,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "待删除销售记录", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "待删除销售记录", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     assert_difference "CommunicationNote.count", -1 do
@@ -1526,7 +1541,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
       note_type: "sales", student_issue: "销售专属关键词", parent_feedback: "家长顾虑", school_plan: "跟进计划",
-      intention: "low"
+      intention: "not_interested", feedback: "暂不考虑"
     )
 
     get admin_communications_path, params: { keyword: "销售专属关键词", only_warning: "" }
@@ -1556,20 +1571,21 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
       author: @admin, happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "销售最近", parent_feedback: "", school_plan: "", intention: "low"
+      note_type: "sales", student_issue: "销售最近", parent_feedback: "", school_plan: "",
+      intention: "not_interested", feedback: "暂无需求"
     )
 
     get admin_communication_timeline_path(@student, note_type: "sales")
     assert_response :success
     overview_text = Nokogiri::HTML(response.body).at_css("[data-student-overview-chips]").text.squish
-    assert_includes overview_text, "低意向"
+    assert_includes overview_text, "无意向"
     assert_not_includes overview_text, "4 · #{CommunicationNote::SCORES[4]}"
 
     get admin_communication_timeline_path(@student)
     assert_response :success
     overview_text = Nokogiri::HTML(response.body).at_css("[data-student-overview-chips]").text.squish
     assert_includes overview_text, "4 · #{CommunicationNote::SCORES[4]}"
-    assert_not_includes overview_text, "低意向"
+    assert_not_includes overview_text, "无意向"
   end
 
   test "embedded create stream refreshes workspace without touching the exam score entry" do

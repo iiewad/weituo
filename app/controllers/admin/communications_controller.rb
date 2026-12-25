@@ -229,11 +229,13 @@ class Admin::CommunicationsController < AdminController
     end
 
     def build_fresh_note(note_type: nil)
+      type = normalize_note_type(note_type.presence || params[:note_type])
       note = CommunicationNote.new(
         student: @student,
         happened_at: CommunicationNote.default_happened_at,
         channel: "wechat",
-        note_type: normalize_note_type(note_type.presence || params[:note_type])
+        note_type: type,
+        intention: (CommunicationNote::DEFAULT_SALES_INTENTION if type == "sales")
       )
       if params[:exam_record_id].present?
         note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id])
@@ -353,7 +355,7 @@ class Admin::CommunicationsController < AdminController
       Array(raw).compact.any?(&:present?)
     end
 
-    # 编辑口径：本人登记的记录或管理员 / 经理可操作任意记录；填写评分或销售意向（已锁定）后仅超级管理员可编辑。
+    # 编辑口径：本人登记的记录或管理员 / 经理可操作任意记录；家校填写评分或销售沟通保存（已锁定）后仅超级管理员可编辑。
     def editable_note
       note = visible_notes.find(params[:id])
       unless access.admin?
@@ -504,7 +506,7 @@ class Admin::CommunicationsController < AdminController
     def note_params
       params.require(:communication_note).permit(
         :student_id, :guardian_id, :happened_at, :channel, :note_type,
-        :student_issue, :parent_feedback, :school_plan, :score, :intention, :exam_record_id
+        :student_issue, :parent_feedback, :school_plan, :feedback, :score, :intention, :exam_record_id
       )
     end
 

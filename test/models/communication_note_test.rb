@@ -98,18 +98,53 @@ class CommunicationNoteTest < ActiveSupport::TestCase
   end
 
   test "sales note uses sales sections and intention labels" do
-    note = build_sales_note(intention: "high")
+    assert_equal [ "有意向", "无意向", "待定" ], CommunicationNote::SALES_INTENTIONS.values
+    note = build_sales_note(intention: "interested")
     assert note.valid?
     assert note.sales?
     assert_equal "销售沟通", note.note_type_label
-    assert_equal "高意向", note.intention_label
+    assert_equal "有意向", note.intention_label
     assert_equal [ "学员情况", "家长需求与顾虑", "跟进计划" ],
       [ note.section_labels[:student_issue], note.section_labels[:parent_feedback], note.section_labels[:school_plan] ]
+    assert_equal "意见反馈", note.section_labels[:feedback]
 
-    blank_intention = build_sales_note(intention: "")
-    assert blank_intention.valid?
-    assert_nil blank_intention.intention
-    assert_equal "进行中", blank_intention.intention_label
+    CommunicationNote::SALES_INTENTIONS.each do |value, label|
+      assert_equal label, build_sales_note(intention: value).intention_label
+    end
+  end
+
+  test "not interested sales note requires feedback" do
+    note = build_sales_note(intention: "not_interested", feedback: "")
+    assert_not note.valid?
+    assert_includes note.errors[:base], "选择无意向时，意见反馈不能为空"
+
+    note = build_sales_note(intention: "not_interested", feedback: "家长暂无报班计划")
+    assert note.valid?
+    assert_equal "家长暂无报班计划", note.feedback
+  end
+
+  test "feedback is cleared unless sales note is not interested" do
+    interested = build_sales_note(intention: "interested", feedback: "不应保存")
+    assert interested.valid?
+    assert_nil interested.feedback
+
+    pending = build_sales_note(intention: "pending", feedback: "不应保存")
+    assert pending.valid?
+    assert_nil pending.feedback
+
+    home_school = build_note(feedback: "不应保存")
+    assert home_school.valid?
+    assert_nil home_school.feedback
+  end
+
+  test "sales note without intention defaults to pending" do
+    [ nil, "", "  " ].each do |value|
+      note = build_sales_note(intention: value)
+      assert note.valid?
+      assert_equal "pending", note.intention
+      assert_equal "待定", note.intention_label
+      assert note.locked?
+    end
   end
 
   test "sales note requires one of the sales sections" do
@@ -129,21 +164,19 @@ class CommunicationNoteTest < ActiveSupport::TestCase
     assert_not sales_with_score.valid?
     assert_includes sales_with_score.errors[:score], "不适用于销售沟通"
 
-    home_school_with_intention = build_note(intention: "high")
+    home_school_with_intention = build_note(intention: "interested")
     assert_not home_school_with_intention.valid?
     assert_includes home_school_with_intention.errors[:intention], "不适用于家校沟通"
   end
 
-  test "any filled intention locks the sales note while a blank intention stays editable" do
-    assert_not build_sales_note(intention: nil).locked?
-    assert_not build_sales_note(intention: "").locked?
+  test "any sales intention locks the sales note" do
     CommunicationNote::SALES_INTENTIONS.each_key do |intention|
       assert build_sales_note(intention: intention).locked?
     end
   end
 
   test "sales notes never warn and are excluded from warning scope" do
-    note = build_sales_note(intention: "low")
+    note = build_sales_note(intention: "not_interested", feedback: "暂无需求")
     assert note.save!
     assert_not note.warning?
     assert_not_includes CommunicationNote.warning, note
@@ -217,7 +250,7 @@ class CommunicationNoteTest < ActiveSupport::TestCase
         student_issue: "初一在读，想提高数学成绩",
         parent_feedback: "希望先试听",
         school_plan: "周五电话确认试听时间",
-        intention: "high"
+        intention: "interested"
       )
       attributes.each { |key, value| note.assign_attributes(key => value) }
       note

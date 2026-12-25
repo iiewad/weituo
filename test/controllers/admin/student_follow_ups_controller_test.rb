@@ -68,20 +68,20 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: contacted, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: Time.utc(2026, 12, 1, 9, 0), channel: "phone",
-      note_type: "sales", student_issue: "电话回访", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "电话回访", parent_feedback: "", school_plan: "", intention: "interested"
     )
     other_campuse = Campuse.create!(name: "其他校区", school: schools(:school_1))
     other_semester = other_campuse.semesters.create!(name: "其他学期", seq: 1, current: true)
     CommunicationNote.create!(
       student: other_campus_noted, campuse: other_campuse, semester: other_semester,
       author: users(:one), happened_at: Time.utc(2026, 12, 1, 9, 0), channel: "phone",
-      note_type: "sales", student_issue: "外校区记录", parent_feedback: "", school_plan: "", intention: "low"
+      note_type: "sales", student_issue: "外校区记录", parent_feedback: "", school_plan: "", intention: "not_interested", feedback: "暂不考虑"
     )
 
     get admin_student_follow_ups_path
 
     assert_response :success
-    assert_select "tr#student-row-#{contacted.id} span", text: "高意向"
+    assert_select "tr#student-row-#{contacted.id} span", text: "有意向"
     assert_select "tr#student-row-#{contacted.id}", text: /2026-12-01/
     assert_select "tr#student-row-#{contacted.id}", text: /电话/
     assert_select "tr#student-row-#{contacted.id} span", text: "未联系", count: 0
@@ -136,25 +136,25 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: target, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "高意向", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "有意向", parent_feedback: "", school_plan: "", intention: "interested"
     )
     CommunicationNote.create!(
       student: normal, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "最新", parent_feedback: "", school_plan: "", intention: "low"
+      note_type: "sales", student_issue: "最新", parent_feedback: "", school_plan: "", intention: "not_interested", feedback: "价格偏高"
     )
     CommunicationNote.create!(
       student: normal, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 2.days.ago, channel: "phone",
-      note_type: "sales", student_issue: "旧意向", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "旧意向", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
-    get admin_student_follow_ups_path(intention: "high")
+    get admin_student_follow_ups_path(intention: "interested")
 
     assert_response :success
     assert_select "tr#student-row-#{target.id}"
     assert_select "tr#student-row-#{normal.id}", count: 0
-    assert_select "input#intention_high[checked]"
+    assert_select "input#intention_interested[checked]"
 
     get admin_student_follow_ups_path(intention: "bogus")
 
@@ -164,14 +164,15 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input#intention_all[checked]"
   end
 
-  test "index intention filter does not match in-progress sales notes or home_school scores" do
-    in_progress = students(:student_7_2)
+  test "index intention filter treats blank sales intention as pending and ignores home_school scores" do
+    pending_student = students(:student_7_2)
     home_school = students(:student_7_3)
-    CommunicationNote.create!(
-      student: in_progress, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+    note = CommunicationNote.create!(
+      student: pending_student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "进行中", parent_feedback: "", school_plan: "", intention: nil
+      note_type: "sales", student_issue: "待定", parent_feedback: "", school_plan: "", intention: nil
     )
+    assert_equal "pending", note.intention
     CommunicationNote.create!(
       student: home_school, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
@@ -181,13 +182,13 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     get admin_student_follow_ups_path(intention: "pending")
 
     assert_response :success
-    assert_select "tr#student-row-#{in_progress.id}", count: 0
+    assert_select "tr#student-row-#{pending_student.id}"
     assert_select "tr#student-row-#{home_school.id}", count: 0
 
-    get admin_student_follow_ups_path(intention: "high")
+    get admin_student_follow_ups_path(intention: "interested")
 
     assert_response :success
-    assert_select "tr#student-row-#{in_progress.id}", count: 0
+    assert_select "tr#student-row-#{pending_student.id}", count: 0
     assert_select "tr#student-row-#{home_school.id}", count: 0
   end
 
@@ -281,20 +282,20 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 2.days.ago, channel: "phone",
-      note_type: "sales", student_issue: "旧意向", parent_feedback: "", school_plan: "", intention: "low"
+      note_type: "sales", student_issue: "旧意向", parent_feedback: "", school_plan: "", intention: "not_interested", feedback: "暂无需求"
     )
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "meeting",
-      note_type: "sales", student_issue: "最新意向", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "最新意向", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     get admin_student_follow_ups_path
 
     assert_response :success
-    assert_select "tr#student-row-#{student.id} span", text: "高意向"
+    assert_select "tr#student-row-#{student.id} span", text: "有意向"
     assert_select "tr#student-row-#{student.id}", text: /面谈/
-    assert_select "tr#student-row-#{student.id} span[title='最近一次沟通意向：高意向'][style*='color']"
+    assert_select "tr#student-row-#{student.id} span[title='最近一次沟通意向：有意向'][style*='color']"
   end
 
   test "list rows expose the detail drawer and sales communication trigger from follow up" do
@@ -313,9 +314,9 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#student-row-#{student.id} button[data-communication-drawer-trigger-url-value*='note_type=sales']"
     assert_select "form[action='#{admin_student_path(student)}'] input[name='from'][value='follow_up']"
 
-    delete admin_student_path(student), params: { from: "follow_up", contact_status: "uncontacted", intention: "high" }
+    delete admin_student_path(student), params: { from: "follow_up", contact_status: "uncontacted", intention: "interested" }
 
-    assert_redirected_to admin_student_follow_ups_path(contact_status: "uncontacted", intention: "high")
+    assert_redirected_to admin_student_follow_ups_path(contact_status: "uncontacted", intention: "interested")
     assert student.reload.deleted?
   end
 
@@ -333,11 +334,11 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
 
   test "status cards filter and pagination links keep the selected intention" do
     students(:student_7_2)
-    get admin_student_follow_ups_path(intention: "high", contact_status: "contacted")
+    get admin_student_follow_ups_path(intention: "interested", contact_status: "contacted")
 
     assert_response :success
-    assert_select "a[href*='contact_status=uncontacted'][href*='intention=high']", minimum: 1
-    assert_select "input#intention_high[checked]"
+    assert_select "a[href*='contact_status=uncontacted'][href*='intention=interested']", minimum: 1
+    assert_select "input#intention_interested[checked]"
   end
 
   test "page actions offer add and import drawers with the follow up marker" do
@@ -356,15 +357,15 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
       CommunicationNote.create!(
         student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
         author: users(:one), happened_at: 1.day.ago, channel: "phone",
-        note_type: "sales", student_issue: "分页", parent_feedback: "", school_plan: "", intention: "high"
+        note_type: "sales", student_issue: "分页", parent_feedback: "", school_plan: "", intention: "interested"
       )
     end
 
-    get admin_student_follow_ups_path(contact_status: "contacted", intention: "high", q: { name_cont: "学生" })
+    get admin_student_follow_ups_path(contact_status: "contacted", intention: "interested", q: { name_cont: "学生" })
 
     assert_response :success
     assert_select "a[href*='page=2'][href*='contact_status=contacted']", minimum: 1
-    assert_select "a[href*='page=2'][href*='intention=high']", minimum: 1
+    assert_select "a[href*='page=2'][href*='intention=interested']", minimum: 1
     assert_select "a[href*='page=2'][href*='q%5Bname_cont%5D']", minimum: 1
   end
 
@@ -382,7 +383,7 @@ class Admin::StudentFollowUpsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: noted, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "回访", parent_feedback: "", school_plan: "", intention: "medium"
+      note_type: "sales", student_issue: "回访", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     expanded = count_queries { get admin_student_follow_ups_path }

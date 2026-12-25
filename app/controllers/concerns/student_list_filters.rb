@@ -68,8 +68,8 @@ module StudentListFilters
       scope.where(id: matched_ids.uniq)
     end
 
-    # 最近一条沟通筛选：按沟通类型隔离，sales 看意向（intention），家校看评分（score）；
-    # 每个学员只取最新一条记录，0（不需要预警）与空（进行中）都不计入。
+    # 最近一条沟通筛选：按沟通类型隔离，sales 看意向（intention，历史空值已由迁移归一为待定），家校看评分（score）；
+    # 每个学员只取最新一条记录，家校 0（不需要预警）与空（进行中）都不计入。
     def latest_communication_student_ids(value, note_type: CommunicationNote::DEFAULT_NOTE_TYPE)
       column = note_type == "sales" ? :intention : :score
       latest_values = CommunicationNote.where(campuse_id: Current.campuse.id, note_type: note_type).recent

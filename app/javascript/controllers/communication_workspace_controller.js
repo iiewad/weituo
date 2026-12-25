@@ -75,10 +75,14 @@ export default class extends Controller {
   input(event) {
     const target = event.target
     if (!(target instanceof HTMLElement)) return
-    if (!target.closest("#communication-form form")) return
+    const form = target.closest("#communication-form form")
+    if (!form) return
 
     this.setDirty(true)
     if (target.matches("textarea")) this.autoGrow(target)
+    if (target.matches("input[type='radio'][name='communication_note[intention]']")) {
+      this.syncIntentionFeedback(form)
+    }
   }
 
   keydown(event) {
@@ -192,6 +196,7 @@ export default class extends Controller {
       this.restoreSubmitButton()
       if (form) {
         this.autoGrowTextareas(form)
+        this.syncIntentionFeedback(form)
         const hasErrors = !!frame.querySelector(".alert-error")
         this.setDirty(hasErrors && this.formHasContent(form))
       } else {
@@ -199,6 +204,7 @@ export default class extends Controller {
       }
     } else if (form) {
       this.autoGrowTextareas(form)
+      this.syncIntentionFeedback(form)
     }
 
     const editingElement = frame?.querySelector("[data-editing-note-id]")
@@ -245,6 +251,17 @@ export default class extends Controller {
 
   autoGrowTextareas(scope) {
     scope.querySelectorAll("textarea").forEach((textarea) => this.autoGrow(textarea))
+  }
+
+  syncIntentionFeedback(form) {
+    const wrapper = form.querySelector("[data-intention-feedback]")
+    if (!wrapper) return
+    const notInterested = form.querySelector("input[name='communication_note[intention]'][value='not_interested']")?.checked === true
+    wrapper.classList.toggle("hidden", !notInterested)
+    const textarea = wrapper.querySelector("textarea")
+    if (!textarea) return
+    textarea.required = notInterested
+    if (notInterested) this.autoGrow(textarea)
   }
 
   autoGrow(textarea) {

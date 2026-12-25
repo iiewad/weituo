@@ -442,8 +442,8 @@ followup_target = create_duplicate_student.call(
 )
 CommunicationNote.create!(
   student: followup_source, campuse:, author: admin, happened_at: 2.days.ago.change(hour: 15),
-  channel: "wechat", note_type: "sales", intention: "high",
-  student_issue: "合并实验：未入班重名档案（高意向）",
+  channel: "wechat", note_type: "sales", intention: "interested",
+  student_issue: "合并实验：未入班重名档案（有意向）",
   parent_feedback: "家长希望先试听再决定",
   school_plan: "本周安排试听",
   semester: current_semester, guardian: followup_source.guardians.first

@@ -26,13 +26,13 @@ class CommunicationNote < ApplicationRecord
     5 => "持续关注"
   }.freeze
 
-  # 销售沟通意向档位：留空表示进行中；填写后锁定（规则同家校沟通评价），不触发学业预警。
+  # 销售沟通意向仅三档（未选择时按待定保存）；保存后锁定（规则同家校沟通评价），不触发学业预警。
   SALES_INTENTIONS = {
-    "high" => "高意向",
-    "medium" => "中意向",
-    "low" => "低意向",
+    "interested" => "有意向",
+    "not_interested" => "无意向",
     "pending" => "待定"
   }.freeze
+  DEFAULT_SALES_INTENTION = "pending"
 
   SECTION_LABELS = {
     "home_school" => {
@@ -43,7 +43,8 @@ class CommunicationNote < ApplicationRecord
     "sales" => {
       student_issue: "学员情况",
       parent_feedback: "家长需求与顾虑",
-      school_plan: "跟进计划"
+      school_plan: "跟进计划",
+      feedback: "意见反馈"
     }
   }.freeze
 
@@ -67,6 +68,9 @@ class CommunicationNote < ApplicationRecord
   normalizes :intention, with: ->(value) { value.presence }
   normalizes :score, with: ->(value) { value.presence }
 
+  before_validation :default_sales_intention, if: :sales?
+  before_validation :clear_feedback_unless_not_interested
+
   validates :note_type, inclusion: { in: NOTE_TYPES.keys }
   validates :channel, inclusion: { in: CHANNELS.keys }
   validates :happened_at, presence: true
@@ -75,6 +79,7 @@ class CommunicationNote < ApplicationRecord
   validates :intention, inclusion: { in: SALES_INTENTIONS.keys }, allow_nil: true
   validate :evaluation_matches_note_type
   validate :at_least_one_section_present
+  validate :feedback_required_for_not_interested
   validate :guardian_belongs_to_student
   validate :exam_record_belongs_to_student
   validate :happened_at_not_in_future
@@ -112,7 +117,7 @@ class CommunicationNote < ApplicationRecord
   end
 
   def intention_label
-    SALES_INTENTIONS.fetch(intention, IN_PROGRESS_LABEL)
+    SALES_INTENTIONS.fetch(intention.presence || DEFAULT_SALES_INTENTION, IN_PROGRESS_LABEL)
   end
 
   def section_labels
@@ -128,6 +133,21 @@ class CommunicationNote < ApplicationRecord
   end
 
   private
+    def default_sales_intention
+      self.intention = DEFAULT_SALES_INTENTION if intention.blank?
+    end
+
+    def clear_feedback_unless_not_interested
+      self.feedback = nil unless sales? && intention == "not_interested"
+    end
+
+    def feedback_required_for_not_interested
+      return unless sales? && intention == "not_interested"
+      return if feedback.present?
+
+      errors.add(:base, "选择无意向时，意见反馈不能为空")
+    end
+
     def evaluation_matches_note_type
       if sales?
         errors.add(:score, "不适用于销售沟通") unless score.nil?

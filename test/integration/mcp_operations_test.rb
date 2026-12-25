@@ -375,7 +375,7 @@ class McpOperationsTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student:, campuse: @campuse, semester: semesters(:semester_current),
       author: @user, happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "销售沟通内容", parent_feedback: "", school_plan: "", intention: "low"
+      note_type: "sales", student_issue: "销售沟通内容", parent_feedback: "", school_plan: "", intention: "not_interested", feedback: "暂无需求"
     )
 
     list = tool_payload(rpc("tools/call", params: {

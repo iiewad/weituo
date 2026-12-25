@@ -45,30 +45,28 @@ module CommunicationsHelper
     SCORE_TEXT_COLORS.fetch(score.to_i, "inherit")
   end
 
-  # 销售意向配色：高=绿 / 中=蓝 / 低=红 / 待定=黄
+  # 销售意向配色：有意向=绿 / 无意向=红 / 待定=黄
   INTENTION_COLOR_STYLES = {
-    "high" => "background-color: #dcfce7; color: #166534; border-color: #bbf7d0;",
-    "medium" => "background-color: #dbeafe; color: #1e40af; border-color: #bfdbfe;",
-    "low" => "background-color: #fee2e2; color: #991b1b; border-color: #fecaca;",
+    "interested" => "background-color: #dcfce7; color: #166534; border-color: #bbf7d0;",
+    "not_interested" => "background-color: #fee2e2; color: #991b1b; border-color: #fecaca;",
     "pending" => "background-color: #fef9c3; color: #854d0e; border-color: #fef08a;"
   }.freeze
 
   INTENTION_TEXT_COLORS = {
-    "high" => "#166534",
-    "medium" => "#1e40af",
-    "low" => "#991b1b",
+    "interested" => "#166534",
+    "not_interested" => "#991b1b",
     "pending" => "#854d0e"
   }.freeze
 
   def sales_intention_badge(intention, css_class: "badge badge-sm")
-    return tag.span(CommunicationNote::IN_PROGRESS_LABEL, class: "#{css_class} badge-ghost") if intention.blank?
-
-    label = CommunicationNote::SALES_INTENTIONS.fetch(intention.to_s, intention.to_s)
-    tag.span(label, class: css_class, style: INTENTION_COLOR_STYLES.fetch(intention.to_s, ""))
+    value = (intention.presence || CommunicationNote::DEFAULT_SALES_INTENTION).to_s
+    label = CommunicationNote::SALES_INTENTIONS.fetch(value, value)
+    tag.span(label, class: css_class, style: INTENTION_COLOR_STYLES.fetch(value, ""))
   end
 
   def sales_intention_color(intention)
-    INTENTION_TEXT_COLORS.fetch(intention.to_s, "inherit")
+    value = (intention.presence || CommunicationNote::DEFAULT_SALES_INTENTION).to_s
+    INTENTION_TEXT_COLORS.fetch(value, "inherit")
   end
 
   def communication_exam_score_text(value)

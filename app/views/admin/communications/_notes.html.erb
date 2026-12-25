@@ -24,7 +24,7 @@
       <% can_edit = editable && can_modify && semester_editable && (!locked || access.admin?) %>
       <% can_delete = deletable && can_modify && semester_editable && (!locked || access.admin?) %>
       <% note_color = if note.sales?
-                        note.intention.present? ? sales_intention_color(note.intention) : "var(--color-base-300)"
+                        sales_intention_color(note.intention)
                       else
                         note.score.to_i.positive? ? communication_score_color(note.score) : "var(--color-base-300)"
                       end %>

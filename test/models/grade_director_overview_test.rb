@@ -104,7 +104,7 @@ class GradeDirectorOverviewTest < ActiveSupport::TestCase
     CommunicationNote.create!(
       student: student_3, campuse: @campuse, semester: @current, happened_at: Time.utc(2026, 12, 11, 9),
       channel: "phone", note_type: "sales", student_issue: "销售回访",
-      parent_feedback: "", school_plan: "", intention: "high"
+      parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     create_home_note(student_4, score: 1, happened_at: Time.utc(2026, 12, 1, 9))

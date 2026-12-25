@@ -45,14 +45,17 @@
   刷新成绩表单、明细行 `exam_score_row_<id>`、已加载的 `exam-score-history-<id>` 与 `communication-workspace-flash`）再放第 2 步
   `#communication-form`，其内 `_form_panel` 用 `turbo-frame#communication-form-frame` 包裹标题与表单。表单重设计为：时间与家长同一行、
   四张图标分段 radio 卡片选择沟通方式（默认微信，`communication_channel_icon`）、关联成绩整行、带色点标签的三段自动增高 textarea、
-  评价 / 意向为带色卡片并显式提供空白选项 `暂不评价` / `暂不选意向`（空值 radio 默认选中；`CommunicationNote` 的 `score` 经 `normalizes`
-  归一为 blank），底部吸底保存条带 `Ctrl/⌘ + Enter` 提示。`communication_notes.note_type` 区分 `home_school`（默认）与 `sales`；
-  家校三段为 学生存在的问题 / 家长的反馈 / 学校处理方案、评价 `SCORES` 0-5 六档；销售三段为 学员情况 / 家长需求与顾虑 / 跟进计划、
-  意向 `SALES_INTENTIONS`（high / medium / low / pending）；交叉填写校验失败；`score` / `intention` 均可空（`locked?` 未填为假，
-  标签「进行中」）。进行中记录可编辑（本人或管理员 / 经理），填写任一评分或意向即锁定，除超级管理员（`access.admin?`）外不可编辑或删除；
-  `_notes` 计算 `can_edit` / `can_delete` 隐藏按钮，`editable_note` 对非超管锁定记录 404，删除仅超级管理员。预警只认家校 1-2；
-  台账「仅看沟通预警」取最近家校评价 1-5，0 档与空（进行中）不预警；未入班跟进页所有统计、最近沟通、姓名颜色与 `intention` 筛选只取
-  `note_type=sales`，空意向不匹配任何档；其余入口（学员列表、详情、家校台账、`/m`、MCP）只看 `.home_school`。
+  评价 / 意向为带色卡片：家校沟通含空白选项 `暂不评价`（空值 radio 默认选中；`CommunicationNote` 的 `score` 经 `normalizes` 归一为 blank）
+  与 0-5 六档；销售沟通只提供 有意向 / 无意向 / 待定 三档，默认选中「待定」，无空白选项（`intention` 为空时在模型校验前归一为 pending）。
+  底部吸底保存条带 `Ctrl/⌘ + Enter` 提示。`communication_notes.note_type` 区分 `home_school`（默认）与 `sales`；家校三段为
+  学生存在的问题 / 家长的反馈 / 学校处理方案、评价 `SCORES` 0-5 六档；销售三段为 学员情况 / 家长需求与顾虑 / 跟进计划、意向
+  `SALES_INTENTIONS`（interested / not_interested / pending；旧 high / medium / low 与空意向由 `NormalizeSalesIntentions` 迁移归一）；
+  意向为 `not_interested` 时额外必填「意见反馈」（`feedback`，仅该意向保留，切到其他意向或家校时清空，时间线卡片作为第四块展示）；
+  交叉填写校验失败；`score` 可空而销售 `intention` 始终有值。
+  家校未评价（进行中）记录可编辑（本人或管理员 / 经理），填写任一评分即锁定；销售沟通保存后即锁定。除超级管理员（`access.admin?`）外
+  锁定记录不可编辑或删除；`_notes` 计算 `can_edit` / `can_delete` 隐藏按钮，`editable_note` 对非超管锁定记录 404，删除仅超级管理员。
+  预警只认家校 1-2；台账「仅看沟通预警」取最近家校评价 1-5，0 档与空（进行中）不预警；未入班跟进页所有统计、最近沟通、姓名颜色与
+  `intention` 筛选只取 `note_type=sales`（历史空值由迁移归一为待定，展示与筛选统一按待定处理）；其余入口（学员列表、详情、家校台账、`/m`、MCP）只看 `.home_school`。
   工作台表单模式由 `@note_type` 决定（新建取 `note_type`，编辑取记录类型），记录列表由 `@record_type` 过滤（`all` / `home_school` / `sales`，
   缺省回退 `@note_type`）；显式 `record_type` 通过 `_record_type_input` 隐藏字段、编辑 / 取消 / 删除链接与 create / update / destroy 重定向保留，
   `exam_id` 同样透传；编辑忽略篡改的 `note_type`，跟进页详情抽屉 `from=follow_up` 透传到 `communication_history` 使其触发销售模式。

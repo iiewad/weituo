@@ -12,6 +12,7 @@
   sales = note.sales?
   section_labels = note.section_labels
   selected_channel = note.channel.presence || "wechat"
+  selected_intention = note.intention.presence || CommunicationNote::DEFAULT_SALES_INTENTION
   form_data = embedded ? { turbo_stream: true } : { turbo_frame: form_frame }
 %>
 
@@ -65,7 +66,7 @@
   <div class="@sm:col-span-2">
     <p class="rounded-field bg-base-200/40 px-3 py-2 text-[11px] leading-relaxed text-base-content/50">
       <% if sales %>
-        学员情况、家长需求与顾虑、跟进计划至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。
+        学员情况、家长需求与顾虑、跟进计划至少填写一项；选择「无意向」时需补充意见反馈。
       <% else %>
         学生问题、家长反馈、学校处理方案至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。
       <% end %>
@@ -101,13 +102,9 @@
     <legend class="mb-1 text-xs font-medium text-base-content/60"><%= sales ? "本次沟通意向" : "本次沟通评价" %></legend>
     <div class="flex flex-wrap gap-1.5">
       <% if sales %>
-        <label class="flex cursor-pointer items-center gap-1.5 rounded-field border border-base-200 px-2 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30">
-          <%= f.radio_button :intention, "", checked: note.intention.blank?, class: "radio radio-sm" %>
-          <span class="badge badge-ghost badge-sm">暂不选意向</span>
-        </label>
         <% CommunicationNote::SALES_INTENTIONS.each do |value, _label| %>
           <label class="flex cursor-pointer items-center gap-1.5 rounded-field border border-base-200 px-2 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30">
-            <%= f.radio_button :intention, value, checked: note.intention == value, class: "radio radio-sm" %>
+            <%= f.radio_button :intention, value, checked: selected_intention == value, class: "radio radio-sm" %>
             <%= sales_intention_badge(value) %>
           </label>
         <% end %>
@@ -126,12 +123,26 @@
     </div>
     <p class="mt-1.5 text-[11px] leading-relaxed text-base-content/40">
       <% if sales %>
-        暂不选意向表示本轮沟通仍在进行；选择意向保存后会锁定记录（除超级管理员外不可再编辑或删除），销售沟通不触发家校预警。
+        意向默认选中「待定」；选择「无意向」时需填写意见反馈；保存后会锁定记录（除超级管理员外不可再编辑或删除），销售沟通不触发家校预警。
       <% else %>
         暂不评价表示本轮沟通仍在进行；选择评分保存后会锁定记录（除超级管理员外不可再编辑或删除）；最近一次评价为 1 或 2 档时台账会标记预警。
       <% end %>
     </p>
   </fieldset>
+
+  <% if sales %>
+    <% feedback_visible = selected_intention == "not_interested" %>
+    <div class="@sm:col-span-2 <%= "hidden" unless feedback_visible %>" data-intention-feedback>
+      <%= f.label :feedback, nil, class: "mb-1 flex items-center gap-1.5 text-xs font-medium text-base-content/70" do %>
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+        <%= section_labels[:feedback] %>
+      <% end %>
+      <%= f.text_area :feedback, rows: 3, required: feedback_visible,
+            class: "textarea textarea-sm min-h-20 w-full rounded-field leading-relaxed",
+            placeholder: "例如：家长认为孩子目前不需要额外辅导，暂无报班计划" %>
+      <p class="mt-1 text-[11px] leading-relaxed text-base-content/40">选择「无意向」时必填。</p>
+    </div>
+  <% end %>
 
   <div class="@sm:col-span-2 sticky bottom-0 z-20 -mx-4 -mb-4 mt-1 flex flex-wrap items-center justify-between gap-2 rounded-b-box border-t border-base-200/80 bg-base-100/95 px-4 py-3 backdrop-blur">
     <span class="text-[11px] text-base-content/45">Ctrl/⌘ + Enter 快速保存</span>

@@ -240,7 +240,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "销售高意向", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "销售有意向", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     get admin_students_path(communication_score: 2)
@@ -650,7 +650,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.day.ago, channel: "phone",
-      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "销售内容", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     get drawer_admin_student_path(student)
@@ -659,7 +659,7 @@ class Admin::StudentsControllerTest < ActionDispatch::IntegrationTest
     text = Nokogiri::HTML(response.body).text
     assert_includes text, "4 · #{CommunicationNote::SCORES[4]}"
     assert_not_includes text, "销售内容"
-    assert_not_includes text, "高意向"
+    assert_not_includes text, "有意向"
 
     get communication_history_admin_student_path(student)
 

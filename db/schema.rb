@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_170000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_190000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -142,6 +142,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_170000) do
     t.bigint "exam_record_id"
     t.string "note_type", default: "home_school", null: false
     t.string "intention"
+    t.text "feedback"
     t.index ["author_id"], name: "index_communication_notes_on_author_id"
     t.index ["campuse_id", "happened_at"], name: "index_communication_notes_on_campuse_id_and_happened_at"
     t.index ["campuse_id", "note_type", "happened_at"], name: "index_communication_notes_on_campuse_type_happened_at"

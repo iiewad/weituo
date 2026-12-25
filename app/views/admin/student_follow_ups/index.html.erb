@@ -71,6 +71,7 @@
     <tbody>
       <% @students.each.with_index(1) do |student, index| %>
         <% latest_note = @latest_notes[student.id] %>
+        <% latest_intention = latest_note && (latest_note[:intention].presence || CommunicationNote::DEFAULT_SALES_INTENTION) %>
         <% exclusion = @exclusions_by_student[student.id] %>
         <tr id="student-row-<%= student.id %>" class="hover:bg-base-200/40">
           <td class="text-base-content/40"><%= index %></td>
@@ -78,9 +79,9 @@
             <div class="flex items-center gap-2.5">
               <span class="badge badge-outline badge-primary badge-sm"><%= student.grade&.name || "—" %></span>
               <span class="font-medium"
-                    <% if latest_note && latest_note[:intention].present? %>
-                      style="color: <%= sales_intention_color(latest_note[:intention]) %>;"
-                      title="最近一次沟通意向：<%= CommunicationNote::SALES_INTENTIONS[latest_note[:intention]] %>"
+                    <% if latest_intention %>
+                      style="color: <%= sales_intention_color(latest_intention) %>;"
+                      title="最近一次沟通意向：<%= CommunicationNote::SALES_INTENTIONS[latest_intention] %>"
                     <% end %>>
                 <%= student.name %>
               </span>

@@ -395,7 +395,7 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     CommunicationNote.create!(
       student: student, campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       author: users(:one), happened_at: 1.hour.ago, channel: "phone",
-      note_type: "sales", student_issue: "手机销售记录", parent_feedback: "", school_plan: "", intention: "high"
+      note_type: "sales", student_issue: "手机销售记录", parent_feedback: "", school_plan: "", intention: "interested"
     )
 
     get mobile_student_path(student)
@@ -403,12 +403,12 @@ class Mobile::StudentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "手机家校记录"
     assert_not_includes response.body, "手机销售记录"
-    assert_not_includes response.body, "高意向"
+    assert_not_includes response.body, "有意向"
     assert_select "input[type='radio'][name='communication_note[score]']", count: 6
 
     assert_difference -> { CommunicationNote.count }, 1 do
       post notes_mobile_student_path(student), params: { communication_note: {
-        happened_at: Time.current.iso8601, channel: "phone", note_type: "sales", intention: "high",
+        happened_at: Time.current.iso8601, channel: "phone", note_type: "sales", intention: "interested",
         student_issue: "手机提交", parent_feedback: "", school_plan: "", score: 3
       } }
     end
