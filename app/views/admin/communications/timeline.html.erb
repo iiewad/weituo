@@ -9,104 +9,106 @@
 
 <turbo-frame id="communication-workspace-frame" class="<%= embedded ? "block h-full min-h-0" : "block" %>">
   <div class="<%= embedded ? "flex h-full min-h-0 flex-col gap-3 overflow-hidden" : "space-y-4" %>">
-    <% if embedded && (flash[:notice].present? || flash[:alert].present?) %>
-      <div role="alert" class="alert <%= flash[:alert].present? ? "alert-error" : "alert-success" %> alert-soft shrink-0 rounded-box">
-        <span><%= flash[:alert].presence || flash[:notice] %></span>
-      </div>
+    <% if embedded %>
+      <%= render "admin/communications/workspace_flash", notice: flash[:notice], alert: flash[:alert] %>
     <% end %>
 
-    <div class="shrink-0 pr-12">
-      <h2 class="text-lg font-semibold tracking-tight"><%= sales ? "销售沟通登记" : "沟通登记" %> · <%= @student.identity_label %></h2>
-      <% if sales %>
-        <span class="badge badge-outline badge-sm mt-1">销售沟通</span>
-      <% end %>
-      <p class="mt-0.5 text-xs text-base-content/60">
-        <%= [ ("当前年级 · #{@student.grade.name}" if @student.grade), @student.day_school&.name, @student.day_school_class_name ].compact_blank.join(" · ") %>
-        <span class="mx-1 text-base-content/30">·</span>
-        管理人 <%= @managers[@student.id]&.name || "—" %>
-      </p>
-    </div>
-
-    <div class="<%= embedded ? "grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain lg:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[minmax(0,1.15fr)_minmax(0,1fr)] lg:overflow-hidden 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_25rem] 2xl:grid-rows-1" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_25rem] 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_25rem]" %>">
-      <% info_scroll_classes = embedded ? "wt-scroll order-1 min-w-0 space-y-3 lg:order-none lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1" : "order-1 min-w-0 space-y-3 lg:order-none lg:col-start-1 lg:row-start-1" %>
-      <section class="<%= info_scroll_classes %>">
-        <%
-          gender = { "male" => "男", "female" => "女" }[@student.gender]
-          chip_class = "rounded-box bg-base-200/60 px-2.5 py-1"
-        %>
-        <header class="wt-surface p-4">
-          <div class="flex items-start gap-3">
-            <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-              <%= @student.name.to_s.first %>
-            </div>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <p class="truncate text-lg font-semibold <%= "text-base-content/50" if @student.deleted? %>">
-                  <%= @student.name %>
-                </p>
-                <span class="badge badge-outline badge-primary badge-sm" title="学员当前年级；历史学期年级以各学期班级为准">当前年级 · <%= @student.grade&.name || "未设置年级" %></span>
-                <% if gender.present? %><span class="badge badge-ghost badge-sm"><%= gender %></span><% end %>
-                <% if @student.layer.present? %><span class="badge badge-ghost badge-sm"><%= @student.layer %></span><% end %>
-                <% if @student.name_seq.to_i > 1 %>
-                  <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= @student.name_seq %></span>
-                <% end %>
-                <% if @student.deleted? %><span class="badge badge-error badge-xs">已删除</span><% end %>
-                <% if @current_exclusion&.approved? %>
-                  <span class="badge badge-ghost badge-xs" title="本学期已排除：不计入统计报表">已排除</span>
-                <% elsif @current_exclusion %>
-                  <span class="badge badge-warning badge-xs" title="排除审批中：审批通过后不计入统计报表">排除审批中</span>
-                <% end %>
-              </div>
-              <p class="mt-0.5 text-xs text-base-content/60">
-                <%= [ @student.day_school&.name, @student.day_school_class_name, "入学 #{@student.in_semester&.name || "—"}" ].compact_blank.join(" · ") %>
-              </p>
-              <p class="mt-0.5 text-xs text-base-content/50">管理人：<%= @managers[@student.id]&.name || "—" %></p>
-            </div>
+    <%
+      gender = { "male" => "男", "female" => "女" }[@student.gender]
+      chip_class = "rounded-box bg-base-200/60 px-2.5 py-1"
+    %>
+    <header class="wt-surface shrink-0 py-4 pl-4 <%= embedded ? "pr-12" : "pr-4" %>">
+      <div class="flex min-w-0 items-start gap-3">
+        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+          <%= @student.name.to_s.first %>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <h2 class="truncate text-lg font-semibold <%= "text-base-content/50" if @student.deleted? %>">
+              <%= sales ? "销售沟通登记" : "沟通登记" %> · <%= @student.name %>
+            </h2>
+            <span class="badge badge-outline badge-primary badge-sm" title="学员当前年级；历史学期年级以各学期班级为准">当前年级 · <%= @student.grade&.name || "未设置年级" %></span>
+            <% if gender.present? %><span class="badge badge-ghost badge-sm"><%= gender %></span><% end %>
+            <% if @student.layer.present? %><span class="badge badge-ghost badge-sm"><%= @student.layer %></span><% end %>
+            <% if @student.name_seq.to_i > 1 %>
+              <span class="badge badge-ghost badge-xs" title="重名序号">序号 <%= @student.name_seq %></span>
+            <% end %>
+            <% if @student.deleted? %><span class="badge badge-error badge-xs">已删除</span><% end %>
+            <% if @current_exclusion&.approved? %>
+              <span class="badge badge-ghost badge-xs" title="本学期已排除：不计入统计报表">已排除</span>
+            <% elsif @current_exclusion %>
+              <span class="badge badge-warning badge-xs" title="排除审批中：审批通过后不计入统计报表">排除审批中</span>
+            <% end %>
+            <% if sales %>
+              <span class="badge badge-outline badge-sm">销售沟通</span>
+            <% end %>
           </div>
-
-          <div class="mt-3">
-            <%= render "admin/students/overview_chips",
-                  latest_note: @latest_note,
-                  latest_total: @latest_total,
-                  best_grade_rank: @best_grade_rank,
-                  current_semester_klass_count: @current_semester_klass_count,
-                  current_exclusion: @current_exclusion,
-                  chip_class: chip_class %>
-          </div>
-          <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/50">
+          <p class="mt-0.5 text-xs text-base-content/60">
+            <%= [ @student.day_school&.name, @student.day_school_class_name, "入学 #{@student.in_semester&.name || "—"}" ].compact_blank.join(" · ") %>
+            <span class="mx-1 text-base-content/30">·</span>
+            管理人 <%= @managers[@student.id]&.name || "—" %>
+          </p>
+          <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/50">
             <span>沟通记录 <span class="font-medium text-base-content/70"><%= @notes.size %></span> 条</span>
             <span aria-hidden="true">·</span>
             <span>班级 <span class="font-medium text-base-content/70"><%= @klass_history.klass_students.size %></span> 个</span>
             <span aria-hidden="true">·</span>
             <span>参加考试 <span class="font-medium text-base-content/70"><%= @exam_history.exams_count %></span> 场</span>
           </div>
-        </header>
+        </div>
+      </div>
+      <div class="mt-2.5">
+        <%= render "admin/students/overview_chips",
+              latest_note: @latest_note,
+              latest_total: @latest_total,
+              best_grade_rank: @best_grade_rank,
+              current_semester_klass_count: @current_semester_klass_count,
+              current_exclusion: @current_exclusion,
+              chip_class: chip_class %>
+      </div>
+    </header>
 
-        <section class="space-y-2">
-          <h3 class="px-1 text-sm font-semibold">学员信息</h3>
-          <%= render "admin/students/detail", item: @student, exclusions: @exclusions %>
-        </section>
+    <% main_grid_classes = if embedded
+         "wt-scroll grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[minmax(0,1fr)_28rem] 2xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)_30rem] 2xl:grid-rows-1"
+       else
+         "grid gap-4 lg:grid-cols-[minmax(0,1fr)_26rem] xl:grid-cols-[minmax(0,1fr)_28rem] 2xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)_30rem]"
+       end %>
+    <div class="<%= main_grid_classes %>">
+      <% score_pane_classes = if embedded
+           "wt-scroll order-2 min-w-0 space-y-3 lg:order-none lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1"
+         else
+           "order-2 min-w-0 space-y-4 lg:order-none lg:col-start-1 lg:row-start-1"
+         end %>
+      <section class="<%= score_pane_classes %>">
+        <%= render "admin/exam_scores/exam_history_board", student: @student, history: @exam_history %>
 
-        <section class="space-y-3">
-          <%= render "admin/students/klass_history",
-                history: @klass_history.klass_students,
-                attendance_stats: @klass_history.attendance_stats,
-                absence_courses: @klass_history.absence_courses %>
-          <%= render "admin/students/recent_absences", absences: @recent_absences %>
-        </section>
-
-        <section class="space-y-2">
-          <%= render "admin/students/exam_history_board", student: @student, history: @exam_history, embedded: true %>
-        </section>
+        <div class="space-y-4 border-t border-base-200/70 pt-3">
+          <section class="space-y-2">
+            <h3 class="px-1 text-sm font-semibold">学员信息</h3>
+            <%= render "admin/students/detail", item: @student, exclusions: @exclusions %>
+          </section>
+          <section class="space-y-3">
+            <%= render "admin/students/klass_history",
+                  history: @klass_history.klass_students,
+                  attendance_stats: @klass_history.attendance_stats,
+                  absence_courses: @klass_history.absence_courses %>
+            <%= render "admin/students/recent_absences", absences: @recent_absences %>
+          </section>
+        </div>
       </section>
 
-      <% timeline_scroll_classes = embedded ? "wt-scroll wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-2 2xl:row-start-1" : "wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 2xl:col-start-2 2xl:row-start-1" %>
-      <section id="communication-timeline" class="<%= timeline_scroll_classes %>">
+      <% timeline_pane_classes = if embedded
+           "wt-scroll wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-2 2xl:row-start-1"
+         else
+           "wt-surface order-3 min-w-0 scroll-mt-4 p-4 lg:order-none lg:col-start-1 lg:row-start-2 2xl:col-start-2 2xl:row-start-1"
+         end %>
+      <section id="communication-timeline" class="<%= timeline_pane_classes %>">
         <%
           tab_params = { record_type: nil }
           tab_params[:embedded] = 1 if embedded
           tab_params[:note_type] = "sales" if @note_type == "sales"
           tab_params[:exam_record_id] = params[:exam_record_id] if params[:exam_record_id].present?
+          tab_params[:exam_id] = @exam_id if @exam_id.present?
           record_tabs = [ [ "全部", "all" ], [ "家校沟通", "home_school" ], [ "销售沟通", "sales" ] ]
           empty_hint = case @record_type
                        when "sales" then "还没有销售沟通记录，在登记表单中登记第一条。"
@@ -114,7 +116,14 @@
                        else "还没有家校沟通记录，在登记表单中登记第一条。"
                        end
         %>
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <%
+          timeline_header_classes = if embedded
+            "sticky top-0 z-10 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-base-200/70 bg-base-100/95 px-4 py-3 backdrop-blur"
+          else
+            "flex flex-wrap items-center justify-between gap-2"
+          end
+        %>
+        <div class="<%= timeline_header_classes %>">
           <div class="flex items-center gap-2">
             <h3 class="text-sm font-semibold">沟通记录</h3>
             <span class="text-xs text-base-content/50">共 <%= @notes.size %> 条</span>
@@ -129,15 +138,53 @@
           </nav>
         </div>
         <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: access.admin?,
-              embedded: embedded, record_type: @explicit_record_type, empty_hint: empty_hint %>
+              embedded: embedded, record_type: @explicit_record_type, exam_id: @exam_id, empty_hint: empty_hint %>
       </section>
 
-      <% form_scroll_classes = embedded ? "wt-scroll @container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" : "@container order-2 min-w-0 scroll-mt-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-start-1 2xl:row-span-1" %>
-      <section id="communication-form" class="<%= form_scroll_classes %>">
-        <%= render "admin/communications/form_panel",
-              note: @note, guardians: @guardians, exam_records: @exam_records, embedded: embedded,
-              record_type: @explicit_record_type %>
-      </section>
+      <% form_pane_classes = if embedded
+           "wt-scroll @container order-1 min-w-0 space-y-4 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 2xl:col-start-3 2xl:row-span-1"
+         else
+           "@container order-1 min-w-0 space-y-4 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain 2xl:col-start-3 2xl:row-span-1"
+         end %>
+      <div class="<%= form_pane_classes %>">
+        <% if @score_exam %>
+          <section id="exam-score-entry" class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div class="flex items-center gap-2">
+                <span class="badge badge-soft badge-primary badge-sm font-semibold tabular-nums" aria-label="第 1 步">1</span>
+                <h3 class="text-sm font-semibold">本场成绩登记</h3>
+              </div>
+              <span class="badge badge-ghost badge-sm"><%= @score_exam.name %> · <%= @score_exam.semester.name %></span>
+            </div>
+            <% if @score_exam_writable %>
+              <%
+                score_drawer_params = { workspace: 1 }
+                score_drawer_params[:embedded] = 1 if embedded
+              %>
+              <turbo-frame id="<%= exam_score_drawer_frame_id(@student) %>"
+                           src="<%= drawer_admin_exam_score_path(@score_exam, @student, score_drawer_params) %>"
+                           class="block">
+                <div class="rounded-box border border-base-200 bg-base-100 p-6 text-center text-xs text-base-content/50">加载成绩登记表单…</div>
+              </turbo-frame>
+            <% else %>
+              <p class="rounded-box border border-base-200 bg-base-100 p-4 text-sm text-base-content/60">
+                <% if access.can?(:edit_exam_scores) %>
+                  本场考试所在学期已锁定，仅可查看成绩历史与沟通记录，不能登记或修改成绩。
+                <% else %>
+                  当前账号只能查看成绩，不能登记或修改成绩。
+                <% end %>
+              </p>
+            <% end %>
+          </section>
+        <% end %>
+
+        <section id="communication-form" class="scroll-mt-4">
+          <%= render "admin/communications/form_panel",
+                note: @note, guardians: @guardians, exam_records: @exam_records, embedded: embedded,
+                record_type: @explicit_record_type, exam_id: @exam_id,
+                step: (@score_exam ? 2 : nil) %>
+        </section>
+      </div>
     </div>
   </div>
 </turbo-frame>

@@ -3,6 +3,9 @@ require "test_helper"
 class McpApi::ExamScoresToolsTest < ActiveSupport::TestCase
   setup do
     @token, = McpToken.issue!(user: users(:one), campuse: campuses(:campuse_1), name: "MCP 测试")
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
   end
 
   test "list_exams returns the semester exams with progress" do
@@ -39,6 +42,18 @@ class McpApi::ExamScoresToolsTest < ActiveSupport::TestCase
 
     assert_equal 0, payload.dig("data", "summary", "total_students")
     assert_empty payload.dig("data", "rows")
+  end
+
+  test "exam tools list no subjects when the exam has no collection config" do
+    ExamFullScore.where(exam: exams(:exam_current)).delete_all
+
+    list_payload = call_tool(McpApi::Tools::ListExams)
+    assert_empty list_payload["data"]["exams"].sole["subjects"]
+
+    payload = call_tool(McpApi::Tools::GetExamScores, exam_id: exams(:exam_current).id)
+    assert_empty payload.dig("data", "subjects")
+    assert_empty payload.dig("data", "rows").sole["scores"]
+    assert_equal false, payload.dig("data", "exam", "full_scores_configured")
   end
 
   test "get_student_exam_scores returns the student's exam history" do

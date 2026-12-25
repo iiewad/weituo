@@ -76,46 +76,30 @@ class ExamScoreSubmission
   private
     def validate_rows
       subject_ids = exam.campuse.subjects.pluck(:id).to_set
-      locked = exam.full_scores_configured?
       # 已录入过的成绩单以快照年级为准：学员中途升年级后仍按原年级的满分
       grade_id = ExamRecord.find_by(exam: exam, student: student)&.grade_id || student.grade_id
-      # 该年级的录入满分与折算满分一次取出，避免逐科查询
-      defaults = if locked
-        exam.exam_full_scores.where(grade_id: grade_id)
-          .pluck(:subject_id, :full_score, :converted_full_score).index_by(&:first)
-      else
-        {}
-      end
+      # 该年级的录入满分与折算满分一次取出，避免逐科查询；
+      # 满分只认收集配置，未配置的年级/科目本次不收集，直接跳过
+      defaults = exam.exam_full_scores.where(grade_id: grade_id)
+        .pluck(:subject_id, :full_score, :converted_full_score).index_by(&:first)
 
       @rows.each do |raw_subject_id, values|
         subject_id = raw_subject_id.to_i
         next unless subject_ids.include?(subject_id)
         next unless values.is_a?(Hash) || values.is_a?(ActionController::Parameters)
 
+        default = defaults[subject_id]
+        next if default.nil?
+
         raw_score = values[:score].to_s.strip
+        next if raw_score.blank?
 
-        if locked
-          # 有默认满分配置时，满分只认考试配置，提交上来的满分一律忽略；
-          # 未配置的年级/科目本次不收集，直接跳过
-          default = defaults[subject_id]
-          next if default.nil? || raw_score.blank?
-
-          raw_full = default[1].to_s
-        else
-          raw_full = values[:full_score].to_s.strip
-          next if raw_score.blank? && raw_full.blank?
-
-          if raw_score.blank? || raw_full.blank?
-            @errors << "请填写完整分数与满分"
-            next
-          end
-        end
-
+        raw_full = default[1].to_s
         score = decimal(raw_score)
         full_score = decimal(raw_full)
 
         if score.nil? || full_score.nil?
-          @errors << "分数与满分必须是数字"
+          @errors << "分数必须是数字"
         elsif score.negative?
           @errors << "分数不能为负数"
         elsif full_score <= 0
@@ -125,7 +109,7 @@ class ExamScoreSubmission
         else
           @valid_rows[subject_id] = {
             score: score, full_score: full_score,
-            converted_full_score: locked ? default[2] : nil,
+            converted_full_score: default[2],
             subject_rank: parse_rank(values[:subject_rank], "日校单科排名"),
             subject_rank_given: values.key?(:subject_rank)
           }

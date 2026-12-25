@@ -1,41 +1,66 @@
 <%# 成绩修正表单：桌面行内抽屉与独立编辑页共用。科目较多，用紧凑的响应式网格排布 %>
 <% entered_count = values.values.count { |value| value[:score].present? } %>
 <%
-  # 有预设满分时科目按「分数 / 满分」并排；没有预设时满分是 100/120/150 单选，需要更多横向空间
-  preset_configured = exam.full_scores_configured?
   # 阶段 5：历史口径——修正成绩头部年级取成绩单快照（score_grade_id），不跟随学员当前年级漂移
   snapshot_grade_name = score_grade_id.present? ? Grade.where(id: score_grade_id).pluck(:name).first : nil
   display_grade_name = snapshot_grade_name || student.grade&.name
 %>
-<div class="mx-auto max-w-3xl space-y-3" data-controller="exam-score-form">
-  <header class="rounded-box border border-base-200 bg-base-100 p-4">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2">
-          <p class="truncate text-lg font-semibold"><%= student.name %></p>
+<%
+  workspace = local_assigns[:workspace]
+  embedded = local_assigns[:embedded]
+  compact = workspace && embedded
+%>
+<div class="mx-auto max-w-3xl @container space-y-3" data-controller="exam-score-form">
+  <% if compact %>
+    <header class="rounded-box border border-base-200 bg-base-100 px-3 py-2.5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
           <span class="badge <%= entered_count.positive? ? "badge-soft badge-success" : "badge-ghost" %> badge-sm shrink-0"
                 data-exam-score-form-target="badge"><%= entered_count.positive? ? "已录" : "未录" %></span>
+          <span class="text-xs text-base-content/50">
+            进度 <span data-exam-score-form-target="entered"><%= entered_count %></span> / <%= subjects.size %> 科
+          </span>
         </div>
-        <p class="mt-1 text-xs text-base-content/60">
-          <%= [ display_grade_name, student.day_school&.name, student.day_school_class_name ].compact.join(" · ") %>
-        </p>
+        <div class="flex shrink-0 items-baseline gap-1.5">
+          <span class="text-xs text-base-content/50">总分</span>
+          <span class="text-lg font-semibold tabular-nums">
+            <%= total_score.present? ? exam_score_text(total_score) : "—" %>
+          </span>
+        </div>
       </div>
-      <div class="shrink-0 text-right">
-        <p class="text-xs text-base-content/50">总分</p>
-        <p class="text-xl font-semibold tabular-nums">
-          <%= total_score.present? ? exam_score_text(total_score) : "—" %>
-        </p>
-        <p class="text-[11px] text-base-content/40">
-          已录 <span data-exam-score-form-target="entered"><%= entered_count %></span> / <%= subjects.size %> 科
-        </p>
+    </header>
+  <% else %>
+    <header class="rounded-box border border-base-200 bg-base-100 p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <p class="truncate text-lg font-semibold"><%= student.name %></p>
+            <span class="badge <%= entered_count.positive? ? "badge-soft badge-success" : "badge-ghost" %> badge-sm shrink-0"
+                  data-exam-score-form-target="badge"><%= entered_count.positive? ? "已录" : "未录" %></span>
+          </div>
+          <p class="mt-1 text-xs text-base-content/60">
+            <%= [ display_grade_name, student.day_school&.name, student.day_school_class_name ].compact.join(" · ") %>
+          </p>
+        </div>
+        <div class="shrink-0 text-right">
+          <p class="text-xs text-base-content/50">总分</p>
+          <p class="text-xl font-semibold tabular-nums">
+            <%= total_score.present? ? exam_score_text(total_score) : "—" %>
+          </p>
+          <p class="text-[11px] text-base-content/40">
+            已录 <span data-exam-score-form-target="entered"><%= entered_count %></span> / <%= subjects.size %> 科
+          </p>
+        </div>
       </div>
-    </div>
-  </header>
+    </header>
+  <% end %>
 
   <%# 抽屉里提交由 Turbo Stream 就地更新行与提示；独立编辑页仍走普通 HTML 跳转 %>
   <%= form_with url: admin_exam_score_path(exam, student), method: :patch, local: true do %>
     <%# 打开表单时的成绩单版本，提交时比对，避免并发修改被静默覆盖 %>
     <%= hidden_field_tag :lock_token, lock_token %>
+    <%= hidden_field_tag :workspace, "1" if workspace %>
+    <%= hidden_field_tag :embedded, "1" if embedded %>
     <% if errors.present? %>
       <div class="mb-3 rounded-box border border-error/30 bg-error/10 px-3 py-2 text-sm text-error">
         <% errors.uniq.each do |message| %>
@@ -51,18 +76,14 @@
       </div>
 
       <% if subjects.empty? %>
-        <p class="py-8 text-center text-sm text-base-content/50">本次考试还没有配置科目满分，请先在「收集配置」里填写。</p>
+        <p class="py-8 text-center text-sm text-base-content/50">本年级还没有配置收集科目，请先在「收集配置」里填写科目满分。</p>
       <% else %>
-        <%# 科目多时用网格排布：满分已预设时每格更省空间，可排三列；否则满分单选需要两列 %>
-        <div class="grid gap-2 <%= preset_configured ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2" %>">
+        <%# 科目多时用容器查询网格排布：抽屉/工作台左栏宽度变化时自动调整列数 %>
+        <div class="grid gap-2 @md:grid-cols-2 @2xl:grid-cols-3">
           <% subjects.each do |subject| %>
             <%
               value = values[subject.id] || {}
               locked_full = full_scores[[ score_grade_id, subject.id ]]
-              current_full = value[:full_score].to_s.strip.presence&.to_f
-              presets = [ 100, 120, 150 ]
-              # 有默认满分配置时满分锁定、不给选项；没有配置时才沿用 100 / 120 / 150 单选
-              full_score_options = presets + (current_full && !presets.include?(current_full) ? [ current_full ] : [])
             %>
             <div class="rounded-box border border-base-200 bg-base-100 p-2.5">
               <div class="flex items-baseline justify-between gap-2">
@@ -81,22 +102,8 @@
                       data: { exam_score_form_target: "score field",
                               action: "input->exam-score-form#refresh keydown->exam-score-form#nextOnEnter" },
                       aria: { label: "#{subject.name}分数" } %>
-                <% if locked_full %>
-                  <span class="shrink-0 text-xs text-base-content/40">/ <%= full_score_text(locked_full) %></span>
-                  <%= hidden_field_tag "scores[#{subject.id}][full_score]", full_score_text(locked_full) %>
-                <% else %>
-                  <span class="shrink-0 text-base-content/40">/</span>
-                  <div class="join shrink-0">
-                    <% full_score_options.each do |full_score| %>
-                      <%= radio_button_tag "scores[#{subject.id}][full_score]", full_score,
-                            current_full == full_score, class: "btn btn-xs join-item",
-                            aria: { label: full_score.to_s.sub(/\.0\z/, "") } %>
-                    <% end %>
-                    <%= radio_button_tag "scores[#{subject.id}][full_score]", "",
-                          value.key?(:full_score) && value[:full_score].blank?, class: "btn btn-xs join-item btn-ghost",
-                          aria: { label: "清除" } %>
-                  </div>
-                <% end %>
+                <span class="shrink-0 text-xs text-base-content/40">/ <%= full_score_text(locked_full) %></span>
+                <%= hidden_field_tag "scores[#{subject.id}][full_score]", full_score_text(locked_full) %>
               </div>
 
               <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-base-content/50">
@@ -136,19 +143,21 @@
 
     <p class="mt-3 text-xs text-base-content/50">
       日校排名是年级管理员按日校口径手工填写的单科名次，留空即清除。
-      <% if preset_configured %>
-        满分按考试预设自动带出、不能修改；清空某科分数再保存会删除该科成绩。
-      <% else %>
-        满分选 100 / 120 / 150；把某科分数清空、满分选「清除」再保存会删除该科成绩。
-      <% end %>
+      满分按考试预设自动带出、不能修改；清空某科分数再保存会删除该科成绩。
     </p>
 
     <%# 科目多时面板会很长，保存条吸附在面板底部，不用滚到最后才能提交 %>
-    <div class="sticky bottom-0 -mx-1 mt-3 flex items-center justify-end gap-2 border-t border-base-200 bg-base-200/95 px-1 py-3 backdrop-blur">
-      <span class="mr-auto text-[11px] text-base-content/40">
-        已录 <span data-exam-score-form-target="entered"><%= entered_count %></span> / <%= subjects.size %> 科
-      </span>
-      <%= link_to "取消", admin_exam_scores_path(exam), class: "btn btn-ghost btn-sm" %>
+    <div class="sticky bottom-0 mt-3 flex items-center justify-end gap-2 border-t border-base-200 bg-base-200/95 px-1 py-3 backdrop-blur">
+      <% unless compact %>
+        <span class="mr-auto text-[11px] text-base-content/40">
+          已录 <span data-exam-score-form-target="entered"><%= entered_count %></span> / <%= subjects.size %> 科
+        </span>
+      <% end %>
+      <% if workspace && embedded %>
+        <label for="communication-workspace-toggle" class="btn btn-ghost btn-sm">取消</label>
+      <% else %>
+        <%= link_to "取消", admin_exam_scores_path(exam), class: "btn btn-ghost btn-sm", data: { turbo_frame: "_top" } %>
+      <% end %>
       <%= submit_tag "保存成绩", class: "btn btn-primary btn-sm" %>
     </div>
   <% end %>

@@ -60,8 +60,7 @@ class ExamScoreImport
         subject = subjects_by_name[name]
         next if subject.nil?
 
-        { subject: subject, score: index, full: header.index("#{name}满分"),
-          rank: header.index("#{name}日校单科排名") }
+        { subject: subject, score: index, rank: header.index("#{name}日校单科排名") }
       end
 
       if @score_columns.empty?
@@ -161,18 +160,15 @@ class ExamScoreImport
     # 空着表示不改动已有排名（批量导入只改表格里明确填写的部分）
     def score_rows(row, student, record)
       score_grade_id = record&.grade_id || student.grade_id
-      collected_ids = if @exam.full_scores_configured?
-        @exam.exam_full_scores.where(grade_id: score_grade_id).pluck(:subject_id).to_set
-      end
+      collected_ids = @exam.exam_full_scores.where(grade_id: score_grade_id).pluck(:subject_id).to_set
 
       @score_columns.each_with_object({}) do |column, scores|
         subject = column[:subject]
         score = cell(row, column[:score])
         next if score.blank?
-        next if collected_ids && !collected_ids.include?(subject.id)
+        next unless collected_ids.include?(subject.id)
 
         values = { score: score }
-        values[:full_score] = cell(row, column[:full]) unless @exam.full_scores_configured?
         rank = rank_value(row, column[:rank])
         values[:subject_rank] = rank if rank.present?
         scores[subject.id] = values

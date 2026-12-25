@@ -96,6 +96,34 @@ class ExamScoreImportTest < ActiveSupport::TestCase
     file&.unlink
   end
 
+  test "skips subjects not configured for the student's grade" do
+    file = build_file([ "年级", "姓名", "英语分数" ], [ [ "七年级", @student.name, 90 ] ])
+
+    result = ExamScoreImport.new(exam: @exam, file: file, students: cohort).call
+
+    assert_equal 0, result[:updated]
+    assert_equal 1, result[:skipped]
+    assert_includes result[:failures].first, "未在本年级的收集配置中"
+  ensure
+    file&.unlink
+  end
+
+  test "uses the configured full score even when a legacy full score column is present" do
+    file = build_file(
+      [ "年级", "姓名", "数学分数", "数学满分" ],
+      [ [ "七年级", @student.name, 90, 150 ] ]
+    )
+
+    result = ExamScoreImport.new(exam: @exam, file: file, students: cohort).call
+
+    assert_equal 1, result[:updated]
+    score = @record.reload.exam_scores.find_by(subject_id: subjects(:math).id)
+    assert_equal BigDecimal("90"), score.score
+    assert_equal BigDecimal("100"), score.full_score
+  ensure
+    file&.unlink
+  end
+
   private
     def cohort
       @exam.cohort.includes(:grade, :day_school).to_a

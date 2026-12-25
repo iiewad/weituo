@@ -25,22 +25,14 @@
   <td class="text-center text-xs text-base-content/60"><%= record&.updated_at&.strftime("%m-%d %H:%M") || "—" %></td>
   <% if access.can?(:edit_exam_scores) %>
     <td class="text-right">
-      <div class="flex justify-end gap-1">
-        <%= button_tag "沟通", type: "button", class: "btn btn-xs btn-ghost",
-              data: {
-                controller: "communication-drawer-trigger",
-                communication_drawer_trigger_url_value: communication_workspace_url(
-                  student, embedded: true, exam_record_id: record&.id
-                ),
-                action: "communication-drawer-trigger#open"
-              } %>
-        <%= render "admin/shared/drawer", item: student,
-              drawer_id: "drawer-exam-score-#{student.id}",
-              button_name: "登记", button_class: "btn btn-xs btn-outline btn-primary",
-              drawer_width: "220",
-              drawer_src: drawer_admin_exam_score_path(exam, student),
-              drawer_frame_id: exam_score_drawer_frame_id(student) %>
-      </div>
+      <%= button_tag "登记", type: "button", class: "btn btn-xs btn-outline btn-primary",
+            data: {
+              controller: "communication-drawer-trigger",
+              communication_drawer_trigger_url_value: communication_workspace_url(
+                student, embedded: true, exam_record_id: record&.id, exam_id: exam.id
+              ),
+              action: "communication-drawer-trigger#open"
+            } %>
     </td>
   <% end %>
 </tr>

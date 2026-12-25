@@ -60,10 +60,8 @@ module McpApi
             }
           end
 
-          # 与后台成绩页一致：有收集配置时只列配置过的科目，否则退回校区全部科目
+          # 与后台成绩页一致：只列收集配置里的科目，没有配置则不列科目
           def exam_subjects(context, exam)
-            return context.campuse.subjects.ordered unless exam.full_scores_configured?
-
             context.campuse.subjects.where(id: exam.exam_full_scores.select(:subject_id)).ordered
           end
       end

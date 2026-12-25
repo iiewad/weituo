@@ -5,7 +5,6 @@ class ExamScoreImportSheet
     @exam = exam
     @students = students
     @records = records
-    @configured = exam.full_scores_configured?
     @configs = exam.exam_full_scores.includes(:grade, :subject).to_a
     @configured_keys = @configs.map { |row| [ row.grade_id, row.subject_id ] }.to_set
     # 名单里的年级决定模板显示哪些科目的列（筛选单个年级/班级时模板只出现相关科目）
@@ -60,7 +59,6 @@ class ExamScoreImportSheet
             row = scores[subject.id]
             # 本年级没有收集的科目留空，导入时忽略
             values << (collects?(student, record, subject) ? numeric(row&.score) : nil)
-            values << numeric(row&.full_score) unless @configured
             values << (collects?(student, record, subject) ? row&.subject_rank : nil)
           end
 
@@ -69,7 +67,7 @@ class ExamScoreImportSheet
           sheet.add_row(values, style: styles[:text])
         end
 
-        widths = [ 10, 16, 14 ] + Array.new(@subjects.size * (subject_column_count), 10) + [ 10, 10 ]
+        widths = [ 10, 16, 14 ] + Array.new(@subjects.size * 2, 10) + [ 10, 10 ]
         sheet.column_widths(*widths)
       end
     end
@@ -82,16 +80,16 @@ class ExamScoreImportSheet
         lines = [
           "1. 名单已按本场考试的应录学员和收集配置生成，请勿增删「姓名」，也不要在「成绩导入」表的第 1 行以外插入表头。",
           "2. 只填本次考了的科目分数；空白单元格表示不修改该科，已录的分数会保留。至少填一科才会导入该行。",
-          "3. 满分由「默认满分」配置决定，导入时以配置为准，模板里填写的满分会被忽略；未配置的科目不收集。",
+          "3. 满分一律按「收集配置」带出，无需填写；未配置的科目不收集。",
           "4. 总分、年级排名选填；留空保留原值，填了会覆盖原值。",
           "5. 各科「日校单科排名」由年级管理员按日校口径手工填写：正整数，留空表示不改动已有排名；要清除排名请到成绩修正页清空该科排名后保存。",
           "6. 按「年级 + 姓名」匹配学员；同名学员请使用模板里的「姓名（序号 N）」，也可以补充日校帮助区分。",
           "7. 匹配不到学员、同名多人、分数格式不对（非数字、负数、超过满分）或本年级未配置该科目的行会跳过，导入后在提示里列出。"
         ]
-        if @configured
+        if @subjects.any?
           lines << "8. 本场考试各年级的收集配置见下方；模板中不属于该学员年级的科目列可以留空。"
         else
-          lines << "8. 本场考试还没有「默认满分」配置，按旧规则每科需要同时填写分数和满分。"
+          lines << "8. 本场考试本次名单的年级还没有配置收集科目，请先在「收集配置」里填写后再下载模板。"
         end
         lines.each { |line| sheet.add_row([ line ], style: styles[:text]) }
 
@@ -112,10 +110,8 @@ class ExamScoreImportSheet
       end
     end
 
-    # 有默认满分配置时只列名单年级配置过的科目（跨年级取并集）；旧考试退回校区全部科目
+    # 只列名单年级配置过的科目（跨年级取并集）；没有配置则没有科目列
     def import_subjects
-      return @exam.campuse.subjects.ordered unless @configured
-
       scope = @exam.exam_full_scores
       scope = scope.where(grade_id: @roster_grade_ids) if @roster_grade_ids.any?
       @exam.campuse.subjects.where(id: scope.select(:subject_id)).ordered
@@ -123,20 +119,11 @@ class ExamScoreImportSheet
 
     def subject_headers
       @subjects.flat_map do |subject|
-        headers = [ "#{subject.name}分数" ]
-        headers << "#{subject.name}满分" unless @configured
-        headers << "#{subject.name}日校单科排名"
-        headers
+        [ "#{subject.name}分数", "#{subject.name}日校单科排名" ]
       end
     end
 
-    def subject_column_count
-      @configured ? 2 : 3
-    end
-
     def collects?(student, record, subject)
-      return true unless @configured
-
       @configured_keys.include?([ (record&.grade_id || student.grade_id), subject.id ])
     end
 

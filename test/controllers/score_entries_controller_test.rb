@@ -1,6 +1,12 @@
 require "test_helper"
 
 class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
+  end
+
   test "does not render the mobile tabbar even when the tablet is logged in" do
     sign_in_as users(:one)
 
@@ -79,17 +85,30 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".m-chip", text: "已录入"
   end
 
-  test "student form lists campus subjects and prefills saved scores" do
+  test "student form lists only configured subjects and prefills saved scores" do
     unlock!
 
     get score_entry_student_path(students(:student_7_1))
 
     assert_response :success
     assert_select "input[name='scores[1][score]']"
-    assert_select "input[name='scores[2][score]']"
+    assert_select "input[type=hidden][name='scores[1][full_score]'][value='100']"
+    assert_select "input[name='scores[2][score]']", count: 0
     # 平板也支持手工录入日校单科排名
     assert_select "input[name='scores[1][subject_rank]']"
     assert_match "88", response.body
+  end
+
+  test "student form shows no subjects when the exam has no collection config" do
+    ExamFullScore.where(exam: exams(:exam_current)).delete_all
+    unlock!
+
+    get score_entry_student_path(students(:student_7_1))
+
+    assert_response :success
+    assert_select "input[name^='scores[']", count: 0
+    assert_match "还没有配置收集科目", response.body
+    assert_select "input[type=submit]", count: 0
   end
 
   test "submit saves the manually entered day-school subject rank" do
@@ -104,7 +123,8 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "locks the full score and hides subjects without a default" do
-    ExamFullScore.create!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+    ExamFullScore.find_by!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math))
+      .update!(full_score: 120)
     # 已经录过英语也要拿掉：没填满分的科目不再出现在表单里
     exam_records(:record_1).exam_scores.create!(subject: subjects(:eng), score: 70, full_score: 100)
     unlock!
@@ -135,7 +155,8 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "ignores a tampered full score when the exam has a default" do
-    ExamFullScore.create!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+    ExamFullScore.find_by!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math))
+      .update!(full_score: 120)
     unlock!
 
     post submit_score_entry_student_path(students(:student_7_1)), params: {
@@ -259,6 +280,9 @@ class ScoreEntriesControllerTest < ActionDispatch::IntegrationTest
     grade8_exam = Exam.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_current),
       name: "八年级月考", grade_ids: [ grades(:grade_8).id ]
+    )
+    ExamFullScore.create!(
+      exam: grade8_exam, grade: grades(:grade_8), subject: subjects(:math), full_score: 100
     )
     grade8_exam.activate!
 

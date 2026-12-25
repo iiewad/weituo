@@ -2,7 +2,13 @@ require "test_helper"
 require "tempfile"
 
 class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
-  setup { sign_in_as users(:one) }
+  setup do
+    sign_in_as users(:one)
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
+  end
+
 
   test "index shows progress and saved scores" do
     get admin_exam_scores_path(exams(:exam_current))
@@ -18,10 +24,12 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_match students(:student_7_1).name, response.body
     # 行带稳定 id，保存成绩后由 Turbo Stream 就地替换
     assert_select "tr#exam_score_row_#{students(:student_7_1).id}"
-    # 「修正」按需加载抽屉；「沟通」直接打开超大沟通登记抽屉并预选当次考试成绩
-    assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
-    assert_select "tr#exam_score_row_#{students(:student_7_1).id} button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{admin_communication_timeline_path(students(:student_7_1), embedded: 1, exam_record_id: exam_records(:record_1).id)}']", text: "沟通"
+    # 每行只保留一个「登记」入口：打开超大沟通工作台，同时带入当次成绩与本场考试
+    assert_select "tr#exam_score_row_#{students(:student_7_1).id} button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{admin_communication_timeline_path(students(:student_7_1), embedded: 1, exam_record_id: exam_records(:record_1).id, exam_id: exams(:exam_current).id)}']", text: "登记"
+    assert_select "tr#exam_score_row_#{students(:student_7_1).id} button", text: "沟通", count: 0
+    assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']", count: 0
     assert_select "label.drawer-button", text: "沟通", count: 0
+    assert_select "label.drawer-button", text: "登记", count: 0
     assert_select "div[data-controller='communication-drawer'] input#communication-workspace-toggle.drawer-toggle"
     assert_select "div[data-controller='communication-drawer'] turbo-frame#communication-workspace-frame"
     assert_select "dialog#communication-modal", count: 0
@@ -122,11 +130,20 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     # 头部展示学员总分与录入状态
     assert_select "span.badge", text: "已录"
     assert_select "p", text: "总分"
-    # 满分是 100/120/150 单选，已录的 100 自动选中
-    assert_select "input[type=radio][name='scores[1][full_score]'][value='100'][checked]"
-    assert_select "input[type=radio][name='scores[1][full_score]'][value='120']"
-    assert_select "input[type=radio][name='scores[1][full_score]'][value='']"
+    # 满分跟随收集配置并锁定，不再提供手工选择
+    assert_select "input[type=hidden][name='scores[1][full_score]'][value='100']"
+    assert_select "input[type=radio][name='scores[1][full_score]']", count: 0
     assert_match "88", response.body
+  end
+
+  test "edit shows no subjects when the exam has no collection config" do
+    ExamFullScore.where(exam: exams(:exam_current)).delete_all
+
+    get edit_admin_exam_score_path(exams(:exam_current), students(:student_7_1))
+
+    assert_response :success
+    assert_select "input[name^='scores[']", count: 0
+    assert_match "还没有配置收集科目", response.body
   end
 
   test "grade directors cannot open an exam outside their grades" do
@@ -150,8 +167,20 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='scores[1][score]']"
   end
 
+  test "drawer renders workspace mode flags and close label" do
+    get drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1), workspace: 1, embedded: 1),
+      headers: { "Turbo-Frame" => "exam-score-drawer-frame-#{students(:student_7_1).id}" }
+
+    assert_response :success
+    assert_select "input[type=hidden][name=workspace][value='1']"
+    assert_select "input[type=hidden][name=embedded][value='1']"
+    assert_select "label[for='communication-workspace-toggle']", text: "取消"
+    assert_select "a", text: "取消", count: 0
+  end
+
   test "edit locks the full score once a default is configured" do
-    ExamFullScore.create!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+    ExamFullScore.find_by!(exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math))
+      .update!(full_score: 120)
     # 已经录过英语也要拿掉：没填满分的科目不再出现在表单里
     exam_records(:record_1).exam_scores.create!(subject: subjects(:eng), score: 70, full_score: 100)
 
@@ -206,6 +235,68 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_match %(target="exam-score-drawer-frame-#{students(:student_7_1).id}"), response.body
   end
 
+  test "update from the workspace refreshes form history and flash in place" do
+    student = students(:student_7_1)
+    patch admin_exam_score_path(exams(:exam_current), student),
+      params: {
+        scores: { "1" => { score: "92", full_score: "100" } },
+        total_score: "180", grade_rank: "5",
+        workspace: "1", embedded: "1"
+      },
+      headers: turbo_frame_headers(student)
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_match %(target="exam_score_row_#{student.id}"), response.body
+    assert_match %(target="exam-score-drawer-frame-#{student.id}"), response.body
+    assert_match %(target="exam-score-history-#{student.id}"), response.body
+    assert_match %(target="communication-workspace-flash"), response.body
+    assert_no_match %(target="communication-exam-record-field"), response.body
+    assert_match "已更新 #{student.name} 的成绩", response.body
+    assert_match %(name="workspace"), response.body
+    assert_match %(name="embedded"), response.body
+    assert_match %(name="scores[1][score]"), response.body
+    assert_match %(value="92), response.body
+    assert_match "180", response.body
+
+    record = exam_records(:record_1).reload
+    assert_equal BigDecimal("92"), record.exam_scores.find_by(subject_id: 1).score
+    assert_equal BigDecimal("180"), record.total_score
+    assert_equal 5, record.grade_rank
+  end
+
+  test "workspace update offers the newly created record in the communication form" do
+    student = students(:student_7_2)
+    KlassStudent.create!(semester_klass: semester_klasses(:sk_math_2), student: student, status: "in")
+
+    patch admin_exam_score_path(exams(:exam_current), student),
+      params: { scores: { "1" => { score: "95", full_score: "100" } }, workspace: "1", embedded: "1" },
+      headers: turbo_frame_headers(student)
+
+    assert_response :success
+    record = ExamRecord.find_by!(exam: exams(:exam_current), student: student)
+    assert_equal BigDecimal("95"), record.exam_scores.find_by(subject_id: 1).score
+    assert_match %(target="exam_score_row_#{student.id}"), response.body
+    assert_match %(target="communication-exam-record-field"), response.body
+    assert_match "不关联成绩", response.body
+    assert_match(/(?:value="#{record.id}"[^>]*selected|selected[^>]*value="#{record.id}")/, response.body)
+  end
+
+  test "workspace update failure keeps workspace mode and clears the previous notice" do
+    student = students(:student_7_1)
+    patch admin_exam_score_path(exams(:exam_current), student),
+      params: { scores: { "1" => { score: "101", full_score: "100" } }, workspace: "1", embedded: "1" },
+      headers: turbo_frame_headers(student)
+
+    assert_response :unprocessable_entity
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_match "分数不能大于满分", response.body
+    assert_match %(target="exam-score-drawer-frame-#{student.id}"), response.body
+    assert_match %(target="communication-workspace-flash"), response.body
+    assert_match %(name="workspace"), response.body
+    assert_match %(name="embedded"), response.body
+  end
+
   test "update rejects a stale lock token" do
     record = exam_records(:record_1)
     token = record.updated_at.iso8601(6)
@@ -237,6 +328,9 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index orders subject columns by the subject position" do
+    ExamFullScore.create!(
+      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:eng), full_score: 100
+    )
     # 同序号时按编码排（ENG 在 MATH 前）；把数学的排序号调小后应排到前面
     subjects(:eng).update!(position: 2)
     subjects(:math).update!(position: 1)
@@ -250,9 +344,6 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index only shows subjects with a full score config" do
-    ExamFullScore.create!(
-      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
-    )
     # 英语有历史成绩但没有本次收集配置，不应出现在明细列里
     exam_records(:record_1).exam_scores.create!(subject: subjects(:eng), score: 70, full_score: 100)
 
@@ -264,11 +355,17 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert(headers.none? { |text| text.include?("英语") })
   end
 
-  test "export only includes subjects with a full score config" do
-    ExamFullScore.create!(
-      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
-    )
+  test "index shows no subject columns without a collection config" do
+    ExamFullScore.where(exam: exams(:exam_current)).delete_all
 
+    get admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    headers = css_select("thead th").map(&:text)
+    assert(headers.none? { |text| text.include?("数学") || text.include?("英语") })
+  end
+
+  test "export only includes subjects with a full score config" do
     get export_admin_exam_scores_path(exams(:exam_current))
 
     assert_response :success
@@ -279,6 +376,22 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     headers = Roo::Excelx.new(file.path).row(3)
     assert_includes headers, "数学分数"
     assert_not_includes headers, "英语分数"
+  ensure
+    file&.unlink
+  end
+
+  test "export has no subject columns without a collection config" do
+    ExamFullScore.where(exam: exams(:exam_current)).delete_all
+
+    get export_admin_exam_scores_path(exams(:exam_current))
+
+    assert_response :success
+    file = Tempfile.new([ "exam-scores", ".xlsx" ])
+    file.binmode
+    file.write(response.body)
+    file.close
+    headers = Roo::Excelx.new(file.path).row(3)
+    assert_equal [ "年级", "姓名", "日校", "总分", "年级排名", "录入时间" ], headers
   ensure
     file&.unlink
   end
@@ -376,7 +489,7 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     get admin_exam_scores_path(exams(:exam_current))
 
     assert_response :success
-    assert_select "div[data-drawer-lazy-src-value='#{drawer_admin_exam_score_path(exams(:exam_current), students(:student_7_1))}']"
+    assert_select "button[data-controller='communication-drawer-trigger'][data-communication-drawer-trigger-url-value='#{admin_communication_timeline_path(students(:student_7_1), embedded: 1, exam_record_id: exam_records(:record_1).id, exam_id: exams(:exam_current).id)}']", text: "登记"
 
     patch admin_exam_score_path(exams(:exam_current), students(:student_7_1)),
       params: { scores: { "1" => { score: "95", full_score: "100" } } }
@@ -391,10 +504,6 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "downloads an import template generated from the collection config" do
-    ExamFullScore.create!(
-      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
-    )
-
     get import_template_admin_exam_scores_path(exams(:exam_current))
 
     assert_response :success
@@ -403,9 +512,6 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "imports scores from an xlsx file" do
-    ExamFullScore.create!(
-      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
-    )
     upload, file = build_upload([ "年级", "姓名", "数学分数" ], [ [ "七年级", students(:student_7_1).name, 95 ] ])
 
     post import_admin_exam_scores_path(exams(:exam_current)), params: { scores_file: upload }
@@ -417,9 +523,6 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "grade directors only get their own students in the import template" do
-    ExamFullScore.create!(
-      exam: exams(:exam_current), grade: grades(:grade_7), subject: subjects(:math), full_score: 100
-    )
     director = create_grade_director
     # 同年级另一位年级主任分管创新班，该班学员不应出现在这位主任的模板里
     other = create_grade_director(genre: "XQ")

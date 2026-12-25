@@ -32,6 +32,7 @@ class Admin::CommunicationsController < AdminController
   def timeline
     @embedded = params[:embedded].present?
     @student = find_timeline_student(params[:student_id])
+    load_exam_context
     note = CommunicationNote.new(
       student: @student,
       happened_at: CommunicationNote.default_happened_at,
@@ -39,6 +40,8 @@ class Admin::CommunicationsController < AdminController
     )
     if params[:exam_record_id].present?
       note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id])
+    elsif @score_exam_record
+      note.exam_record = @score_exam_record
     end
     load_timeline_context(note: note)
     render :timeline, layout: false if @embedded
@@ -54,7 +57,7 @@ class Admin::CommunicationsController < AdminController
 
     if @note.save
       log_corrected_write(@note.semester, "沟通记录新增", @note) if @note.semester.present?
-      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type]),
+      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]),
         notice: "已添加沟通记录"
     else
       load_timeline_context(note: @note)
@@ -68,6 +71,7 @@ class Admin::CommunicationsController < AdminController
 
     @embedded = params[:embedded].present?
     @explicit_record_type = explicit_record_type(params[:record_type])
+    @exam_id = params[:exam_id].presence
     load_guardians(@note.student)
     load_exam_records(@note.student)
     render :edit, layout: false if @embedded || turbo_frame_request?
@@ -82,7 +86,7 @@ class Admin::CommunicationsController < AdminController
 
     if @note.save
       log_corrected_write(@note.semester, "沟通记录更新", @note) if @note.semester.present?
-      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type]),
+      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]),
         notice: "已更新沟通记录"
     else
       @student = find_timeline_student(@note.student_id)
@@ -98,14 +102,14 @@ class Admin::CommunicationsController < AdminController
   def destroy
     note = visible_notes.find(params[:id])
     unless access.admin?
-      redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]), alert: "只有超级管理员可以删除沟通记录"
+      redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]), alert: "只有超级管理员可以删除沟通记录"
       return
     end
     return unless ensure_operational_note!(note)
 
     note.destroy!
     log_corrected_write(note.semester, "沟通记录删除", note) if note.semester.present?
-    redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]), notice: "已删除沟通记录"
+    redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]), notice: "已删除沟通记录"
   end
 
   private
@@ -115,11 +119,34 @@ class Admin::CommunicationsController < AdminController
         .find(student_id)
     end
 
+    # 从成绩页进入工作台时带入 exam_id：显示本场成绩登记表单与历史成绩，非授权考试一律忽略
+    def load_exam_context
+      return if defined?(@score_exam)
+
+      @score_exam = accessible_exam(params[:exam_id])
+      @exam_id = @score_exam&.id
+      @score_exam_record = @score_exam && @student.exam_records.includes(:exam_scores).find_by(exam_id: @score_exam.id)
+      @score_exam_writable = @score_exam.present? && access.can?(:edit_exam_scores) &&
+        SemesterWritePolicy.correctable?(@score_exam.semester)
+    end
+
+    def accessible_exam(exam_id)
+      return nil if exam_id.blank?
+
+      exam = Current.campuse.exams.includes(:semester, :campuse).find_by(id: exam_id)
+      return nil unless exam
+      return nil if grade_director? && (exam.covered_grade_ids & allowed_grade_ids).empty?
+      return nil unless exam.cohort.where(id: @student.id).exists?
+
+      exam
+    end
+
     def load_timeline_context(note:)
       @note = note
       @note_type = normalize_note_type(note.note_type)
       @record_type = normalize_record_type(params[:record_type], default: @note_type)
       @explicit_record_type = explicit_record_type(params[:record_type])
+      load_exam_context
       notes_scope = @student.communication_notes.recent.includes(
         :author, :guardian, exam_record: { exam: :semester, exam_scores: :subject }
       )
@@ -162,13 +189,14 @@ class Admin::CommunicationsController < AdminController
       end
     end
 
-    def timeline_destination(student, anchor: nil, note_type: nil, record_type: nil)
+    def timeline_destination(student, anchor: nil, note_type: nil, record_type: nil, exam_id: nil)
       query = {}
       query[:embedded] = "1" if params[:embedded] == "1"
       query[:anchor] = anchor if anchor.present?
       query[:note_type] = "sales" if note_type.to_s == "sales"
       explicit_type = explicit_record_type(record_type)
       query[:record_type] = explicit_type if explicit_type
+      query[:exam_id] = exam_id if exam_id.present?
       admin_communication_timeline_path(student, query)
     end
 
@@ -205,7 +233,7 @@ class Admin::CommunicationsController < AdminController
     def ensure_operational_note!(note)
       return true if note.semester.blank? || SemesterWritePolicy.correctable?(note.semester)
 
-      redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type]),
+      redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]),
         alert: "只能修改或删除当前学期的沟通记录，#{SemesterWritePolicy.message_for(note.semester, requirement: :operational)}"
       false
     end

@@ -127,8 +127,6 @@ module McpApi
           end
 
           def exam_subjects(context, exam)
-            return context.campuse.subjects.ordered unless exam.full_scores_configured?
-
             context.campuse.subjects.where(id: exam.exam_full_scores.select(:subject_id)).ordered
           end
 

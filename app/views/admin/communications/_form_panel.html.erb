@@ -4,6 +4,8 @@
   exam_records = local_assigns.fetch(:exam_records, [])
   embedded = local_assigns.fetch(:embedded, false)
   record_type = local_assigns[:record_type]
+  exam_id = local_assigns[:exam_id]
+  step = local_assigns[:step]
   editing = note.persisted?
   sales = note.sales?
   form_frame = embedded ? "communication-workspace-frame" : "_top"
@@ -11,21 +13,29 @@
   cancel_params[:embedded] = "1" if embedded
   cancel_params[:note_type] = "sales" if sales
   cancel_params[:record_type] = record_type if record_type.present?
+  cancel_params[:exam_id] = exam_id if exam_id.present?
   cancel_path = editing ? admin_communication_timeline_path(note.student_id, cancel_params) : nil
 %>
 <turbo-frame id="communication-form-frame" class="block">
   <div class="wt-surface p-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold">
-        <%= if sales
-              editing ? "编辑销售沟通" : "登记销售沟通"
-            else
-              editing ? "编辑沟通" : "登记沟通"
-            end %>
-      </h3>
+      <div class="flex items-center gap-2">
+        <% if step.present? %>
+          <span class="badge badge-soft badge-primary badge-sm font-semibold tabular-nums" aria-label="第 <%= step %> 步"><%= step %></span>
+        <% end %>
+        <h3 class="text-sm font-semibold">
+          <%= if sales
+                editing ? "编辑销售沟通" : "登记销售沟通"
+              else
+                editing ? "编辑沟通" : "登记沟通"
+              end %>
+        </h3>
+      </div>
       <span class="text-xs text-base-content/50">
         <%= if editing
               sales ? "修改这条销售沟通记录" : "修改这条沟通记录"
+            elsif step.present?
+              "完成成绩登记后，记录本次沟通"
             else
               sales ? "记录与学员 / 家长的一次销售沟通" : "记录与学员 / 家长的一次沟通"
             end %>
@@ -37,7 +47,7 @@
             url: editing ? admin_communication_path(note) : admin_communications_path,
             submit_label: editing ? "保存修改" : "登记沟通",
             cancel_path: cancel_path, form_frame: form_frame, embedded: embedded,
-            record_type: record_type %>
+            record_type: record_type, exam_id: exam_id %>
     </div>
   </div>
 </turbo-frame>

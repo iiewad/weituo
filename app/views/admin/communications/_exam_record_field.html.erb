@@ -1,0 +1,11 @@
+<% exam_records = local_assigns.fetch(:exam_records, []) %>
+<% selected = local_assigns[:selected] %>
+<div id="communication-exam-record-field">
+  <%= label_tag "communication_note_exam_record_id", "关联成绩（可选）", class: "mb-1 block text-xs font-medium text-base-content/60" %>
+  <%= select_tag "communication_note[exam_record_id]",
+        options_from_collection_for_select(
+          exam_records, :id, ->(record) { communication_exam_record_option(record) }, selected
+        ),
+        include_blank: "不关联成绩", class: "select select-sm w-full min-w-0 rounded-field" %>
+  <p class="mt-1 text-xs text-base-content/40">只列出该学员已有的考试成绩，可不关联。</p>
+</div>

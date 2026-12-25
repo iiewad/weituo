@@ -165,10 +165,9 @@ class ExamTest < ActiveSupport::TestCase
     assert_equal [ subjects(:math) ], exam.subjects_for(grades(:grade_7).id).to_a
   end
 
-  test "subjects_for falls back to every campus subject when nothing is configured" do
+  test "subjects_for returns no subjects when nothing is configured" do
     exam = exams(:exam_current)
 
-    assert_equal exam.campuse.subjects.order(:code, :name).to_a,
-      exam.subjects_for(grades(:grade_7).id).to_a
+    assert_empty exam.subjects_for(grades(:grade_7).id)
   end
 end

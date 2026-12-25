@@ -90,13 +90,15 @@ class Admin::ExamScoresController < AdminController
     load_score_form
   end
 
-  # 列表行「修正」抽屉按需加载：只在打开时查该学员的成绩，避免列表逐行预渲染表单
+  # 列表行「登记」抽屉按需加载：只在打开时查该学员的成绩，避免列表逐行预渲染表单
   def drawer
     load_exam
     return unless ensure_operational_exam_for_write!
 
     load_score_form
     @drawer_frame_id = helpers.exam_score_drawer_frame_id(@student)
+    @workspace = params[:workspace].present?
+    @embedded = params[:embedded].present?
     render layout: false
   end
 
@@ -105,8 +107,11 @@ class Admin::ExamScoresController < AdminController
     return unless ensure_operational_exam_for_write!
 
     @student = cohort.includes(:grade, :day_school).find(params[:id])
+    @workspace = params[:workspace].present?
+    @embedded = params[:embedded].present?
+    record_existed = ExamRecord.exists?(exam_id: @exam.id, student_id: @student.id)
     submission = ExamScoreSubmission.new(
-      exam: @exam, student: @student,       rows: params[:scores],
+      exam: @exam, student: @student, rows: params[:scores],
       total_score: params[:total_score], grade_rank: params[:grade_rank],
       lock_token: params[:lock_token]
     )
@@ -114,18 +119,45 @@ class Admin::ExamScoresController < AdminController
     if submission.save
       log_corrected_write(@exam.semester, "成绩后台修正", submission.record, student_id: @student.id)
       if turbo_frame_request?
-        # 抽屉里保存：只替换该学员所在行并提示，抽屉随整行替换一起关闭，不整页跳转
         @record = ExamRecord.includes(:exam_scores).find(submission.record.id)
-        @subjects = exam_subjects
+        row_subjects = exam_subjects
         flash.now[:notice] = "已更新 #{@student.name} 的成绩"
-        render turbo_stream: [
+        streams = [
           turbo_stream.replace(
             "exam_score_row_#{@student.id}",
             partial: "admin/exam_scores/row",
-            locals: { exam: @exam, student: @student, record: @record, subjects: @subjects }
-          ),
-          turbo_stream.update("flash", partial: "admin/shared/alert")
+            locals: { exam: @exam, student: @student, record: @record, subjects: row_subjects }
+          )
         ]
+        if @workspace
+          # 工作台内保存：原地刷新成绩表单、成绩历史与工作台提示，沟通表单输入与抽屉保持不动
+          assign_score_form(@record)
+          @errors = []
+          @drawer_frame_id = helpers.exam_score_drawer_frame_id(@student)
+          streams << turbo_stream.replace(@drawer_frame_id, template: "admin/exam_scores/drawer")
+          streams << turbo_stream.replace(
+            "exam-score-history-#{@student.id}",
+            partial: "admin/exam_scores/exam_history_board",
+            locals: { student: @student, history: StudentExamHistory.new(student: @student) }
+          )
+          if @embedded
+            streams << turbo_stream.replace(
+              "communication-workspace-flash",
+              partial: "admin/communications/workspace_flash",
+              locals: { notice: flash.now[:notice] }
+            )
+          end
+          unless record_existed
+            streams << turbo_stream.replace(
+              "communication-exam-record-field",
+              partial: "admin/communications/exam_record_field",
+              locals: { exam_records: workspace_exam_records(@student), selected: @record.id }
+            )
+          end
+        else
+          streams << turbo_stream.update("flash", partial: "admin/shared/alert")
+        end
+        render turbo_stream: streams
       else
         redirect_to admin_exam_scores_path(@exam), notice: "已更新 #{@student.name} 的成绩"
       end
@@ -144,8 +176,15 @@ class Admin::ExamScoresController < AdminController
       if turbo_frame_request?
         # 校验失败：把抽屉里的表单换成带错误的版本，抽屉保持打开
         @drawer_frame_id = helpers.exam_score_drawer_frame_id(@student)
-        render turbo_stream: turbo_stream.replace(@drawer_frame_id, template: "admin/exam_scores/drawer"),
-          status: :unprocessable_entity
+        streams = [ turbo_stream.replace(@drawer_frame_id, template: "admin/exam_scores/drawer") ]
+        if @workspace && @embedded
+          streams << turbo_stream.replace(
+            "communication-workspace-flash",
+            partial: "admin/communications/workspace_flash",
+            locals: { alert: "成绩保存失败，请检查表单中的提示" }
+          )
+        end
+        render turbo_stream: streams, status: :unprocessable_entity
       else
         render :edit, status: :unprocessable_entity
       end
@@ -186,7 +225,11 @@ class Admin::ExamScoresController < AdminController
 
     def load_score_form
       @student = cohort.includes(:grade, :day_school).find(params[:id])
-      @record = ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id)
+      assign_score_form(ExamRecord.includes(:exam_scores).find_by(exam: @exam, student_id: @student.id))
+    end
+
+    def assign_score_form(record)
+      @record = record
       # 有成绩单时按快照年级取默认满分，学员升年级后不会换成本年级的配置
       @score_grade_id = @record&.grade_id || @student.grade_id
       @subjects = @exam.subjects_for(@score_grade_id)
@@ -195,6 +238,11 @@ class Admin::ExamScoresController < AdminController
       @values = score_values_from_record(@record)
       @total_score = @record&.total_score
       @grade_rank = @record&.grade_rank
+    end
+
+    def workspace_exam_records(student)
+      student.exam_records.includes(exam: :semester).joins(:exam)
+        .order("exams.created_at DESC, exam_records.id DESC")
     end
 
     def load_context
@@ -221,11 +269,8 @@ class Admin::ExamScoresController < AdminController
       @grade_stats = grade_statistics
     end
 
-    # 明细、导出与排序都只看收集过的科目：有满分配置时取各年级配置的并集，
-    # 没配置的科目不在这次收集中，不显示空列；没有任何配置的旧考试退回校区全部科目
+    # 明细、导出与排序都只看收集过的科目：各年级满分配置的并集，未配置的科目不出现
     def exam_subjects
-      return Current.campuse.subjects.ordered unless @exam.full_scores_configured?
-
       Current.campuse.subjects
         .where(id: @exam.exam_full_scores.select(:subject_id))
         .ordered

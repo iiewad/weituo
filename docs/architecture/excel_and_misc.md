@@ -23,18 +23,24 @@
   （`exam_history.html.erb` 用内联 SVG 画折线），班级历史展示在 `_klass_history.html.erb`。
   桌面端沟通登记统一到 `/admin/communications/:student_id` 工作台（`Admin::CommunicationsController#timeline`），
   并以页面级超大右侧 drawer 呈现：`admin/shared/_communication_drawer`（`data-controller="communication-drawer"` +
-  `turbo-frame#communication-workspace-frame`，宽 `min(94vw, 1680px)`，`drawer-side z-[60]` 盖过普通详情抽屉）
-  挂在在班学员页、未入班跟进页、成绩收集页与沟通台账页；各入口（含在班学员列表操作列「登记沟通」、未入班跟进行内「登记沟通」（`note_type=sales`）、成绩页操作列「沟通」）用 `communication-drawer-trigger` 派发
-  `communication-drawer:open { url }` 事件（URL 由 `communication_workspace_url` 生成，仅销售上下文追加 `note_type=sales`），控制器按需设置或 `reload()` 工作台地址；关闭 checkbox 后保留原页面、
+  `turbo-frame#communication-workspace-frame`，宽 `min(96vw, 1720px)`，`drawer-side z-[60]` 盖过普通详情抽屉）
+  挂在在班学员页、未入班跟进页、成绩收集页与沟通台账页；各入口（含在班学员列表操作列「登记沟通」、未入班跟进行内「登记沟通」（`note_type=sales`）、成绩页操作列「登记」）用 `communication-drawer-trigger` 派发
+  `communication-drawer:open { url }` 事件（URL 由 `communication_workspace_url` 生成，仅销售上下文追加 `note_type=sales`，成绩页另带 `exam_id` 与 `exam_record_id`），控制器按需设置或 `reload()` 工作台地址；关闭 checkbox 后保留原页面、
   筛选、滚动位置与已打开的详情抽屉；直接访问 `/admin/communications/:student_id` 仍渲染完整独立页面。
   工作台在抽屉内锁定 `h-dvh` 视口高度（自定义 CSS 将 `drawer-side` 设为 `overflow: hidden`），只允许内部各栏滚动；
-  加宽的学员上下文栏放身份摘要、`admin/students/_overview_chips` 概览（与学员详情抽屉共用：最近沟通、最近总分 / 最好名次、
-  本学期在班数、排除统计口径，工作台另列沟通记录 / 班级 / 参加考试数量）、`admin/students/_detail` 档案与排除记录、`StudentKlassHistory`
-  班级考勤 / 课次 / 最近缺勤与跨班补课、抽取自 `exam_history.html.erb` 的 `admin/students/_exam_history_board`
-  完整成绩展板；右侧固定 `25rem` 登记表单栏；沟通记录在 `lg` 与上下文上下分栏、`2xl` 三栏并排，
-  用单列全宽卡片替代旧 daisyUI 左右交错 timeline（`admin/communications/_notes`：左侧评价色圆点竖线、
-  卡片内 `_note_body` 头部日期时间与徽章、关联成绩独立块 + 科目分数网格、三段内容分块、记录人），避免窄栏挤压；
-  窄屏按上下文、表单、沟通记录上下堆叠（`timeline.html.erb`）。表单用 `@container` 容器查询在窄栏内改为两列紧凑布局。
+  顶部合并学员身份、管理与计数摘要，并嵌入 `admin/students/_overview_chips` 概览（与学员详情抽屉共用：最近沟通、最近总分 / 最好名次、
+  本学期在班数、排除统计口径）。
+  下方主网格按「参照区 + 登记区」布局（`timeline.html.erb`）：参照区主面板为成绩历史完整展板 `admin/exam_scores/_exam_history_board`
+  （抽取自 `exam_history.html.erb`，含最近 12 场统计、总分 / 单科走势、考试明细）与沟通记录；成绩历史下方依次接 `admin/students/_detail`
+  档案与排除记录、`StudentKlassHistory` 班级考勤 / 课次 / 最近缺勤与跨班补课。登记区为右侧表单栏（宽 26–30rem），从成绩页进入时
+  （`exam_id` 通过校区与名单校验，且 `@score_exam_writable`）依次渲染第 1 步 `#exam-score-entry`（按需加载
+  `drawer_admin_exam_score_path(exam, student, workspace: 1, embedded: 1)`，保存成绩后由 Turbo Stream 原地刷新表单、成绩历史、明细行与
+  `communication-workspace-flash`）和第 2 步 `#communication-form`；工作台内嵌时成绩表单用紧凑头部（状态徽章、已录进度、总分）与吸底保存条。
+  断点：`2xl`（≥1536px）三栏并排——成绩历史｜沟通记录｜登记栏；`lg`/`xl`（1024–1535px）左列上下两行（成绩历史 / 沟通记录）、登记栏跨两行；
+  窄屏单列堆叠且登记栏 `order-1` 在参照区之前（先成绩后沟通）。沟通记录用单列全宽卡片替代旧 daisyUI 左右交错 timeline
+  （`admin/communications/_notes`：左侧评价色圆点竖线、卡片内 `_note_body` 头部日期时间与徽章、关联成绩独立块 + 科目分数网格、
+  三段内容分块、记录人），内嵌时列表头 `sticky top-0` 固定在滚动栏顶部，`scroll-mt-16` 避开吸顶表头。表单用 `@container`
+  容器查询在窄栏内改为两列紧凑布局。
   `admin/communications/_form_panel` 用 `turbo-frame#communication-form-frame` 包住标题与表单，默认展示「登记沟通」；
   记录「编辑」是 `data-turbo-frame="communication-form-frame"` 链接，加载 `edit` 返回同一 frame 并就地切换为「编辑沟通」，
   不另开编辑抽屉；评价单选位于表单最后（`_form.html.erb`）；`communication_notes.note_type` 区分 `home_school`（默认，家校沟通）与 `sales`（销售沟通，未入班跟进行内「登记沟通」以 `note_type=sales` 打开同一工作台）。
@@ -51,7 +57,7 @@
   其余所有入口均只看家校沟通：在班学员列表评价筛选与姓名颜色、学员详情抽屉概览与 `communication_history`、家校台账关键词 / 统计 / 预警 / 最近沟通、手机端 `/m` 学员详情与表单、MCP 两个沟通工具（`list_communication_notes` / `get_student_communications`）都限定 `.home_school`。
   工作台表单模式由 `@note_type` 决定（新建记录取 `note_type`，编辑取记录自身类型），记录列表由 `@record_type` 过滤（`RECORD_TYPES`：`all` / `home_school` / `sales`，缺省或非法值回退到 `@note_type`），`@notes` / `@latest_note` 按 `@record_type` 过滤；
   `timeline` 沟通记录标题右侧渲染三档页签（全部 / 家校沟通 / 销售沟通），默认跟随入口：在班列表、台账、学员详情与成绩页等默认 `home_school`，未入班跟进行内按钮与跟进页详情抽屉（`from=follow_up`）默认 `note_type=sales` / 销售沟通；
-  页签链接保留 `embedded=1`、`note_type=sales` 与 `exam_record_id`；显式传入的 `record_type` 通过 `_form` 隐藏字段、编辑 / 取消 / 删除链接以及 create / update / destroy 重定向保留（未显式传入时省略以保持既有 URL），编辑时忽略篡改的 `note_type`；
+  页签链接保留 `embedded=1`、`note_type=sales` 与 `exam_record_id`，成绩工作台另保留 `exam_id`；显式传入的 `record_type` 通过 `_form` 隐藏字段、编辑 / 取消 / 删除链接以及 create / update / destroy 重定向保留（未显式传入时省略以保持既有 URL），`exam_id` 同样通过隐藏字段与编辑 / 删除 / 重定向保留；编辑时忽略篡改的 `note_type`；
   跟进页详情抽屉传 `from=follow_up`，`students/drawer` 的 `communication_history` turbo-frame src 透传该参数，`communication_history` 据此把两个工作台触发链接设为 `note_type=sales`（在班 / 默认入口为 nil，工作台回退到家校沟通）；`StudentListFilters` 的沟通辅助方法均带 `note_type:` 参数（默认 `home_school`）。
   MCP `list_communication_notes` 的 `score` 过滤支持 0-5，空白记录 `score` 返回 `null`、`score_label` 为「进行中」，`warning_only` 仍只取 1-2。校验失败 422 重新渲染完整 `timeline`（`@note` 为已持久化记录，表单栏保持编辑态与错误提示），
   独立页面与超大抽屉一致。抽屉内链接与表单带 `embedded=1`，工作台返回只渲染 `communication-workspace-frame` 内容

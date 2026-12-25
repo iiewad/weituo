@@ -37,17 +37,18 @@ class ExamScoreImportSheetTest < ActiveSupport::TestCase
     @file&.unlink
   end
 
-  test "template falls back to score plus full score columns without a config" do
+  test "template has no subject columns without a config" do
     xlsx = open_sheet
     headers = xlsx.row(1)
 
-    assert_includes headers, "数学分数"
-    assert_includes headers, "数学满分"
-    assert_includes headers, "数学日校单科排名"
-    assert_includes headers, "英语分数"
+    assert_equal [ "年级", "姓名", "日校", "总分", "年级排名" ], headers
     row = xlsx.row(2)
-    assert_equal 88.0, row[headers.index("数学分数")]
-    assert_equal 100.0, row[headers.index("数学满分")]
+    assert_equal "七年级", row[headers.index("年级")]
+    assert_equal @student.name, row[headers.index("姓名")]
+    assert_equal 178.5, row[headers.index("总分")]
+    assert_equal 12, row[headers.index("年级排名")]
+    guide = xlsx.sheet("填写说明").to_a.flatten.compact
+    assert(guide.any? { |line| line.include?("还没有配置收集科目") })
   ensure
     @file&.unlink
   end

@@ -16,13 +16,14 @@
 - 平板搜索时并集各年级当前考试的应录名单；学员点进去后按自己年级取
   `Exam.current_for(campuse_id, grade_id)`。
 - 只列出该考试学期 `status: "in"` 的在班学员，按姓名搜索（同名用年级/日校/日校班级区分，不返回电话）。
-- 学员为每科填「分数 + 满分」，可填总分（学员自填，不再按各科相加）与年级排名（均选填）。
+- 学员为每个已配置科目填「分数」（满分按收集配置自动带出、锁定），可填日校单科排名、总分（学员自填，不再按各科相加）与年级排名（均选填）。
 
 ## 收集配置（ExamFullScore）
 
 - `exam_full_scores`：每场考试按 grade × subject 存一个录入满分和可选的折算满分，决定满分。
-- 一旦该考试有任何配置：平板/修正表单只显示该学员年级配置过的科目，满分自动带出且锁定
-  （提交上来的 full_score 被忽略），未配置的科目不再收集；没有任何配置的旧考试退回「100 / 120 / 150 单选」。
+- 平板/修正表单只显示该学员年级配置过的科目（`Exam#subjects_for`），满分自动带出且锁定
+  （提交上来的 full_score 被忽略），未配置的科目不出现也不收集；没有任何配置时同样不显示任何科目，
+  不再退回校区全部科目或「100 / 120 / 150 单选」。成绩明细列、导出、导入模板与 MCP 科目列表同样只取收集配置。
 - 配了折算满分时 `ExamScoreSubmission` 按 score × 折算满分 / 录入满分 算出 `exam_scores.converted_score`
   （保留 2 位小数，同时快照 `converted_full_score`）；成绩明细、修正表单与 `ExamScoreSheet` 导出都展示折算成绩。
 - 单科排名不由系统计算（`exam_full_scores.ranked` 已移除）：`exam_scores.subject_rank` 是年级管理员按日校口径
@@ -38,7 +39,8 @@
 - `ExamScoreSubmission`（app/models，普通 Ruby 类）统一校验与 upsert，平板页和后台修正共用。
 - 事务内 `FOR UPDATE` 锁成绩单并比对表单带回的 `lock_token`（打开表单时的 `updated_at`），
   不一致返回「该学员成绩刚被其他人修改」；每次保存都 `touch` 成绩单以推进版本。
-- 某科分数/满分都清空即删除该科；学员升年级后保留 `exam_records.grade_id` 快照。
+- 只接受该学员成绩单年级收集配置过的科目，满分一律按配置校验；未配置的科目直接忽略，没有任何配置时无法提交。
+- 某科分数清空即删除该科（批量导入只更新填了分数的科目）；学员升年级后保留 `exam_records.grade_id` 快照。
 
 ## 后台管理
 
@@ -50,9 +52,10 @@
   - 列表支持姓名 / 年级 / 班型 / 录入状态 / 班级筛选；
   - 各科列头可按分数排序（升序 / 降序 / 取消，按年级分组且未录排后）；
   - 班级选项取考试所属学期里 `visible_klasses` 可见的班级，越权或跨学期的 id 直接忽略；
-  - 修正抽屉的表单提交在 Turbo Frame 内，`update` 用 Turbo Stream 只替换 `exam_score_row_<id>`
-    （`_row.html.erb`）并更新 `#flash`，校验失败则替换抽屉 frame 保持打开；独立编辑页仍走 HTML 跳转。
-- 成绩页支持按收集配置生成导入模板（`ExamScoreImportSheet`，只列名单年级配置的科目、带出已录成绩；
+  - 成绩明细行只保留一个「登记」入口，打开共享超大沟通工作台（`communication_workspace_url` 带 `embedded=1`、`exam_record_id` 与 `exam_id`）：工作台 `Admin::CommunicationsController#timeline` 凭 `exam_id` 校验当前校区、年级主任授权年级与考试应录名单，右侧登记栏依次放第 1 步按需加载 `drawer_admin_exam_score_path(exam, student, workspace: 1, embedded: 1)` 与第 2 步沟通登记，成绩历史展板与沟通记录作为参照区（`2xl` 并排三栏，`lg`/`xl` 左列上下分栏、登记栏跨两行，窄屏登记栏在前）；历史学期锁定或无 `edit_exam_scores` 时只显示只读提示。
+  - 成绩表单提交在嵌套 Turbo Frame 内；`update` 发现 `turbo_frame_request?` 时用 Turbo Stream 替换 `exam_score_row_<id>`（`_row.html.erb`）。带 `workspace=1` 时还会原地替换成绩表单 frame（刷新 `lock_token` 与已保存分数）、`exam-score-history-<id>`（`_exam_history_board.html.erb`）与 `communication-workspace-flash`；新建成绩单时再替换沟通表单的 `communication-exam-record-field` 关联成绩下拉，抽屉与沟通表单输入保持不动。校验失败替换表单 frame 并保留工作区标记与原 `lock_token`；独立编辑页仍走 HTML 跳转。
+  - 沟通登记提交 / 编辑 / 删除重定向通过 `exam_id` 参数保留成绩上下文；`timeline` 在带 `exam_id` 且未指定 `exam_record_id` 时自动预选本场成绩单。工作台保存沟通记录会整帧刷新，因此成绩表单中未保存的输入需先点「保存成绩」。
+- 成绩页支持按收集配置生成导入模板（`ExamScoreImportSheet`，只列名单年级配置的科目、没有配置则不生成科目列，不再生成满分列、带出已录成绩；
   年级主任的模板只含自己分管的学员）与批量导入（`ExamScoreImport`，按年级 + 姓名/重名序号匹配，
-  只更新填了分数的科目，复用 `ExamScoreSubmission`）。
-- `ExamScoreSheet` 导出 xlsx；删学期连带删该学期考试与成绩；科目被成绩引用时不能删除。
+  只更新填了分数的已配置科目，满分按配置带出、旧模板里的满分列会被忽略，复用 `ExamScoreSubmission`）。
+- `ExamScoreSheet` 导出 xlsx，科目列只取收集配置并集（没有任何配置时不显示科目列）；删学期连带删该学期考试与成绩；科目被成绩引用时不能删除。

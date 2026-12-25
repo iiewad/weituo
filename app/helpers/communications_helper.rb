@@ -78,10 +78,11 @@ module CommunicationsHelper
   end
 
   # 沟通登记工作台地址（/admin/communications/:student_id），超大抽屉按需加载
-  def communication_workspace_url(student, embedded: true, exam_record_id: nil, focus: nil, note_type: nil)
+  def communication_workspace_url(student, embedded: true, exam_record_id: nil, exam_id: nil, focus: nil, note_type: nil)
     query = {}
     query[:embedded] = "1" if embedded
     query[:exam_record_id] = exam_record_id if exam_record_id.present?
+    query[:exam_id] = exam_id if exam_id.present?
     query[:focus] = focus if focus.present?
     if note_type.present? && note_type.to_s != CommunicationNote::DEFAULT_NOTE_TYPE
       query[:note_type] = note_type

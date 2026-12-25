@@ -262,6 +262,77 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='communication_note[exam_record_id]'] option[selected]", text: /期中考试/, count: 0
   end
 
+  test "timeline with exam_id shows the score form and history and preselects the exam record" do
+    exam = exams(:exam_current)
+    record = exam_records(:record_1)
+
+    get admin_communication_timeline_path(@student, embedded: 1, exam_id: exam.id)
+
+    assert_response :success
+    assert_select "section#exam-score-entry", text: /本场成绩登记/
+    assert_select "section#exam-score-entry [aria-label='第 1 步']", text: "1"
+    assert_select "section#communication-form [aria-label='第 2 步']", text: "2"
+    assert_operator response.body.index('id="exam-score-entry"'), :<, response.body.index('id="communication-form"')
+    assert_operator response.body.index("id=\"exam-score-history-#{@student.id}\""), :<, response.body.index('id="communication-timeline"')
+    assert_select "turbo-frame#exam-score-drawer-frame-#{@student.id}[src='#{drawer_admin_exam_score_path(exam, @student, workspace: 1, embedded: 1)}']"
+    assert_select "div#exam-score-history-#{@student.id}", text: /成绩历史/
+    assert_select "select[name='communication_note[exam_record_id]'] option[selected][value='#{record.id}']"
+    assert_select "section#communication-form input[name='exam_id'][value='#{exam.id}']"
+    assert_select "nav[aria-label='沟通记录类型'] a", count: 3
+    css_select("nav[aria-label='沟通记录类型'] a").each do |link|
+      assert_equal exam.id.to_s, Rack::Utils.parse_query(link["href"].split("?", 2).last)["exam_id"]
+    end
+  end
+
+  test "timeline ignores an inaccessible exam_id" do
+    exam = exams(:exam_current)
+    director = create_director(grade_ids: [ grades(:grade_7).id ])
+    sign_in_as director
+    # 把考试改成只覆盖未授权年级，工作台不应展示成绩登记区
+    exam.update!(grade_ids: [ grades(:grade_8).id ])
+
+    get admin_communication_timeline_path(@student, embedded: 1, exam_id: exam.id)
+
+    assert_response :success
+    assert_select "section#exam-score-entry", count: 0
+    assert_select "div#exam-score-history-#{@student.id}"
+    assert_select "section#communication-form input[name='exam_id']", count: 0
+  end
+
+  test "exam workspace context is preserved through edit and note actions" do
+    exam = exams(:exam_current)
+    note = create_note(@student, score: 4)
+
+    get admin_communication_timeline_path(@student, embedded: 1, exam_id: exam.id)
+    assert_response :success
+    assert_select "a[href='#{edit_admin_communication_path(note, embedded: 1, exam_id: exam.id)}']", text: "编辑"
+    assert_select "form[action='#{admin_communication_path(note, embedded: "1", exam_id: exam.id)}'] button", text: "删除"
+
+    get edit_admin_communication_path(note, embedded: 1, exam_id: exam.id),
+      headers: { "Turbo-Frame" => "communication-form-frame" }
+    assert_response :success
+    assert_select "input[name='exam_id'][value='#{exam.id}']"
+
+    assert_difference "CommunicationNote.count", 1 do
+      post admin_communications_path, params: {
+        embedded: "1", exam_id: exam.id,
+        communication_note: {
+          student_id: @student.id, happened_at: Time.current.iso8601, channel: "phone",
+          student_issue: "工作台沟通", parent_feedback: "", school_plan: "", score: 3
+        }
+      }
+    end
+    created = CommunicationNote.last
+    assert_redirected_to admin_communication_timeline_path(
+      @student, embedded: 1, exam_id: exam.id, anchor: "note-#{created.id}"
+    )
+
+    follow_redirect!
+    assert_response :success
+    assert_select "section#exam-score-entry"
+    assert_select "section#communication-form input[name='exam_id'][value='#{exam.id}']"
+  end
+
   test "embedded timeline renders only the workspace frame with embedded form and note actions" do
     note = CommunicationNote.create!(
       student: @student, campuse: @campuse, semester: @semester,
@@ -275,6 +346,7 @@ class Admin::CommunicationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/<html[\s>]/i, response.body)
     assert_select "turbo-frame#communication-workspace-frame"
     assert_select "section#communication-form form[action='#{admin_communications_path}'][data-turbo-frame='communication-workspace-frame']"
+    assert_select "section#communication-form [aria-label='第 2 步']", count: 0
     assert_select "section#communication-form input[name='embedded'][value='1']"
     assert_select "input[name='communication_note[student_id]'][value='#{@student.id}']"
     assert_select "a[href='#{edit_admin_communication_path(note, embedded: 1)}'][data-turbo-frame='communication-form-frame']", text: "编辑"

@@ -6,6 +6,8 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   setup do
     @exam = exams(:exam_previous)
     @student = students(:student_7_1)
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:eng), full_score: 120)
   end
 
   test "saves scores and ranks" do
@@ -25,11 +27,12 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
     assert_equal 12, record.grade_rank
   end
 
-  test "requires score and full score together" do
-    submission = build_submission(rows: { 1 => { score: "88", full_score: "" } })
+  test "rejects scores when the exam has no collection config" do
+    ExamFullScore.where(exam: @exam).delete_all
+    submission = build_submission(rows: { 1 => { score: "88", full_score: "100" } })
 
     assert_not submission.save
-    assert_includes submission.errors, "请填写完整分数与满分"
+    assert_includes submission.errors, "请至少填写一科成绩"
   end
 
   test "ignores subjects left completely blank" do
@@ -56,11 +59,11 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
     assert_includes submission.errors, "分数不能大于满分"
   end
 
-  test "score and full score must be numbers" do
+  test "score must be a number" do
     submission = build_submission(rows: { 1 => { score: "缺考", full_score: "100" } })
 
     assert_not submission.save
-    assert_includes submission.errors, "分数与满分必须是数字"
+    assert_includes submission.errors, "分数必须是数字"
   end
 
   test "total score must be a number" do
@@ -99,7 +102,7 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "uses the configured full score and ignores the submitted one" do
-    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 120)
+    ExamFullScore.find_by!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math)).update!(full_score: 120)
 
     submission = build_submission(rows: { 1 => { score: "110", full_score: "90" } })
 
@@ -108,8 +111,6 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "only requires a score once a default full score is configured" do
-    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
-
     submission = build_submission(rows: { 1 => { score: "88", full_score: "" } })
 
     assert submission.save, submission.errors.join("；")
@@ -117,7 +118,7 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "skips subjects without a configured full score when defaults exist" do
-    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+    ExamFullScore.where(exam: @exam, grade: grades(:grade_7), subject: subjects(:eng)).delete_all
 
     submission = build_submission(rows: { 2 => { score: "88", full_score: "100" } })
 
@@ -126,7 +127,6 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "uses the snapshot grade for the default full score after promotion" do
-    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
     ExamFullScore.create!(exam: @exam, grade: grades(:grade_8), subject: subjects(:math), full_score: 150)
     assert build_submission(rows: { 1 => { score: "80", full_score: "100" } }).save
 
@@ -138,10 +138,8 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "converts the score into the second full score" do
-    ExamFullScore.create!(
-      exam: @exam, grade: grades(:grade_7), subject: subjects(:math),
-      full_score: 100, converted_full_score: 150
-    )
+    ExamFullScore.find_by!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math))
+      .update!(converted_full_score: 150)
 
     submission = build_submission(rows: { 1 => { score: "80" } })
 
@@ -152,10 +150,8 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "rounds the converted score to two decimals" do
-    ExamFullScore.create!(
-      exam: @exam, grade: grades(:grade_7), subject: subjects(:math),
-      full_score: 110, converted_full_score: 150
-    )
+    ExamFullScore.find_by!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math))
+      .update!(full_score: 110, converted_full_score: 150)
 
     submission = build_submission(rows: { 1 => { score: "87" } })
 
@@ -164,8 +160,6 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "leaves the converted score empty without a second full score" do
-    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
-
     submission = build_submission(rows: { 1 => { score: "80" } })
 
     assert submission.save, submission.errors.join("；")
@@ -237,11 +231,10 @@ class ExamScoreSubmissionTest < ActiveSupport::TestCase
   end
 
   test "drops recorded subjects once they no longer have a configured full score" do
-    # 旧方式录入两科，配置只剩数学后重新提交，英语成绩被清掉
     assert build_submission(rows: {
       1 => { score: "80", full_score: "100" }, 2 => { score: "90", full_score: "100" }
     }).save
-    ExamFullScore.create!(exam: @exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100)
+    ExamFullScore.where(exam: @exam, grade: grades(:grade_7), subject: subjects(:eng)).delete_all
 
     submission = build_submission(rows: { 1 => { score: "85" } })
 
