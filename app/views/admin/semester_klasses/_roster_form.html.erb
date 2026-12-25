@@ -38,6 +38,12 @@
   <%= render "admin/semester_klasses/roster_fields",
         item: item,
         candidates: candidates,
+        reservations: @drawer_roster_reservations || [],
+        reservation_filters: @drawer_roster_reservation_filters || {},
+        reservation_filter_grades: @drawer_roster_reservation_filter_grades || [],
+        reservation_filter_subjects: @drawer_roster_reservation_filter_subjects || [],
+        reservation_filter_genres: @drawer_roster_reservation_filter_genres || {},
+        student_add_mode: params[:student_add_mode].presence_in(%w[pick reservations text]) || "pick",
         id_prefix: id_prefix,
         grade_selector: "##{id_prefix}_grade_id",
         heading: "添加学员" %>

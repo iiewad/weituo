@@ -25,7 +25,10 @@
     `semester_klass_id`，在预留表「已进班」分组（内部状态 `generated`）展示；未入班的保留待分班 `pending`。
   - 手动入班也回填预留：经 `Student#join_klass` 的开班 / 编辑班级加学员、粘贴名单、转班等入口，进入同目标学期同科目班级后，
     对应待分班预留同步回写 `semester_klass_id` 与班级教师（仅在班状态触发；不同学期 / 科目与已进班预留不受影响），
-    不再停留在待分班。
+    不再停留在待分班。班级详情「学员名单」抽屉另提供「从预留表选」：列出本班对应学期的可见待分班预留
+    （按 `AdminAccess#visible_reservations` 范围，排除已入班学员；未升级学员仍会列出，入班时按年级校验提示），
+    面板内可按年级 / 科目 / 班型预筛选（默认本班年级、科目、班型，可切换「全部」），勾选提交后走同一入班口径；
+    同学期同科目的预留由 `sync_pending_reservation` 自动回填，其他科目预留保持不变。
   - 入班时的时段冲突、同学期同科目重复加入与预留表批量进班同口径（一并加入并提醒）；写入失败事务回滚。
 - 年度升年级批次（阶段 5）：`GradePromotion` 模型 + `Admin::GradePromotionsController`（`/admin/grade_promotion`，
   能力 `manage_semesters`）。7 月 1 日起 admin/manager「预览 → 确认执行」：按年级 +1 映射升级在册学员

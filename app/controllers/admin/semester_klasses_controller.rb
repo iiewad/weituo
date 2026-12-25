@@ -213,9 +213,25 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    unless params[:students_text].present? || Array(params[:student_ids]).reject(&:blank?).any?
-      redirect_to admin_semester_klass_path(@sk), alert: "请选择或粘贴要加入的学员"
+    reservation_ids = Array(params[:reservation_ids]).reject(&:blank?)
+    if reservation_ids.any? && !access.can?(:view_reservations)
+      redirect_to admin_semester_klass_path(@sk), alert: "无权限从预留表选择学员"
       return
+    end
+
+    if params[:students_text].blank? && Array(params[:student_ids]).reject(&:blank?).empty?
+      if reservation_ids.any?
+        available = roster_reservation_scope(@sk)
+          .where(id: reservation_ids)
+          .where.not(student_id: @sk.klass_students.select(:student_id))
+        unless available.exists?
+          redirect_to admin_semester_klass_path(@sk), alert: "所选预留学员已进班或不可用"
+          return
+        end
+      else
+        redirect_to admin_semester_klass_path(@sk), alert: "请选择或粘贴要加入的学员"
+        return
+      end
     end
 
     added, created, skipped, grade_mismatch, same_subject_names, conflict_labels = apply_students(@sk)
@@ -511,6 +527,13 @@ class Admin::SemesterKlassesController < AdminController
       @drawer_existing_klass_students = @sk.klass_students.includes(:student).to_a
       enrolled_ids = @drawer_existing_klass_students.map(&:student_id)
       @drawer_roster_candidates = roster_candidates_for(@sk).reject { |student| enrolled_ids.include?(student.id) }
+      @drawer_roster_reservation_filters = roster_reservation_filters(@sk)
+      @drawer_roster_reservation_filter_grades,
+        @drawer_roster_reservation_filter_subjects,
+        @drawer_roster_reservation_filter_genres = roster_reservation_filter_options(@sk)
+      @drawer_roster_reservations = roster_reservations_for(
+        @sk, exclude_student_ids: enrolled_ids, filters: @drawer_roster_reservation_filters
+      )
     else
       @sk = campuse_klasses
         .includes(:semester, :grade, :subject, :teacher, :grade_director)
@@ -1501,13 +1524,61 @@ class Admin::SemesterKlassesController < AdminController
     ).includes(:grade).order(:name)
   end
 
-  # 开班 / 学员名单抽屉时的学员来源：粘贴名单优先，否则按勾选的学员 id 加入
+  # 学员名单抽屉「从预留表选」：本班对应学期的可见待分班预留，可按年级 / 科目 / 班型预筛选
+  def roster_reservations_for(semester_klass, exclude_student_ids: [], filters: {})
+    scope = roster_reservation_scope(semester_klass)
+      .includes(:student, :source_semester_klass, :source_semester, :teacher)
+    scope = scope.where(grade_id: filters[:grade_id]) if filters[:grade_id].present?
+    scope = scope.where(subject_id: filters[:subject_id]) if filters[:subject_id].present?
+    scope = scope.where(genre: filters[:genre]) if filters[:genre].present?
+    scope = scope.where.not(student_id: exclude_student_ids) if exclude_student_ids.any?
+    scope.to_a.sort_by { |reservation| [ reservation.student.name.to_s, reservation.id ] }
+  end
+
+  def roster_reservation_scope(semester_klass)
+    return Reservation.none unless access.can?(:view_reservations)
+
+    access.visible_reservations.pending.where(semester_id: semester_klass.semester_id)
+  end
+
+  # 抽屉首次打开默认按本班年级 / 科目 / 班型预筛选；显式传空参数表示「全部」
+  def roster_reservation_filters(semester_klass)
+    {
+      grade_id: reservation_filter_value(:reservation_grade_id, semester_klass.grade_id),
+      subject_id: reservation_filter_value(:reservation_subject_id, semester_klass.subject_id),
+      genre: reservation_filter_value(:reservation_genre, semester_klass.genre)
+    }
+  end
+
+  def reservation_filter_value(key, default)
+    return default.to_s unless params.key?(key.to_s)
+
+    params[key].to_s
+  end
+
+  def roster_reservation_filter_options(semester_klass)
+    base = roster_reservation_scope(semester_klass)
+    grade_ids = (base.distinct.pluck(:grade_id) | [ semester_klass.grade_id ]).compact
+    subject_ids = (base.distinct.pluck(:subject_id) | [ semester_klass.subject_id ]).compact
+    genre_codes = (base.distinct.pluck(:genre) | [ semester_klass.genre ]).compact
+    [
+      Current.campuse.grades.where(id: grade_ids).order(:level),
+      Current.campuse.subjects.where(id: subject_ids).order(:position, :id),
+      SemesterKlass::GENRE_MAP.select { |_name, code| genre_codes.include?(code) }
+    ]
+  end
+
+  # 开班 / 学员名单抽屉时的学员来源：粘贴名单优先，否则按勾选的学员 / 预留 id 加入
   def apply_students(semester_klass)
     if params[:students_text].present?
       return join_students_from_text(semester_klass, params[:students_text], default_seq: params[:join_course_seq])
     end
 
     student_ids = Array(params[:student_ids]).reject(&:blank?)
+    reservation_ids = Array(params[:reservation_ids]).reject(&:blank?)
+    if reservation_ids.any?
+      student_ids |= roster_reservation_scope(semester_klass).where(id: reservation_ids).pluck(:student_id)
+    end
     return [ 0, 0, 0, 0, [], [] ] if student_ids.empty?
 
     max_seq = [ semester_klass.times.to_i, 1 ].max

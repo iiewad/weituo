@@ -1,8 +1,17 @@
 <% heading = local_assigns[:heading] || "学员名单" %>
+<% show_reservations = local_assigns.key?(:reservations) %>
+<% reservations = show_reservations ? (local_assigns[:reservations] || []) : [] %>
+<% selected_mode = local_assigns[:student_add_mode] || "pick" %>
+<% reservation_filters = local_assigns[:reservation_filters] || {} %>
+<% filter_grades = local_assigns[:reservation_filter_grades] || [] %>
+<% filter_subjects = local_assigns[:reservation_filter_subjects] || [] %>
+<% filter_genres = local_assigns[:reservation_filter_genres] || {} %>
 <div class="wt-surface p-4" data-controller="student-add-mode" data-action="change->student-add-mode#apply">
   <div class="flex items-center justify-between gap-2">
     <h3 class="text-sm font-semibold"><%= heading %></h3>
-    <span class="text-xs text-base-content/50">共 <%= candidates.size %> 人可选</span>
+    <span class="text-xs text-base-content/50">
+      共 <%= candidates.size %> 人可选<% if show_reservations && reservations.any? %> · 预留 <%= reservations.size %> 人<% end %>
+    </span>
   </div>
 
   <div class="mt-2 flex flex-wrap items-end gap-3">
@@ -12,16 +21,89 @@
     </div>
     <div class="flex flex-wrap items-center gap-4 pb-2 text-xs text-base-content/70">
       <label class="flex cursor-pointer items-center gap-1.5">
-        <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="pick" class="radio radio-xs" checked>
+        <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="pick" class="radio radio-xs" <%= "checked" if selected_mode == "pick" %>>
         <span>勾选学员</span>
       </label>
+      <% if show_reservations %>
+        <label class="flex cursor-pointer items-center gap-1.5">
+          <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="reservations" class="radio radio-xs" <%= "checked" if selected_mode == "reservations" %>>
+          <span>从预留表选<% if reservations.any? %>（<%= reservations.size %>）<% end %></span>
+        </label>
+      <% end %>
       <label class="flex cursor-pointer items-center gap-1.5">
-        <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="text" class="radio radio-xs">
+        <input type="radio" name="student_add_mode_<%= item.id || "new" %>" value="text" class="radio radio-xs" <%= "checked" if selected_mode == "text" %>>
         <span>粘贴名单</span>
       </label>
     </div>
   </div>
-  <p class="mt-1 text-[11px] leading-snug text-base-content/40">勾选学员按此课次入班；粘贴名单里未写课次的行也使用此值。</p>
+  <p class="mt-1 text-[11px] leading-snug text-base-content/40">勾选学员与预留学员按此课次入班；粘贴名单里未写课次的行也使用此值。</p>
+
+  <% if show_reservations %>
+    <div class="mt-2 hidden" data-student-add-mode-target="reservations">
+      <div class="mt-2 flex flex-wrap items-end gap-2 rounded-box bg-base-200/50 p-2"
+           data-controller="reservation-prefilter"
+           data-reservation-prefilter-url-value="<%= drawer_admin_semester_klasses_path(kind: "roster", id: item.id, student_add_mode: "reservations") %>"
+           data-reservation-prefilter-frame-value="<%= klass_drawer_frame_id("roster", item) %>">
+        <div class="min-w-24 flex-1">
+          <label for="<%= id_prefix %>_reservation_grade_filter" class="mb-1 block text-[11px] font-medium text-base-content/50">年级</label>
+          <%= select_tag :reservation_grade_id,
+                options_for_select([ [ "全部年级", "" ] ] + filter_grades.map { |grade| [ grade.name, grade.id ] }, reservation_filters[:grade_id].to_s),
+                id: "#{id_prefix}_reservation_grade_filter",
+                class: "select select-xs w-full",
+                data: { reservation_prefilter_target: "grade" } %>
+        </div>
+        <div class="min-w-24 flex-1">
+          <label for="<%= id_prefix %>_reservation_subject_filter" class="mb-1 block text-[11px] font-medium text-base-content/50">科目</label>
+          <%= select_tag :reservation_subject_id,
+                options_for_select([ [ "全部科目", "" ] ] + filter_subjects.map { |subject| [ subject.name, subject.id ] }, reservation_filters[:subject_id].to_s),
+                id: "#{id_prefix}_reservation_subject_filter",
+                class: "select select-xs w-full",
+                data: { reservation_prefilter_target: "subject" } %>
+        </div>
+        <div class="min-w-24 flex-1">
+          <label for="<%= id_prefix %>_reservation_genre_filter" class="mb-1 block text-[11px] font-medium text-base-content/50">班型</label>
+          <%= select_tag :reservation_genre,
+                options_for_select([ [ "全部班型", "" ] ] + filter_genres.map { |name, code| [ name, code ] }, reservation_filters[:genre].to_s),
+                id: "#{id_prefix}_reservation_genre_filter",
+                class: "select select-xs w-full",
+                data: { reservation_prefilter_target: "genre" } %>
+        </div>
+        <button type="button" class="btn btn-xs btn-primary" data-action="click->reservation-prefilter#apply">筛选</button>
+      </div>
+      <% if reservations.any? %>
+        <p class="mt-2 text-xs text-base-content/50">本班对应学期的待分班预留学员；加入后同学期同科目的预留会自动标记为「已进班」，其他科目预留保持不变。</p>
+        <div class="mt-2 max-h-56 overflow-y-auto rounded-box border border-base-300 bg-base-100 p-1">
+          <% reservations.each do |reservation| %>
+            <% student = reservation.student %>
+            <label class="flex items-start gap-2 rounded-box px-2.5 py-1.5 text-xs hover:bg-base-200/60"
+                   data-reservation-candidate="<%= reservation.id %>">
+              <%= check_box_tag "reservation_ids[]", reservation.id, false,
+                    id: "#{id_prefix}_reservation_#{reservation.id}",
+                    class: "checkbox checkbox-xs mt-0.5" %>
+              <span class="min-w-0 flex-1">
+                <span class="flex flex-wrap items-center gap-1">
+                  <span class="font-medium"><%= student.name %></span>
+                  <% if student.identity_suffix.present? %>
+                    <span class="text-[10px] text-base-content/40"><%= student.identity_suffix %></span>
+                  <% end %>
+                  <span class="badge badge-soft badge-<%= reservation.paid? ? "success" : "warning" %> badge-xs"><%= reservation.paid? ? "已缴" : "未缴" %></span>
+                  <span class="badge badge-soft badge-neutral badge-xs"><%= SemesterKlass::GENRE_MAP_REVERSE[reservation.genre] %></span>
+                </span>
+                <span class="mt-0.5 block text-[10px] text-base-content/40">
+                  来源：<%= reservation.source_semester_klass&.name || reservation.source_semester&.name || "未指定" %>
+                  <% if reservation.teacher %>
+                    · 目标教师：<%= reservation.teacher.name %>
+                  <% end %>
+                </span>
+              </span>
+            </label>
+          <% end %>
+        </div>
+      <% else %>
+        <p class="mt-2 text-xs text-base-content/40">没有符合条件的待分班预留学员，可调整上方年级 / 科目 / 班型预筛选。</p>
+      <% end %>
+    </div>
+  <% end %>
 
   <div class="mt-2 hidden" data-student-add-mode-target="text">
     <label for="<%= id_prefix %>_students_text" class="mb-1 block text-[11px] font-medium text-base-content/50">粘贴名单（每行：姓名,入班课次）</label>

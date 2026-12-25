@@ -3661,6 +3661,160 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal sk.teacher_id, reservation.teacher_id
   end
 
+  test "roster drawer lists only pending reservations matching the class semester grade and subject" do
+    sk = semester_klasses(:sk_math_n1)
+    enrolled_student = students(:student_7_4)
+    KlassStudent.create!(semester_klass: sk, student: enrolled_student, status: "in")
+    pending = Reservation.create!(
+      student: students(:student_7_1), semester: sk.semester, subject: sk.subject,
+      grade: sk.grade, genre: "TG", teacher: teachers(:math_teacher_1),
+      source_semester: semesters(:semester_current),
+      source_semester_klass: semester_klasses(:sk_math_2)
+    )
+    generated = Reservation.create!(
+      student: students(:student_7_2), semester: sk.semester, subject: sk.subject,
+      grade: sk.grade, genre: "TG", teacher: teachers(:math_teacher_1),
+      semester_klass: semester_klasses(:sk_math_n2)
+    )
+    other_subject = Reservation.create!(
+      student: students(:student_7_3), semester: sk.semester, subject: subjects(:eng),
+      grade: sk.grade, genre: "TG", teacher: teachers(:eng_teacher_1)
+    )
+    other_grade = Reservation.create!(
+      student: students(:student_8_1), semester: sk.semester, subject: sk.subject,
+      grade: grades(:grade_8), genre: "TG", teacher: teachers(:math_teacher_1)
+    )
+    enrolled = Reservation.create!(
+      student: enrolled_student, semester: sk.semester, subject: sk.subject,
+      grade: sk.grade, genre: "TG", teacher: teachers(:math_teacher_1)
+    )
+
+    get drawer_admin_semester_klasses_path(kind: "roster", id: sk.id)
+
+    assert_response :success
+    assert_select "input[type='radio'][value='reservations']", count: 1
+    assert_select "input[name='reservation_ids[]']", count: 1
+    assert_select "input[name='reservation_ids[]'][value='#{pending.id}']", count: 1
+    [ generated, other_subject, other_grade, enrolled ].each do |reservation|
+      assert_select "input[name='reservation_ids[]'][value='#{reservation.id}']", count: 0
+    end
+  end
+
+  test "roster drawer shows an empty hint for reservation mode when there are no matching reservations" do
+    sk = semester_klasses(:sk_math_2)
+
+    get drawer_admin_semester_klasses_path(kind: "roster", id: sk.id)
+
+    assert_response :success
+    assert_select "input[type='radio'][value='reservations']", count: 1
+    assert_select "[data-student-add-mode-target='reservations']", text: /没有符合条件的待分班预留学员/
+  end
+
+  test "add_students enrolls a selected pending reservation and marks it generated" do
+    sk = semester_klasses(:sk_math_n1)
+    student = students(:student_7_2)
+    reservation = Reservation.create!(
+      student: student, semester: sk.semester, subject: sk.subject,
+      grade: sk.grade, genre: "JY", teacher: teachers(:math_teacher_2),
+      source_semester: semesters(:semester_current),
+      source_semester_klass: semester_klasses(:sk_math_2)
+    )
+
+    assert_difference -> { sk.klass_students.count }, 1 do
+      post add_students_admin_semester_klass_path(sk), params: { reservation_ids: [ reservation.id ] }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "已加入 1 名学员", flash[:notice]
+    assert sk.klass_students.exists?(student_id: student.id)
+    reservation.reload
+    assert reservation.generated?
+    assert_equal sk.id, reservation.semester_klass_id
+    assert_equal sk.teacher_id, reservation.teacher_id
+  end
+
+  test "roster drawer pre-filters reservations by grade subject and genre" do
+    sk = semester_klasses(:sk_math_n1)
+    grade7_math_jy = Reservation.create!(
+      student: students(:student_7_1), semester: sk.semester, subject: sk.subject,
+      grade: sk.grade, genre: "JY", teacher: teachers(:math_teacher_2)
+    )
+    grade7_eng_tg = Reservation.create!(
+      student: students(:student_7_2), semester: sk.semester, subject: subjects(:eng),
+      grade: sk.grade, genre: "TG", teacher: teachers(:eng_teacher_1)
+    )
+    grade8_math_tg = Reservation.create!(
+      student: students(:student_8_1), semester: sk.semester, subject: sk.subject,
+      grade: grades(:grade_8), genre: "TG", teacher: teachers(:math_teacher_1)
+    )
+
+    get drawer_admin_semester_klasses_path(
+      kind: "roster", id: sk.id, student_add_mode: "reservations",
+      reservation_grade_id: sk.grade_id, reservation_subject_id: sk.subject_id, reservation_genre: "JY"
+    )
+
+    assert_response :success
+    assert_select "input[type='radio'][value='reservations'][checked]", count: 1
+    assert_select "input[name='reservation_ids[]'][value='#{grade7_math_jy.id}']", count: 1
+    [ grade7_eng_tg, grade8_math_tg ].each do |reservation|
+      assert_select "input[name='reservation_ids[]'][value='#{reservation.id}']", count: 0
+    end
+
+    get drawer_admin_semester_klasses_path(
+      kind: "roster", id: sk.id,
+      reservation_grade_id: "", reservation_subject_id: "", reservation_genre: ""
+    )
+
+    assert_response :success
+    [ grade7_math_jy, grade7_eng_tg, grade8_math_tg ].each do |reservation|
+      assert_select "input[name='reservation_ids[]'][value='#{reservation.id}']", count: 1
+    end
+
+    get drawer_admin_semester_klasses_path(
+      kind: "roster", id: sk.id,
+      reservation_grade_id: grades(:grade_8).id, reservation_subject_id: sk.subject_id, reservation_genre: ""
+    )
+
+    assert_response :success
+    assert_select "input[name='reservation_ids[]'][value='#{grade8_math_tg.id}']", count: 1
+    [ grade7_math_jy, grade7_eng_tg ].each do |reservation|
+      assert_select "input[name='reservation_ids[]'][value='#{reservation.id}']", count: 0
+    end
+  end
+
+  test "add_students accepts a selected reservation from another subject without backfilling it" do
+    sk = semester_klasses(:sk_math_n1)
+    student = students(:student_7_3)
+    reservation = Reservation.create!(
+      student: student, semester: sk.semester, subject: subjects(:eng),
+      grade: sk.grade, genre: "TG", teacher: teachers(:eng_teacher_1)
+    )
+
+    assert_difference -> { sk.klass_students.count }, 1 do
+      post add_students_admin_semester_klass_path(sk), params: { reservation_ids: [ reservation.id ] }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert sk.klass_students.exists?(student_id: student.id)
+    assert_nil reservation.reload.semester_klass_id
+  end
+
+  test "add_students rejects reservations outside the class semester" do
+    sk = semester_klasses(:sk_math_n1)
+    reservation = Reservation.create!(
+      student: students(:student_7_3), semester: semesters(:semester_current), subject: sk.subject,
+      grade: sk.grade, genre: "TG", teacher: teachers(:math_teacher_1)
+    )
+
+    assert_no_difference -> { sk.klass_students.count } do
+      post add_students_admin_semester_klass_path(sk), params: { reservation_ids: [ reservation.id ] }
+    end
+
+    assert_redirected_to admin_semester_klass_path(sk)
+    assert_match "所选预留学员已进班或不可用", flash[:alert]
+    assert_nil reservation.reload.semester_klass_id
+  end
+
   test "add_students requires at least one selected or pasted student" do
     sk = semester_klasses(:sk_math_2)
 

@@ -400,6 +400,36 @@ class KlassManagementTest < ApplicationSystemTestCase
     end
   end
 
+  test "学员名单抽屉可从预留表选学员并回填预留" do
+    sign_in
+    sk = semester_klasses(:sk_math_n1)
+    student = students(:student_7_1)
+    reservation = Reservation.create!(
+      student: student, semester: sk.semester, subject: sk.subject,
+      grade: sk.grade, genre: "JY", teacher: teachers(:math_teacher_2),
+      source_semester: semesters(:semester_current),
+      source_semester_klass: semester_klasses(:sk_math_2)
+    )
+    visit admin_semester_klass_path(sk)
+
+    find("label[for='drawer-klass-roster']").click
+    drawer = find("#drawer-klass-roster", visible: :all).ancestor(".drawer-end")
+    within(drawer) do
+      find("input[type='radio'][value='reservations']").choose
+      # 默认按本班班型（提高班）预筛选，切到精英班后重新加载抽屉
+      find("select[name='reservation_genre']").select("精英班")
+      click_button "筛选"
+      find("input[name='reservation_ids[]'][value='#{reservation.id}']").check
+      click_button "加入班级"
+    end
+
+    assert_text "学员名单已更新，已加入 1 名学员"
+    assert sk.klass_students.active.exists?(student_id: student.id)
+    reservation.reload
+    assert reservation.generated?
+    assert_equal sk.id, reservation.semester_klass_id
+  end
+
   test "在班级管理页开班并生成课次" do
     sign_in
     visit admin_semester_klasses_path
