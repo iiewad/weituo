@@ -44,7 +44,9 @@
     <%# 管理员按 Excel 名单批量标记缴费：匹配范围与当前列表一致，沿用页面筛选 %>
     <% if access.admin? && @semester %>
       <div class="mb-2 flex flex-wrap items-center gap-2">
-        <label for="drawer-batch-paid" class="btn btn-sm btn-outline">按名单标记缴费</label>
+        <button type="button" class="btn btn-sm btn-outline"
+                data-action="reservation-select#openModal"
+                data-modal-id="reservation-batch-paid-modal">按名单标记缴费</button>
         <span class="text-xs text-base-content/40">把从 Excel 复制的一批姓名粘贴进来，只标记当前筛选范围内的预留</span>
       </div>
     <% end %>
@@ -181,7 +183,9 @@
                     <span class="text-xs text-base-content/30">—</span>
                   <% else %>
                     <div class="flex items-center justify-end gap-1">
-                      <label for="drawer-reservation-<%= reservation.id %>" class="btn btn-xs btn-ghost text-primary">修改</label>
+                      <button type="button" class="btn btn-xs btn-ghost text-primary"
+                              data-action="reservation-select#openModal"
+                              data-modal-id="reservation-edit-modal-<%= reservation.id %>">修改</button>
                       <%= button_to "取消", admin_reservation_path(reservation), method: :delete,
                             class: "btn btn-xs btn-ghost text-error",
                             data: { turbo_confirm: "确定取消 #{reservation.student.identity_label} 的下学期预留吗？" } %>
@@ -206,7 +210,7 @@
     </div>
 
     <% @reservations.reject(&:generated?).each do |reservation| %>
-      <%= render "edit_drawer", reservation: reservation,
+      <%= render "edit_modal", reservation: reservation,
             teachers: @teachers_by_subject.fetch(reservation.subject_id, [])
               .select { |t| t.covers?(reservation.grade_id, reservation.genre) || t.id == reservation.teacher_id } %>
     <% end %>
@@ -217,10 +221,10 @@
           aria_label: "预留分页" %>
 
     <% if @batch_groups.any? %>
-      <%= render "batch_enroll_drawer" %>
+      <%= render "batch_enroll_overlay" %>
     <% end %>
 
-    <%= render "batch_paid_drawer" if access.admin? && @semester %>
+    <%= render "batch_paid_modal" if access.admin? && @semester %>
 
     <%= render "batch_delete_modal" if access.admin? %>
   </div>

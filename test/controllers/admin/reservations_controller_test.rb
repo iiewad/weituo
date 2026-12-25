@@ -63,12 +63,14 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     get admin_reservations_path
 
-    assert_select "label[for='drawer-reservation-#{reservation.id}']", text: "修改"
-    assert_select "form[action='#{admin_reservation_path(reservation)}']" do
-      assert_select "select[name='grade_id'] option", text: "八年级"
-      assert_select "select[name='genre']"
-      assert_select "select[name='teacher_id'] option", text: "暂不指定"
-      assert_select "select[name='paid'] option[selected][value='0']", text: "未缴费"
+    assert_select "button[data-modal-id='reservation-edit-modal-#{reservation.id}']", text: "修改"
+    assert_select "dialog#reservation-edit-modal-#{reservation.id}" do
+      assert_select "form[action='#{admin_reservation_path(reservation)}']" do
+        assert_select "select[name='grade_id'] option", text: "八年级"
+        assert_select "select[name='genre']"
+        assert_select "select[name='teacher_id'] option", text: "暂不指定"
+        assert_select "select[name='paid'] option[selected][value='0']", text: "未缴费"
+      end
     end
     assert_select "button", text: "未缴"
     assert_select "button", text: "取消"
@@ -298,16 +300,16 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     refute reservation.reload.paid?
   end
 
-  test "only admins see the batch payment entry and drawer" do
+  test "only admins see the batch payment entry and modal" do
     get admin_reservations_path
 
-    assert_select "label[for='drawer-batch-paid']", text: "按名单标记缴费"
-    assert_select "form[action='#{batch_paid_admin_reservations_path}'] textarea[name='names']"
+    assert_select "button[data-modal-id='reservation-batch-paid-modal']", text: "按名单标记缴费"
+    assert_select "dialog#reservation-batch-paid-modal form[action='#{batch_paid_admin_reservations_path}'] textarea[name='names']"
 
     sign_in_as users(:two)
     get admin_reservations_path
 
-    assert_select "label[for='drawer-batch-paid']", count: 0
+    assert_select "button[data-modal-id='reservation-batch-paid-modal']", count: 0
     assert_select "textarea[name='names']", count: 0
   end
 
@@ -570,8 +572,10 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "input[data-reservation-select-target='rowCheckbox'][value='#{pending.id}'][data-group-key]"
     assert_select "input[data-reservation-select-target='rowCheckbox'][value='#{generated.id}']", count: 0
-    assert_select "#batch-enroll-drawer form[action='#{batch_enroll_admin_reservations_path}']"
-    assert_select "#batch-enroll-drawer [data-reservation-select-target='groupNames']"
+    assert_select "dialog#reservation-batch-enroll-modal [data-reservation-select-target='batchModalSlot'] #batch-enroll-content form[action='#{batch_enroll_admin_reservations_path}']"
+    assert_select "dialog#reservation-batch-enroll-modal [data-reservation-select-target='batchModalSlot'] #batch-enroll-content [data-reservation-select-target='groupNames']"
+    assert_select "#drawer-batch-enroll[data-reservation-select-target='batchDrawerToggle']"
+    assert_select ".drawer-end [data-reservation-select-target='batchDrawerSlot']"
     assert_select "form details", count: 0
     assert_select "form input[name='q[grade_id_in][]']", minimum: 1
     assert_select "form input[name='q[subject_id_in][]']", minimum: 1
@@ -1044,7 +1048,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal peer, other_klass.reload.grade_director
   end
 
-  test "batch drawer keeps the reservation target grade and genre selected" do
+  test "batch modal keeps the reservation target grade and genre selected" do
     director = create_grade_director(genres: [ "TG" ])
     @sk.update!(grade_director: director)
     reserve(@student, genre: "JY", grade: grades(:grade_8))

@@ -43,9 +43,9 @@ class KlassManagementTest < ApplicationSystemTestCase
     find("input[data-reservation-select-target='rowCheckbox'][value='#{reservation.id}']").check
     click_button "批量进班"
 
-    within("#batch-enroll-drawer") do
+    within("#batch-enroll-content") do
       key = reservation.group_key_string
-      # 预留时未指定教师，生成前需在抽屉里为分组选择本科目教师
+      # 预留时未指定教师，生成前需在弹窗里为分组选择本科目教师
       within("[data-batch-group='#{key}']") { select "张", from: "教师" }
       click_button "确认进班"
     end

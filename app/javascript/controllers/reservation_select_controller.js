@@ -1,11 +1,12 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="reservation-select"
-// 预留表勾选学员后，工具栏「批量进班」把勾选学员带入抽屉，按分组生成新班级或加入已有班级；
-// 超级管理员还可「批量删除」勾选的预留记录（含已进班）。
+// 预留表勾选学员后，工具栏「批量进班」把勾选学员带入表单，按分组生成新班级或加入已有班级；
+// 单组用弹窗，多组用右侧抽屉；超级管理员还可「批量删除」勾选的预留记录（含已进班）。
 export default class extends Controller {
   static targets = [
-    "rowCheckbox", "selectAll", "groupSelectAll", "count", "batchButton", "deleteButton", "drawerToggle",
+    "rowCheckbox", "selectAll", "groupSelectAll", "count", "batchButton", "deleteButton", "batchModal",
+    "batchDrawerToggle", "batchModalSlot", "batchDrawerSlot", "batchContent",
     "idList", "modalCount", "groupRow", "groupCount", "groupNames", "generatePane", "joinPane", "generateEmpty",
     "deleteModal", "deleteList", "deleteSubmit"
   ]
@@ -60,7 +61,7 @@ export default class extends Controller {
   }
 
   openBatch() {
-    if (!this.hasDrawerToggleTarget) return
+    if (!this.hasBatchModalTarget) return
 
     const selected = this.batchable()
     if (selected.length === 0) return
@@ -95,7 +96,36 @@ export default class extends Controller {
     })
 
     this.applyMode()
-    this.drawerToggleTarget.checked = true
+
+    const groupKeys = new Set(selected.map((checkbox) => checkbox.dataset.groupKey))
+    if (groupKeys.size > 1) {
+      if (this.hasBatchModalTarget && this.batchModalTarget.open) this.batchModalTarget.close()
+      if (this.hasBatchDrawerSlotTarget && this.hasBatchDrawerToggleTarget) {
+        this.batchDrawerSlotTarget.append(this.batchContentTarget)
+        this.batchDrawerToggleTarget.checked = true
+      }
+    } else {
+      if (this.hasBatchDrawerToggleTarget) this.batchDrawerToggleTarget.checked = false
+      if (this.hasBatchModalSlotTarget) {
+        this.batchModalSlotTarget.append(this.batchContentTarget)
+        this.batchModalTarget.showModal()
+      }
+    }
+  }
+
+  closeBatch() {
+    if (this.hasBatchModalTarget && this.batchModalTarget.open) this.batchModalTarget.close()
+    if (this.hasBatchDrawerToggleTarget) this.batchDrawerToggleTarget.checked = false
+  }
+
+  openModal(event) {
+    const modal = document.getElementById(event.currentTarget.dataset.modalId)
+    if (modal) modal.showModal()
+  }
+
+  closeModal(event) {
+    const modal = event.currentTarget.closest("dialog")
+    if (modal) modal.close()
   }
 
   openDelete() {
