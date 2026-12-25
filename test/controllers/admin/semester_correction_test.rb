@@ -82,6 +82,9 @@ class Admin::SemesterCorrectionTest < ActionDispatch::IntegrationTest
     unlock
     exam = exams(:exam_previous)
     student = klass_students(:ks_1).student
+    ExamFullScore.create!(
+      exam: exam, grade: grades(:grade_7), subject: subjects(:math), full_score: 100
+    )
 
     get edit_admin_exam_score_path(exam, student)
     assert_response :success
