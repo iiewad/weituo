@@ -36,7 +36,6 @@ class Admin::ExamScoresController < AdminController
     load_context
     students = filtered_roster.includes(:grade, :day_school)
       .order(:grade_id, :name, :name_seq, :id).to_a
-    students = only_managed_students(students) if grade_director?
     records = exam_records_for(students.map(&:id))
 
     send_data ExamScoreImportSheet.new(exam: @exam, students: students, records: records).to_xlsx,
@@ -208,14 +207,6 @@ class Admin::ExamScoresController < AdminController
       redirect_to admin_exam_scores_path(@exam),
         alert: "只能修改当前学期考试的成绩，#{SemesterWritePolicy.message_for(@exam.semester, requirement: :operational)}"
       false
-    end
-
-    # 年级主任的导入模板只列自己分管的学员（管理人按考试所属学期计算）
-    def only_managed_students(students)
-      assignments = GradeDirectorAssignment.for_students(
-        students.map(&:id), campuse: Current.campuse, semester: @exam.semester
-      )
-      students.select { |student| assignments[student.id] == Current.user }
     end
 
     # 应录名单：考试所属学期的在班学员，再按当前账号授权年级过滤

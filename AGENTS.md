@@ -35,7 +35,7 @@ This file provides guidance to the AI agent when working with code in this repos
   开课/改期规则 → `docs/architecture/domain_model.md`。
 - 权限：`User` → `UserCampuse`（role `admin`/`manager`/`grade_director` + JSON `grade_ids`/`genre_ids`）→ `Campuse`；
   `AdminAccess`（`app/models/admin_access.rb`）是请求级权限对象（`AdminController#access`），
-  拥有 `can?` 与共享 scope。年级主任槽位唯一、归属同步与审计管线 → `docs/architecture/access_control.md`。
+  拥有 `can?` 与共享 scope；同年级主任跨班型共享班级与学员操作，班型授权仅用于唯一归属槽位与展示。年级主任槽位唯一、归属同步与审计管线 → `docs/architecture/access_control.md`。
 - 请求上下文：`Current.campuse` / `Current.school` / `Current.semester` 由
   `AdminController#set_current_context` 填充；学期只随「切换到下学期」（`SemesterSwitchService`，
   仅紧邻下学期 + 结学期检查）与超级管理员回退变化。
@@ -48,7 +48,7 @@ This file provides guidance to the AI agent when working with code in this repos
   → `docs/architecture/request_context.md`。
 - 考勤状态机（aasm）：`Attendance` 8 状态；退课/转出是报名级操作，考勤格只改单格状态；
   矩阵格**不预渲染操作卡**，点开时才从 `#card` 拉进共享浮层；转班同序号对齐、反向转班按快照恢复；
-  跨班补课 `MakeupAttendance` 不写补课班报名 → `docs/architecture/attendance.md`
+  跨班补课 `MakeupAttendance`（同年级同科目，可跨班型）不写补课班报名 → `docs/architecture/attendance.md`
   （操作员视角 walkthrough：`docs/attendance_operations/README.md`）。
 - 报表与预留：`StatementReport` / `StatisticsReport` / `GradeReport` 都是 app/models 里的 plain Ruby 类，
   导出走 caxlsx sheet 类；`reserve` 只写 `Reservation` 不进班；升年级由 `GradePromotion` 年度批次

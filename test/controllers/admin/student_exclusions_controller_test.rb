@@ -23,12 +23,20 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_student_exclusions_path(status: "approved")
   end
 
-  test "grade director can request for a managed student only" do
+  test "grade director can request for any student in authorized grades" do
     director = create_director
     managed = students(:student_7_3)
+    peer = students(:student_7_2)
     # 在班 + 年级/班型匹配即由 GradeDirectorAssignment 动态归到该主任
     managed.join_klass(semester_klasses(:sk_math_2))
     sign_in_as director
+
+    # 发起名单包含授权年级全部可排除学员，不含未授权年级
+    get admin_student_exclusions_path
+    assert_response :success
+    assert_select "select[name='student_id'] option[value='#{managed.id}']"
+    assert_select "select[name='student_id'] option[value='#{peer.id}']"
+    assert_select "select[name='student_id'] option[value='#{students(:student_8_1).id}']", count: 0
 
     assert_difference "StudentExclusion.count", 1 do
       post admin_student_exclusions_path, params: { student_id: managed.id, reason: "特殊情况" }
@@ -39,11 +47,18 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal director, exclusion.requested_by
     assert_redirected_to admin_student_exclusions_path(status: "pending")
 
-    unmanaged = students(:student_7_2)
-    assert_no_difference "StudentExclusion.count" do
-      post admin_student_exclusions_path, params: { student_id: unmanaged.id, reason: "越权" }
+    # 同年级非「管理人」学员同样可发起
+    assert_difference "StudentExclusion.count", 1 do
+      post admin_student_exclusions_path, params: { student_id: peer.id, reason: "同年级共享" }
     end
-    assert_match "只能对自己管理的学员发起排除申请", flash[:alert]
+    assert StudentExclusion.last.pending?
+    assert_equal director, StudentExclusion.last.requested_by
+
+    unauthorized = students(:student_8_1)
+    assert_no_difference "StudentExclusion.count" do
+      post admin_student_exclusions_path, params: { student_id: unauthorized.id, reason: "越权" }
+    end
+    assert_match "请选择可发起排除申请的学员", flash[:alert]
   end
 
   test "manager creates an approved exclusion immediately" do
@@ -249,7 +264,7 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert_match "请填写排除原因", flash[:alert]
   end
 
-  test "grade director batch requests approval only for managed students" do
+  test "grade director batch requests approval for all same-grade classes regardless of genre" do
     director = create_director
     sk = semester_klasses(:sk_math_2)
     ks = klass_students(:ks_2)
@@ -261,20 +276,22 @@ class Admin::StudentExclusionsControllerTest < ActionDispatch::IntegrationTest
     assert StudentExclusion.last.pending?
     assert_equal director, StudentExclusion.last.requested_by
 
-    # 兴趣班学员的最高班型不再是 TG，管理人不是该主任
+    # 兴趣班学员的最高班型不是 TG，管理人不是该主任，但同年级主任仍可发起
     interest_sk = SemesterKlass.create!(
       campuse: @campuse, semester: semesters(:semester_current), grade: grades(:grade_7),
       subject: subjects(:math), teacher: teachers(:math_teacher_1), genre: "XQ", seq: 9, times: 16
     )
-    unmanaged = students(:student_7_2)
-    unmanaged.join_klass(interest_sk)
-    interest_ks = interest_sk.klass_students.find_by!(student_id: unmanaged.id)
+    peer = students(:student_7_2)
+    peer.join_klass(interest_sk)
+    interest_ks = interest_sk.klass_students.find_by!(student_id: peer.id)
 
-    assert_no_difference "StudentExclusion.count" do
+    assert_difference "StudentExclusion.count", 1 do
       post exclude_students_admin_semester_klass_path(interest_sk),
-        params: { ids: [ interest_ks.id ], reason: "越权" }
+        params: { ids: [ interest_ks.id ], reason: "同年级共享" }
     end
-    assert_match "跳过 1 名", flash[:alert]
+    assert StudentExclusion.last.pending?
+    assert_equal director, StudentExclusion.last.requested_by
+    assert_redirected_to admin_semester_klass_path(interest_sk)
   end
 
   private

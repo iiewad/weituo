@@ -522,9 +522,9 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     file&.unlink
   end
 
-  test "grade directors only get their own students in the import template" do
+  test "grade directors get all same-grade students in the import template" do
     director = create_grade_director
-    # 同年级另一位年级主任分管创新班，该班学员不应出现在这位主任的模板里
+    # 同年级另一位年级主任分管兴趣班；管理人展示仍区分，但模板按授权年级共享
     other = create_grade_director(genre: "XQ")
     klass = SemesterKlass.create!(
       campuse: campuses(:campuse_1), semester: semesters(:semester_current),
@@ -535,12 +535,16 @@ class Admin::ExamScoresControllerTest < ActionDispatch::IntegrationTest
     assert_includes GradeDirectorAssignment.for_students(
       [ students(:student_7_2).id ], campuse: campuses(:campuse_1), semester: semesters(:semester_current)
     ).values, other
+    create_grade8_class_with_student
 
     sign_in_as director
     get import_template_admin_exam_scores_path(exams(:exam_current))
 
     assert_response :success
-    assert_equal [ students(:student_7_1).name ], template_names(response.body)
+    names = template_names(response.body)
+    assert_includes names, students(:student_7_1).name
+    assert_includes names, students(:student_7_2).name
+    refute_includes names, students(:student_8_1).name
   end
 
   test "managers cannot download the import template or import scores" do

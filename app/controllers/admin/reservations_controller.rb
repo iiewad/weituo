@@ -41,13 +41,9 @@ class Admin::ReservationsController < AdminController
     grade_ids = (grade_ids + option_scope.distinct.pluck(:grade_id)) & allowed_grade_ids
     grade_ids = allowed_grade_ids if grade_ids.empty?
     subject_ids = (subject_ids + option_scope.distinct.pluck(:subject_id)).uniq
-    present_genres = option_scope.distinct.pluck(:genre)
     @filter_grades = Current.campuse.grades.where(id: grade_ids).order(:level)
     @filter_subjects = Current.campuse.subjects.where(id: subject_ids).order(:id)
-    # 年级主任的班型筛选项限授权班型，但已出现的班型仍然保留
-    @filter_genres = SemesterKlass::GENRE_MAP.select do |_, code|
-      present_genres.include?(code) || !grade_director? || allowed_genre_codes.include?(code)
-    end
+    @filter_genres = SemesterKlass::GENRE_MAP
     @filter_teachers = Current.campuse.teachers
       .where(id: option_scope.where.not(teacher_id: nil).select(:teacher_id))
       .includes(:subject).order(:name)
@@ -224,7 +220,7 @@ class Admin::ReservationsController < AdminController
     genre = params[:genre]
     teacher = reservation.student.campuse.teachers.active.find_by(id: params[:teacher_id], subject_id: reservation.subject_id) if params[:teacher_id].present?
 
-    # 班型不再要求操作人有该班型授权：跨班型预留（创新⇄提高）是常态，授权边界守在生成 / 分班环节
+    # 班型不再作为操作权限门槛：同年级主任可跨班型修改预留，授权边界只校验授权年级
     if grade.blank? || !reservation.editable_grades.exists?(grade.id) || !SemesterKlass::GENRE_MAP.value?(genre) ||
        (grade_director? && !allowed_grade_ids.include?(grade.id))
       return respond_to_update(reservation, alert: "请选择目标年级和班型")
@@ -329,13 +325,11 @@ class Admin::ReservationsController < AdminController
       "名单里的 #{missing.size} 个姓名在当前筛选范围里都没有匹配到预留"
     end
 
-    # 超级管理员不受年级限制；管理员限授权年级；年级主任再限授权班型。
+    # 超级管理员不受年级限制；管理员与年级主任限授权年级（同年级内可跨班型）
     def reservation_class_in_scope?(settings)
       return true if access.admin?
-      return false unless allowed_grade_ids.include?(settings[:grade].id)
-      return true unless access.grade_director?
 
-      allowed_genre_codes.include?(settings[:genre])
+      allowed_grade_ids.include?(settings[:grade].id)
     end
 
     # 按分组批量生成下学期班级，仅加入选中的预留学员；每个分组的班级信息（年级 / 班型 / 阶段 / 教师 / 课次）可单独调整
@@ -353,8 +347,7 @@ class Admin::ReservationsController < AdminController
       end
 
       if plans.any? { |_sample, settings, _group| !reservation_class_in_scope?(settings) }
-        redirect_to back,
-          alert: access.grade_director? ? "年级主任只能在授权年级与班型内生成班级" : "只能在授权年级内生成班级"
+        redirect_to back, alert: "只能在授权年级内生成班级"
         return
       end
 

@@ -1,4 +1,4 @@
-# 跨班补课：学员在同年级、同科目、同班型的另一个班补一节课。
+# 跨班补课：学员在同年级、同科目的另一个班补一节课（可跨班型）。
 # 只在补课班级留一条补课记录，不写入该班报名（不入班）。
 # 前提：学员原班对应课次已经标记为缺课 / 事假 / 病假，源班考勤本身不再改动。
 class MakeupAttendance < ApplicationRecord
@@ -38,21 +38,33 @@ class MakeupAttendance < ApplicationRecord
     def assign_source_semester_klass
       return if semester_klass.blank? || student.blank?
 
-      self.source_semester_klass = KlassStudent.active
+      candidates = KlassStudent.active
         .joins(:semester_klass)
         .where(student_id: student_id, status: "in")
         .where(semester_klasses: {
           campuse_id: semester_klass.campuse_id,
           semester_id: semester_klass.semester_id,
           grade_id: semester_klass.grade_id,
-          subject_id: semester_klass.subject_id,
-          genre: semester_klass.genre
+          subject_id: semester_klass.subject_id
         })
         .where.not(semester_klass_id: semester_klass.id)
-        .includes(:semester_klass)
-        .first&.semester_klass
+        .order(:semester_klass_id)
+        .includes(semester_klass: { courses: :attendances })
+        .to_a
+      return if candidates.empty?
 
-      self.source_course = source_semester_klass&.courses&.find_by(seq: course.seq) if course.present?
+      selected = if course.present?
+        candidates.find do |candidate|
+          source_course = candidate.semester_klass.courses.find { |item| item.seq == course.seq }
+          next false unless source_course
+
+          attendance = source_course.attendances.find { |item| item.klass_student_id == candidate.id }
+          attendance&.status.in?(SOURCE_STATUSES)
+        end
+      end
+      selected ||= candidates.first
+      self.source_semester_klass = selected.semester_klass
+      self.source_course = course.present? ? selected.semester_klass.courses.find_by(seq: course.seq) : nil
     end
 
     def course_belongs_to_klass
@@ -77,7 +89,7 @@ class MakeupAttendance < ApplicationRecord
       return if student.blank? || semester_klass.blank?
       return if source_semester_klass.present?
 
-      errors.add(:student, "不在同年级、同科目、同班型的其他班级中")
+      errors.add(:student, "不在同年级、同科目的其他班级中")
     end
 
     def source_lesson_missed

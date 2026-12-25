@@ -56,6 +56,6 @@
   - 成绩表单提交在嵌套 Turbo Frame 内；`update` 发现 `turbo_frame_request?` 时用 Turbo Stream 替换 `exam_score_row_<id>`（`_row.html.erb`）。带 `workspace=1` 时还会原地替换成绩表单 frame（刷新 `lock_token` 与已保存分数）、`exam-score-history-<id>`（`_exam_history_board.html.erb`）与 `communication-workspace-flash`；新建成绩单时再替换沟通表单的 `communication-exam-record-field` 关联成绩下拉，抽屉与沟通表单输入保持不动。校验失败替换表单 frame 并保留工作区标记与原 `lock_token`；独立编辑页仍走 HTML 跳转。
   - 沟通登记提交 / 编辑 / 删除重定向通过 `exam_id` 参数保留成绩上下文；`timeline` 在带 `exam_id` 且未指定 `exam_record_id` 时自动预选本场成绩单。工作台保存沟通记录会整帧刷新，因此成绩表单中未保存的输入需先点「保存成绩」。
 - 成绩页支持按收集配置生成导入模板（`ExamScoreImportSheet`，只列名单年级配置的科目、没有配置则不生成科目列，不再生成满分列、带出已录成绩；
-  年级主任的模板只含自己分管的学员）与批量导入（`ExamScoreImport`，按年级 + 姓名/重名序号匹配，
+  年级主任的模板含授权年级内全部学员，同年级各班型共享、不按管理人区分）与批量导入（`ExamScoreImport`，按年级 + 姓名/重名序号匹配，
   只更新填了分数的已配置科目，满分按配置带出、旧模板里的满分列会被忽略，复用 `ExamScoreSubmission`）。
 - `ExamScoreSheet` 导出 xlsx，科目列只取收集配置并集（没有任何配置时不显示科目列）；删学期连带删该学期考试与成绩；科目被成绩引用时不能删除。

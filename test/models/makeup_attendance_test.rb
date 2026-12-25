@@ -39,12 +39,67 @@ class MakeupAttendanceTest < ActiveSupport::TestCase
     assert_includes record.errors[:student], "原班该课次不是缺课 / 事假 / 病假，不能登记补课"
   end
 
-  test "rejects a student not enrolled in the same grade subject and genre" do
+  test "rejects a student not enrolled in the same grade and subject" do
     other = Student.create!(name: "无班补课学员", campuse: campuses(:campuse_1), grade: grades(:grade_7))
     record = MakeupAttendance.new(semester_klass: @host, course: @host_course, student: other)
 
     assert_not record.valid?
-    assert_includes record.errors[:student], "不在同年级、同科目、同班型的其他班级中"
+    assert_includes record.errors[:student], "不在同年级、同科目的其他班级中"
+  end
+
+  test "registers a makeup from a same-grade same-subject class in another genre" do
+    source = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", phase: 1, seq: 10, times: 2
+    )
+    student = students(:student_7_2)
+    klass_student = KlassStudent.create!(semester_klass: source, student: student, status: "in")
+    source_course = source.courses.find_by!(seq: 1)
+    source_course.start!
+    source_course.attendances.find_by!(klass_student_id: klass_student.id).mark_absent!
+
+    record = MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: student)
+
+    assert_equal source, record.source_semester_klass
+    assert_equal source_course, record.source_course
+  end
+
+  test "prefers the missed source class and selects deterministically among multiple candidates" do
+    student = students(:student_7_2)
+    normal_source = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "TG", phase: 1, seq: 9, times: 2
+    )
+    missed = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", phase: 1, seq: 10, times: 2
+    )
+    another_missed = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "XQ", phase: 1, seq: 11, times: 2
+    )
+    normal_ks = KlassStudent.create!(semester_klass: normal_source, student: student, status: "in")
+    missed_ks = KlassStudent.create!(semester_klass: missed, student: student, status: "in")
+    another_ks = KlassStudent.create!(semester_klass: another_missed, student: student, status: "in")
+    [
+      [ normal_source, normal_ks, false ],
+      [ missed, missed_ks, true ],
+      [ another_missed, another_ks, true ]
+    ].each do |klass, klass_student, missed_lesson|
+      course = klass.courses.find_by!(seq: 1)
+      course.start!
+      attendance = course.attendances.find_by!(klass_student_id: klass_student.id)
+      attendance.mark_absent! if missed_lesson
+    end
+
+    record = MakeupAttendance.create!(semester_klass: @host, course: @host_course, student: student)
+
+    assert_equal missed, record.source_semester_klass
+    assert_equal missed.courses.find_by!(seq: 1), record.source_course
   end
 
   test "rejects a student already in the host class" do

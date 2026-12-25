@@ -272,18 +272,6 @@ module SemesterScheduling
           return
         end
 
-        if @access.grade_director? && !@access.owns_klass?(source)
-          plan.rejected << { source_id: source.id, source_name: source.name, reason: "只能复制自己负责的班级", hard: true }
-          plan.hard_errors << "来源班 #{source.name} 只能复制自己负责的班级"
-          return
-        end
-
-        unless @access.klass_genre_allowed?(source.genre)
-          plan.rejected << { source_id: source.id, source_name: source.name, reason: "无权操作该班型的班级", hard: true }
-          plan.hard_errors << "来源班 #{source.name} 无权操作该班型的班级"
-          return
-        end
-
         rate = rate_results[source.id]
         if rate.zero_active?
           plan.rejected << { source_id: source.id, source_name: source.name, reason: "无在班学员，不参与批量复制", hard: false }
@@ -459,10 +447,6 @@ module SemesterScheduling
         genre = raw ? raw.to_s : source.genre
         unless SemesterKlass::GENRE_MAP.values.include?(genre)
           errors << "班型无效"
-          return nil
-        end
-        unless @access.klass_genre_allowed?(genre)
-          errors << "无权操作该班型的班级"
           return nil
         end
 

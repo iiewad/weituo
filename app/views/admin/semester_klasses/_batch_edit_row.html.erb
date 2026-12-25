@@ -5,7 +5,6 @@
 <% active_students = @active_counts&.fetch(sk.id, 0).to_i %>
 <% select_class = "select select-xs w-full min-w-24" %>
 <%
-  owned = access.owns_klass?(sk)
   has_students = @batch_has_students_klass_ids&.include?(sk.id) || false
   execution_locked = @batch_execution_locked_klass_ids&.include?(sk.id) || false
   structure_locked = has_students || execution_locked
@@ -44,22 +43,18 @@
     <% conflict_class = field_conflicts.any? ? "select-error text-error" : "" %>
     <% conflict_title = field_conflicts.map(&:detail_label).uniq.join("；").presence %>
     <% conflict_data = field_conflicts.first&.type %>
-    <% field_locked = !owned || case field
+    <% field_locked = case field
        when "grade_id" then grade_locked
        when "phase" then phase_locked
        when "subject_id", "genre", "times" then structure_locked
        else scheduling_locked
        end %>
-    <% field_locked_title = if !owned
-       "只能修改自己负责的班级"
-     else
-       case field
+    <% field_locked_title = case field
        when "grade_id" then grade_title
        when "phase" then phase_title
        when "subject_id", "genre", "times" then structure_title
        else scheduling_title
-       end
-     end %>
+       end %>
     <td>
       <%# 单格小表单由 autosave 控制器在改动时提交，字段名放在 hidden 里；Turbo 回显后按控件 id 找回焦点 %>
       <%= form_tag update_field_admin_semester_klass_path(sk), method: :patch, class: "w-full",

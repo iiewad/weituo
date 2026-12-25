@@ -486,40 +486,57 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     owned_source = create_klass(semester: @source_semester, seq: 10, genre: "TG")
     owned_source.update!(grade_director: director)
     peer_source = create_klass(semester: @source_semester, seq: 11, genre: "TG")
+    other_director = create_director(genres: [ "JY" ])
     other_genre_source = create_klass(semester: @source_semester, seq: 12, genre: "JY")
-    other_genre_source.update!(grade_director: director)
+    other_genre_source.update!(grade_director: other_director)
     other_grade_source = create_klass(semester: @source_semester, seq: 13, genre: "TG", grade: grades(:grade_8))
     s1 = students(:student_7_1)
+    s2 = students(:student_7_2)
+    s3 = students(:student_7_3)
     enroll(owned_source, s1)
     reserve(owned_source, s1)
+    enroll(peer_source, s2)
+    reserve(peer_source, s2)
+    enroll(other_genre_source, s3)
+    reserve(other_genre_source, s3)
 
+    # 同年级其他主任 / 其他班型的来源班都可复制
     peer_plan = service.build_plan(source_ids: [ peer_source.id ])
-    assert peer_plan.blocking?
-    assert_match "只能复制自己负责的班级", peer_plan.hard_errors.join
+    assert_not peer_plan.blocking?
+    peer_result = service.execute(peer_plan)
+    peer_copy = SemesterKlass.find(peer_result.target_klass_ids.first)
+    assert_equal director.id, peer_copy.grade_director_id
 
     genre_plan = service.build_plan(source_ids: [ other_genre_source.id ])
-    assert genre_plan.blocking?
-    assert_match "无权操作该班型的班级", genre_plan.hard_errors.join
+    assert_not genre_plan.blocking?
+    genre_result = service.execute(genre_plan)
+    genre_copy = SemesterKlass.find(genre_result.target_klass_ids.first)
+    assert_equal "JY", genre_copy.genre
+    assert_equal other_director.id, genre_copy.grade_director_id
 
     grade_plan = service.build_plan(source_ids: [ other_grade_source.id ])
     assert grade_plan.blocking?
     assert_equal [ { source_id: other_grade_source.id, source_name: nil, reason: "无权复制该班级（不在授权年级范围）", hard: true } ], grade_plan.rejected
     refute_includes grade_plan.hard_errors.join, other_grade_source.name
 
-    # override grade outside allowed grades / genre outside allowed codes is rejected
+    # override 年级 outside allowed grades is rejected, but genre override is allowed
     override_plan = service.build_plan(
       source_ids: [ owned_source.id ],
       overrides: { owned_source.id.to_s => { grade_id: grades(:grade_8).id.to_s, genre: "JY" } }
     )
     assert override_plan.blocking?
     assert_match "无权操作该年级的班级", override_plan.hard_errors.join
-    assert_match "无权操作该班型的班级", override_plan.hard_errors.join
+    refute_match "无权操作该班型", override_plan.hard_errors.join
 
-    ok_plan = service.build_plan(source_ids: [ owned_source.id ])
+    ok_plan = service.build_plan(
+      source_ids: [ owned_source.id ],
+      overrides: { owned_source.id.to_s => { genre: "XQ" } }
+    )
     assert_not ok_plan.blocking?
     result = service.execute(ok_plan)
     copied = SemesterKlass.find(result.target_klass_ids.first)
-    assert_equal director.id, copied.grade_director_id
+    assert_equal "XQ", copied.genre
+    assert_nil copied.grade_director_id, "XQ 槽位无负责人时归属留空"
     assert_equal @target_semester.id, copied.semester_id
     assert_equal @source_semester.id, copied.source_semester_klass.semester_id
 
@@ -535,4 +552,14 @@ class SemesterScheduling::CopyServiceTest < ActiveSupport::TestCase
     assert_equal [ { source_id: owned_source.id, source_name: nil, reason: "无权复制该班级（不在授权年级范围）", hard: true } ], manager_plan.rejected
     refute_includes manager_plan.hard_errors.join, owned_source.name
   end
+
+  private
+    def create_director(genres:)
+      user = User.create!(name: "复制主任#{User.count}", password: "password")
+      UserCampuse.create!(
+        user: user, campuse: @campuse, school: schools(:school_1), role: "grade_director",
+        grade_ids: [ grades(:grade_7).id ], genre_ids: genres
+      )
+      user
+    end
 end

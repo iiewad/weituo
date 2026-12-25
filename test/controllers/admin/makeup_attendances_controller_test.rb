@@ -38,6 +38,33 @@ class Admin::MakeupAttendancesControllerTest < ActionDispatch::IntegrationTest
     assert_match "不是缺课 / 事假 / 病假", flash[:alert]
   end
 
+  test "create registers a makeup from a same-grade same-subject class in another genre" do
+    source = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", phase: 1, seq: 10, times: 2
+    )
+    student = students(:student_7_2)
+    klass_student = KlassStudent.create!(semester_klass: source, student: student, status: "in")
+    source_course = source.courses.find_by!(seq: 1)
+    source_course.start!
+    source_course.attendances.find_by!(klass_student_id: klass_student.id).mark_absent!
+
+    get admin_semester_klass_path(@host)
+
+    assert_response :success
+    assert_select "button[data-makeup-course-id='#{@host_course.id}']"
+    assert_match "来自 #{source.name}", response.body
+
+    assert_difference -> { MakeupAttendance.count }, 1 do
+      post admin_semester_klass_makeup_attendances_path(@host),
+        params: { student_id: student.id, course_id: @host_course.id }
+    end
+
+    assert_redirected_to admin_semester_klass_path(@host)
+    assert_equal source, MakeupAttendance.last.source_semester_klass
+  end
+
   test "create stores makeup time and remark" do
     post admin_semester_klass_makeup_attendances_path(@host),
       params: { student_id: @student.id, course_id: @host_course.id,

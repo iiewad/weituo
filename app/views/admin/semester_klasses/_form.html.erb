@@ -98,12 +98,8 @@
       <div>
         <span class="mb-1 block text-xs font-medium text-base-content/60">班型</span>
         <%
-          genre_options = if grade_director?
-            SemesterKlass::GENRE_MAP.select { |_, code| allowed_genre_codes.include?(code) }
-          else
-            SemesterKlass::GENRE_MAP
-          end
-          # 编辑旧班时即使班型已不在授权内，也保留当前选项，避免表单无法提交
+          genre_options = SemesterKlass::GENRE_MAP
+          # 编辑旧班时即使班型已不在当前选项内，也保留当前选项，避免表单无法提交
           if item.genre.present? && genre_options.none? { |_, code| code == item.genre }
             genre_options = genre_options.merge(SemesterKlass::GENRE_MAP_REVERSE[item.genre] => item.genre)
           end

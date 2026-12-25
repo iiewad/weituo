@@ -34,8 +34,8 @@
 
 - 组成：semester + phase + grade + subject + genre + seq；每学期分 一阶段 / 二阶段，同一 genre+seq
   可在两个阶段重复出现，`name` 带 一期 / 二期 前缀。
-- `created_by_id` 只作创建人审计；班级归属（年级主任 / 管理员，按 grade + genre 授权选出）记录在
-  `grade_director_id`（现为归属标签/审计值，不再限制可见性，见 access_control.md）。
+- `created_by_id` 只作创建人审计；班级归属（年级主任 / 管理员，按 grade + genre 授权槽位经 `GradeDirectorClassOwnership.owner_for` 选出）记录在
+  `grade_director_id`（仅为归属标签 / 审计值，不限制同年级跨班型操作；改年级或班型时按目标槽位重算，见 access_control.md）。
 - `after_create` 按 `times` 自动建课次。
 - 班级总览视图（班级管理列表 `?edit=overview`，`Admin::SemesterKlassesController#index` 的 `@overview_view`；
   与 `edit=1` 批量编辑、`edit=copy` 复制视图并列，模板 `_overview.html.erb`）：

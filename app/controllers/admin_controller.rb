@@ -3,7 +3,7 @@ class AdminController < ApplicationController
   before_action :require_campuse_access, if: :authenticated?
   before_action :require_semester_context, if: :authenticated?
 
-  helper_method :access, :grade_director?, :allowed_genre_codes, :operational_semester?, :preparable_semester?
+  helper_method :access, :grade_director?, :operational_semester?, :preparable_semester?
 
   rescue_from SemesterWritePolicy::Denied, with: :handle_semester_write_denied
 
@@ -42,21 +42,13 @@ class AdminController < ApplicationController
       access.allowed_grade_ids
     end
 
-    # 年级主任开班限授权班型；班级在同年级内共享可见与操作
+    # 年级主任按授权年级共享班级与学员；班型授权只用于归属槽位与展示
     def grade_director?
       access.grade_director?
     end
 
-    def allowed_genre_codes
-      access.allowed_genre_codes
-    end
-
     def visible_klasses(scope)
       access.visible_klasses(scope)
-    end
-
-    def klass_genre_allowed?(genre)
-      access.klass_genre_allowed?(genre)
     end
 
     # 当前校区、当前学期、授权年级内的班级；列表类页面默认取当前学期

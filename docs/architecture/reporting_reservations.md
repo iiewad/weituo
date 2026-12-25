@@ -18,8 +18,8 @@
     已排入下学期同科目班级的预留（`semester_klass_id` 存在）自动跳过。
   - `join`（加入下学期已有班级）：选择下学期同科目、目标年级范围内可见班级，写/更新预留后经
     `PlacementService.enroll` 加入该班，回填预留的 `semester_klass_id` 并标记为已进班；学员年级与班级不一致时跳过并保留待分班预留。
-  - `create`（直接开设下学期新班级）：按目标年级 / 班型 / 教师 / 阶段校验授权与教师带课权限，
-    经 `PlacementService.create_klass_for` 在下学期建班（课次取年级科目配置、序号自动、归属自动）并 `enroll`；
+  - `create`（直接开设下学期新班级）：校验目标年级在授权年级内、班型合法与教师带课权限（班型不按 genre 授权限制），
+    经 `PlacementService.create_klass_for` 在下学期建班（课次取年级科目配置、序号自动、归属按目标年级 + 班型槽位经 `owner_for` 写入）并 `enroll`；
     没有学员处于目标年级时不建空班，混合年级中不匹配的学员跳过并保留待分班预留。
   - 直接进班（`join` / `create`）与批量进班一样在 `reservations` 表留存记录：成功入班的预留回写
     `semester_klass_id`，在预留表「已进班」分组（内部状态 `generated`）展示；未入班的保留待分班 `pending`。
@@ -42,7 +42,7 @@
   可删除所选待分班与已进班预留（不清理班级报名），沿用学期可写校验并保留列表筛选。
 - `generate` 按组操作（学期 / 年级 / 科目 / 班型 / 阶段 / 教师 同组——无教师的预留自成一组），
   班主任取 `teacher_id` 参数（必填），每组建一个班（阶段沿用源班级），经 `Student#join_klass` 进班，
-  回写 `reservations.semester_klass` 并回填 `teacher`。
+  回写 `reservations.semester_klass` 并回填 `teacher`。非超级管理员目标年级须在授权年级内，班型不限；新班归属按目标年级 + 班型槽位经 `owner_for` 写入。
 - **学员年级与班级年级一致才可进班**：`Student#join_klass` 没有年级不匹配的逃生口（旧
   `allow_grade_mismatch` kwarg 已删），generate / batch_enroll 只进已升到目标年级的学员
   （升级走「升年级」页的年度批次，或对单个学员手动改年级）；未升级的预留被跳过、保持 pending，
@@ -83,7 +83,7 @@
   `active_student_id` 虚拟生成列联合唯一索引），不同学期可分别排除。
 - 排除记录绑定发起时的 `Current.semester`；排除原因为 ActionText 富文本（`has_rich_text :reason`，
   存储于 `action_text_rich_texts`，依赖 ActiveStorage 表，编辑器 Trix，列表预览 `to_plain_text`）。
-- 年级主任只能对自己当前学期管理的学员发起（`GradeDirectorAssignment.for_students`）；
+- 年级主任可对授权年级内当前学期在册学员发起（`AdminAccess#editable_students`，不限于自己担任管理人的学员；`GradeDirectorAssignment` 仅用于管理人展示与列表筛选）；
   admin/manager 发起即 approved（写全 reviewed_by/reviewed_at）；manager/admin 审批与撤销。
 - `AdminAccess` 能力：`view_student_exclusions`（三角色）、`request_student_exclusion`（grade_director +
   manager + admin）、`review_student_exclusion`（manager + admin）。

@@ -23,9 +23,11 @@
 - `app/models/admin_access.rb` 是请求级权限对象，由 `AdminController#access` 暴露：
   持有 `can?` 能力与共享 scope（`visible_klasses`、`editable_students`、`visible_reservations`、`report_scope`）；
   旧的 `allowed_grade_ids` / `grade_director?` / `allowed_genre_codes` / `visible_klasses` 助手是 delegates。
+- 共享 scope 均按授权年级圈定：`visible_klasses` 返回授权年级全部班级（同年级跨班型共享查看与操作）、`editable_students` 按授权校区 + 授权年级、`report_scope` 按授权年级；`manageable_grade?(grade_id)` 判断年级是否在当前校区授权范围内，`can_manage_klass?(klass)` 要求班级同校区且年级可管理，是班级编辑 / 复制 / 名单 / 预留 / 删准备班等操作的统一门槛。
+- 班型不是操作权限：`allowed_genre_codes` 与 `(校区, 年级, 班型)` 槽位仅用于唯一归属人与归属展示；`owns_klass?` 只判断 `grade_director_id == user.id`，仅用于默认「只看归属于我的班级」筛选与归属展示，不再作为操作门槛；原 `klass_genre_allowed?` 已移除。
 - 能力中文名与模块分组：`AdminAccess::CAPABILITY_LABELS` / `AdminAccess.module_labels_for`。
 - 删除 / 恢复学员归 `delete_students` 能力，仅 `admin` / `manager` 具备；`grade_director` 可在授权年级内查看、新增、编辑与导入学员，但没有删除 / 恢复入口，直接请求 `destroy` / `restore` / `delete_batch` 会被 `require_capability!` 拒绝。
-- 非 admin 的老带新检索限制在授权年级；非超管的预留生班也限制在授权年级（年级主任另受 genre 限制）；
+- 非 admin 的老带新检索限制在授权年级；非超管的预留生班也限制在授权年级（班型只校验合法性，不按 genre 授权拦；新班归属按目标槽位 `owner_for`）；
   manager 仍管理校区全部教师（年级主任不能）。
 
 ## 年级主任归属同步管线
@@ -48,8 +50,7 @@
   `update_all`/`update_columns` 绕过回调，故显式补写审计。
 - 存量回填：`bin/rails grade_director:backfill_ownership`（支持 DRY_RUN=1）从旧 `created_by_id`
   推导归属（仅当匹配在职主任）；学员不回写，管理人仍保持动态计算。
-  注意：`grade_director_id` 现在只是归属标签/审计值，不再限制班级可见性（同年级共享），
-  NULL 归属不影响年级主任查看，只在编辑 / 复制班级等 `owns_klass?` 校验处起作用（删除班级与硬删学员已改为仅超级管理员，不走 `owns_klass?`）。
+  注意：`grade_director_id` 只是归属标签 / 审计值，不限制班级可见性，也不作为操作权限门槛（同年级年级主任跨班型共享全部班级操作）；新建班级或修改年级 / 班型时经 `owner_for` 按目标槽位重算归属，年级 / 班型未变保留原归属；`owns_klass?` 只用于默认「只看归属于我的班级」筛选与归属展示。删除班级与硬删学员仅超级管理员，不走归属判断。
 
 ## 审计日志
 

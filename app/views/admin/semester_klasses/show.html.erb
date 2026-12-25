@@ -27,26 +27,26 @@
   <%# 学员名单是开学初的高频入口：独立于「编辑班级」抽屉；历史学期仅在有效临时解锁（更正）时可用 %>
   <% roster_available = !readonly_klass || (klass_status == :historical && @sk.semester.correction_unlocked?) %>
   <% if roster_available %>
-    <% if access.owns_klass?(@sk) %>
+    <% if access.can_manage_klass?(@sk) %>
       <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-roster", button_name: "学员名单", button_class: "btn btn-sm btn-primary", drawer_width: "180",
             drawer_src: klass_drawer_src("roster", @sk), drawer_frame_id: klass_drawer_frame_id("roster", @sk) %>
     <% else %>
-      <span class="btn btn-sm btn-primary btn-disabled" title="只能管理自己负责的班级">学员名单</span>
+      <span class="btn btn-sm btn-primary btn-disabled" title="无权操作该年级的班级">学员名单</span>
     <% end %>
   <% else %>
     <span class="btn btn-sm btn-primary btn-disabled" title="<%= SemesterWritePolicy.message_for(@sk.semester, requirement: :operational) %>">学员名单</span>
   <% end %>
   <% if readonly_klass %>
     <span class="btn btn-sm btn-outline btn-primary btn-disabled" title="<%= SemesterWritePolicy.message_for(@sk.semester, requirement: :operational) %>">编辑班级</span>
-  <% elsif access.owns_klass?(@sk) %>
+  <% elsif access.can_manage_klass?(@sk) %>
     <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-show", button_name: "编辑班级", button_class: "btn btn-sm btn-outline btn-primary", drawer_width: "180",
           drawer_src: klass_drawer_src("edit", @sk), drawer_frame_id: klass_drawer_frame_id("edit", @sk) %>
   <% else %>
-    <span class="btn btn-sm btn-outline btn-primary btn-disabled" title="只能编辑自己负责的班级">编辑班级</span>
+    <span class="btn btn-sm btn-outline btn-primary btn-disabled" title="无权操作该年级的班级">编辑班级</span>
   <% end %>
   <%# 复制目标固定为下学期；来源可为当前学期或历史学期（历史只读参照）；没有学员预留也可复制（生成暂无学员的班级）；
-      年级主任仅限自己负责的班级 %>
-  <% if access.can?(:copy_klass) && access.owns_klass?(@sk) && %i[current historical].include?(klass_status) &&
+      年级主任可复制授权年级内的全部班级 %>
+  <% if access.can?(:copy_klass) && access.can_manage_klass?(@sk) && %i[current historical].include?(klass_status) &&
         Current.semester&.related_next_semester.present? %>
     <%= render "admin/shared/drawer", item: @sk, drawer_id: "drawer-klass-copy", button_name: "复制班级", button_class: "btn btn-sm btn-outline btn-primary", drawer_width: "240",
           drawer_src: klass_drawer_src("copy", @sk), drawer_frame_id: klass_drawer_frame_id("copy", @sk) %>
@@ -59,7 +59,7 @@
     <%= button_to "删除班级", admin_semester_klass_path(@sk), method: :delete,
           class: "btn btn-sm btn-outline btn-error",
           data: { turbo_confirm: "确定删除班级「#{@sk.name}」吗？课次、学员报名和考勤记录会一并删除，且不可恢复。" } %>
-  <% elsif prep_klass && access.owns_klass?(@sk) %>
+  <% elsif prep_klass && access.can_manage_klass?(@sk) %>
     <%= button_to "删除班级", admin_semester_klass_path(@sk), method: :delete,
           class: "btn btn-sm btn-outline btn-error",
           title: "仅可删除无学员且未开课的准备班",

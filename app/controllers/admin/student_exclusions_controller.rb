@@ -31,11 +31,6 @@ class Admin::StudentExclusionsController < AdminController
       return
     end
 
-    if grade_director? && managed_director_for(student) != Current.user
-      redirect_to admin_student_exclusions_path, alert: "只能对自己管理的学员发起排除申请"
-      return
-    end
-
     exclusion = StudentExclusion.new(exclusion_attributes_for(student, params[:reason].to_s))
     if exclusion.save
       notice = direct_approval? ? "已排除 #{student.name}，立即生效" : "已提交 #{student.name} 的排除申请，等待审批"
@@ -48,7 +43,7 @@ class Admin::StudentExclusionsController < AdminController
   end
 
   # 班级考勤页勾选学员后批量发起排除。排除绑定班级所在学期（当前学期），
-  # 已排除 / 审批中、已删除、以及年级主任无权管理的学员会被跳过。
+  # 已排除 / 审批中、已删除的学员会被跳过。
   def create_batch
     klass = find_operational_klass!(params[:id])
     unless Current.semester && klass.semester_id == Current.semester.id
@@ -73,8 +68,7 @@ class Admin::StudentExclusionsController < AdminController
       .pluck(:student_id).to_set
     candidates, skipped = klass_students.partition do |klass_student|
       student = klass_student.student
-      student.deleted_at.nil? && !excluded_ids.include?(student.id) &&
-        !(grade_director? && managed_director_for(student) != Current.user)
+      student.deleted_at.nil? && !excluded_ids.include?(student.id)
     end
 
     created = 0
@@ -87,7 +81,7 @@ class Admin::StudentExclusionsController < AdminController
     end
 
     message = direct_approval? ? "已排除 #{created} 名学员，立即生效" : "已提交 #{created} 名学员的排除申请，等待审批"
-    message += "；跳过 #{skipped.size} 名已排除、已删除或无权管理的学员" if skipped.any?
+    message += "；跳过 #{skipped.size} 名已排除或已删除的学员" if skipped.any?
     message += "；#{failures} 名提交失败" if failures.positive?
     if created.positive?
       redirect_to admin_semester_klass_path(klass), notice: message
@@ -207,33 +201,10 @@ class Admin::StudentExclusionsController < AdminController
     end
 
     def request_students
-      students = direct_approval? ? access.editable_students(Student).active : managed_students
-      students.where.not(id: StudentExclusion.active.where(semester_id: Current.semester.id).select(:student_id))
+      access.editable_students(Student).active
+        .where.not(id: StudentExclusion.active.where(semester_id: Current.semester.id).select(:student_id))
         .includes(:grade, :campuse)
         .order(:name)
-    end
-
-    # 年级主任只能对自己当前学期「管理人」为本人、且在授权年级内的学员发起
-    def managed_students
-      return Student.none unless Current.semester
-
-      ids = Student.active.where(
-        campuse_id: Current.campuse.id,
-        grade_id: allowed_grade_ids
-      ).pluck(:id)
-      managed_ids = GradeDirectorAssignment
-        .for_students(ids, campuse: Current.campuse, semester: Current.semester)
-        .select { |_student_id, director| director == Current.user }
-        .keys
-      Student.where(id: managed_ids, campuse_id: Current.campuse.id)
-    end
-
-    def managed_director_for(student)
-      return nil unless Current.semester
-
-      GradeDirectorAssignment.for_students(
-        [ student.id ], campuse: Current.campuse, semester: Current.semester
-      )[student.id]
     end
 
     def index_back_path

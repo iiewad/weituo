@@ -108,7 +108,7 @@
   <div id="klass_batch_flash" class="toast z-50"></div>
   <% if @sks.empty? %>
     <div class="wt-surface mb-5 p-10 text-center text-sm text-base-content/50">
-      <%= grade_director? && @mine ? "当前筛选下没有归属于你的班级；取消「只看归属于我的班级」可查看同年级共享班级。" : "当前筛选下没有班级。" %>
+      <%= grade_director? && @mine ? "当前筛选下没有归属于你的班级；取消「只看归属于我的班级」可查看并操作同年级全部班级。" : "当前筛选下没有班级。" %>
     </div>
   <% else %>
     <%= render "admin/semester_klasses/batch_edit_table" %>

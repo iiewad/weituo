@@ -502,7 +502,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal teachers(:math_teacher_1), reservation.reload.teacher
   end
 
-  test "grade director can move a reservation to an unauthorized genre" do
+  test "grade director can move a reservation across genres" do
     director = create_grade_director(genres: [ "JY" ])
     director.user_campuses.find_by(campuse: campuses(:campuse_1))
             .update!(grade_ids: [ grades(:grade_7).id, grades(:grade_8).id ])
@@ -689,7 +689,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='q[subject_id_in][]'][value='#{subjects(:math).id}']"
   end
 
-  test "grade director sees no grade filter and only their authorized genres" do
+  test "grade director sees no grade filter and all genres" do
     director = create_grade_director(genres: [ "TG", "JY" ])
     @sk.update!(grade_director: director)
     reserve(@student, genre: "TG")
@@ -699,9 +699,9 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "legend", text: "目标年级", count: 0
     assert_select "input[name='q[grade_id_in][]']", count: 0
-    assert_select "input[name='q[genre_in][]'][value='TG']"
-    assert_select "input[name='q[genre_in][]'][value='JY']"
-    assert_select "input[name='q[genre_in][]'][value='XQ']", count: 0
+    SemesterKlass::GENRE_MAP.each_value do |code|
+      assert_select "input[name='q[genre_in][]'][value='#{code}']", count: 1
+    end
   end
 
   test "source class filter badge does not expose classes outside the user's scope" do
@@ -986,23 +986,27 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /#{@other.identity_label}/
   end
 
-  test "grade director cannot generate a class with an unauthorized genre" do
+  test "grade director can generate a class in another genre and assigns target slot owner" do
     director = create_grade_director(genres: [ "TG" ])
+    peer = create_grade_director(genres: [ "JY" ])
     @sk.update!(grade_director: director)
-    reservation = reserve(@student, genre: "JY")
+    reservation = reserve(@student, genre: "JY", grade: grades(:grade_7))
     sign_in_as director
 
-    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
+    assert_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count }, 1 do
       post batch_enroll_admin_reservations_path,
         params: { mode: "generate", reservation_ids: [ reservation.id ] }
     end
 
-    assert_match "年级主任只能在授权年级与班型内生成班级", flash[:alert]
-    assert_nil reservation.reload.semester_klass
+    assert_match "已生成 1 个班级", flash[:notice]
+    klass = reservation.reload.semester_klass
+    assert_equal "JY", klass.genre
+    assert_equal grades(:grade_7), klass.grade
+    assert_equal peer, klass.grade_director
   end
 
-  test "grade director cannot join another director's class" do
-    director = create_grade_director
+  test "grade director cannot join a class in an unauthorized grade" do
+    director = create_grade_director(genres: [ "TG" ])
     @sk.update!(grade_director: director)
     reservation = reserve(@student, genre: "TG")
     other_klass = SemesterKlass.create!(
@@ -1019,6 +1023,27 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     assert_nil reservation.reload.semester_klass
   end
 
+  test "grade director can join another director's same-grade class" do
+    director = create_grade_director(genres: [ "TG" ])
+    peer = create_grade_director(genres: [ "JY" ])
+    @sk.update!(grade_director: director)
+    reservation = reserve(@student, genre: "JY", grade: grades(:grade_7))
+    other_klass = SemesterKlass.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_next), grade: grades(:grade_7),
+      subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", phase: 1, seq: 95, times: 1, grade_director: peer
+    )
+    sign_in_as director
+
+    post batch_enroll_admin_reservations_path,
+      params: { mode: "join", reservation_ids: [ reservation.id ], klass_id: other_klass.id }
+
+    assert_match "已将 1 名学员加入班级", flash[:notice]
+    assert_equal other_klass, reservation.reload.semester_klass
+    assert other_klass.klass_students.exists?(student_id: @student.id)
+    assert_equal peer, other_klass.reload.grade_director
+  end
+
   test "batch drawer keeps the reservation target grade and genre selected" do
     director = create_grade_director(genres: [ "TG" ])
     @sk.update!(grade_director: director)
@@ -1028,7 +1053,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
     get admin_reservations_path
 
     assert_response :success
-    # 这两个值都超出年级主任授权，仍要原样选中，不能静默落到第一个授权项
+    # 目标年级超出年级主任授权、目标班型虽不再受限，两者仍要原样选中，不能静默落到第一个选项
     assert_select "select[name$='[grade_id]'] option[selected][value='#{grades(:grade_8).id}']", minimum: 1
     assert_select "select[name$='[genre]'] option[selected][value='JY']", minimum: 1
   end
@@ -1047,7 +1072,7 @@ class Admin::ReservationsControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
-    assert_match "年级主任只能在授权年级与班型内生成班级", flash[:alert]
+    assert_match "只能在授权年级内生成班级", flash[:alert]
     assert_nil reservation.reload.semester_klass
   end
 

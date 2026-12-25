@@ -64,12 +64,7 @@
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
         <%= f.label :genre, "班型", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-        <% genre_options = if grade_director?
-             SemesterKlass::GENRE_MAP.select { |_, code| allowed_genre_codes.include?(code) }
-           else
-             SemesterKlass::GENRE_MAP
-           end %>
-        <%= f.select :genre, genre_options.map { |name, code| [ name, code ] }, { selected: item.genre },
+        <%= f.select :genre, SemesterKlass::GENRE_MAP.map { |name, code| [ name, code ] }, { selected: item.genre },
               { class: "select select-sm w-full", required: true } %>
       </div>
 

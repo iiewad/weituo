@@ -8,7 +8,7 @@ class Admin::SemesterKlassesController < AdminController
   BATCH_EDIT_FIELDS = (BATCH_STRUCTURAL_FIELDS + %i[seq teacher_id classroom_id time_slot_id day_type]).freeze
   OVERVIEW_GENRE_ORDER = %w[CC XQ XZ JY TG].freeze
 
-  # 复制：管理员 / 经理可复制任意班级；年级主任只能复制自己负责的班级（见 copy / copy_create）
+  # 复制：管理员 / 经理可复制任意班级；年级主任可复制授权年级内的全部班级（见 copy / copy_create）
   before_action -> { require_capability!(:copy_klass, message: "无权限访问该页面") },
     only: :copy_create
   before_action -> { require_capability!(:manage_reserve_setting, message: "年级主任无权限访问该页面") },
@@ -65,7 +65,7 @@ class Admin::SemesterKlassesController < AdminController
       campuse_id: Current.campuse.id,
       semester_id: @semester&.id,
     ).includes(:grade, :subject, :teacher, :grade_director, :semester, :courses, :time_slot).distinct.to_a
-    @sks = @sks.select { |sk| sk.grade_director_id == Current.user.id } if @mine
+    @sks = @sks.select { |sk| access.owns_klass?(sk) } if @mine
     @overview_view = overview_view_mode?
     @batch_edit = batch_edit_mode? && (@operational_view || @preparing_view)
     @sks.sort_by! { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
@@ -104,11 +104,6 @@ class Admin::SemesterKlassesController < AdminController
 
     unless allowed_grade_ids.include?(params.dig(:semester_klass, :grade_id).to_i)
       redirect_to admin_semester_klasses_path, alert: "无权操作该年级的班级"
-      return
-    end
-
-    unless klass_genre_allowed?(params.dig(:semester_klass, :genre))
-      redirect_to admin_semester_klasses_path, alert: "无权开设该班型的班级"
       return
     end
 
@@ -163,9 +158,8 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     @sk = find_prep_editable_klass!(params[:id])
-    # 班级管理只对负责人开放：年级主任只能编辑自己名下班级（管理员 / 经理不受限）
-    unless access.owns_klass?(@sk)
-      redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
+    unless access.can_manage_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
       return
     end
 
@@ -176,12 +170,6 @@ class Admin::SemesterKlassesController < AdminController
         redirect_to admin_semester_klass_path(@sk), alert: klass_field_lock_message(@sk)
         return
       end
-    end
-
-    new_genre = params.dig(:semester_klass, :genre)
-    if grade_director? && new_genre.present? && new_genre != @sk.genre && !allowed_genre_codes.include?(new_genre)
-      redirect_to admin_semester_klasses_path, alert: "无权开设该班型的班级"
-      return
     end
 
     teacher, subject, subject_error = resolve_teacher_and_subject(@sk)
@@ -222,8 +210,8 @@ class Admin::SemesterKlassesController < AdminController
   # 班级详情「学员名单」抽屉：只追加学员（移出 / 退课 / 转出仍在考勤表勾选操作）
   def add_students
     @sk = find_roster_editable_klass!(params[:id])
-    unless access.owns_klass?(@sk)
-      redirect_to admin_semester_klass_path(@sk), alert: "只能管理自己负责的班级"
+    unless access.can_manage_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
       return
     end
 
@@ -243,8 +231,8 @@ class Admin::SemesterKlassesController < AdminController
   # 批量编辑表格：一次只提交一个字段，turbo_stream 回显整行（成功 / 失败都保持行内选项最新）
   def update_field
     @sk = find_prep_editable_klass!(params[:id])
-    unless access.owns_klass?(@sk)
-      render_batch_row_update(alert: "只能修改自己负责的班级")
+    unless access.can_manage_klass?(@sk)
+      render_batch_row_update(alert: "无权操作该年级的班级")
       return
     end
 
@@ -288,8 +276,8 @@ class Admin::SemesterKlassesController < AdminController
     @sk = campuse_klasses.find(params[:id])
 
     if SemesterWritePolicy.preparing?(@sk.semester)
-      unless access.owns_klass?(@sk)
-        redirect_to admin_semester_klass_path(@sk), alert: "只能删除自己负责的班级"
+      unless access.can_manage_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
         return
       end
       if @sk.klass_students.exists? || @sk.courses.where.not(start_date: nil).exists?
@@ -342,8 +330,8 @@ class Admin::SemesterKlassesController < AdminController
       return
     end
 
-    if grade_director? && !access.owns_klass?(source)
-      redirect_to admin_semester_klasses_path, alert: "只能复制自己负责的班级"
+    unless access.can_manage_klass?(source)
+      redirect_to admin_semester_klasses_path, alert: "无权复制该班级"
       return
     end
 
@@ -460,8 +448,8 @@ class Admin::SemesterKlassesController < AdminController
   # 预留下学期：仅登记预留，或把勾选的在班学员直接加入 / 开设下学期班级
   def reserve
     @sk = find_operational_klass!(params[:id])
-    unless access.owns_klass?(@sk)
-      redirect_to admin_semester_klass_path(@sk), alert: "只能对本班学员登记预留"
+    unless access.can_manage_klass?(@sk)
+      redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
       return
     end
     next_semester = @sk.semester.related_next_semester
@@ -517,9 +505,8 @@ class Admin::SemesterKlassesController < AdminController
       @drawer_semesters = new_klass_semester_options
     elsif @drawer_kind == "roster"
       @sk = find_roster_editable_klass!(params[:id])
-      # 学员名单抽屉与编辑一致，只对负责人开放
-      unless access.owns_klass?(@sk)
-        redirect_to admin_semester_klass_path(@sk), alert: "只能管理自己负责的班级"
+      unless access.can_manage_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
         return
       end
       @sk = campuse_klasses.includes(:semester, :grade, :subject, :teacher, :grade_director).find(@sk.id)
@@ -541,9 +528,8 @@ class Admin::SemesterKlassesController < AdminController
           alert: "该班级已有开课、考勤或成绩记录，下学期准备通道仅支持尚无执行记录的班级；请等该学期成为当前学期后操作。"
         return
       end
-      # 编辑抽屉同样只对负责人开放
-      if @drawer_kind == "edit" && !access.owns_klass?(@sk)
-        redirect_to admin_semester_klass_path(@sk), alert: "只能编辑自己负责的班级"
+      if @drawer_kind == "edit" && !access.can_manage_klass?(@sk)
+        redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
         return
       end
     end
@@ -565,7 +551,7 @@ class Admin::SemesterKlassesController < AdminController
     end
 
     if @drawer_kind == "copy"
-      unless access.can?(:copy_klass) && access.owns_klass?(@sk)
+      unless access.can?(:copy_klass) && access.can_manage_klass?(@sk)
         redirect_to admin_semester_klass_path(@sk), alert: "无权限复制该班级"
         return
       end
@@ -594,8 +580,7 @@ class Admin::SemesterKlassesController < AdminController
     # 教师可不指定，留到预留表生成分班时再选
     teacher = @sk.campuse.teachers.active.find_by(id: params[:new_teacher_id], subject_id: @sk.subject_id) if params[:new_teacher_id].present?
     genre = params[:new_genre].presence
-    # 预留只是登记意向，允许跨授权班型（如创新负责人预留下学期提高班）；
-    # 班型授权仍然拦在开班 / 分班环节（copy、batch_enroll、placement）
+    # 预留只校验授权年级与目标班型合法性；同年级主任可跨班型预留，生成 / 分班也不再按原班型授权限制
     reserve_checks = {
       grade_found: grade.present?,
       grade_in_reserve_ids: grade.present? && reserve_grade_ids.include?(grade.id),
@@ -707,10 +692,6 @@ class Admin::SemesterKlassesController < AdminController
     end
     unless allowed_grade_ids.include?(grade.id)
       redirect_to admin_semester_klass_path(@sk), alert: "无权操作该年级的班级"
-      return
-    end
-    unless klass_genre_allowed?(genre)
-      redirect_to admin_semester_klass_path(@sk), alert: "无权开设该班型的班级"
       return
     end
 
@@ -1131,7 +1112,7 @@ class Admin::SemesterKlassesController < AdminController
 
     enrolled_student_ids = @klass_students.select { |klass_student| klass_student.status == "in" }
       .map(&:student_id).to_set
-    # 只取三列：同年级 / 科目 / 班型整学期的缺课记录可能有上千行，
+    # 只取三列：同年级 / 科目整学期的缺课记录可能有上千行，
     # 实例化成 AR 对象并预加载 course / student / semester_klass 的代价远大于在 Ruby 里分组。
     Attendance
       .joins(:course, klass_student: :semester_klass)
@@ -1141,12 +1122,12 @@ class Admin::SemesterKlassesController < AdminController
         campuse_id: @sk.campuse_id,
         semester_id: @sk.semester_id,
         grade_id: @sk.grade_id,
-        subject_id: @sk.subject_id,
-        genre: @sk.genre
+        subject_id: @sk.subject_id
       })
       .where.not(klass_students: { semester_klass_id: @sk.id })
       .where.not(courses: { start_date: nil })
       .distinct
+      .order("klass_students.student_id", "courses.seq", "klass_students.semester_klass_id")
       .pluck("courses.seq", "klass_students.student_id", "klass_students.semester_klass_id")
       .each do |course_seq, student_id, source_klass_id|
         host_course = host_courses_by_seq[course_seq]
@@ -1205,9 +1186,7 @@ class Admin::SemesterKlassesController < AdminController
     @batch_phase_options = SemesterKlass::PHASE_MAP.map { |value, label| [ label, value ] }
     @batch_grade_options = Current.user.grades_by_campuse(Current.campuse.id).order(:level).map { |grade| [ grade.name, grade.id ] }
     @batch_subject_options = Current.campuse.subjects.order(:position, :id).map { |subject| [ subject.name, subject.id ] }
-    @batch_genre_options = SemesterKlass::GENRE_MAP.to_a.select do |_, code|
-      !grade_director? || allowed_genre_codes.include?(code)
-    end
+    @batch_genre_options = SemesterKlass::GENRE_MAP.to_a
     # 教师格选项按行过滤（年级 + 科目 + 班型），一次载入全校区在任教师并按组合缓存，避免逐行过滤 / 查询
     @batch_edit_teachers = Current.campuse.teachers.active.to_a
     @batch_edit_teacher_options = Hash.new do |hash, key|
@@ -1319,7 +1298,7 @@ class Admin::SemesterKlassesController < AdminController
     end
   end
 
-  # 复制视图可复制范围：有 copy_klass 权限、来源为当前或历史学期、存在下学期目标且归属当前账号；
+  # 复制视图可复制范围：有 copy_klass 权限、来源为当前或历史学期、存在下学期目标；
   # 无学员预留也可勾选 / 打开复制抽屉（复制后班级暂无学员），是否复制由用户自行判断
   def copyable_klass_ids(klass_ids)
     return Set.new if klass_ids.empty? || !access.can?(:copy_klass)
@@ -1328,9 +1307,7 @@ class Admin::SemesterKlassesController < AdminController
     target = copy_view_target_semester
     return Set.new if target.blank?
 
-    klasses = SemesterKlass.where(id: klass_ids, semester_id: @semester.id).to_a
-    # 年级主任只可复制自己名下的班（与抽屉 action 的 owns_klass? 闸门一致）
-    klasses.select { |sk| access.owns_klass?(sk) }.map(&:id).to_set
+    SemesterKlass.where(id: klass_ids, semester_id: @semester.id).map(&:id).to_set
   end
 
   # 已有学员后锁定结构字段；空班可完整编辑年级 / 阶段 / 科目 / 班型 / 课次数
@@ -1381,9 +1358,6 @@ class Admin::SemesterKlassesController < AdminController
       end
     when "genre"
       return "请选择班型" if value.blank?
-      if grade_director? && value != @sk.genre && !allowed_genre_codes.include?(value)
-        return "无权开设该班型的班级"
-      end
       if @sk.teacher && value != @sk.genre && !@sk.teacher.covers?(@sk.grade_id, value)
         return "该教师没有该年级 / 班型的带课权限"
       end
@@ -1402,10 +1376,9 @@ class Admin::SemesterKlassesController < AdminController
     nil
   end
 
-  # 年级 / 班型变化后重新匹配归属人；年级主任班级保持原归属（无权切他人班级）
+  # 年级 / 班型变化后重新匹配归属人（按目标年级 + 班型槽位）
   def batch_ownership_attrs(field, value)
     return {} unless %w[grade_id genre].include?(field)
-    return {} if grade_director?
 
     target_grade_id = field == "grade_id" ? value.to_i : @sk.grade_id
     target_genre = field == "genre" ? value.to_s : @sk.genre
@@ -1464,12 +1437,14 @@ class Admin::SemesterKlassesController < AdminController
   end
 
   # 班级表单的归属选择："auto" 自动匹配，"none" 不指定，数字为用户 id。
-  # 年级主任编辑同年级其他主任的班时保留原归属，避免保存后把班级记到自己名下；
-  # 新建班级或班级原本无归属时才记当前操作人。
+  # 归属跟随 (年级, 班型) 槽位：新建或年级/班型变化时用 owner_for，未变化时保留原归属。
   def resolve_grade_director(grade_id:, genre:)
     if grade_director?
-      return @sk.grade_director if @sk&.persisted? && @sk.grade_director_id.present?
-      return Current.user
+      if @sk&.persisted? && @sk.grade_id == grade_id.to_i && @sk.genre == genre.to_s
+        return @sk.grade_director
+      end
+
+      return GradeDirectorClassOwnership.owner_for(Current.campuse.id, grade_id, genre)
     end
 
     raw = params.dig(:semester_klass, :grade_director_id)

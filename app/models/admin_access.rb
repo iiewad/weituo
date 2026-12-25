@@ -116,9 +116,19 @@ class AdminAccess
   end
 
   # 班级在同年级内共享：年级主任能看到并操作授权年级内的全部班级，
-  # grade_director_id 只保留归属标签与审计，不再限制可见性。
+  # grade_director_id 只保留归属标签与审计，不再限制可见性或操作。
   def visible_klasses(scope)
     scope.where(grade_id: allowed_grade_ids)
+  end
+
+  def manageable_grade?(grade_id)
+    campuse.present? && allowed_grade_ids.include?(grade_id.to_i)
+  end
+
+  def can_manage_klass?(klass)
+    return false if klass.blank? || campuse.blank?
+
+    klass.campuse_id == campuse.id && manageable_grade?(klass.grade_id)
   end
 
   def editable_students(scope)
@@ -141,16 +151,9 @@ class AdminAccess
     scope.where(grade_id: allowed_grade_ids)
   end
 
-  def klass_genre_allowed?(genre)
-    !grade_director? || allowed_genre_codes.include?(genre.to_s)
-  end
-
-  # 年级主任只能编辑 / 复制自己负责的班级；管理员 / 经理不受归属限制
-  # （删除班级与硬删学员仅超级管理员，不走这里）
+  # 班级归属标签：用于「只看归属于我的班级」与归属展示，不再作为操作权限门槛
   def owns_klass?(klass)
-    return true unless grade_director?
-
-    klass.grade_director_id == user.id
+    klass.present? && user.present? && klass.grade_director_id == user.id
   end
 
   private

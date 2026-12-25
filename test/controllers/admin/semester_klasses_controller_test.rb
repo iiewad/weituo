@@ -622,6 +622,36 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_empty copy.klass_students
   end
 
+  test "copy view allows a grade director to batch copy a same-grade peer class and assigns slot owner" do
+    director = create_grade_director(genres: [ "TG" ])
+    peer = create_grade_director(genres: [ "JY" ])
+    source = SemesterKlass.create!(
+      semester: semesters(:semester_current), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", seq: 91, times: 2, grade_director: peer
+    )
+    KlassStudent.create!(semester_klass: source, student: students(:student_7_2), status: "in")
+    sign_in_as director
+
+    get admin_semester_klasses_path(edit: "copy")
+    assert_response :success
+    assert_select "tr#copy_row_#{source.id}", count: 0
+
+    get admin_semester_klasses_path(edit: "copy", mine: "")
+    assert_response :success
+    assert_select "tr#copy_row_#{source.id} input#copy_pick_#{source.id}[name='source_klass_ids[]']", count: 1
+    assert_select "tr#copy_row_#{source.id} input#copy_pick_#{source.id}[disabled]", count: 0
+    assert_select "tr#copy_row_#{source.id} input#klass-#{source.id}-copy", count: 1
+
+    assert_difference -> { SemesterKlass.where(semester_id: semesters(:semester_next).id).count }, 1 do
+      post batch_copy_admin_semester_klasses_path, params: { source_klass_ids: [ source.id ], student_scope: "all" }
+    end
+
+    assert_response :success
+    copy = SemesterKlass.find_by!(semester_id: semesters(:semester_next).id, source_semester_klass_id: source.id)
+    assert_equal peer, copy.grade_director
+  end
+
   # 来源班不在当前上下文（跨校区 / 跨学期 id）一律 404，不产生新班
   test "batch_copy refuses classes outside authorization without writing" do
     sk = semester_klasses(:sk_math_2)
@@ -1085,7 +1115,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#klass_row_#{sk3.id} td a[data-student-conflict='1'][href='#{admin_semester_klass_path(sk3)}']", text: "1/1"
   end
 
-  # ---- 负责人限制：年级主任只能管理自己名下班级 ----
+  # ---- 同年级共享：默认只看归属自己，取消后可操作同年级全部班级 ----
   test "batch edit lists only the director's own classes under the default mine filter" do
     director = create_grade_director
     own = semester_klasses(:sk_math_3)
@@ -1100,7 +1130,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#klass_row_#{other.id}", count: 0
   end
 
-  test "batch edit follows the filter and keeps other directors' classes read-only" do
+  test "batch edit follows the filter and allows editing other directors' same-grade classes" do
     director = create_grade_director
     own = semester_klasses(:sk_math_3)
     other = semester_klasses(:sk_math_2)
@@ -1113,23 +1143,27 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#klass_row_#{own.id}", count: 1
     assert_select "tr#klass_row_#{other.id}", count: 1
-    assert_select "tr#klass_row_#{other.id} select[name='semester_klass[teacher_id]'][disabled][title='只能修改自己负责的班级']", count: 1
-    assert_select "tr#klass_row_#{other.id} input[name='semester_klass[seq]'][disabled][title='只能修改自己负责的班级']", count: 1
+    assert_select "tr#klass_row_#{other.id} select[name='semester_klass[teacher_id]']:not([disabled])", count: 1
+    assert_select "tr#klass_row_#{other.id} input[name='semester_klass[seq]']:not([disabled])", count: 1
     assert_select "tr#klass_row_#{own.id} select[name='semester_klass[teacher_id]']:not([disabled])", count: 1
   end
 
-  test "update_field refuses a class the director does not own" do
+  test "update_field allows editing a same-grade class owned by another director" do
     director = create_grade_director
-    sign_in_as director
+    peer = create_grade_director(genres: [ "JY" ])
     sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: peer)
+    sign_in_as director
 
     patch update_field_admin_semester_klass_path(sk), params: { field: "seq", semester_klass: { seq: 9 } }
 
-    assert_match "只能修改自己负责的班级", response.body
-    assert_equal 3, sk.reload.seq
+    assert_response :success
+    assert_match "已更新：", response.body
+    assert_equal 9, sk.reload.seq
+    assert_equal peer, sk.grade_director
   end
 
-  test "batch edit limits grade and genre options to the director's grants" do
+  test "batch edit limits grade options to grants but offers all genres" do
     director = create_grade_director(genres: [ "TG" ])
     sk = semester_klasses(:sk_math_3)
     sk.update!(grade_director: director)
@@ -1140,11 +1174,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]'] option[value='#{grades(:grade_7).id}']", count: 1
     assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[grade_id]'] option[value='#{grades(:grade_8).id}']", count: 0
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]'] option[value='TG']", count: 1
-    assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]'] option[value='JY']", count: 0
+    SemesterKlass::GENRE_MAP.each_value do |code|
+      assert_select "tr#klass_row_#{sk.id} select[name='semester_klass[genre]'] option[value='#{code}']", count: 1
+    end
   end
 
-  test "update_field rejects structural fields outside the director's grants" do
+  test "update_field rejects grade changes outside grants but allows cross-genre changes" do
     director = create_grade_director(genres: [ "TG" ])
     sk = semester_klasses(:sk_math_3)
     sk.update!(grade_director: director)
@@ -1155,31 +1190,37 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_equal grades(:grade_7).id, sk.reload.grade_id
 
     patch update_field_admin_semester_klass_path(sk), params: { field: "genre", semester_klass: { genre: "JY" } }
-    assert_match "无权开设该班型的班级", response.body
-    assert_equal "TG", sk.reload.genre
+    assert_response :success
+    assert_equal "JY", sk.reload.genre
+    assert_nil sk.grade_director
   end
 
-  test "update refuses a class the director does not own" do
+  test "update allows editing a same-grade class owned by another director" do
     director = create_grade_director
-    sign_in_as director
+    peer = create_grade_director(genres: [ "JY" ])
     sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: peer)
+    sign_in_as director
 
     patch admin_semester_klass_path(sk), params: { semester_klass: { teacher_id: teachers(:math_teacher_2).id } }
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "只能编辑自己负责的班级", flash[:alert]
-    assert_equal teachers(:math_teacher_1).id, sk.reload.teacher_id
+    assert_match "班级更新成功", flash[:notice]
+    assert_equal teachers(:math_teacher_2).id, sk.reload.teacher_id
+    assert_equal peer, sk.grade_director
   end
 
-  test "edit drawer refuses a class the director does not own" do
+  test "edit drawer allows a same-grade class owned by another director" do
     director = create_grade_director
-    sign_in_as director
+    peer = create_grade_director(genres: [ "JY" ])
     sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: peer)
+    sign_in_as director
 
     get drawer_admin_semester_klasses_path(kind: "edit", id: sk.id)
 
-    assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "只能编辑自己负责的班级", flash[:alert]
+    assert_response :success
+    assert_select "form[action='#{admin_semester_klass_path(sk)}']"
   end
 
   test "show queries do not scale with students and courses" do
@@ -1725,10 +1766,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "尚未升级到目标年级", flash[:alert]
   end
 
-  test "reserve create enforces grade and genre permissions and teacher coverage" do
+  test "reserve create enforces grade permissions and teacher coverage while allowing all genres" do
     director = create_grade_director(genres: [ "JY" ])
+    tg_director = create_grade_director(genres: [ "TG" ])
     sk = semester_klasses(:sk_math_2)
-    sk.update!(grade_director: director)
+    sk.update!(grade_director: tg_director)
     student = students(:student_7_1)
     sign_in_as director
 
@@ -1743,14 +1785,6 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
       post reserve_admin_semester_klass_path(sk), params: {
         mode: "create", student_ids: [ student.id ],
-        new_grade_id: grades(:grade_7).id, new_genre: "TG", new_teacher_id: ""
-      }
-    end
-    assert_match "无权开设该班型的班级", flash[:alert]
-
-    assert_no_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count } do
-      post reserve_admin_semester_klass_path(sk), params: {
-        mode: "create", student_ids: [ student.id ],
         new_grade_id: grades(:grade_7).id, new_genre: "JY",
         new_teacher_id: teachers(:teacher_7_tg).id
       }
@@ -1760,10 +1794,14 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { SemesterKlass.where(semester: semesters(:semester_next)).count }, 1 do
       post reserve_admin_semester_klass_path(sk), params: {
         mode: "create", student_ids: [ student.id ],
-        new_grade_id: grades(:grade_7).id, new_genre: "JY", new_teacher_id: ""
+        new_grade_id: grades(:grade_7).id, new_genre: "TG",
+        new_teacher_id: teachers(:teacher_7_tg).id
       }
     end
     assert_match "开设新班级", flash[:notice]
+    created = SemesterKlass.where(semester: semesters(:semester_next)).order(:id).last
+    assert_equal "TG", created.genre
+    assert_equal tg_director, created.grade_director
   end
 
   test "show offers a copy button that lazily loads the copy drawer" do
@@ -1929,7 +1967,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='return_klass_id'][value='#{sk.id}']"
   end
 
-  test "copy drawer is not available to grade directors for peer classes" do
+  test "copy drawer is available to grade directors for a same-grade peer class" do
     own = semester_klasses(:sk_math_2)
     peer = semester_klasses(:sk_math_3)
     director = create_grade_director
@@ -1939,11 +1977,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     get drawer_admin_semester_klasses_path(kind: "copy", id: peer.id)
 
-    assert_redirected_to admin_semester_klass_path(peer)
-    assert_match "无权限复制该班级", flash[:alert]
+    assert_response :success
+    assert_select "form[action='#{copy_create_admin_semester_klasses_path}'] input[name='return_klass_id'][value='#{peer.id}']"
   end
 
-  test "show offers the copy button to grade directors only on their own class" do
+  test "show offers the copy button to grade directors on a same-grade peer class" do
     own = semester_klasses(:sk_math_2)
     peer = semester_klasses(:sk_math_3)
     director = create_grade_director
@@ -1961,7 +1999,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
 
     get admin_semester_klass_path(peer)
     assert_response :success
-    assert_select "input#drawer-klass-copy", count: 0
+    assert_select "input#drawer-klass-copy"
   end
 
   test "copy_create lets a grade director copy their own class" do
@@ -1994,29 +2032,53 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert copy.klass_students.exists?(student_id: students(:student_7_1).id)
   end
 
-  test "copy_create rejects classes the grade director does not own" do
-    own = semester_klasses(:sk_math_2)
-    peer = semester_klasses(:sk_math_3)
-    director = create_grade_director
-    own.update!(grade_director: director)
-    peer.update!(grade_director: create_grade_director(genres: [ "JY" ]))
+  test "copy_create allows a same-grade class owned by another director and assigns target slot owner" do
+    source = semester_klasses(:sk_math_2)
+    director = create_grade_director(genres: [ "TG" ])
+    peer = create_grade_director(genres: [ "JY" ])
+    source.update!(grade_director: peer)
+    sign_in_as(director)
+
+    assert_difference -> { SemesterKlass.count }, 1 do
+      post copy_create_admin_semester_klasses_path, params: {
+        target_semester_id: semesters(:semester_next).id,
+        return_klass_id: source.id,
+        source_klass_id: source.id,
+        student_scope: "all",
+        semester_klass: {
+          grade_id: grades(:grade_7).id,
+          teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 88, times: 2
+        }
+      }
+    end
+
+    assert_redirected_to admin_semester_klass_path(source)
+    copy = SemesterKlass.order(:id).last
+    assert_equal source, copy.source_semester_klass
+    assert_equal peer, copy.grade_director
+  end
+
+  test "copy_create rejects copying into an unauthorized target grade" do
+    source = semester_klasses(:sk_math_2)
+    director = create_grade_director(genres: [ "TG" ])
     sign_in_as(director)
 
     assert_no_difference -> { SemesterKlass.count } do
       post copy_create_admin_semester_klasses_path, params: {
         target_semester_id: semesters(:semester_next).id,
-        return_klass_id: peer.id,
-        source_klass_id: peer.id,
+        source_klass_id: source.id,
         student_scope: "all",
         semester_klass: {
-          grade_id: grades(:grade_7).id,
+          grade_id: grades(:grade_8).id,
           teacher_id: teachers(:math_teacher_1).id,
-          genre: "TG", seq: 88, times: 2
+          genre: "JY", seq: 88, times: 2
         }
       }
     end
 
     assert_redirected_to admin_semester_klasses_path
+    assert_match "无权操作该年级的班级", flash[:alert]
   end
 
   test "copy drawer locks class info once the source has been copied" do
@@ -2683,6 +2745,38 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_redirected_to admin_semester_klasses_path
     assert_match "已删除班级", flash[:notice]
+  end
+
+  test "preparing semester empty class can be deleted by another same-grade director" do
+    director = create_grade_director(genres: [ "TG" ])
+    peer = create_grade_director(genres: [ "JY" ])
+    sk = SemesterKlass.create!(
+      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
+      grade: grades(:grade_7), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", seq: 61, times: 1, grade_director: peer
+    )
+    sign_in_as director
+
+    assert_difference -> { SemesterKlass.count }, -1 do
+      delete admin_semester_klass_path(sk)
+    end
+    assert_redirected_to admin_semester_klasses_path
+    assert_match "已删除班级", flash[:notice]
+  end
+
+  test "grade director cannot delete a preparing class in an unauthorized grade" do
+    director = create_grade_director(genres: [ "TG" ])
+    sk = SemesterKlass.create!(
+      semester: semesters(:semester_next), campuse: campuses(:campuse_1),
+      grade: grades(:grade_8), subject: subjects(:math), teacher: teachers(:math_teacher_1),
+      genre: "JY", seq: 61, times: 1
+    )
+    sign_in_as director
+
+    assert_no_difference -> { SemesterKlass.count } do
+      delete admin_semester_klass_path(sk)
+    end
+    assert_response :not_found
   end
 
   test "preparing semester class with students cannot be deleted" do
@@ -3567,17 +3661,21 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_match "请选择或粘贴要加入的学员", flash[:alert]
   end
 
-  test "add_students refuses a class the director does not own" do
+  test "add_students allows adding students to a same-grade class owned by another director" do
     director = create_grade_director
-    sign_in_as director
+    peer = create_grade_director(genres: [ "JY" ])
     sk = semester_klasses(:sk_math_3)
+    sk.update!(grade_director: peer)
+    sign_in_as director
 
-    assert_no_difference -> { sk.klass_students.count } do
+    assert_difference -> { sk.klass_students.count }, 1 do
       post add_students_admin_semester_klass_path(sk), params: { student_ids: [ students(:student_7_3).id ] }
     end
 
     assert_redirected_to admin_semester_klass_path(sk)
-    assert_match "只能管理自己负责的班级", flash[:alert]
+    assert_match "已加入 1 名学员", flash[:notice]
+    assert sk.klass_students.exists?(student_id: students(:student_7_3).id)
+    assert_equal peer, sk.reload.grade_director
   end
 
   test "update" do
@@ -3919,11 +4017,12 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='semester_klass[grade_director_id]']", count: 0
   end
 
-  test "grade director cannot open a class with an unauthorized genre" do
+  test "grade director can open a class with another genre and assigns target slot owner" do
     director = create_grade_director(genres: [ "TG" ])
+    peer = create_grade_director(genres: [ "JY" ])
     sign_in_as director
 
-    assert_no_difference -> { SemesterKlass.count } do
+    assert_difference -> { SemesterKlass.count }, 1 do
       post admin_semester_klasses_path, params: {
         semester_klass: {
           grade_id: grades(:grade_7).id, teacher_id: teachers(:math_teacher_1).id,
@@ -3932,8 +4031,27 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
+    created = SemesterKlass.order(:id).last
+    assert_redirected_to admin_semester_klass_path(created)
+    assert_equal director, created.created_by
+    assert_equal peer, created.grade_director
+  end
+
+  test "grade director cannot create a class in an unauthorized grade" do
+    director = create_grade_director(genres: [ "TG" ])
+    sign_in_as director
+
+    assert_no_difference -> { SemesterKlass.count } do
+      post admin_semester_klasses_path, params: {
+        semester_klass: {
+          grade_id: grades(:grade_8).id, teacher_id: teachers(:math_teacher_1).id,
+          genre: "JY", seq: 72, times: 2
+        }
+      }
+    end
+
     assert_redirected_to admin_semester_klasses_path
-    assert_match "无权开设该班型", flash[:alert]
+    assert_match "无权操作该年级的班级", flash[:alert]
   end
 
   test "manager cannot delete a class" do
