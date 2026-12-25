@@ -46,7 +46,7 @@
         <% end %>
         <% if deletable %>
           <%= button_to "删除", delete_url, method: :delete,
-                form: { class: "shrink-0", data: { turbo_frame: embedded ? "communication-workspace-frame" : "_top" } },
+                form: { class: "shrink-0", data: (embedded ? { turbo_stream: true } : { turbo_frame: "_top" }) },
                 class: "btn btn-xs btn-ghost text-error",
                 data: { turbo_confirm: "确定删除这条沟通记录？" } %>
         <% end %>

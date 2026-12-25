@@ -4,6 +4,16 @@ require "test_helper"
 ENV["no_proxy"] = [ ENV["no_proxy"], "127.0.0.1", "localhost" ].compact.join(",")
 ENV["NO_PROXY"] = ENV["no_proxy"]
 
+# Chrome 159 的 CDP 不再接受 `Storage.clearDataForOrigin` 的 `*` 通配 origin；
+# Capybara 3.40 在 reset! 末尾仍会调用，跳过即可（页面数据已由 clear_storage 清理）。
+Capybara::Selenium::Driver::ChromeDriver.prepend(Module.new do
+  def execute_cdp(cmd, params = {})
+    return if cmd == "Storage.clearDataForOrigin" && params[:origin] == "*"
+
+    super
+  end
+end)
+
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # 本地 WSL 只有 chromium-browser(snap 包装)，GitHub runner 自带 google-chrome。
   CHROME_BIN = ENV["CHROME_BIN"] || %w[

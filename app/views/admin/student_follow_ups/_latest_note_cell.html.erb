@@ -1,0 +1,15 @@
+<% latest_note = local_assigns[:latest_note] %>
+<td id="student-follow-up-latest-note-<%= student.id %>" class="whitespace-nowrap">
+  <% if latest_note %>
+    <div class="flex items-center gap-1.5">
+      <%= sales_intention_badge(latest_note[:intention], css_class: "badge badge-xs") %>
+      <span class="text-xs text-base-content/50"><%= latest_note[:happened_at]&.strftime("%Y-%m-%d") %></span>
+    </div>
+    <% channel_label = CommunicationNote::CHANNELS[latest_note[:channel]] || latest_note[:channel] %>
+    <% if channel_label.present? %>
+      <div class="mt-0.5 text-xs text-base-content/40"><%= channel_label %></div>
+    <% end %>
+  <% else %>
+    <span class="badge badge-ghost badge-xs">未联系</span>
+  <% end %>
+</td>

@@ -1,0 +1,4 @@
+<% type = @explicit_record_type.presence || local_assigns[:record_type] %>
+<% if type.present? %>
+  <%= hidden_field_tag :record_type, type %>
+<% end %>

@@ -1,0 +1,18 @@
+<%
+  embedded = local_assigns.fetch(:embedded, @embedded)
+  focus_note_id = local_assigns[:focus_note_id]
+  empty_hint = case @record_type
+               when "sales" then "还没有销售沟通记录，填写登记表单记录第一条。"
+               when "all" then "还没有沟通记录，填写登记表单记录第一条。"
+               else "还没有家校沟通记录，填写登记表单记录第一条。"
+               end
+%>
+<section id="communication-timeline" class="scroll-mt-16">
+  <div class="mb-3 flex items-center gap-2">
+    <h3 class="text-sm font-semibold">沟通记录</h3>
+    <span class="text-xs text-base-content/50">共 <%= @notes.size %> 条</span>
+  </div>
+  <%= render "admin/communications/notes", notes: @notes, editable: true, deletable: access.admin?,
+        embedded: embedded, record_type: @explicit_record_type, exam_id: @exam_id,
+        empty_hint: empty_hint, focus_note_id: focus_note_id, show_empty_action: true %>
+</section>

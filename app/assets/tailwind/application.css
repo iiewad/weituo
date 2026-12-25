@@ -317,3 +317,26 @@ html.wt-sidebar-collapsed .wt-icon-collapse,
 html:not(.wt-sidebar-collapsed) .wt-icon-expand {
   display: none;
 }
+
+/* 沟通工作台：编辑中的记录高亮，保存后定位到新/修改记录 */
+.wt-note-editing > article {
+  border-color: color-mix(in oklch, var(--color-primary) 50%, var(--color-base-300));
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--color-primary) 20%, transparent),
+    0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+.wt-note-focus > article {
+  animation: wt-note-focus 1.8s ease-out;
+}
+
+@keyframes wt-note-focus {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-primary) 28%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+  }
+}

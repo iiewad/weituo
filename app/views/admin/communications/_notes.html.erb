@@ -4,13 +4,18 @@
 <% embedded = local_assigns.fetch(:embedded, false) %>
 <% record_type = local_assigns[:record_type] %>
 <% exam_id = local_assigns[:exam_id] %>
+<% focus_note_id = local_assigns[:focus_note_id] %>
+<% show_empty_action = local_assigns.fetch(:show_empty_action, false) %>
 <% if notes.empty? %>
-  <div class="mt-4 rounded-box border border-dashed border-base-300 bg-base-200/30 px-4 py-10 text-center text-sm text-base-content/50">
-    <%= empty_hint %>
+  <div class="mt-4 rounded-box border border-dashed border-base-300 bg-base-200/30 px-4 py-10 text-center">
+    <p class="text-sm text-base-content/55"><%= empty_hint %></p>
+    <% if show_empty_action %>
+      <button type="button" class="btn btn-sm btn-primary mt-4" data-action="communication-workspace#focusForm">登记第一条沟通</button>
+    <% end %>
   </div>
 <% else %>
   <% notes = notes.to_a %>
-  <ol class="mt-4">
+  <ol class="mt-2">
     <% notes.each_with_index do |note, index| %>
       <% can_modify = note.author_id == Current.user.id || access.admin? || access.manager? %>
       <% locked = note.locked? %>
@@ -24,12 +29,13 @@
                         note.score.to_i.positive? ? communication_score_color(note.score) : "var(--color-base-300)"
                       end %>
       <% last_note = index == notes.size - 1 %>
-      <li id="note-<%= note.id %>" class="grid scroll-mt-16 grid-cols-[0.75rem_minmax(0,1fr)] gap-x-3">
+      <% focused = focus_note_id.present? && note.id.to_s == focus_note_id.to_s %>
+      <li id="note-<%= note.id %>" class="grid scroll-mt-16 grid-cols-[0.75rem_minmax(0,1fr)] gap-x-3" <%= "data-focus-note" if focused %>>
         <div class="relative flex justify-center" aria-hidden="true">
           <span class="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-base-200"></span>
           <span class="relative mt-4 h-2.5 w-2.5 rounded-full ring-4 ring-base-100" style="background-color: <%= note_color %>;"></span>
         </div>
-        <article class="min-w-0 rounded-box border border-base-200/80 bg-base-100 p-4 <%= "mb-3" unless last_note %>">
+        <article class="min-w-0 rounded-box border border-base-200/80 bg-base-100 p-4 shadow-[0_1px_2px_rgb(15_23_42/0.03)] transition-colors hover:border-base-300 <%= "mb-3" unless last_note %>">
           <%= render "admin/communications/note_body", note: note, editable: can_edit, deletable: can_delete, can_modify: can_modify, embedded: embedded, record_type: record_type, exam_id: exam_id %>
         </article>
       </li>

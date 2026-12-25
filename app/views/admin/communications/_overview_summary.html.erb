@@ -1,0 +1,19 @@
+<%
+  chip_class = "rounded-box bg-base-200/60 px-2.5 py-1"
+%>
+<div id="communication-overview-summary" class="flex min-w-0 flex-col gap-1.5 xl:items-end">
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/50">
+    <span>沟通记录 <span class="font-medium text-base-content/70"><%= @notes.size %></span> 条</span>
+    <span aria-hidden="true">·</span>
+    <span>班级 <span class="font-medium text-base-content/70"><%= @klass_count %></span> 个</span>
+    <span aria-hidden="true">·</span>
+    <span>参加考试 <span class="font-medium text-base-content/70"><%= @exam_count %></span> 场</span>
+  </div>
+  <%= render "admin/students/overview_chips",
+        latest_note: @latest_note,
+        latest_total: @latest_total,
+        best_grade_rank: @best_grade_rank,
+        current_semester_klass_count: @current_semester_klass_count,
+        current_exclusion: @current_exclusion,
+        chip_class: chip_class %>
+</div>

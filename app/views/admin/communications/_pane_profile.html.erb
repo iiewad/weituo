@@ -1,0 +1,13 @@
+<section id="communication-profile-pane" class="scroll-mt-16 space-y-4">
+  <section class="space-y-2">
+    <h3 class="px-1 text-sm font-semibold">学员信息</h3>
+    <%= render "admin/students/detail", item: @student, exclusions: @exclusions %>
+  </section>
+  <section class="space-y-3">
+    <%= render "admin/students/klass_history",
+          history: @klass_history.klass_students,
+          attendance_stats: @klass_history.attendance_stats,
+          absence_courses: @klass_history.absence_courses %>
+    <%= render "admin/students/recent_absences", absences: @recent_absences %>
+  </section>
+</section>

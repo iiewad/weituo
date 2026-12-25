@@ -3,6 +3,7 @@ class Admin::CommunicationsController < AdminController
   DEFAULT_PER_PAGE = 30
   RECENT_DAYS = 30
   RECORD_TYPES = %w[all home_school sales].freeze
+  PANE_TABS = %w[timeline exam profile].freeze
 
   before_action -> { require_capability!(:view_communication_ledger, message: "无权限访问该页面") }
 
@@ -32,19 +33,15 @@ class Admin::CommunicationsController < AdminController
   def timeline
     @embedded = params[:embedded].present?
     @student = find_timeline_student(params[:student_id])
+    @pane = normalize_pane(params[:pane])
     load_exam_context
-    note = CommunicationNote.new(
-      student: @student,
-      happened_at: CommunicationNote.default_happened_at,
-      note_type: normalize_note_type(params[:note_type])
-    )
-    if params[:exam_record_id].present?
-      note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id])
-    elsif @score_exam_record
-      note.exam_record = @score_exam_record
-    end
+    note = build_fresh_note
     load_timeline_context(note: note)
-    render :timeline, layout: false if @embedded
+    if request.format.turbo_stream?
+      render_streams(*pane_streams)
+    elsif @embedded
+      render :timeline, layout: false
+    end
   end
 
   def create
@@ -57,8 +54,15 @@ class Admin::CommunicationsController < AdminController
 
     if @note.save
       log_corrected_write(@note.semester, "沟通记录新增", @note) if @note.semester.present?
-      redirect_to timeline_destination(@student, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]),
-        notice: "已添加沟通记录"
+      if request.format.turbo_stream?
+        prepare_workspace_after_mutation(student: @student, note_type: @note.note_type, focus_note_id: @note.id)
+        render_mutation_success_streams(notice: "已添加沟通记录", note_type: @note.note_type)
+      else
+        redirect_to timeline_destination(@student, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]),
+          notice: "已添加沟通记录"
+      end
+    elsif request.format.turbo_stream?
+      render_form_error_stream
     else
       load_timeline_context(note: @note)
       render_timeline_error
@@ -86,8 +90,16 @@ class Admin::CommunicationsController < AdminController
 
     if @note.save
       log_corrected_write(@note.semester, "沟通记录更新", @note) if @note.semester.present?
-      redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]),
-        notice: "已更新沟通记录"
+      if request.format.turbo_stream?
+        prepare_workspace_after_mutation(student: @note.student, note_type: @note.note_type, focus_note_id: @note.id)
+        render_mutation_success_streams(notice: "已更新沟通记录", note_type: @note.note_type)
+      else
+        redirect_to timeline_destination(@note.student_id, anchor: "note-#{@note.id}", note_type: @note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]),
+          notice: "已更新沟通记录"
+      end
+    elsif request.format.turbo_stream?
+      @student = find_timeline_student(@note.student_id)
+      render_form_error_stream
     else
       @student = find_timeline_student(@note.student_id)
       load_timeline_context(note: @note)
@@ -107,9 +119,16 @@ class Admin::CommunicationsController < AdminController
     end
     return unless ensure_operational_note!(note)
 
+    student_id = note.student_id
+    note_type = note.note_type
     note.destroy!
     log_corrected_write(note.semester, "沟通记录删除", note) if note.semester.present?
-    redirect_to timeline_destination(note.student_id, note_type: note.note_type, record_type: params[:record_type], exam_id: params[:exam_id]), notice: "已删除沟通记录"
+    if request.format.turbo_stream?
+      prepare_workspace_after_mutation(student: find_timeline_student(student_id), note_type: note_type, focus_note_id: nil)
+      render_mutation_success_streams(notice: "已删除沟通记录", note_type: note_type)
+    else
+      redirect_to timeline_destination(student_id, note_type: note_type, record_type: params[:record_type], exam_id: params[:exam_id]), notice: "已删除沟通记录"
+    end
   end
 
   private
@@ -142,6 +161,7 @@ class Admin::CommunicationsController < AdminController
     end
 
     def load_timeline_context(note:)
+      @pane = normalize_pane(params[:pane]) unless @pane.present?
       @note = note
       @note_type = normalize_note_type(note.note_type)
       @record_type = normalize_record_type(params[:record_type], default: @note_type)
@@ -156,29 +176,140 @@ class Admin::CommunicationsController < AdminController
       @managers = GradeDirectorAssignment.for_students(
         [ @student.id ], campuse: Current.campuse, semester: Current.semester
       )
-      @exclusions = StudentExclusion
-        .where(campuse_id: Current.campuse.id, student_id: @student.id)
-        .joins(:semester)
-        .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
-        .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
-      @current_exclusion = @exclusions.detect do |exclusion|
-        Current.semester && exclusion.semester_id == Current.semester.id &&
-          StudentExclusion::ACTIVE_STATUSES.include?(exclusion.status)
-      end
-      @klass_history = StudentKlassHistory.new(student: @student)
-      @recent_absences = @klass_history.recent_absences
-      @exam_history = StudentExamHistory.new(student: @student)
+      load_overview_context
+      load_pane_context
+    end
+
+    def load_overview_context
+      @current_exclusion = current_semester_exclusion
       @latest_note = @notes.first
-      @latest_total = @exam_history.latest_total
-      @best_grade_rank = @exam_history.best_grade_rank
-      @current_semester_klass_count =
-        if Current.semester
-          @klass_history.klass_students.count do |klass_student|
-            klass_student.status == "in" && klass_student.semester_klass.semester_id == Current.semester.id
-          end
-        else
-          0
-        end
+      @klass_count = KlassStudent.active.where(student_id: @student.id).count
+      @current_semester_klass_count = current_semester_klass_count
+      recent_exam_stats = @student.exam_records.joins(:exam)
+        .order("exams.created_at DESC, exams.id DESC")
+        .limit(StudentExamHistory::MAX_EXAMS)
+        .pluck(:total_score, :grade_rank)
+      @exam_count = recent_exam_stats.size
+      @latest_total = recent_exam_stats.find { |total, _rank| total.present? }&.first
+      @best_grade_rank = recent_exam_stats.filter_map { |_total, rank| rank }.min
+    end
+
+    def load_pane_context
+      case @pane
+      when "exam"
+        @exam_history = StudentExamHistory.new(student: @student)
+      when "profile"
+        @exclusions = StudentExclusion
+          .where(campuse_id: Current.campuse.id, student_id: @student.id)
+          .joins(:semester)
+          .includes(:semester, :requested_by, :reviewed_by, :revoked_by, :rich_text_reason)
+          .order("semesters.seq DESC, student_exclusions.created_at DESC, student_exclusions.id DESC")
+        @klass_history = StudentKlassHistory.new(student: @student)
+        @recent_absences = @klass_history.recent_absences
+      end
+    end
+
+    def current_semester_exclusion
+      return nil unless Current.semester
+
+      StudentExclusion
+        .where(campuse_id: Current.campuse.id, student_id: @student.id, semester_id: Current.semester.id,
+               status: StudentExclusion::ACTIVE_STATUSES)
+        .order(created_at: :desc, id: :desc)
+        .first
+    end
+
+    def current_semester_klass_count
+      return 0 unless Current.semester
+
+      KlassStudent.active.where(student_id: @student.id, status: "in")
+        .joins(:semester_klass)
+        .where(semester_klasses: { semester_id: Current.semester.id })
+        .count
+    end
+
+    def build_fresh_note(note_type: nil)
+      note = CommunicationNote.new(
+        student: @student,
+        happened_at: CommunicationNote.default_happened_at,
+        channel: "wechat",
+        note_type: normalize_note_type(note_type.presence || params[:note_type])
+      )
+      if params[:exam_record_id].present?
+        note.exam_record = @student.exam_records.find_by(id: params[:exam_record_id])
+      elsif @score_exam_record
+        note.exam_record = @score_exam_record
+      end
+      note
+    end
+
+    def pane_streams
+      [
+        turbo_stream.replace("communication-main-pane",
+          partial: "admin/communications/main_pane", locals: { embedded: @embedded, focus_note_id: nil }),
+        turbo_stream.replace("communication-overview-summary",
+          partial: "admin/communications/overview_summary", locals: { embedded: @embedded }),
+        turbo_stream.update("communication-record-type-field",
+          partial: "admin/communications/record_type_input")
+      ]
+    end
+
+    def prepare_workspace_after_mutation(student:, note_type:, focus_note_id:)
+      @student = student
+      @pane = "timeline"
+      load_exam_context
+      note = build_fresh_note(note_type: note_type)
+      load_timeline_context(note: note)
+      @focus_note_id = focus_note_id
+    end
+
+    def render_mutation_success_streams(notice:, note_type:)
+      streams = [
+        turbo_stream.replace("communication-workspace-flash",
+          partial: "admin/communications/workspace_flash", locals: { notice: notice, alert: nil }),
+        turbo_stream.replace("communication-overview-summary",
+          partial: "admin/communications/overview_summary", locals: { embedded: @embedded }),
+        turbo_stream.replace("communication-main-pane",
+          partial: "admin/communications/main_pane", locals: { embedded: @embedded, focus_note_id: @focus_note_id }),
+        turbo_stream.replace("communication-form-frame",
+          partial: "admin/communications/form_panel", locals: form_panel_locals(note: @note))
+      ]
+      if note_type.to_s == "sales"
+        latest_note = @student.communication_notes.sales.recent.first
+        streams << turbo_stream.replace("student-follow-up-latest-note-#{@student.id}",
+          partial: "admin/student_follow_ups/latest_note_cell",
+          locals: { student: @student, latest_note: latest_note && { intention: latest_note.intention, happened_at: latest_note.happened_at, channel: latest_note.channel } })
+      end
+      render_streams(*streams)
+    end
+
+    def render_form_error_stream
+      load_exam_context
+      load_guardians(@student)
+      load_exam_records(@student)
+      @note_type = normalize_note_type(@note.note_type)
+      @explicit_record_type = explicit_record_type(params[:record_type])
+      render_streams(
+        turbo_stream.replace("communication-form-frame",
+          partial: "admin/communications/form_panel", locals: form_panel_locals(note: @note)),
+        status: :unprocessable_entity
+      )
+    end
+
+    def form_panel_locals(note:)
+      {
+        note: note,
+        guardians: @guardians,
+        exam_records: @exam_records,
+        embedded: @embedded,
+        record_type: @explicit_record_type,
+        exam_id: @exam_id,
+        step: (@score_exam ? 2 : nil)
+      }
+    end
+
+    def render_streams(*streams, status: :ok)
+      render turbo_stream: streams.join.html_safe, status: status
     end
 
     def render_timeline_error
@@ -198,6 +329,11 @@ class Admin::CommunicationsController < AdminController
       query[:record_type] = explicit_type if explicit_type
       query[:exam_id] = exam_id if exam_id.present?
       admin_communication_timeline_path(student, query)
+    end
+
+    def normalize_pane(value)
+      pane = value.to_s
+      PANE_TABS.include?(pane) ? pane : "timeline"
     end
 
     def normalize_record_type(value, default:)

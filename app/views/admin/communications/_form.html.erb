@@ -11,6 +11,8 @@
   exam_id = local_assigns[:exam_id]
   sales = note.sales?
   section_labels = note.section_labels
+  selected_channel = note.channel.presence || "wechat"
+  form_data = embedded ? { turbo_stream: true } : { turbo_frame: form_frame }
 %>
 
 <% if note.errors.any? %>
@@ -26,31 +28,42 @@
   </div>
 <% end %>
 
-<%= form_with model: note, url: url, class: "grid gap-3 @sm:grid-cols-2",
-      data: { turbo_frame: form_frame } do |f| %>
+<%= form_with model: note, url: url, class: "grid gap-3 @sm:grid-cols-2", data: form_data do |f| %>
   <%= f.hidden_field :student_id, value: note.student_id %>
   <%= f.hidden_field :note_type, value: note.note_type %>
   <%= hidden_field_tag :embedded, "1" if embedded %>
-  <%= hidden_field_tag :record_type, record_type if record_type.present? %>
+  <span id="communication-record-type-field"><%= render "admin/communications/record_type_input", record_type: record_type %></span>
   <%= hidden_field_tag :exam_id, exam_id if exam_id.present? %>
-  <div class="min-w-0 @sm:col-span-2">
+
+  <div class="min-w-0">
     <%= f.label :happened_at, "沟通时间", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.datetime_local_field :happened_at, class: "input input-sm w-full min-w-0 rounded-field", required: true %>
-  </div>
-  <div class="min-w-0">
-    <%= f.label :channel, "方式", class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.select :channel, CommunicationNote::CHANNELS.map { |value, label| [ label, value ] }, {}, class: "select select-sm w-full min-w-0 rounded-field" %>
   </div>
   <div class="min-w-0">
     <%= f.label :guardian_id, "家长", class: "mb-1 block text-xs font-medium text-base-content/60" %>
     <%= f.collection_select :guardian_id, guardians, :id, :display_label,
           include_blank: "不指定", class: "select select-sm w-full min-w-0 rounded-field" %>
   </div>
+
+  <fieldset class="min-w-0 @sm:col-span-2">
+    <legend class="mb-1 text-xs font-medium text-base-content/60">沟通方式</legend>
+    <div class="grid grid-cols-2 gap-1.5 @sm:grid-cols-4">
+      <% CommunicationNote::CHANNELS.each do |value, label| %>
+        <label class="flex cursor-pointer items-center justify-center gap-1.5 rounded-field border border-base-200 bg-base-100 px-2 py-2 text-xs font-medium text-base-content/70 transition hover:border-base-300 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:checked]:text-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30">
+          <%= f.radio_button :channel, value, checked: selected_channel == value, class: "sr-only" %>
+          <%= communication_channel_icon(value, size: 15) %>
+          <span><%= label %></span>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
+
   <div class="@sm:col-span-2">
     <%= render "admin/communications/exam_record_field", exam_records: exam_records, selected: note.exam_record_id %>
   </div>
+
   <div class="@sm:col-span-2">
-    <p class="text-xs text-base-content/40">
+    <p class="rounded-field bg-base-200/40 px-3 py-2 text-[11px] leading-relaxed text-base-content/50">
       <% if sales %>
         学员情况、家长需求与顾虑、跟进计划至少填写一项；信息不全时可先记录已掌握的部分，之后点「编辑」补充。
       <% else %>
@@ -58,50 +71,75 @@
       <% end %>
     </p>
   </div>
+
   <div class="@sm:col-span-2">
-    <%= f.label :student_issue, section_labels[:student_issue], class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.text_area :student_issue, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+    <%= f.label :student_issue, nil, class: "mb-1 flex items-center gap-1.5 text-xs font-medium text-base-content/70" do %>
+      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+      <%= section_labels[:student_issue] %>
+    <% end %>
+    <%= f.text_area :student_issue, rows: 3, class: "textarea textarea-sm min-h-20 w-full rounded-field leading-relaxed",
           placeholder: sales ? "例如：初一在读，数学基础薄弱，想提高期中成绩" : "例如：近两周作业完成率下降，课堂注意力不集中" %>
   </div>
   <div class="@sm:col-span-2">
-    <%= f.label :parent_feedback, section_labels[:parent_feedback], class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.text_area :parent_feedback, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+    <%= f.label :parent_feedback, nil, class: "mb-1 flex items-center gap-1.5 text-xs font-medium text-base-content/70" do %>
+      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-info" aria-hidden="true"></span>
+      <%= section_labels[:parent_feedback] %>
+    <% end %>
+    <%= f.text_area :parent_feedback, rows: 3, class: "textarea textarea-sm min-h-20 w-full rounded-field leading-relaxed",
           placeholder: sales ? "例如：家长希望先试听一节，担心孩子跟不上进度" : "例如：家长反映孩子在家写作业拖延，希望老师多督促" %>
   </div>
   <div class="@sm:col-span-2">
-    <%= f.label :school_plan, section_labels[:school_plan], class: "mb-1 block text-xs font-medium text-base-content/60" %>
-    <%= f.text_area :school_plan, rows: 2, class: "textarea textarea-sm w-full rounded-field",
+    <%= f.label :school_plan, nil, class: "mb-1 flex items-center gap-1.5 text-xs font-medium text-base-content/70" do %>
+      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true"></span>
+      <%= section_labels[:school_plan] %>
+    <% end %>
+    <%= f.text_area :school_plan, rows: 3, class: "textarea textarea-sm min-h-20 w-full rounded-field leading-relaxed",
           placeholder: sales ? "例如：周五再电话确认试听时间，发送课程介绍" : "例如：课后单独辅导，每天作业打卡，两周后回访" %>
   </div>
-  <div class="@sm:col-span-2">
-    <% if sales %>
-      <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通意向</span>
-      <div class="flex flex-wrap gap-2">
+
+  <fieldset class="@sm:col-span-2">
+    <legend class="mb-1 text-xs font-medium text-base-content/60"><%= sales ? "本次沟通意向" : "本次沟通评价" %></legend>
+    <div class="flex flex-wrap gap-1.5">
+      <% if sales %>
+        <label class="flex cursor-pointer items-center gap-1.5 rounded-field border border-base-200 px-2 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30">
+          <%= f.radio_button :intention, "", checked: note.intention.blank?, class: "radio radio-sm" %>
+          <span class="badge badge-ghost badge-sm">暂不选意向</span>
+        </label>
         <% CommunicationNote::SALES_INTENTIONS.each do |value, _label| %>
-          <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-            <%= f.radio_button :intention, value, class: "radio radio-sm" %>
+          <label class="flex cursor-pointer items-center gap-1.5 rounded-field border border-base-200 px-2 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30">
+            <%= f.radio_button :intention, value, checked: note.intention == value, class: "radio radio-sm" %>
             <%= sales_intention_badge(value) %>
           </label>
         <% end %>
-      </div>
-      <p class="mt-1 text-xs text-base-content/40">不选择意向表示本轮沟通仍在进行，保存后可继续编辑；选择任一意向保存后会锁定该条记录，除超级管理员外不可再编辑或删除；销售沟通不触发家校预警</p>
-    <% else %>
-      <span class="mb-1 block text-xs font-medium text-base-content/60">本次沟通评价</span>
-      <div class="flex flex-wrap gap-2">
-        <% CommunicationNote::SCORES.each do |value, label| %>
-          <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-200 px-2.5 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-            <%= f.radio_button :score, value, class: "radio radio-sm" %>
+      <% else %>
+        <label class="flex cursor-pointer items-center gap-1.5 rounded-field border border-base-200 px-2 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30">
+          <%= f.radio_button :score, "", checked: note.score.nil?, class: "radio radio-sm" %>
+          <span class="badge badge-ghost badge-sm">暂不评价</span>
+        </label>
+        <% CommunicationNote::SCORES.each do |value, _label| %>
+          <label class="flex cursor-pointer items-center gap-1.5 rounded-field border border-base-200 px-2 py-1.5 hover:bg-base-200/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30">
+            <%= f.radio_button :score, value, checked: note.score == value, class: "radio radio-sm" %>
             <%= communication_score_badge(value) %>
           </label>
         <% end %>
-      </div>
-      <p class="mt-1 text-xs text-base-content/40">不选择评价表示本轮沟通仍在进行，保存后可继续编辑；选择 0-5 任一评分保存后会锁定该条记录，除超级管理员外不可再编辑或删除；最近一次评价为「整体问题大」或「久学不进步，退步」时，台账会标记预警</p>
-    <% end %>
-  </div>
-  <div class="@sm:col-span-2 flex items-center gap-2">
-    <%= f.submit submit_label, class: "btn btn-sm btn-primary" %>
-    <% if cancel_path %>
-      <%= link_to "取消", cancel_path, class: "btn btn-sm btn-ghost", data: { turbo_frame: form_frame } %>
-    <% end %>
+      <% end %>
+    </div>
+    <p class="mt-1.5 text-[11px] leading-relaxed text-base-content/40">
+      <% if sales %>
+        暂不选意向表示本轮沟通仍在进行；选择意向保存后会锁定记录（除超级管理员外不可再编辑或删除），销售沟通不触发家校预警。
+      <% else %>
+        暂不评价表示本轮沟通仍在进行；选择评分保存后会锁定记录（除超级管理员外不可再编辑或删除）；最近一次评价为 1 或 2 档时台账会标记预警。
+      <% end %>
+    </p>
+  </fieldset>
+
+  <div class="@sm:col-span-2 sticky bottom-0 z-20 -mx-4 -mb-4 mt-1 flex flex-wrap items-center justify-between gap-2 rounded-b-box border-t border-base-200/80 bg-base-100/95 px-4 py-3 backdrop-blur">
+    <span class="text-[11px] text-base-content/45">Ctrl/⌘ + Enter 快速保存</span>
+    <div class="flex items-center gap-2">
+      <% if cancel_path %>
+        <%= link_to "取消", cancel_path, class: "btn btn-sm btn-ghost", data: { turbo_frame: form_frame } %>
+      <% end %>
+      <%= f.submit submit_label, class: "btn btn-sm btn-primary min-w-24" %>
+    </div>
   </div>
 <% end %>

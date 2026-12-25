@@ -52,9 +52,9 @@
   - 列表支持姓名 / 年级 / 班型 / 录入状态 / 班级筛选；
   - 各科列头可按分数排序（升序 / 降序 / 取消，按年级分组且未录排后）；
   - 班级选项取考试所属学期里 `visible_klasses` 可见的班级，越权或跨学期的 id 直接忽略；
-  - 成绩明细行只保留一个「登记」入口，打开共享超大沟通工作台（`communication_workspace_url` 带 `embedded=1`、`exam_record_id` 与 `exam_id`）：工作台 `Admin::CommunicationsController#timeline` 凭 `exam_id` 校验当前校区、年级主任授权年级与考试应录名单，右侧登记栏依次放第 1 步按需加载 `drawer_admin_exam_score_path(exam, student, workspace: 1, embedded: 1)` 与第 2 步沟通登记，成绩历史展板与沟通记录作为参照区（`2xl` 并排三栏，`lg`/`xl` 左列上下分栏、登记栏跨两行，窄屏登记栏在前）；历史学期锁定或无 `edit_exam_scores` 时只显示只读提示。
-  - 成绩表单提交在嵌套 Turbo Frame 内；`update` 发现 `turbo_frame_request?` 时用 Turbo Stream 替换 `exam_score_row_<id>`（`_row.html.erb`）。带 `workspace=1` 时还会原地替换成绩表单 frame（刷新 `lock_token` 与已保存分数）、`exam-score-history-<id>`（`_exam_history_board.html.erb`）与 `communication-workspace-flash`；新建成绩单时再替换沟通表单的 `communication-exam-record-field` 关联成绩下拉，抽屉与沟通表单输入保持不动。校验失败替换表单 frame 并保留工作区标记与原 `lock_token`；独立编辑页仍走 HTML 跳转。
-  - 沟通登记提交 / 编辑 / 删除重定向通过 `exam_id` 参数保留成绩上下文；`timeline` 在带 `exam_id` 且未指定 `exam_record_id` 时自动预选本场成绩单。工作台保存沟通记录会整帧刷新，因此成绩表单中未保存的输入需先点「保存成绩」。
+  - 成绩明细行只保留一个「登记」入口，打开共享超大沟通工作台（`communication_workspace_url` 带 `embedded=1`、`exam_record_id` 与 `exam_id`）：工作台 `Admin::CommunicationsController#timeline` 凭 `exam_id` 校验当前校区、年级主任授权年级与考试应录名单；主区默认是沟通记录时间线，页签「成绩」按需加载成绩历史展板、「档案与考勤」按需加载学员档案 / 班级考勤；右侧登记栏（24–30rem，窄屏在最前）依次放第 1 步按需加载 `drawer_admin_exam_score_path(exam, student, workspace: 1, embedded: 1)` 与第 2 步沟通登记，宽屏两栏各自独立滚动；历史学期锁定或无 `edit_exam_scores` 时只显示只读提示。
+  - 成绩表单提交在嵌套 Turbo Frame 内；`update` 发现 `turbo_frame_request?` 时用 Turbo Stream 替换 `exam_score_row_<id>`（`_row.html.erb`）。带 `workspace=1` 时还会原地替换成绩表单 frame（刷新 `lock_token` 与已保存分数）、`communication-workspace-flash` 与 `exam-score-history-<id>`（`_exam_history_board.html.erb`，仅在「成绩」页签已加载时存在，其余情况下次切到该页签按需计算）；新建成绩单时再替换沟通表单的 `communication-exam-record-field` 关联成绩下拉，抽屉与沟通表单输入保持不动。校验失败替换表单 frame 并保留工作区标记与原 `lock_token`；独立编辑页仍走 HTML 跳转。
+  - 沟通登记提交 / 编辑 / 删除以 Turbo Stream 原地刷新工作台（flash / 概览 / 沟通主区 / 沟通表单），通过隐藏 `exam_id` 保留成绩上下文，且不触碰 `#exam-score-entry` 与成绩表单 frame，所以成绩输入框中尚未保存的输入会保留并可随后继续点「保存成绩」；`timeline` 在带 `exam_id` 且未指定 `exam_record_id` 时自动预选本场成绩单。
 - 成绩页支持按收集配置生成导入模板（`ExamScoreImportSheet`，只列名单年级配置的科目、没有配置则不生成科目列，不再生成满分列、带出已录成绩；
   年级主任的模板含授权年级内全部学员，同年级各班型共享、不按管理人区分）与批量导入（`ExamScoreImport`，按年级 + 姓名/重名序号匹配，
   只更新填了分数的已配置科目，满分按配置带出、旧模板里的满分列会被忽略，复用 `ExamScoreSubmission`）。

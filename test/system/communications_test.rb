@@ -77,15 +77,15 @@ class CommunicationsTest < ApplicationSystemTestCase
 
     mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
     within(mega) do
-      assert_selector "turbo-frame#communication-workspace-frame", text: "学员信息"
-      assert_text "班级信息"
-      assert_text "成绩历史"
+      assert_selector "turbo-frame#communication-workspace-frame", text: "沟通记录"
+      assert_selector "nav[role='tablist'] a", text: "成绩"
+      assert_selector "nav[role='tablist'] a", text: "档案与考勤"
       assert_selector "textarea[name='communication_note[student_issue]']"
       fill_in "学生存在的问题", with: "台账抽屉登记沟通"
       click_button "登记沟通"
       assert_text "已添加沟通记录"
       assert_text "台账抽屉登记沟通"
-      find("label[aria-label='关闭']").click
+      find("button[aria-label='关闭']").click
     end
 
     refute find("#communication-workspace-toggle", visible: :all).checked?
@@ -93,6 +93,144 @@ class CommunicationsTest < ApplicationSystemTestCase
     assert_text @student.identity_label
     assert_no_text @classmate.identity_label
     assert CommunicationNote.exists?(student: @student, student_issue: "台账抽屉登记沟通")
+  end
+
+  test "切换参照页签与记录类型不丢失已填写的沟通草稿" do
+    visit admin_communications_path
+    find("tr", text: @student.identity_label).click_button "沟通登记"
+
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      assert_selector "textarea[name='communication_note[student_issue]']"
+      fill_in "学生存在的问题", with: "尚未保存的草稿"
+
+      within("#communication-main-pane nav[role='tablist']") { click_link "成绩" }
+      assert_selector "#communication-exam-pane", text: "成绩历史"
+      assert_field "学生存在的问题", with: "尚未保存的草稿"
+
+      within("#communication-main-pane nav[role='tablist']") { click_link "档案与考勤" }
+      assert_selector "#communication-profile-pane", text: "学员信息"
+      assert_field "学生存在的问题", with: "尚未保存的草稿"
+
+      within("#communication-main-pane nav[role='tablist']") { click_link "沟通记录" }
+      assert_selector "nav[aria-label='沟通记录类型']"
+      assert_field "学生存在的问题", with: "尚未保存的草稿"
+
+      within("nav[aria-label='沟通记录类型']") { click_link "销售沟通" }
+      assert_selector "#communication-timeline"
+      assert_equal "sales", find("input[name='record_type']", visible: :all).value
+      assert_no_text "约定周末补课"
+      assert_field "学生存在的问题", with: "尚未保存的草稿"
+
+      within("nav[aria-label='沟通记录类型']") { click_link "全部" }
+      assert_text "约定周末补课"
+      assert_equal "all", find("input[name='record_type']", visible: :all).value
+      assert_field "学生存在的问题", with: "尚未保存的草稿"
+    end
+  end
+
+  test "编辑记录会高亮对应记录并定位编辑提示，取消编辑后清除" do
+    note = CommunicationNote.find_by!(student: @student, student_issue: "约定周末补课")
+    visit admin_communications_path
+    find("tr", text: @student.identity_label).click_button "沟通登记"
+
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      within("li#note-#{note.id}") { click_link "编辑" }
+
+      assert_selector "[data-editing-note-id='#{note.id}']"
+      assert_selector "[data-editing-banner]", text: "正在编辑 #{note.happened_at.strftime("%Y-%m-%d")} 的记录"
+      assert_selector "li#note-#{note.id}.wt-note-editing"
+      assert_selector "[data-editing-banner]:focus"
+
+      click_link "取消编辑"
+      assert_no_selector "[data-editing-note-id]"
+      assert_no_selector "[data-editing-banner]"
+      assert_no_selector "li#note-#{note.id}.wt-note-editing"
+      assert_button "登记沟通"
+    end
+  end
+
+  test "关闭未保存沟通需确认，取消确认后保留内容" do
+    visit admin_communications_path
+    find("tr", text: @student.identity_label).click_button "沟通登记"
+
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      fill_in "学生存在的问题", with: "关闭前的草稿"
+      assert_selector "[data-communication-workspace-dirty-badge]:not(.hidden)", text: "未保存"
+
+      dismiss_confirm("当前沟通记录尚未保存，确定关闭吗？") do
+        find("button[aria-label='关闭']").click
+      end
+      assert find("#communication-workspace-toggle", visible: :all).checked?
+      assert_field "学生存在的问题", with: "关闭前的草稿"
+
+      dismiss_confirm("当前沟通记录尚未保存，确定关闭吗？") do
+        find("textarea[name='communication_note[student_issue]']").send_keys(:escape)
+      end
+      assert find("#communication-workspace-toggle", visible: :all).checked?
+
+      accept_confirm("当前沟通记录尚未保存，确定关闭吗？") do
+        find("button[aria-label='关闭']").click
+      end
+      refute find("#communication-workspace-toggle", visible: :all).checked?
+    end
+
+    assert_selector "button:focus", text: "沟通登记"
+  end
+
+  test "Esc 可关闭沟通抽屉并把焦点归还触发按钮" do
+    visit admin_communications_path
+    trigger = find("tr", text: @student.identity_label).find("button", text: "沟通登记")
+    trigger.click
+
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      assert_selector "textarea[name='communication_note[student_issue]']"
+      find("textarea[name='communication_note[student_issue]']").send_keys(:escape)
+    end
+
+    refute find("#communication-workspace-toggle", visible: :all).checked?
+    assert_selector "button:focus", text: "沟通登记"
+  end
+
+  test "就地编辑保存与删除通过流式刷新工作台" do
+    note = CommunicationNote.find_by!(student: @student, student_issue: "约定周末补课")
+    visit admin_communications_path
+    find("tr", text: @student.identity_label).click_button "沟通登记"
+
+    mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
+    within(mega) do
+      within("li#note-#{note.id}") { click_link "编辑" }
+      assert_selector "[data-editing-banner]"
+      fill_in "学生存在的问题", with: "流式修改后的记录"
+      click_button "保存修改"
+
+      assert_text "已更新沟通记录"
+      assert_text "流式修改后的记录"
+      assert_no_selector "[data-editing-banner]"
+      assert_no_selector "[data-editing-note-id]"
+      assert_equal "流式修改后的记录", note.reload.student_issue
+
+      accept_confirm("确定删除这条沟通记录？") do
+        within("li#note-#{note.id}") { click_button "删除" }
+      end
+      assert_text "已删除沟通记录"
+      assert_no_text "流式修改后的记录"
+      assert_no_selector "li#note-#{note.id}"
+    end
+    refute CommunicationNote.exists?(note.id)
+  end
+
+  test "空状态登记按钮会聚焦沟通表单" do
+    student = students(:student_7_2)
+    visit admin_communication_timeline_path(student)
+
+    assert_selector "#communication-timeline", text: "还没有家校沟通记录"
+    click_button "登记第一条沟通"
+
+    assert_selector "textarea[name='communication_note[student_issue]']:focus"
   end
 
   test "未入班跟进行内登记销售沟通后列表展示最新意向" do
@@ -109,14 +247,15 @@ class CommunicationsTest < ApplicationSystemTestCase
       assert_text "学员情况"
       assert_text "家长需求与顾虑"
       assert_text "跟进计划"
-      assert_selector "input[type='radio'][name='communication_note[intention]']", count: 4
+      assert_selector "input[type='radio'][name='communication_note[intention]']", count: 5
+      assert_selector "input[type='radio'][name='communication_note[intention]'][value=''][checked]"
       fill_in "学员情况", with: "系统测试销售沟通"
       find("input[name='communication_note[intention]'][value='high']").choose
       click_button "登记沟通"
       assert_text "已添加沟通记录"
       assert_text "系统测试销售沟通"
       assert_text "高意向"
-      find("label[aria-label='关闭']").click
+      find("button[aria-label='关闭']").click
     end
 
     within("tr#student-row-#{student.id}") do

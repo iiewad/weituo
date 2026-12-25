@@ -24,8 +24,9 @@ class ExamScoreWorkspaceTest < ApplicationSystemTestCase
     within(mega) do
       assert_selector "turbo-frame#exam-score-drawer-frame-#{@student.id} input[name='scores[1][score]']", wait: 5
       assert_text "本场成绩登记"
-      assert_text "成绩历史"
       assert_text "成绩登记前已有沟通"
+      click_link "成绩"
+      assert_text "成绩历史"
 
       find("input[name='scores[1][score]']").set("95")
       fill_in "学生存在的问题", with: "同一抽屉登记沟通"
@@ -36,17 +37,23 @@ class ExamScoreWorkspaceTest < ApplicationSystemTestCase
       assert_equal 95.to_d, find("input[name='scores[1][score]']").value.to_d
       assert_field "学生存在的问题", with: "同一抽屉登记沟通"
 
+      find("input[name='scores[1][score]']").set("88")
       click_button "登记沟通"
 
       assert_text "已添加沟通记录"
       assert_text "同一抽屉登记沟通"
       assert_selector "turbo-frame#exam-score-drawer-frame-#{@student.id} input[name='scores[1][score]']", wait: 5
-      assert_equal 95.to_d, find("input[name='scores[1][score]']").value.to_d
+      assert_equal 88.to_d, find("input[name='scores[1][score]']").value.to_d
       assert_text "本场成绩登记"
+      assert_equal 95.to_d, ExamRecord.find_by!(exam: @exam, student: @student).exam_scores.find_by!(subject: subjects(:math)).score
+
+      click_button "保存成绩"
+      assert_text "已更新 #{@student.name} 的成绩"
+      assert_equal 88.to_d, find("input[name='scores[1][score]']").value.to_d
     end
 
     record = ExamRecord.find_by!(exam: @exam, student: @student)
-    assert_equal 95.to_d, record.exam_scores.find_by!(subject: subjects(:math)).score
+    assert_equal 88.to_d, record.exam_scores.find_by!(subject: subjects(:math)).score
     assert CommunicationNote.exists?(student: @student, student_issue: "同一抽屉登记沟通")
   end
 end

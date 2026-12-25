@@ -1,0 +1,53 @@
+<%
+  embedded = local_assigns.fetch(:embedded, @embedded)
+  focus_note_id = local_assigns[:focus_note_id]
+  pane_tabs = [ [ "沟通记录", "timeline" ], [ "成绩", "exam" ], [ "档案与考勤", "profile" ] ]
+  pane_query_base = {}
+  pane_query_base[:embedded] = 1 if embedded
+  pane_query_base[:note_type] = "sales" if @note_type == "sales"
+  pane_query_base[:record_type] = @explicit_record_type if @explicit_record_type.present?
+  pane_query_base[:exam_id] = @exam_id if @exam_id.present?
+  pane_query_base[:exam_record_id] = params[:exam_record_id] if params[:exam_record_id].present?
+  tab_params = { record_type: nil }
+  tab_params[:embedded] = 1 if embedded
+  tab_params[:note_type] = "sales" if @note_type == "sales"
+  tab_params[:exam_record_id] = params[:exam_record_id] if params[:exam_record_id].present?
+  tab_params[:exam_id] = @exam_id if @exam_id.present?
+  record_tabs = [ [ "全部", "all" ], [ "家校沟通", "home_school" ], [ "销售沟通", "sales" ] ]
+%>
+<turbo-frame id="communication-main-pane" class="wt-surface wt-scroll block min-w-0 overflow-visible lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto lg:overscroll-contain">
+  <div class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-base-200/70 bg-base-100/95 px-3 py-2.5 backdrop-blur">
+    <nav class="flex flex-wrap items-center gap-1" role="tablist" aria-label="工作台主区">
+      <% pane_tabs.each do |label, value| %>
+        <% active = @pane == value %>
+        <% query = pane_query_base.merge(value == "timeline" ? {} : { pane: value }) %>
+        <%= link_to label, admin_communication_timeline_path(@student, query),
+              class: "btn btn-sm #{active ? "btn-primary" : "btn-ghost"}",
+              role: "tab",
+              aria: { selected: active.to_s },
+              data: { turbo_stream: true } %>
+      <% end %>
+    </nav>
+    <% if @pane == "timeline" %>
+      <nav class="join" aria-label="沟通记录类型">
+        <% record_tabs.each do |label, value| %>
+          <% active = @record_type == value %>
+          <%= link_to label, admin_communication_timeline_path(@student, tab_params.merge(record_type: value)),
+                class: "btn btn-xs join-item #{active ? "btn-primary" : "btn-ghost"}",
+                aria: (active ? { current: "page" } : {}),
+                data: { turbo_stream: true } %>
+        <% end %>
+      </nav>
+    <% end %>
+  </div>
+  <div class="min-w-0 flex-1 p-4">
+    <% case @pane %>
+    <% when "exam" %>
+      <%= render "admin/communications/pane_exam" %>
+    <% when "profile" %>
+      <%= render "admin/communications/pane_profile" %>
+    <% else %>
+      <%= render "admin/communications/pane_timeline", embedded: embedded, focus_note_id: focus_note_id %>
+    <% end %>
+  </div>
+</turbo-frame>

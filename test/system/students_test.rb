@@ -149,17 +149,21 @@ class StudentsTest < ApplicationSystemTestCase
 
     mega = find("#communication-workspace-toggle", visible: :all).ancestor(".drawer-end")
     within(mega) do
-      assert_selector "turbo-frame#communication-workspace-frame", text: "学员信息"
+      assert_selector "turbo-frame#communication-workspace-frame", text: "沟通记录"
+      assert_selector "input[name='embedded'][value='1']", visible: :all
+      click_link "档案与考勤"
+      assert_text "学员信息"
       assert_text "班级信息"
       assert_text "最近缺勤 / 请假"
+      click_link "成绩"
       assert_text "成绩历史"
+      click_link "沟通记录"
       assert_selector "textarea[name='communication_note[student_issue]']"
-      assert_selector "input[name='embedded'][value='1']", visible: :all
       fill_in "学生存在的问题", with: "超大抽屉登记沟通"
       click_button "登记沟通"
       assert_text "已添加沟通记录"
       assert_text "超大抽屉登记沟通"
-      find("label[aria-label='关闭']").click
+      find("button[aria-label='关闭']").click
     end
 
     refute find("#communication-workspace-toggle", visible: :all).checked?

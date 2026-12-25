@@ -65,6 +65,7 @@ class CommunicationNote < ApplicationRecord
   belongs_to :exam_record, optional: true
 
   normalizes :intention, with: ->(value) { value.presence }
+  normalizes :score, with: ->(value) { value.presence }
 
   validates :note_type, inclusion: { in: NOTE_TYPES.keys }
   validates :channel, inclusion: { in: CHANNELS.keys }

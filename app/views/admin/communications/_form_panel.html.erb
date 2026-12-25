@@ -8,7 +8,7 @@
   step = local_assigns[:step]
   editing = note.persisted?
   sales = note.sales?
-  form_frame = embedded ? "communication-workspace-frame" : "_top"
+  form_frame = embedded ? "communication-form-frame" : "_top"
   cancel_params = { anchor: "note-#{note.id}" }
   cancel_params[:embedded] = "1" if embedded
   cancel_params[:note_type] = "sales" if sales
@@ -17,7 +17,17 @@
   cancel_path = editing ? admin_communication_timeline_path(note.student_id, cancel_params) : nil
 %>
 <turbo-frame id="communication-form-frame" class="block">
-  <div class="wt-surface p-4">
+  <div class="wt-surface p-4"<%= " data-editing-note-id=\"#{note.id}\"".html_safe if editing %>>
+    <% if editing %>
+      <div class="mb-3 flex items-center justify-between gap-2 rounded-box border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-primary"
+           data-editing-banner tabindex="-1">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="inline-block h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
+          <span class="truncate font-medium">正在编辑 <%= note.happened_at.strftime("%Y-%m-%d") %> 的记录</span>
+        </div>
+        <%= link_to "取消编辑", cancel_path, class: "btn btn-xs btn-ghost shrink-0", data: { turbo_frame: form_frame } %>
+      </div>
+    <% end %>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <% if step.present? %>
@@ -31,15 +41,18 @@
               end %>
         </h3>
       </div>
-      <span class="text-xs text-base-content/50">
-        <%= if editing
-              sales ? "修改这条销售沟通记录" : "修改这条沟通记录"
-            elsif step.present?
-              "完成成绩登记后，记录本次沟通"
-            else
-              sales ? "记录与学员 / 家长的一次销售沟通" : "记录与学员 / 家长的一次沟通"
-            end %>
-      </span>
+      <div class="flex items-center gap-2">
+        <span class="badge badge-warning badge-xs hidden" data-communication-workspace-dirty-badge>未保存</span>
+        <span class="text-xs text-base-content/50">
+          <%= if editing
+                sales ? "修改这条销售沟通记录" : "修改这条沟通记录"
+              elsif step.present?
+                "完成成绩登记后，记录本次沟通"
+              else
+                sales ? "记录与学员 / 家长的一次销售沟通" : "记录与学员 / 家长的一次沟通"
+              end %>
+        </span>
+      </div>
     </div>
     <div class="mt-3">
       <%= render "admin/communications/form",
