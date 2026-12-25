@@ -29,8 +29,6 @@ Rails.application.routes.draw do
       end
       collection do
         get :drawer
-        # 总览看板：按科目 / 班型分区、序号排序展示班级信息与学员
-        get :overview
         post :copy_create
         # 复制视图批量复制：预览与执行都在页面右侧 drawer（turbo-frame）内完成，不跳页
         post :preview_batch_copy

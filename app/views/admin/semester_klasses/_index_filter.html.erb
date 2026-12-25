@@ -1,9 +1,11 @@
 <%# 筛选栏：学期 + 姓名 + 教师为输入项，年级 / 科目 / 阶段 / 班型用可见的勾选按钮，
     选项除年级外只取当前学期里本人可见班级实际出现的取值；年级列出账号被授权的全部年级，
     勾选或切换后自动提交。 %>
-<%= search_form_for @q, url: local_assigns[:filter_url] || admin_semester_klasses_path,
+<%= search_form_for @q, url: admin_semester_klasses_path,
       class: "wt-surface mb-4 grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 xl:grid-cols-4",
       data: { controller: "filter-form" } do |f| %>
+  <%# 视图切换（edit=1 / copy / overview）经筛选提交与重置保留 %>
+  <%= hidden_field_tag :edit, params[:edit] if params[:edit].presence_in(%w[1 copy overview]) %>
   <fieldset class="min-w-0">
     <legend class="text-xs font-medium tracking-wide text-base-content/50">学期</legend>
     <div class="mt-2">
@@ -114,7 +116,7 @@
       <span class="text-xs text-base-content/40">勾选即筛选；「×」清除对应条件。</span>
       <% if @filter_active %>
         <%# 只清空筛选条件，保留当前查看的学期；归属勾选回到按角色的默认值 %>
-        <%= link_to "重置", local_assigns[:reset_url] || admin_semester_klasses_path(q: { semester_id_eq: @semester&.id }), class: "btn btn-sm btn-ghost" %>
+        <%= link_to "重置", admin_semester_klasses_path(q: { semester_id_eq: @semester&.id }, edit: params[:edit].presence_in(%w[1 copy overview])), class: "btn btn-sm btn-ghost" %>
       <% end %>
     </div>
   </div>

@@ -82,11 +82,11 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "button[data-search-select-target='clear'][data-action='click->search-select#clear']", text: "×"
   end
 
-  test "index links to the overview board" do
+  test "index links to the overview view" do
     get admin_semester_klasses_path
 
     assert_response :success
-    assert_select "a[href='#{overview_admin_semester_klasses_path}']", text: "总览看板"
+    assert_select "a[href='#{admin_semester_klasses_path(edit: "overview")}']", text: "总览视图"
   end
 
   test "overview groups classes by subject and genre ordered by seq with teacher time slot and active students" do
@@ -97,10 +97,10 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     KlassStudent.create!(semester_klass: sk, student: students(:student_7_2), status: "in")
     KlassStudent.create!(semester_klass: sk, student: students(:student_7_3), status: "out")
 
-    get overview_admin_semester_klasses_path
+    get admin_semester_klasses_path(edit: "overview")
 
     assert_response :success
-    assert_select "h1", text: "班级总览看板"
+    assert_select "h1", text: "班级管理"
     sections = Nokogiri::HTML(response.body).css("section[data-overview-subject]")
     assert_equal [ "数学", "英语" ], sections.map { |section| section.at_css("h2").text.strip }
     math_genre = sections.first.at_css("div[data-overview-genre='TG']")
@@ -133,7 +133,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
       )
     end
 
-    get overview_admin_semester_klasses_path
+    get admin_semester_klasses_path(edit: "overview")
 
     assert_response :success
     math_section = Nokogiri::HTML(response.body).css("section[data-overview-subject]").find { |section| section.at_css("h2").text.strip == "数学" }
@@ -142,8 +142,9 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "overview applies filters and defaults to own classes for grade directors" do
-    get overview_admin_semester_klasses_path(q: { subject_id_in: [ subjects(:eng).id ] })
+    get admin_semester_klasses_path(edit: "overview", q: { subject_id_in: [ subjects(:eng).id ] })
     assert_response :success
+    assert_select "form[action='#{admin_semester_klasses_path}'] input[name='edit'][value='overview']", visible: false
     assert_select "section[data-overview-subject]", count: 1
     assert_select "section[data-overview-subject] h2", text: "英语"
 
@@ -153,7 +154,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     own.update!(grade_director: director)
     sign_in_as director
 
-    get overview_admin_semester_klasses_path
+    get admin_semester_klasses_path(edit: "overview")
 
     assert_response :success
     assert_select "article[data-overview-klass='#{own.id}']", count: 1
@@ -1085,7 +1086,7 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   # ---- 负责人限制：年级主任只能管理自己名下班级 ----
-  test "batch edit lists only the director's own classes" do
+  test "batch edit lists only the director's own classes under the default mine filter" do
     director = create_grade_director
     own = semester_klasses(:sk_math_3)
     other = semester_klasses(:sk_math_2)
@@ -1097,6 +1098,24 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tr#klass_row_#{own.id}", count: 1
     assert_select "tr#klass_row_#{other.id}", count: 0
+  end
+
+  test "batch edit follows the filter and keeps other directors' classes read-only" do
+    director = create_grade_director
+    own = semester_klasses(:sk_math_3)
+    other = semester_klasses(:sk_math_2)
+    own.update!(grade_director: director)
+    other.update!(grade_director: create_grade_director(genres: [ "JY" ]))
+
+    sign_in_as director
+    get admin_semester_klasses_path(edit: 1, mine: "")
+
+    assert_response :success
+    assert_select "tr#klass_row_#{own.id}", count: 1
+    assert_select "tr#klass_row_#{other.id}", count: 1
+    assert_select "tr#klass_row_#{other.id} select[name='semester_klass[teacher_id]'][disabled][title='只能修改自己负责的班级']", count: 1
+    assert_select "tr#klass_row_#{other.id} input[name='semester_klass[seq]'][disabled][title='只能修改自己负责的班级']", count: 1
+    assert_select "tr#klass_row_#{own.id} select[name='semester_klass[teacher_id]']:not([disabled])", count: 1
   end
 
   test "update_field refuses a class the director does not own" do

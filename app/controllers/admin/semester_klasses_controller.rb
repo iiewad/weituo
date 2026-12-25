@@ -64,11 +64,10 @@ class Admin::SemesterKlassesController < AdminController
     @sks = visible_klasses(@q.result).where(
       campuse_id: Current.campuse.id,
       semester_id: @semester&.id,
-    ).includes(:grade, :subject, :teacher, :grade_director, :semester, :courses).distinct.to_a
+    ).includes(:grade, :subject, :teacher, :grade_director, :semester, :courses, :time_slot).distinct.to_a
     @sks = @sks.select { |sk| sk.grade_director_id == Current.user.id } if @mine
+    @overview_view = overview_view_mode?
     @batch_edit = batch_edit_mode? && (@operational_view || @preparing_view)
-    # 批量编辑只对负责人开放：年级主任的表格只列自己名下班级（管理员 / 经理不受限）
-    @sks = @sks.select { |sk| access.owns_klass?(sk) } if @batch_edit
     @sks.sort_by! { |sk| [ sk.grade.level, sk.subject.name, *sk.display_order_key ] }
     @active_counts = KlassStudent.active.where(semester_klass_id: @sks.map(&:id), status: "in").group(:semester_klass_id).count
     # 预留率按预留表的登记口径：在班学员中已登记下学期同科目预留的人数 / 在班人数
@@ -85,31 +84,14 @@ class Admin::SemesterKlassesController < AdminController
     # 复制视图：来源可为当前或历史学期（目标固定为下学期），只读展示预留率与复制入口
     @copy_view = copy_view_mode? && access.can?(:copy_klass) &&
       %i[current historical].include?(@semester_status) && copy_view_target_semester.present?
-    if @batch_edit
+    if @overview_view
+      set_overview_context
+    elsif @batch_edit
       set_batch_edit_context
     elsif @copy_view
       set_copy_view_context(@sks.map(&:id))
     end
     # 开班抽屉按需加载（drawer action），列表页不再预置教师 / 归属 / 年级科目配置
-  end
-
-  # 总览看板：只读，按科目 / 班型分区展示班级名、教师、上课时段与在班学员
-  def overview
-    @semesters = Current.campuse.semesters.order(:seq)
-    if invalid_semester_filter?
-      redirect_to admin_semester_klasses_path, alert: "所选学期不存在或不属于当前校区"
-      return
-    end
-    @semester = selected_semester
-    @mine = params.key?(:mine) ? params[:mine].present? : grade_director?
-    @q = SemesterKlass.ransack(klass_search_params)
-    @sks = visible_klasses(@q.result).where(
-      campuse_id: Current.campuse.id,
-      semester_id: @semester&.id,
-    ).includes(:grade, :subject, :teacher, :time_slot).distinct.to_a
-    @sks = @sks.select { |sk| sk.grade_director_id == Current.user.id } if @mine
-    set_klass_filter_options
-    set_overview_context
   end
 
   def create
@@ -826,7 +808,7 @@ class Admin::SemesterKlassesController < AdminController
     [ reservations, skipped ]
   end
 
-  # 总览看板分组：科目（按科目排序号）→ 班型（超常 / 兴趣 / 创新 / 精英 / 提高）→ 阶段 / 序号；
+  # 总览视图分组：科目（按科目排序号）→ 班型（超常 / 兴趣 / 创新 / 精英 / 提高）→ 阶段 / 序号；
   # 班级学员只取未移出且在班（status = in）的学员，按姓名与重名序号排列。
   def set_overview_context
     @overview_students_by_klass_id = KlassStudent.active
@@ -1197,6 +1179,11 @@ class Admin::SemesterKlassesController < AdminController
     @makeup_source_by_student = candidate_ids.to_h { |student_id|
       [ student_id, source_klasses[@makeup_source_klass_ids[student_id]] ]
     }
+  end
+
+  # 总览视图：只读，按科目 / 班型分区展示班级名、教师、上课时段与在班学员
+  def overview_view_mode?
+    params[:edit] == "overview"
   end
 
   # 批量编辑表格：列表页 ?edit=1 时渲染可编辑表格，行内下拉 / 数字格逐格即时保存

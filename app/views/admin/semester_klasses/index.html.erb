@@ -1,17 +1,18 @@
 <%# 当前学期与下学期可批量编辑（空班可完整编辑，已有学员仅排课字段）；当前学期与下学期可开班；历史与更晚的未来学期只读 %>
+<% overview_view = @overview_view %>
 <% batch_edit = @batch_edit %>
 <% copy_view = @copy_view %>
 <% content_for :page_title, "班级管理" %>
 <% content_for :page_subtitle, "#{@semester&.name} · #{Current.campuse&.name} · 共 #{@sks.size} 个班级" %>
 <% content_for :page_actions do %>
-  <%= link_to "总览看板", overview_admin_semester_klasses_path(request.query_parameters.to_h.except("edit").compact),
-        class: "btn btn-xs btn-outline btn-primary", title: "按科目 / 班型查看班级、教师、上课时段与班级学员" %>
+  <%= link_to "总览视图", admin_semester_klasses_path(request.query_parameters.to_h.merge("edit" => overview_view ? nil : "overview").compact),
+        class: "btn btn-xs #{overview_view ? "btn-primary" : "btn-outline btn-primary"}", title: "按科目 / 班型查看班级、教师、上课时段与班级学员" %>
   <% if @can_create_klass %>
     <%= render "admin/shared/drawer", item: SemesterKlass.new, drawer_id: "drawer-klass-new", button_name: "开班", drawer_width: "240",
           drawer_src: klass_drawer_src("new", semester: @semester), drawer_frame_id: klass_drawer_frame_id("new") %>
   <% end %>
-  <%# 三态切换：卡片 / 批量编辑 / 复制视图，保留筛选与学期参数，仅切换 edit 开关 %>
-  <% if batch_edit || copy_view %>
+  <%# 视图切换：卡片 / 总览 / 批量编辑 / 复制视图，保留筛选与学期参数，仅切换 edit 开关 %>
+  <% if overview_view || batch_edit || copy_view %>
     <%= link_to "卡片视图", admin_semester_klasses_path(request.query_parameters.to_h.merge("edit" => nil).compact),
           class: "btn btn-xs btn-outline btn-primary", title: "返回卡片列表" %>
   <% end %>
@@ -100,13 +101,14 @@
     <% end %>
   </div>
 
-<% if batch_edit %>
+<% if overview_view %>
+  <%= render "admin/semester_klasses/overview" %>
+<% elsif batch_edit %>
   <%# 提示浮在右下角：表格上方插消息会把整张表推下去，逐格保存时看起来像页面抖动 %>
   <div id="klass_batch_flash" class="toast z-50"></div>
   <% if @sks.empty? %>
-    <%# 批量视图只列负责人自己的班级：空表时给出针对性说明，避免误以为该学期没班 %>
     <div class="wt-surface mb-5 p-10 text-center text-sm text-base-content/50">
-      <%= grade_director? ? "批量编辑只列出你负责的班级，当前筛选下没有可编辑的班级。" : "当前筛选下没有班级。" %>
+      <%= grade_director? && @mine ? "当前筛选下没有归属于你的班级；取消「只看归属于我的班级」可查看同年级共享班级。" : "当前筛选下没有班级。" %>
     </div>
   <% else %>
     <%= render "admin/semester_klasses/batch_edit_table" %>
