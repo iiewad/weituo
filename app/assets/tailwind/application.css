@@ -98,7 +98,12 @@
     box-shadow: inset 3px 0 0 var(--color-primary);
   }
 
-  /* 总览视图重复学员：跨科目 / 班型在班学员高亮，关闭页头开关后恢复普通样式 */
+  /* 总览视图自定义重复比对：选中的班级卡片描边，所选范围内重复学员高亮，卡片开关可单独关闭高亮 */
+  .wt-overview-klass[data-overview-selected="true"] {
+    border-color: color-mix(in oklch, var(--color-primary) 55%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-primary) 15%, transparent);
+  }
+
   .wt-overview-student.is-duplicate {
     border-radius: 0.25rem;
     background-color: color-mix(in oklch, var(--color-warning) 18%, transparent);
@@ -108,10 +113,6 @@
   [data-overview-highlight="off"] .wt-overview-student.is-duplicate {
     background-color: transparent;
     font-weight: inherit;
-  }
-
-  [data-overview-highlight="off"] .wt-overview-duplicate-badge {
-    display: none;
   }
 
   .wt-scroll::-webkit-scrollbar {

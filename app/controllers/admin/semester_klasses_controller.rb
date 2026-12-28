@@ -812,7 +812,7 @@ class Admin::SemesterKlassesController < AdminController
 
   # 总览视图分组：科目（按科目排序号）→ 班型（超常 / 兴趣 / 创新 / 精英 / 提高）→ 阶段 / 序号；
   # 班级学员只取未移出且在班（status = in）的学员，按姓名与重名序号排列；
-  # 同一学员出现在多个不同「科目 + 班型」班级时记为跨科目 / 班型重复学员（按当前筛选后的班级口径）。
+  # 重复比对由总览前端按用户勾选的班级范围即时计算（未选班级不参与）。
   def set_overview_context
     @overview_students_by_klass_id = KlassStudent.active
       .where(semester_klass_id: @sks.map(&:id), status: "in")
@@ -839,19 +839,6 @@ class Admin::SemesterKlassesController < AdminController
             end
         }
       end
-    klasses_by_student_id = Hash.new { |hash, key| hash[key] = [] }
-    @overview_subject_groups.each do |subject_group|
-      subject_group[:genres].each do |genre_group|
-        genre_group[:classes].each do |sk|
-          @overview_students_by_klass_id.fetch(sk.id, []).each do |student|
-            klasses_by_student_id[student.id] << sk
-          end
-        end
-      end
-    end
-    @overview_duplicate_klasses_by_student_id = klasses_by_student_id.select do |_student_id, klasses|
-      klasses.map { |sk| [ sk.subject_id, sk.genre ] }.uniq.size > 1
-    end
   end
 
   # 班级卡的纯新 / 拓科 / 回流 / 老生人数：纯新 / 回流按 GradeReport 学期口径，

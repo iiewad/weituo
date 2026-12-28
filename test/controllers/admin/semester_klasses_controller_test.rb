@@ -116,45 +116,36 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes card_text, "7_学生3"
   end
 
-  test "overview highlights students duplicated across subjects and genres" do
+  test "overview renders selectable class cards for client-side duplicate comparison" do
     math_klass = semester_klasses(:sk_math_2)
-    math_peer = semester_klasses(:sk_math_3)
     eng_klass = semester_klasses(:sk_eng_c1)
     student = students(:student_7_2)
-    same_group_student = students(:student_7_3)
-    cross_genre_student = students(:student_7_4)
     out_student = students(:student_7_5)
 
     KlassStudent.create!(semester_klass: math_klass, student: student, status: "in")
     KlassStudent.create!(semester_klass: eng_klass, student: student, status: "in")
-    # 同科目同班型的多个班不算跨科目 / 班型重复，退课学员也不参与
-    KlassStudent.create!(semester_klass: math_klass, student: same_group_student, status: "in")
-    KlassStudent.create!(semester_klass: math_peer, student: same_group_student, status: "in")
     KlassStudent.create!(semester_klass: math_klass, student: out_student, status: "out")
-    KlassStudent.create!(semester_klass: eng_klass, student: out_student, status: "out")
-    # 同科目不同班型算跨班型重复
-    xq_klass = SemesterKlass.create!(
-      campuse: math_klass.campuse, semester: math_klass.semester, subject: math_klass.subject,
-      teacher: math_klass.teacher, grade: math_klass.grade, phase: math_klass.phase,
-      genre: "XQ", seq: math_klass.seq, times: 16, day_type: math_klass.day_type
-    )
-    KlassStudent.create!(semester_klass: math_klass, student: cross_genre_student, status: "in")
-    KlassStudent.create!(semester_klass: xq_klass, student: cross_genre_student, status: "in")
 
     get admin_semester_klasses_path(edit: "overview")
 
     assert_response :success
     document = Nokogiri::HTML(response.body)
-    assert_select "div[data-controller='overview-duplicates'][data-overview-highlight='on']"
-    assert_select "[data-overview-duplicate-count]", text: "2"
-    assert_select "input[data-overview-duplicates-target='toggle']", count: 1
-    assert_select "li[data-overview-duplicate='true'][data-overview-student='#{student.id}']", count: 2
-    assert_select "li[data-overview-duplicate='true'][data-overview-student='#{cross_genre_student.id}']", count: 2
-    assert_select "li[data-overview-duplicate='true'][data-overview-student='#{same_group_student.id}']", count: 0
-    duplicate_row = document.at_css("li[data-overview-duplicate='true'][data-overview-student='#{student.id}']")
-    assert_includes duplicate_row["title"], math_klass.name
-    assert_includes duplicate_row["title"], eng_klass.name
-    assert_equal "重复", duplicate_row.at_css("[data-overview-duplicate-badge]").text.strip
+    assert_select "[data-overview-duplicate-count]", text: "0"
+    assert_select "[data-overview-duplicate-summary]", text: /至少选择 2 个班/
+    assert_select "li[data-overview-duplicate='true']", count: 0
+    assert_select "li.is-duplicate", count: 0
+
+    card_count = document.css("article[data-overview-klass]").size
+    assert_select "article[data-overview-klass] input[data-overview-duplicates-target='selector']", count: card_count
+    assert_select "article[data-overview-klass='#{math_klass.id}'][data-overview-klass-name='#{math_klass.name}'][data-overview-highlight='on']" do
+      assert_select "input[data-overview-duplicates-target='selector'][data-overview-klass-id='#{math_klass.id}']", count: 1
+      assert_select "label[data-overview-highlight-toggle].hidden", count: 1
+      assert_select "li[data-overview-student='#{student.id}'][data-overview-student-label='#{student.identity_label}']", count: 1
+      assert_select "li[data-overview-student='#{out_student.id}']", count: 0
+      assert_select "li[data-overview-duplicate='true']", count: 0
+    end
+    row = document.at_css("li[data-overview-student='#{student.id}'][data-overview-student-label='#{student.identity_label}']")
+    assert_equal student.identity_label, row["title"]
   end
 
   test "overview orders genres as 超常 / 兴趣 / 创新 / 精英 / 提高" do

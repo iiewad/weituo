@@ -1,22 +1,19 @@
-<%# 总览视图：按科目 / 班型分区展示班级、教师、上课时段与在班学员；筛选栏与卡片列表共用 %>
-<% duplicate_klasses_by_student_id = @overview_duplicate_klasses_by_student_id %>
-<div data-controller="overview-duplicates" data-overview-highlight="on">
+<%# 总览视图：按科目 / 班型分区展示班级、教师、上课时段与在班学员；重复比对由前端按勾选范围即时计算 %>
+<div data-controller="overview-duplicates">
   <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-    <p class="text-xs text-base-content/50">按科目 / 班型分区，同组内按阶段与序号排列；点击班级名进入班级考勤页。</p>
+    <p class="text-xs text-base-content/50">按科目 / 班型分区，同组内按阶段与序号排列；勾选班级卡片参与重复比对，点击班级名进入班级考勤页。</p>
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <span class="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-base-content/60"
-            title="同学期同时在多个不同科目或班型班级的在班学员，按当前筛选后的班级统计">
-        跨科目 / 班型重复学员
-        <strong class="font-semibold text-base-content" data-overview-duplicate-count><%= duplicate_klasses_by_student_id.size %></strong> 人
+            title="在所选班级中出现在 2 个及以上班级的在班学员；未选班级不参与比对">
+        所选范围重复学员
+        <strong class="font-semibold text-base-content" data-overview-duplicates-target="count" data-overview-duplicate-count>0</strong> 人
       </span>
-      <% if duplicate_klasses_by_student_id.any? %>
-        <label class="flex cursor-pointer items-center gap-1.5 text-base-content/60">
-          <input type="checkbox" class="toggle toggle-xs toggle-warning" checked
-                 data-overview-duplicates-target="toggle"
-                 data-action="change->overview-duplicates#toggle">
-          高亮重复学员
-        </label>
-      <% end %>
+      <span class="text-base-content/50" data-overview-duplicates-target="summary" data-overview-duplicate-summary>
+        勾选班级卡片上的复选框，至少选择 2 个班开始比对
+      </span>
+      <button type="button" class="btn btn-xs btn-ghost hidden"
+              data-overview-duplicates-target="clearButton"
+              data-action="click->overview-duplicates#clearSelection">清空选择</button>
     </div>
   </div>
   <% @overview_subject_groups.each do |subject_group| %>
@@ -40,31 +37,42 @@
               <% students = @overview_students_by_klass_id.fetch(sk.id, []) %>
               <% day_label = @semester&.daily? ? nil : SemesterKlass::DAY_TYPE_LABELS[sk.day_type] %>
               <% schedule_label = [ day_label, sk.time_slot&.label ].compact.join(" ").presence || "未设置" %>
-              <article class="wt-surface w-40 shrink-0 p-2.5" data-overview-klass="<%= sk.id %>">
-                <div class="flex items-start gap-2">
+              <article class="wt-overview-klass wt-surface w-40 shrink-0 p-2.5"
+                       data-overview-duplicates-target="card"
+                       data-overview-klass="<%= sk.id %>"
+                       data-overview-klass-name="<%= sk.name %>"
+                       data-overview-selected="false"
+                       data-overview-highlight="on">
+                <div class="flex items-start justify-between gap-1">
                   <%= link_to sk.name, admin_semester_klass_path(sk), class: "min-w-0 text-sm font-semibold hover:text-primary", title: "进入班级考勤" %>
+                  <label class="flex shrink-0 cursor-pointer items-center" title="加入重复比对范围">
+                    <input type="checkbox" class="checkbox checkbox-xs checkbox-primary"
+                           aria-label="加入重复比对：<%= sk.name %>"
+                           data-overview-duplicates-target="selector"
+                           data-overview-klass-id="<%= sk.id %>"
+                           data-action="change->overview-duplicates#recompute">
+                  </label>
                 </div>
                 <p class="mt-1 text-xs text-base-content/70"><%= sk.teacher ? "#{sk.teacher.name} 老师" : "未指定教师" %></p>
                 <p class="text-xs text-base-content/70"><%= schedule_label %></p>
-                <p class="mt-1 text-xs font-medium text-base-content/60">总人数 <%= students.size %> 人</p>
+                <div class="mt-1 flex items-center justify-between gap-1">
+                  <p class="text-xs font-medium text-base-content/60">总人数 <%= students.size %> 人</p>
+                  <label class="hidden cursor-pointer items-center gap-1 text-xs text-base-content/60"
+                         data-overview-highlight-toggle
+                         title="高亮本班所选范围内的重复学员">
+                    <input type="checkbox" class="toggle toggle-xs toggle-warning" checked
+                           data-action="change->overview-duplicates#toggleHighlight">
+                    <span>高亮</span>
+                  </label>
+                </div>
 
                 <ul class="mt-2 space-y-0.5 border-t border-base-200 pt-2 text-xs leading-5">
                   <% if students.any? %>
                     <% students.each do |student| %>
-                      <% duplicate_klasses = duplicate_klasses_by_student_id[student.id] %>
-                      <% if duplicate_klasses.present? %>
-                        <% duplicate_class_names = duplicate_klasses.map(&:name).join("、") %>
-                        <li class="wt-overview-student is-duplicate -mx-1 flex items-center justify-between gap-1 px-1"
-                            title="<%= student.identity_label %> · 跨科目 / 班型重复：同时在 <%= duplicate_class_names %>"
-                            data-overview-student="<%= student.id %>" data-overview-duplicate="true">
-                          <span class="min-w-0 flex-1 truncate"><%= student.identity_label %></span>
-                          <span class="wt-overview-duplicate-badge badge badge-warning badge-xs shrink-0"
-                                data-overview-duplicate-badge
-                                title="同学期同时在 <%= duplicate_klasses.size %> 个班级：<%= duplicate_class_names %>">重复</span>
-                        </li>
-                      <% else %>
-                        <li class="truncate" title="<%= student.identity_label %>"><%= student.identity_label %></li>
-                      <% end %>
+                      <li class="wt-overview-student -mx-1 truncate px-1"
+                          title="<%= student.identity_label %>"
+                          data-overview-student="<%= student.id %>"
+                          data-overview-student-label="<%= student.identity_label %>"><%= student.identity_label %></li>
                     <% end %>
                   <% else %>
                     <li class="text-base-content/40">暂无在班学员</li>
