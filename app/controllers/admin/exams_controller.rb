@@ -56,7 +56,7 @@ class Admin::ExamsController < AdminController
       return
     end
 
-    attrs = { name: exam_params[:name] }
+    attrs = exam_params.slice(:name, :exam_type)
     # 已有成绩后不允许再换学期，避免历史成绩归属被改掉；换学期也只能留在当前学期
     if exam_params[:semester_id].present? && @exam.exam_records.none?
       target = Current.campuse.semesters.find_by(id: exam_params[:semester_id])
@@ -172,6 +172,6 @@ class Admin::ExamsController < AdminController
     end
 
     def exam_params
-      params.require(:exam).permit(:name, :semester_id)
+      params.require(:exam).permit(:name, :semester_id, :exam_type)
     end
 end

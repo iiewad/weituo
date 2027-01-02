@@ -1,5 +1,5 @@
 <% content_for :page_title, "收集配置" %>
-<% content_for :page_subtitle, "#{@exam.name} · #{@exam.semester.name} · 按年级和科目设置收集时的满分与折算" %>
+<% content_for :page_subtitle, "#{@exam.name} · #{@exam.exam_type_label} · #{@exam.semester.name} · 按年级和科目设置收集时的满分与折算" %>
 <% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><span>收集配置</span><% end %>
 
 <% content_for :page_actions do %>

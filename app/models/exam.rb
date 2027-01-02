@@ -1,4 +1,12 @@
 class Exam < ApplicationRecord
+  EXAM_TYPES = {
+    "weekly" => "周测",
+    "monthly" => "月考",
+    "midterm" => "期中",
+    "final" => "期末",
+    "other" => "其它"
+  }.freeze
+
   belongs_to :campuse
   belongs_to :semester
   belongs_to :created_by, class_name: "User", optional: true
@@ -9,6 +17,7 @@ class Exam < ApplicationRecord
   has_many :exam_grade_currents, dependent: :destroy
 
   validates :name, presence: true
+  validates :exam_type, inclusion: { in: EXAM_TYPES.keys }
   validate :semester_belongs_to_campuse
   validate :covered_grades_belong_to_campuse
   validate :name_unique_within_covered_grades
@@ -17,6 +26,10 @@ class Exam < ApplicationRecord
   after_create :copy_full_scores_from_previous_exam
 
   scope :recent, -> { order(created_at: :desc, id: :desc) }
+
+  def exam_type_label
+    EXAM_TYPES[exam_type]
+  end
 
   # 考试覆盖的年级：管理员新建默认全校，年级主任只覆盖授权年级
   def covered_grade_ids

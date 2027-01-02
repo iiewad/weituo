@@ -3,6 +3,7 @@ exam_current:
   campuse_id: 1
   semester_id: 2
   name: '期中考试'
+  exam_type: 'midterm'
   grade_ids: [7, 8, 9]
   created_by_id: 1
 
@@ -11,5 +12,6 @@ exam_previous:
   campuse_id: 1
   semester_id: 1
   name: '期末考试'
+  exam_type: 'final'
   grade_ids: [7, 8, 9]
   created_by_id: 1

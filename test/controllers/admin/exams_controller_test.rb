@@ -12,6 +12,8 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     assert_match exams(:exam_previous).name, response.body
     assert_select ".score-entry-qr svg"
     assert_select "th", text: "已录", count: 1
+    assert_select "th", text: "类型", count: 1
+    assert_match "期中", response.body
     assert_match /已录\s+\d+\s*\/\s*\d+\s*人/, response.body
     assert_match /完成率\s+\d+(\.\d+)?%/, response.body
     assert_no_match /\d+(\.\d+)?%>/, response.body
@@ -20,12 +22,13 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
   test "create adds an exam and makes it current" do
     assert_difference -> { Exam.count }, 1 do
       post admin_exams_path, params: {
-        exam: { name: "月考", semester_id: semesters(:semester_current).id, current: "1" }
+        exam: { name: "月考", exam_type: "monthly", semester_id: semesters(:semester_current).id, current: "1" }
       }
     end
 
     assert_redirected_to admin_exams_path
     exam = Exam.find_by!(name: "月考")
+    assert_equal "monthly", exam.exam_type
     assert exam.current?
     assert_not exams(:exam_current).reload.current?
   end
@@ -60,13 +63,14 @@ class Admin::ExamsControllerTest < ActionDispatch::IntegrationTest
     assert exams(:exam_current).reload.current?
   end
 
-  test "update renames an exam" do
+  test "update renames an exam and changes its type" do
     patch admin_exam_path(exams(:exam_current)), params: {
-      exam: { name: "改名考试", semester_id: semesters(:semester_current).id }
+      exam: { name: "改名考试", exam_type: "final", semester_id: semesters(:semester_current).id }
     }
 
     assert_redirected_to admin_exams_path
     assert_equal "改名考试", exams(:exam_current).reload.name
+    assert_equal "final", exams(:exam_current).reload.exam_type
   end
 
   test "update and destroy reject exams outside the current semester" do

@@ -1,5 +1,5 @@
 <% content_for :page_title, @exam.name %>
-<% content_for :page_subtitle, "#{@exam.semester.name} · #{Current.campuse.name} · 成绩收集进度与明细" %>
+<% content_for :page_subtitle, "#{@exam.exam_type_label} · #{@exam.semester.name} · #{Current.campuse.name} · 成绩收集进度与明细" %>
 <% content_for :breadcrumb do %><%= link_to "成绩收集", admin_exams_path, class: "link link-hover" %><span class="mx-1">/</span><span><%= @exam.name %></span><% end %>
 
 <% filter_base_params = { name: @name.presence, grade_ids: @grade_ids.presence, genre_ids: @genre_codes.presence, klass_id: @klass_id.presence, sort_subject_id: @sort_subject_id, sort_dir: @sort_dir }.compact %>

@@ -47,6 +47,9 @@
 - `Admin::ExamsController`（列表 `view_exam_scores`）：新建/改名/删除/设为当前——admin 管全部；
   年级主任只能管覆盖了自己授权年级的考试（列表与成绩页也只显示这批考试）；manager 只读；
   `activate!` 按覆盖年级逐年级替换当前考试；校区级口令仍 `manage_exams` admin-only。
+- `exams.exam_type`：固定类型 `weekly` 周测 / `monthly` 月考 / `midterm` 期中 / `final` 期末 / `other` 其它
+  （默认 `weekly`，新建与编辑表单可选）。考试列表（含当前考试卡片）展示类型徽标，成绩页副标题也带上类型，
+  MCP `list_exams` 返回 `exam_type` 与 `exam_type_label`；迁移按旧考试名称关键词回填类型。
 - `Admin::ExamScoresController`（`view_exam_scores`，admin/manager/年级主任按 `allowed_grade_ids` 过滤；
   `edit_exam_scores`（admin + 年级主任）可修正，manager 只读）以「在班 roster LEFT JOIN 成绩」呈现进度与明细：
   - 列表支持姓名 / 年级 / 班型 / 录入状态 / 班级筛选；

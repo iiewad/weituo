@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_190000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_02_100000) do
   create_table "action_text_rich_texts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.text "body", size: :long
@@ -234,6 +234,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_190000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.json "grade_ids"
+    t.string "exam_type", default: "weekly", null: false
     t.index ["campuse_id", "semester_id"], name: "index_exams_on_campuse_id_and_semester_id"
     t.index ["campuse_id"], name: "index_exams_on_campuse_id"
     t.index ["campuse_id"], name: "index_exams_on_campuse_id_and_current"

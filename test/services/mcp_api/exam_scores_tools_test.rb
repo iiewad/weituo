@@ -15,6 +15,8 @@ class McpApi::ExamScoresToolsTest < ActiveSupport::TestCase
     exam = payload["data"]["exams"].sole
     assert_equal exams(:exam_current).id, exam["exam_id"]
     assert_equal "期中考试", exam["name"]
+    assert_equal "midterm", exam["exam_type"]
+    assert_equal "期中", exam["exam_type_label"]
     assert_equal 3, exam["covered_grades"].size
     assert_equal 1, exam["total_students"]
     assert_equal 1, exam["recorded_students"]

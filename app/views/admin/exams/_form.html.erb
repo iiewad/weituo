@@ -15,6 +15,13 @@
   </div>
 
   <div class="form-control mb-3">
+    <label class="label"><span class="label-text">考试类型</span></label>
+    <%= f.select :exam_type,
+          options_for_select(Exam::EXAM_TYPES.map { |value, label| [ label, value ] }, item.exam_type),
+          {}, class: "select select-sm select-bordered w-full" %>
+  </div>
+
+  <div class="form-control mb-3">
     <label class="label"><span class="label-text">所属学期</span></label>
     <%= f.collection_select :semester_id, @semesters, :id, :name, {},
           class: "select select-sm select-bordered w-full",

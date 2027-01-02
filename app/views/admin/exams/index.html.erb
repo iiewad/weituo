@@ -26,7 +26,7 @@
             <% @current_exams.each do |exam| %>
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-2 last:border-0 last:pb-0">
                 <div class="min-w-0">
-                  <p class="font-semibold"><%= exam.name %></p>
+                  <p class="font-semibold"><%= exam.name %> <span class="badge badge-soft badge-ghost badge-sm align-middle"><%= exam.exam_type_label %></span></p>
                   <p class="mt-0.5 text-xs text-base-content/60">
                     <%= exam.semester.name %> · <%= exam.covered_grade_names.join("、") %> ·
                     <% completion_rate = "#{number_with_precision(@progress_rates[exam.id], precision: 1)}%" %>
@@ -83,6 +83,7 @@
     <thead class="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/60">
       <tr>
         <th>考试名称</th>
+        <th>类型</th>
         <th>学期</th>
         <th>覆盖年级</th>
         <th class="w-20">状态</th>
@@ -94,6 +95,7 @@
       <% @exams.each do |exam| %>
         <tr class="hover:bg-base-200/40">
           <td class="font-medium"><%= exam.name %></td>
+          <td><span class="badge badge-soft badge-ghost badge-sm"><%= exam.exam_type_label %></span></td>
           <td class="text-base-content/70"><%= exam.semester.name %></td>
           <td class="text-xs text-base-content/60"><%= exam.covered_grade_names.join("、") %></td>
           <td>

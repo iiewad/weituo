@@ -28,6 +28,28 @@ class ExamTest < ActiveSupport::TestCase
     assert_empty Exam.current_exams(campuses(:campuse_1).id)
   end
 
+  test "exam type defaults to weekly and accepts preset types" do
+    exam = Exam.create!(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "类型默认考试", grade_ids: [ grades(:grade_7).id ]
+    )
+    assert_equal "weekly", exam.exam_type
+    assert_equal "周测", exam.exam_type_label
+
+    assert exam.update(exam_type: "midterm")
+    assert_equal "期中", exam.exam_type_label
+  end
+
+  test "exam type rejects unknown values" do
+    exam = Exam.new(
+      campuse: campuses(:campuse_1), semester: semesters(:semester_current),
+      name: "类型非法考试", grade_ids: [ grades(:grade_7).id ], exam_type: "unknown"
+    )
+
+    assert_not exam.valid?
+    assert exam.errors[:exam_type].any?
+  end
+
   test "name is unique when covered grades overlap" do
     duplicate = Exam.new(
       campuse: campuses(:campuse_1),

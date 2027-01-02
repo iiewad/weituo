@@ -3,7 +3,7 @@ module McpApi
     class ListExams < Base
       tool_name "list_exams"
       title "考试列表"
-      description "按学期列出成绩收集的考试：覆盖年级、是否当前考试、应录 / 已录人数与完成率。只读，可继续用 get_exam_scores 查看成绩明细。"
+      description "按学期列出成绩收集的考试：覆盖年级、考试类型、是否当前考试、应录 / 已录人数与完成率。只读，可继续用 get_exam_scores 查看成绩明细。"
       input_schema(
         properties: {
           semester_id: { type: [ "integer", "string" ], description: "学期 id 或 current；不传使用当前学期" },
@@ -48,6 +48,8 @@ module McpApi
             {
               exam_id: exam.id,
               name: exam.name,
+              exam_type: exam.exam_type,
+              exam_type_label: exam.exam_type_label,
               semester: context.semester_hash(exam.semester),
               covered_grades: exam.covered_grades.where(id: grade_ids).map do |grade|
                 { grade_id: grade.id, grade: grade.name }
