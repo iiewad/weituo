@@ -648,17 +648,127 @@ Student.where(id: leaver_ids).order(:id).first(3).each_with_index do |student, i
   )
 end
 
+puts "创建周测与成绩…"
+# 当前学期安排 3 场周测，最后一场设为 7~9 年级当前考试；最后一场故意留部分未录，方便体验补录与成绩表「—」
+weekly_exam_specs = [
+  { name: "第 1 次周测", days_ago: 21, missing_ratio: 0.02 },
+  { name: "第 2 次周测", days_ago: 14, missing_ratio: 0.05 },
+  { name: "第 3 次周测", days_ago: 7, missing_ratio: 0.22 }
+]
+full_score_settings = {
+  "数学" => { full_score: 100, converted_full_score: 120 },
+  "英语" => { full_score: 100, converted_full_score: 120 },
+  "物理" => { full_score: 100, converted_full_score: nil },
+  "化学" => { full_score: 100, converted_full_score: nil }
+}
+score_configs_by_grade = curriculum.to_h do |grade, subject_list|
+  configs = subject_list.map do |subject|
+    full_score_settings.fetch(subject.name).merge(subject:)
+  end
+  [ grade.id, configs ]
+end
+
+score_student_ids = KlassStudent.active.joins(:semester_klass)
+  .where(semester_klasses: { semester_id: current_semester.id, campuse_id: campuse.id })
+  .distinct.pluck(:student_id)
+score_students_by_grade = Student.where(id: score_student_ids).order(:id).group_by(&:grade_id)
+
+weekly_exams = []
+now = Time.current
+weekly_exam_specs.each do |spec|
+  exam = Exam.create!(
+    campuse:, semester: current_semester, name: spec[:name], exam_type: "weekly",
+    grade_ids: grades.map(&:id), created_by: admin
+  )
+  exam.exam_full_scores.delete_all
+  score_configs_by_grade.each do |grade_id, configs|
+    configs.each do |config|
+      exam.exam_full_scores.create!(
+        grade_id:, subject: config[:subject], full_score: config[:full_score],
+        converted_full_score: config[:converted_full_score]
+      )
+    end
+  end
+  weekly_exams << exam
+end
+
+weekly_exams.each_with_index do |exam, exam_index|
+  spec = weekly_exam_specs[exam_index]
+  record_rows = []
+  score_rows_by_student = {}
+
+  score_students_by_grade.each do |grade_id, grade_students|
+    configs = score_configs_by_grade.fetch(grade_id)
+    grade_scores = {}
+
+    grade_students.each do |student|
+      scores = {}
+      configs.each do |config|
+        next if rng.rand < spec[:missing_ratio]
+
+        scores[config[:subject].id] = rng.rand(52..config[:full_score])
+      end
+      grade_scores[student.id] = scores if scores.any?
+    end
+
+    subject_ranks = Hash.new { |hash, key| hash[key] = {} }
+    configs.each do |config|
+      subject_id = config[:subject].id
+      ranked = grade_scores.filter_map do |student_id, scores|
+        [ student_id, scores[subject_id] ] if scores.key?(subject_id)
+      end.sort_by { |_student_id, score| -score }
+      ranked.each_with_index { |(student_id, _score), index| subject_ranks[student_id][subject_id] = index + 1 }
+    end
+
+    total_scores = grade_scores.to_h { |student_id, scores| [ student_id, scores.values.sum ] }
+    grade_ranks = {}
+    total_scores.sort_by { |_student_id, total| -total }
+      .each_with_index { |(student_id, _total), index| grade_ranks[student_id] = index + 1 }
+
+    grade_scores.each do |student_id, scores|
+      record_rows << {
+        exam_id: exam.id, student_id:, grade_id:,
+        total_score: total_scores[student_id], grade_rank: grade_ranks[student_id],
+        created_at: now, updated_at: now
+      }
+      score_rows_by_student[student_id] = configs.filter_map do |config|
+        score = scores[config[:subject].id]
+        next unless score
+
+        converted_full_score = config[:converted_full_score]
+        {
+          subject_id: config[:subject].id, score:, full_score: config[:full_score],
+          converted_score: converted_full_score ? (score * converted_full_score / config[:full_score].to_f).round(2) : nil,
+          converted_full_score:, subject_rank: subject_ranks[student_id][config[:subject].id],
+          created_at: now, updated_at: now
+        }
+      end
+    end
+  end
+
+  ExamRecord.insert_all(record_rows)
+  record_ids = ExamRecord.where(exam_id: exam.id).pluck(:student_id, :id).to_h
+  score_rows = score_rows_by_student.flat_map do |student_id, rows|
+    rows.map { |row| row.merge(exam_record_id: record_ids.fetch(student_id)) }
+  end
+  score_rows.each_slice(1_000) { |slice| ExamScore.insert_all(slice) }
+end
+
+weekly_exams.last.activate!
+
 puts <<~SUMMARY
   种子数据已生成：
     学校 #{School.count} 所 / 校区 #{Campuse.count} 个 / 学期 #{Semester.count} 个
     年级 #{Grade.count} 个 / 科目 #{Subject.count} 个 / 教师 #{Teacher.count} 名
     学员 #{Student.count} 名 / 监护人 #{Guardian.count} 名 / 推荐关系 #{StudentReferral.count} 条
     班级 #{SemesterKlass.count} 个 / 课次 #{Course.count} 节 / 考勤 #{Attendance.count} 条
+    周测 #{Exam.where(exam_type: "weekly").count} 场 / 成绩单 #{ExamRecord.count} 条 / 科目成绩 #{ExamScore.count} 条
     预留 #{Reservation.count} 条（当前学期 #{current_count} 条、已生成 #{current_generated} 条；下学期 #{next_count} 条、已生成 #{next_generated} 条）
     特殊学员排除 #{StudentExclusion.count} 条（已通过 #{StudentExclusion.approved.count} 条 · 待审批 #{StudentExclusion.pending.count} 条）
     家校沟通记录 #{CommunicationNote.count} 条（近 30 天 #{CommunicationNote.where("happened_at >= ?", 30.days.ago).count} 条）
   账号：admin（超级管理员）、manager（管理员）、user7/user8/user9（7/8/9 年级提高/精英班主任）、
         user7s/user8s/user9s（7/8/9 年级创/兴/超班主任），密码均为 password。
   提示：当前学期的预留表已有上学期登记的待分班数据；另有指向 #{term_name(future_start)}（下学期）的预留，在预留表可查看并生成班级；历史学期已锁定只读；排除审核页可体验发起、审批与撤销；沟通台账可按「仅看近 30 天未沟通」筛出待回访学员。
+  周测与成绩：当前学期已生成 3 场周测（最后一场为 7~9 年级当前考试，部分学员尚未录入），班级详情可切换「成绩表」查看本班周测分数。
   重名实验数据：7 年级「欧阳明轩」（成功合并）、「司马雨桐」（同班冲突）；8 年级「上官子墨」（链式合并 + 已合并示例）；9 年级「端木星辰」（未入班，从跟进页实验）、「宇文浩然」（在班 + 未入班）。
 SUMMARY
