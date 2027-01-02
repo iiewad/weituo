@@ -58,6 +58,11 @@
   （`attendance_select_controller.js` + `transfer_drawer_controller.js`）；
   转出抽屉经 `attendance-select#openTransfer` → `transfer_drawer_controller#prepare` 打开，
   任一选中学员已在班的目标班会被隐藏。
+- 班级详情支持 `?view=scores` 成绩表视图：复用考勤矩阵的学员信息格（`_student_cell.html.erb`）、
+  姓名搜索与矩阵样式，行是班级学员，列是覆盖本班年级且为本班科目配置了 `ExamFullScore` 的 `weekly`
+  周测（按创建时间）；格子只读展示该科原始分（徽标悬停含满分 / 折算 / 日校排名，未录为 `—`），
+  工具条只保留「考勤表 / 成绩表」切换与搜索，不渲染勾选列、考勤控制器与操作卡 / 弹窗；
+  表头考试名链接到该场成绩明细并带 `klass_id` 筛选。查询按考试与学员批量预加载，不随行 / 列数增长。
 - `Admin::AttendancesController#mark` 按 `"mark_#{params[:status]}!"` 派发。
 - 操作卡里的「补课销假」不直接提交：`attendance-card#openMakeupFilled` 打开共享弹窗
   `_makeup_filled_modal.html.erb` 选择补课日期（默认当天）与校区上课时段（默认本节课时段）并填备注，确认后才 `PUT mark?status=filled`；

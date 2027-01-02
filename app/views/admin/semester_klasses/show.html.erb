@@ -3,6 +3,7 @@
 <% readonly_klass = %i[historical future].include?(klass_status) %>
 <% prep_klass = klass_status == :preparing %>
 <% operational_klass = klass_status == :current %>
+<% score_view = @view_mode == "scores" %>
 <% content_for :page_title, @sk.name %>
 <% content_for :page_subtitle, "#{@sk.semester.name} · #{@sk.grade.name} #{@sk.subject.name} · #{@sk.teacher ? "#{@sk.teacher.name} 老师" : "未指定教师"}" %>
 <% content_for :breadcrumb do %>
@@ -126,10 +127,20 @@
   <span class="badge badge-outline <%= @sk.genre_badge_class %> badge-sm"><%= SemesterKlass::GENRE_MAP_REVERSE[@sk.genre] %></span>
 </div>
 
-<div data-controller="transfer-drawer attendance-select course-settings attendance-card">
+<div<% unless score_view %> data-controller="transfer-drawer attendance-select course-settings attendance-card"<% end %>>
   <div class="wt-surface min-w-0 overflow-x-auto" data-controller="attendance-search">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 px-3 py-2">
       <div class="flex shrink-0 items-center gap-2">
+        <% if access.can?(:view_exam_scores) %>
+          <div class="join" role="group" aria-label="切换班级视图">
+            <%= link_to "考勤表", admin_semester_klass_path(@sk),
+                  class: "btn btn-sm join-item #{score_view ? "btn-ghost" : "btn-primary"}",
+                  aria: (score_view ? {} : { current: "page" }) %>
+            <%= link_to "成绩表", admin_semester_klass_path(@sk, view: "scores"),
+                  class: "btn btn-sm join-item #{score_view ? "btn-primary" : "btn-ghost"}",
+                  aria: (score_view ? { current: "page" } : {}) %>
+          </div>
+        <% end %>
         <label class="input input-sm flex items-center gap-2 rounded-field">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 shrink-0 opacity-60"><path fill-rule="evenodd" d="M9.965 11.026a5 5 0 1 1 1.06-1.06l2.755 2.754a.75.75 0 1 1-1.06 1.06l-2.755-2.754ZM10.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z" clip-rule="evenodd" /></svg>
           <input type="search" class="w-32 grow sm:w-40" placeholder="搜索学员姓名" autocomplete="off"
@@ -138,6 +149,11 @@
                  data-action="input->attendance-search#apply keydown.esc->attendance-search#clear">
         </label>
         <span class="text-xs text-base-content/50" data-attendance-search-target="count"></span>
+        <% if score_view %>
+          <span class="badge badge-soft badge-primary badge-sm">共 <%= @score_exams.size %> 场周测</span>
+          <span class="text-xs text-base-content/50"><%= @sk.subject.name %>原始分 · 悬浮查看满分/折算分/日校排名 · 未录显示 —</span>
+        <% end %>
+        <% unless score_view %>
         <% if @klass_students.any? && (operational_klass || prep_klass) %>
           <span class="text-xs text-base-content/50" data-attendance-select-target="count"></span>
           <div class="join">
@@ -213,13 +229,15 @@
             <% end %>
           <% end %>
           <% if @courses.any?(&:started?) %>
-            <%= button_to "按校历校正日期", sync_calendar_admin_semester_klass_courses_path(@sk), method: :put,
-                  class: "btn btn-sm btn-outline whitespace-nowrap",
-                  title: "把已开课课次的日期改成校历日期，不影响考勤记录",
-                  data: { turbo_confirm: "把已开课课次的日期按校历校正吗？只改日期，不影响考勤记录。" } %>
+              <%= button_to "按校历校正日期", sync_calendar_admin_semester_klass_courses_path(@sk), method: :put,
+                    class: "btn btn-sm btn-outline whitespace-nowrap",
+                    title: "把已开课课次的日期改成校历日期，不影响考勤记录",
+                    data: { turbo_confirm: "把已开课课次的日期按校历校正吗？只改日期，不影响考勤记录。" } %>
           <% end %>
         <% end %>
+        <% end %>
       </div>
+      <% unless score_view %>
       <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-base-content/60">
         <span class="font-medium text-base-content/70">图例</span>
         <% Attendance::STATUS_META.each do |status, meta| %>
@@ -262,15 +280,29 @@
           </span>
         <% end %>
       </div>
+      <% end %>
     </div>
+    <% if score_view && @score_exams.empty? %>
+      <div class="p-10 text-center text-sm text-base-content/50">本学期还没有配置本班科目的周测</div>
+    <% else %>
     <table class="table table-sm">
       <thead class="bg-base-200/60 text-[13px] uppercase tracking-wide text-base-content/60">
         <tr>
-          <th class="text-center">
-            <input type="checkbox" class="checkbox checkbox-xs" aria-label="全选学员"
-                   data-attendance-select-target="selectAll" data-action="change->attendance-select#toggleAll">
-          </th>
+          <% unless score_view %>
+            <th class="text-center">
+              <input type="checkbox" class="checkbox checkbox-xs" aria-label="全选学员"
+                     data-attendance-select-target="selectAll" data-action="change->attendance-select#toggleAll">
+            </th>
+          <% end %>
           <th class="sticky left-0 z-10 bg-base-200/60">学员</th>
+          <% if score_view %>
+            <% @score_exams.each do |exam| %>
+              <th class="min-w-20 whitespace-nowrap text-center">
+                <%= link_to exam.name, admin_exam_scores_path(exam, klass_id: @sk.id),
+                      class: "link link-hover", title: "查看「#{exam.name}」成绩明细" %>
+              </th>
+            <% end %>
+          <% else %>
           <% @courses.each do |course| %>
             <% room = course.effective_classroom %>
             <% slot = course.effective_time_slot %>
@@ -326,12 +358,21 @@
               </div>
             </th>
           <% end %>
+          <% end %>
         </tr>
       </thead>
       <tbody>
-        <% @klass_students.each do |ks| %>
-          <%= render "admin/semester_klasses/attendance_row", ks: ks %>
-        <% end %>
+        <% if score_view %>
+          <% @klass_students.each do |ks| %>
+            <%= render "admin/semester_klasses/score_row", ks: ks %>
+          <% end %>
+          <tr class="hidden" data-attendance-search-target="empty">
+            <td colspan="<%= @score_exams.size + 1 %>" class="py-8 text-center text-sm text-base-content/50">没有匹配的学员</td>
+          </tr>
+        <% else %>
+          <% @klass_students.each do |ks| %>
+            <%= render "admin/semester_klasses/attendance_row", ks: ks %>
+          <% end %>
         <% @makeup_records_by_student.each do |_student_id, records| %>
           <% student = records.first.student %>
           <tr class="bg-base-200/30" data-attendance-search-target="row"
@@ -408,13 +449,16 @@
         <tr class="hidden" data-attendance-search-target="empty">
           <td colspan="<%= @courses.size + 2 %>" class="py-8 text-center text-sm text-base-content/50">没有匹配的学员</td>
         </tr>
+        <% end %>
       </tbody>
     </table>
     <% if @klass_students.empty? %>
       <div class="p-10 text-center text-sm text-base-content/50">该班级暂无学员，可在「编辑班级」中添加</div>
     <% end %>
+    <% end %>
   </div>
 
+<% unless score_view %>
 <% if @transfer_target_klasses.any? %>
   <%= render "admin/semester_klasses/transfer_modal", target_klasses: @transfer_target_klasses, target_counts: @transfer_target_counts %>
 <% end %>
@@ -429,6 +473,7 @@
 <%# 考勤格浮层：整表共用一张卡片，点击格子时由 attendance-card 控制器按需填充 %>
 <div data-attendance-card-target="card" data-action="turbo:submit-end->attendance-card#close"
      class="card fixed z-50 hidden w-64 flex-col gap-2.5 rounded-box border border-base-300/70 bg-base-100 p-3 shadow-xl"></div>
+<% end %>
 </div>
 
 <% if @left_klass_students.any? %>

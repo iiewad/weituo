@@ -1,0 +1,26 @@
+<%# 成绩表行：复用考勤矩阵学员格与姓名搜索；格子只读展示本班科目周测原始分 %>
+<tr id="<%= dom_id(ks) %>" class="hover:bg-base-200/40" data-attendance-search-target="row"
+    data-search-text="<%= [ ks.student.name, ks.student.identity_suffix ].compact.join(" ") %>">
+  <%= render "admin/semester_klasses/student_cell", ks: ks %>
+  <% @score_exams.each do |exam| %>
+    <% score = @score_cells[[ exam.id, ks.student_id ]] %>
+    <td class="text-center">
+      <% if score %>
+        <% detail_parts = [ "满分 #{exam_score_text(score.full_score)}" ] %>
+        <% if score.converted_score.present? %>
+          <% converted = "折算 #{exam_score_text(score.converted_score)}" %>
+          <% converted += " / #{exam_score_text(score.converted_full_score)}" if score.converted_full_score.present? %>
+          <% detail_parts << converted %>
+        <% end %>
+        <% detail_parts << "日校第 #{score.subject_rank} 名" if score.subject_rank.present? %>
+        <span class="badge badge-soft badge-primary badge-sm min-w-7 justify-center text-[13px] font-semibold"
+              title="<%= exam.name %> · <%= exam_score_text(score.score) %> 分 · <%= detail_parts.join(" · ") %>"
+              aria-label="<%= ks.student.name %> <%= exam.name %> 成绩 <%= exam_score_text(score.score) %>，<%= detail_parts.join("，") %>">
+          <%= exam_score_text(score.score) %>
+        </span>
+      <% else %>
+        <span class="text-base-content/20">—</span>
+      <% end %>
+    </td>
+  <% end %>
+</tr>

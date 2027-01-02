@@ -492,7 +492,9 @@ class Admin::SemesterKlassesController < AdminController
     @sk = campuse_klasses
       .includes(:semester, :grade, :subject, :teacher, :grade_director, :classroom, :time_slot)
       .find(params[:id])
+    @view_mode = params[:view] == "scores" && access.can?(:view_exam_scores) ? "scores" : "attendance"
     set_klass_context
+    set_score_table_context if @view_mode == "scores"
   end
 
   # 班级详情的开班 / 编辑 / 复制 / 学员名单抽屉按需加载：只查当前班级，避免首屏渲染含全量学员的表单
@@ -1050,6 +1052,29 @@ class Admin::SemesterKlassesController < AdminController
       .to_a
       .index_by(&:klass_student_id)
     # 开班 / 编辑抽屉按需加载（drawer action），这里不再预置表单用的教师、归属、年级科目配置
+  end
+
+  # 成绩表视图：该班学期里覆盖本班年级、且为本班科目配置了收集满分的周测
+  def set_score_table_context
+    @score_exams = Exam.where(
+      campuse_id: @sk.campuse_id,
+      semester_id: @sk.semester_id,
+      exam_type: "weekly"
+    ).includes(:exam_full_scores).order(:created_at, :id).select do |exam|
+      exam.covered_grade_ids.include?(@sk.grade_id) &&
+        exam.exam_full_scores.any? { |full_score| full_score.grade_id == @sk.grade_id && full_score.subject_id == @sk.subject_id }
+    end
+    @score_cells = {}
+    return if @score_exams.empty? || @klass_students.empty?
+
+    records = ExamRecord.where(
+      exam_id: @score_exams.map(&:id),
+      student_id: @klass_students.map(&:student_id).uniq
+    ).includes(:exam_scores)
+    records.each do |record|
+      score = record.exam_scores.find { |exam_score| exam_score.subject_id == @sk.subject_id }
+      @score_cells[[ record.exam_id, record.student_id ]] = score if score
+    end
   end
 
   # 预留抽屉：下学期同科目、目标年级范围内的可见班级（加入已有班级用）

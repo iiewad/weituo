@@ -50,6 +50,11 @@
 - `exams.exam_type`：固定类型 `weekly` 周测 / `monthly` 月考 / `midterm` 期中 / `final` 期末 / `other` 其它
   （默认 `weekly`，新建与编辑表单可选）。考试列表（含当前考试卡片）展示类型徽标，成绩页副标题也带上类型，
   MCP `list_exams` 返回 `exam_type` 与 `exam_type_label`；迁移按旧考试名称关键词回填类型。
+- `Admin::SemesterKlassesController#show` 支持 `?view=scores` 成绩表视图（按钮在班级详情工具栏「考勤表 / 成绩表」，
+  需 `view_exam_scores`）：行是班级学员，列是该班学期里覆盖本班年级、且为本班科目配置了收集满分的
+  `weekly` 周测（`set_score_table_context` 批量预加载 `exam_full_scores` / `ExamRecord` / `ExamScore`）；
+  格子只读显示本班科目原始分，悬停 title / aria-label 带满分、折算分与日校单科排名，未录显示 `—`；
+  表头考试名链接 `admin_exam_scores_path(exam, klass_id:)`；没有符合条件的周测时显示空状态，不渲染考勤弹窗与卡片。
 - `Admin::ExamScoresController`（`view_exam_scores`，admin/manager/年级主任按 `allowed_grade_ids` 过滤；
   `edit_exam_scores`（admin + 年级主任）可修正，manager 只读）以「在班 roster LEFT JOIN 成绩」呈现进度与明细：
   - 列表支持姓名 / 年级 / 班型 / 录入状态 / 班级筛选；

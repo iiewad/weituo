@@ -1355,6 +1355,121 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{start_through_admin_semester_klass_courses_path(sk)}']"
   end
 
+  test "show toggles between attendance and score views" do
+    sk = semester_klasses(:sk_math_2)
+    scores_path = admin_semester_klass_path(sk, view: "scores")
+
+    get admin_semester_klass_path(sk)
+
+    assert_response :success
+    assert_select "a[href='#{admin_semester_klass_path(sk)}'][aria-current='page']", text: "考勤表"
+    assert_select "a[href='#{scores_path}']", text: "成绩表"
+    assert_select "[data-attendance-card-target='card']", count: 1
+
+    get scores_path
+
+    assert_response :success
+    assert_select "a[href='#{scores_path}'][aria-current='page']", text: "成绩表"
+    assert_select "a[href='#{admin_semester_klass_path(sk)}']:not([aria-current])", text: "考勤表"
+    assert_select "[data-controller~='attendance-select']", count: 0
+    assert_select "[data-controller~='attendance-card']", count: 0
+    assert_select "[data-controller~='transfer-drawer']", count: 0
+    assert_select "[data-attendance-card-target='card']", count: 0
+    assert_select "#transfer-modal", count: 0
+    assert_select "#quit-modal", count: 0
+    assert_select "button[data-attendance-select-target]", count: 0
+    assert_select "input[type='checkbox'][data-attendance-select-target='selectAll']", count: 0
+    assert_select "input[type='submit'][value='批量开课']", count: 0
+    assert_select "[data-controller~='attendance-search'] input[data-attendance-search-target='input']"
+  end
+
+  test "score view lists weekly exams configured for the class grade and subject" do
+    sk = semester_klasses(:sk_math_2)
+    weekly_math = create_exam_for_score_view("周测一", grade_ids: [ sk.grade_id ])
+    weekly_math.exam_full_scores.create!(grade: sk.grade, subject: sk.subject, full_score: 100, converted_full_score: 90)
+
+    monthly_math = create_exam_for_score_view("月考一", exam_type: "monthly", grade_ids: [ sk.grade_id ])
+    monthly_math.exam_full_scores.create!(grade: sk.grade, subject: sk.subject, full_score: 100)
+
+    other_grade_weekly = create_exam_for_score_view("八年级周测", grade_ids: [ grades(:grade_8).id ])
+    other_grade_weekly.exam_full_scores.create!(grade: grades(:grade_8), subject: sk.subject, full_score: 100)
+
+    other_subject_weekly = create_exam_for_score_view("英语周测", grade_ids: [ sk.grade_id ])
+    other_subject_weekly.exam_full_scores.create!(grade: sk.grade, subject: subjects(:eng), full_score: 100)
+
+    previous_semester_weekly = create_exam_for_score_view(
+      "上学期周测", grade_ids: [ sk.grade_id ], semester: semesters(:semester_previous)
+    )
+    previous_semester_weekly.exam_full_scores.create!(grade: sk.grade, subject: sk.subject, full_score: 100)
+
+    weekly_second = create_exam_for_score_view("周测二", grade_ids: [ sk.grade_id ])
+    weekly_second.exam_full_scores.create!(grade: sk.grade, subject: sk.subject, full_score: 120)
+
+    record = ExamRecord.create!(exam: weekly_math, student: students(:student_7_1), grade_id: sk.grade_id)
+    record.exam_scores.create!(
+      subject: sk.subject, score: 88.5, full_score: 100,
+      converted_score: 79.65, converted_full_score: 90, subject_rank: 5
+    )
+
+    get admin_semester_klass_path(sk, view: "scores")
+
+    assert_response :success
+    exam_links = css_select("thead th a")
+    assert_equal [ "周测一", "周测二" ], exam_links.map(&:text)
+    assert_equal admin_exam_scores_path(weekly_math, klass_id: sk.id), exam_links.first["href"]
+    assert_no_match "月考一", response.body
+    assert_no_match "八年级周测", response.body
+    assert_no_match "英语周测", response.body
+    assert_no_match "上学期周测", response.body
+    assert_select "tr#klass_student_#{klass_students(:ks_2).id} td", count: 2
+    cells = css_select("tr#klass_student_#{klass_students(:ks_2).id} td")
+    assert_equal "88.5", cells[0].text.strip
+    badge = cells[0].at_css(".badge")
+    assert_includes badge["title"], "满分 100"
+    assert_includes badge["title"], "折算 79.65 / 90"
+    assert_includes badge["title"], "日校第 5 名"
+    assert_equal "—", cells[1].text.strip
+  end
+
+  test "score view shows an empty state when no weekly exams are configured for the class subject" do
+    sk = semester_klasses(:sk_math_2)
+
+    get admin_semester_klass_path(sk, view: "scores")
+
+    assert_response :success
+    assert_select "table", count: 0
+    assert_select "div.p-10", text: "本学期还没有配置本班科目的周测"
+  end
+
+  test "score view queries do not scale with students and weekly exams" do
+    sk = semester_klasses(:sk_math_2)
+    first_exam = create_exam_for_score_view("周测一", grade_ids: [ sk.grade_id ])
+    first_exam.exam_full_scores.create!(grade: sk.grade, subject: sk.subject, full_score: 100)
+    ExamRecord.create!(exam: first_exam, student: students(:student_7_1), grade_id: sk.grade_id)
+      .exam_scores.create!(subject: sk.subject, score: 90, full_score: 100)
+
+    baseline = count_queries { get admin_semester_klass_path(sk, view: "scores") }
+    assert_response :success
+
+    new_students = [ students(:student_7_2), students(:student_7_3) ]
+    new_students.each do |student|
+      KlassStudent.create!(semester_klass: sk, student:, status: "in")
+      ExamRecord.create!(exam: first_exam, student:, grade_id: sk.grade_id)
+        .exam_scores.create!(subject: sk.subject, score: 80, full_score: 100)
+    end
+
+    second_exam = create_exam_for_score_view("周测二", grade_ids: [ sk.grade_id ])
+    second_exam.exam_full_scores.create!(grade: sk.grade, subject: sk.subject, full_score: 100)
+    ([ students(:student_7_1) ] + new_students).each do |student|
+      ExamRecord.create!(exam: second_exam, student:, grade_id: sk.grade_id)
+        .exam_scores.create!(subject: sk.subject, score: 85, full_score: 100)
+    end
+
+    expanded = count_queries { get admin_semester_klass_path(sk, view: "scores") }
+    assert_response :success
+    assert_operator expanded - baseline, :<=, 4, "新增学员或周测不应带来按行查询"
+  end
+
   test "show renders the transfer-in cell detail for a transferred student" do
     source = semester_klasses(:sk_math_2)
     target = semester_klasses(:sk_math_3)
@@ -4474,6 +4589,15 @@ class Admin::SemesterKlassesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def create_exam_for_score_view(name, exam_type: "weekly", grade_ids:, semester: semesters(:semester_current))
+      exam = Exam.create!(
+        campuse: campuses(:campuse_1), semester:, name:, exam_type:, grade_ids:, created_by: users(:one)
+      )
+      # 新建考试会自动沿用上一场配置，这里清空后由用例显式配置本场满分
+      exam.exam_full_scores.delete_all
+      exam
+    end
+
     def create_grade_director(genres: [ "TG" ])
       user = User.create!(name: "年级主任#{User.count}", password: "password")
       UserCampuse.create!(
